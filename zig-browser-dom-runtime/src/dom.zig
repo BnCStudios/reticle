@@ -27,6 +27,7 @@ const attributes = @import("attributes.zig");
 const text_content = @import("text_content.zig");
 const text_limit = @import("text_limit.zig");
 const names = @import("names.zig");
+const xml_documents = @import("xml_documents.zig");
 const query = @import("query.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
@@ -64,6 +65,8 @@ pub const Dom = struct {
     host: ?*anyopaque = null,
     /// What events at its window are for.
     window_id: NodeId = window,
+    /// How much more than their length texts of XML have stood for, ever since.
+    expanded_bytes: usize = 0,
     root: NodeId = none,
     html_id: NodeId = none,
     head_id: NodeId = none,
@@ -203,6 +206,9 @@ pub const Dom = struct {
         self.body_id = of(first, parsed.body_id);
         try documents.takeParsedContents(self, parsed, first);
     }
+
+    pub const loadXml = xml_documents.load;
+    pub const parseXmlFragment = xml_documents.parseFragment;
 
     pub fn deinit(self: *Dom) void {
         self.text_events.deinit(self.allocator);
@@ -397,6 +403,7 @@ pub const Dom = struct {
     pub const appendChild = insertion.appendChild;
     pub const insertBefore = insertion.insertBefore;
     pub const replaceChild = insertion.replaceChild;
+    pub const replaceContents = insertion.replaceContents;
     pub const removeChild = insertion.removeChild;
     pub const insertAdjacentElement = insertion.insertAdjacentElement;
 
@@ -409,6 +416,8 @@ pub const Dom = struct {
     pub const sheetText = style_sheets.sheetText;
     pub const sheetVersion = style_sheets.sheetVersion;
     pub const sheetMedia = style_sheets.sheetMedia;
+    pub const sheetTitle = style_sheets.sheetTitle;
+    pub const isAlternateSheet = style_sheets.isAlternateSheet;
     pub const isSheetDisabled = style_sheets.isSheetDisabled;
     pub const setLinkedSheet = style_sheets.setLinkedSheet;
     pub const setSheetText = style_sheets.setSheetText;

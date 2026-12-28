@@ -88,7 +88,7 @@ fn isTextInput(type_attribute: ?[]const u8) bool {
 }
 
 pub fn isTextField(doc: *const html_mod.Document, id: DomId) bool {
-    const tag = doc.get(id).tag;
+    const tag = doc.get(id).htmlTag();
     if (std.mem.eql(u8, tag, "textarea")) return true;
     return std.mem.eql(u8, tag, "input") and isTextInput(doc.getAttr(id, "type"));
 }

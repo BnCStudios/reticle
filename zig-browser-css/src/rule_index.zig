@@ -133,10 +133,11 @@ pub const Cascade = struct {
     ) Allocator.Error!void {
         out.clearRetainingCapacity();
         const element = elements[index];
-        try self.addCandidates(allocator, out, self.others, ancestors);
-        try self.addNamed(allocator, out, .tag, element.tag, ancestors);
-        if (element.id) |id| try self.addNamed(allocator, out, .id, id, ancestors);
-        for (element.classes) |class| try self.addNamed(allocator, out, .class, class, ancestors);
+        const is_html = element.isHtml();
+        try self.addCandidates(allocator, out, self.others, is_html, ancestors);
+        try self.addNamed(allocator, out, .tag, element.tag, is_html, ancestors);
+        if (element.id) |id| try self.addNamed(allocator, out, .id, id, is_html, ancestors);
+        for (element.classes) |class| try self.addNamed(allocator, out, .class, class, is_html, ancestors);
         std.mem.sortUnstable(Match, out.items, {}, before);
 
         const candidates = out.items;
@@ -164,10 +165,11 @@ pub const Cascade = struct {
         out: *std.ArrayList(Match),
         kind: selector.NameKind,
         name: []const u8,
+        is_html: bool,
         ancestors: ?*const AncestorFilter,
     ) Allocator.Error!void {
         const list = self.by_name.get(selector.nameKey(kind, name)) orelse return;
-        try self.addCandidates(allocator, out, list, ancestors);
+        try self.addCandidates(allocator, out, list, is_html, ancestors);
     }
 
     fn addCandidates(
@@ -175,10 +177,13 @@ pub const Cascade = struct {
         allocator: Allocator,
         out: *std.ArrayList(Match),
         list: []const u32,
+        is_html: bool,
         ancestors: ?*const AncestorFilter,
     ) Allocator.Error!void {
         for (list) |at| {
             if (ancestors) |have| if (!have.contains(&self.selectors[at].ancestors)) continue;
+            // The rules of the user agent are only for HTML.
+            if (!is_html and self.rules[self.selectors[at].rule].origin == .user_agent) continue;
             try out.append(allocator, .{ .selector = at });
         }
     }

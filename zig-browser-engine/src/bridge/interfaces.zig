@@ -52,6 +52,7 @@ const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
 const visibility = @import("visibility.zig");
 const visual_viewport = @import("visual_viewport.zig");
+const xml = @import("xml.zig");
 const xml_http_request = @import("xml_http_request.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -145,13 +146,14 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ inner_text.element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
-        .ProcessingInstruction => character_data.processing_instruction,
+        .ProcessingInstruction => character_data.processing_instruction ++ style_sheets.instruction,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,
         .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ traversal.document ++ markup_writing.document,
         .DOMImplementation => document.implementation,
         .DOMParser => documents.parser,
+        .XMLSerializer => xml.serializer,
         .HTMLTemplateElement => documents.template ++ file_elements.template,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
@@ -339,7 +341,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
-        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect, .XMLHttpRequest => true,
+        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .XMLSerializer, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect, .XMLHttpRequest => true,
         .BeforeUnloadEvent, .TextEvent => false,
         else => interface.is(.Event) or takesCallback(interface),
     };
@@ -366,6 +368,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     if (interface == .ResizeObserver) return try resize_observer.construct(self, proto, args[0]);
     if (interface == .IntersectionObserver) return try intersection_observer.construct(self, proto, args);
     if (interface == .DOMParser) return try documents.constructParser(self, proto);
+    if (interface == .XMLSerializer) return try xml.constructSerializer(self, proto);
     if (interface == .XMLHttpRequest) return try xml_http_request.construct(self, proto);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (interface == .Document or args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;

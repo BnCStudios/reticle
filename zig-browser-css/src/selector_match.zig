@@ -6,7 +6,6 @@ const Element = selector.Element;
 const SelectorPart = selector.SelectorPart;
 const CompoundSelector = selector.CompoundSelector;
 const AttrMatcher = selector.AttrMatcher;
-const Attribute = selector.Attribute;
 const Combinator = selector.Combinator;
 const RelativeSelector = selector.RelativeSelector;
 const PseudoClass = selector.PseudoClass;
@@ -118,8 +117,9 @@ fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_
     const elem = elements[elem_idx];
 
     if (comp.tag) |t| {
-        if (!std.ascii.eqlIgnoreCase(elem.tag, t)) return false;
+        if (!elem.namesMatch(elem.tag, t)) return false;
     }
+    if (comp.namespace) |namespace| if (!std.mem.eql(u8, elem.namespace, namespace)) return false;
 
     for (comp.ids) |want_id| {
         const have_id = elem.id orelse return false;
@@ -138,7 +138,7 @@ fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_
     }
 
     for (comp.attrs) |matcher| {
-        if (!matchesAttr(matcher, elem.attrs)) return false;
+        if (!matchesAttr(matcher, elem)) return false;
     }
 
     for (comp.pseudos) |pseudo| {
@@ -148,15 +148,16 @@ fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_
     return true;
 }
 
-fn matchesAttr(matcher: AttrMatcher, attrs: []const Attribute) bool {
-    var found_val: ?[]const u8 = null;
-    for (attrs) |a| {
-        if (std.ascii.eqlIgnoreCase(a.name, matcher.name)) {
-            found_val = a.value;
-            break;
-        }
+fn matchesAttr(matcher: AttrMatcher, elem: Element) bool {
+    for (elem.attrs) |a| {
+        if (matcher.namespace) |namespace| if (!std.mem.eql(u8, a.namespace, namespace)) continue;
+        // Several can have the name in any namespace.
+        if (elem.namesMatch(a.name, matcher.name) and matchesValue(matcher, a.value)) return true;
     }
-    const val = found_val orelse return false;
+    return false;
+}
+
+fn matchesValue(matcher: AttrMatcher, val: []const u8) bool {
     return switch (matcher.op) {
         .exists => true,
         .eq => strEq(val, matcher.value, matcher.case_insensitive),
@@ -288,6 +289,10 @@ fn matchesHas(rels: []const RelativeSelector, elements: []const Element, anchor_
     return false;
 }
 
+fn isSameType(a: Element, b: Element) bool {
+    return std.mem.eql(u8, a.namespace, b.namespace) and b.namesMatch(a.tag, b.tag);
+}
+
 fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
     const elem = elements[elem_idx];
     if (!same_tag_only and elem.position > 0) return elem.position;
@@ -296,7 +301,7 @@ fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: 
     var steps: usize = 0;
     while (cur) |prev| : (steps += 1) {
         if (steps >= elements.len or prev >= elements.len) break;
-        if (!same_tag_only or std.ascii.eqlIgnoreCase(elements[prev].tag, elem.tag)) {
+        if (!same_tag_only or isSameType(elements[prev], elem)) {
             pos += 1;
         }
         cur = elements[prev].prev_sibling;
@@ -312,7 +317,7 @@ fn countNextSiblings(elements: []const Element, elem_idx: usize, same_tag_only: 
     var steps: usize = 0;
     while (cur) |next| : (steps += 1) {
         if (steps >= elements.len or next >= elements.len) break;
-        if (!same_tag_only or std.ascii.eqlIgnoreCase(elements[next].tag, elem.tag)) {
+        if (!same_tag_only or isSameType(elements[next], elem)) {
             pos += 1;
         }
         cur = elements[next].next_sibling;

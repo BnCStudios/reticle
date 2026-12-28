@@ -14,6 +14,7 @@ const html_mod = @import("html");
 const storage_mod = @import("storage");
 const bridge_frames = @import("../bridge/frames.zig");
 const Bridge = @import("../bridge.zig").Bridge;
+const parse_cost = @import("../bridge/content.zig").parse_cost;
 const contexts_mod = @import("../devtools/contexts.zig");
 const new_document_mod = @import("../devtools/new_document.zig");
 const devtools_frames = @import("../devtools/frames.zig");
@@ -200,6 +201,7 @@ const Content = struct {
     url: []const u8,
     markup: []const u8,
     source: Source,
+    type: dom_runtime_mod.documents.Type = .html,
     /// For clients of DevTools.
     loader: u64,
     csp_header: ?[]const u8 = null,
@@ -211,8 +213,11 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
     const st = self.state;
     const bridge = &st.bridge;
     st.js.inner.noteElements(window_cost + content.markup.len);
-    var parsed = try html_mod.parse(st.allocator, content.markup, st.options.limits.dom.htmlLimits());
-    defer parsed.deinit();
+    var parsed: ?html_mod.Document = if (content.type == .html) try html_mod.parse(st.allocator, content.markup, st.options.limits.dom.htmlLimits()) else null;
+    defer if (parsed) |*tree| tree.deinit();
+    const page = &st.page.dom;
+    const expanded = page.expanded_bytes;
+    defer st.js.inner.noteElements(parse_cost *| (page.expanded_bytes -| expanded));
     // As a document that is made of the other one is its own.
     const is_own = content.source != .address;
     var csp: ?storage_mod.policy.CspList = null;
@@ -232,7 +237,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
     const width, const height = sizeOf(self, id);
     const own_csp = csp;
     csp = null;
-    const made = windows_mod.makeWindow(st, .{ .parsed = &parsed, .url = content.url, .base_url = base, .origin = origin, .csp = own_csp, .width = width, .height = height }) catch |err| {
+    const made = windows_mod.makeWindow(st, .{ .source = if (parsed) |*tree| .{ .html = tree } else .{ .xml = .{ .type = content.type, .text = content.markup } }, .url = content.url, .base_url = base, .origin = origin, .csp = own_csp, .width = width, .height = height }) catch |err| {
         if (err == error.OutOfMemory) return err;
         st.console.push(.err, "frame blocked: too large") catch {};
         try closeFor(bridge, id);
@@ -305,7 +310,7 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
         var child: BrowserEngine = .{ .state = window };
         const before = window.bridge.enter();
         defer window.bridge.leave(before);
-        try window.writers.keepSource(window.allocator, content.?.markup);
+        if (content.?.type == .html) try window.writers.keepSource(window.allocator, content.?.markup);
         defer window.writers.dropSource(window.allocator);
         try devtools_frames.noteCommitted(window);
         return child.runDocument();
@@ -331,6 +336,7 @@ fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !?Cont
         .url = if (std.mem.indexOfScalar(u8, response.url, '#') == null and std.mem.eql(u8, response.url, loads_mod.withoutFragment(load.url))) load.url else response.url,
         .markup = try markupOf(st.allocator, response),
         .source = .address,
+        .type = .ofContentType(response.header("content-type")),
         .loader = load.id,
         .csp_header = policy,
     };
@@ -339,7 +345,7 @@ fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !?Cont
 fn markupOf(allocator: std.mem.Allocator, response: *const loads_mod.Response) ![]u8 {
     const full = response.header("content-type") orelse "text/html";
     const kind = std.mem.trim(u8, full[0 .. std.mem.indexOfScalar(u8, full, ';') orelse full.len], " \t");
-    if (std.ascii.eqlIgnoreCase(kind, "text/html") or std.ascii.endsWithIgnoreCase(kind, "xml")) return allocator.dupe(u8, response.body);
+    if (std.ascii.eqlIgnoreCase(kind, "text/html") or dom_runtime_mod.documents.Type.ofContentType(full) != .html) return allocator.dupe(u8, response.body);
     if (!std.ascii.startsWithIgnoreCase(kind, "text/") and !std.ascii.endsWithIgnoreCase(kind, "json") and !std.ascii.endsWithIgnoreCase(kind, "javascript")) return allocator.dupe(u8, "");
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);

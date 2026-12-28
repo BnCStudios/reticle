@@ -18,6 +18,46 @@ pub const style_attribute = "data-zbe-style";
 /// Says which picture an `<img>` or `<iframe>` shows. Without one it is empty.
 pub const picture_attribute = "data-zbe-image";
 
+/// Puts the attributes of an element that the renderer sees into `sink`: its number, what is only
+/// in the live document, and its own.
+pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId, files: ?Files, sink: anytype) !void {
+    const n = doc.get(id).?;
+    var number: [24]u8 = undefined;
+    try sink.put(node_id_attribute, std.fmt.bufPrint(&number, "{d}", .{id}) catch unreachable);
+    if (n.rare.get(.style)) |css| try sink.put(style_attribute, css);
+    if (files) |f| if (std.ascii.eqlIgnoreCase(n.tag, "img") or std.mem.eql(u8, n.tag, "iframe")) {
+        const picture = f.pictures.get(id);
+        try sink.put(picture_attribute, if (picture) |at| std.fmt.bufPrint(&number, "{d}", .{at}) catch unreachable else "");
+    };
+
+    // A field may show something else than its attribute says, such as nothing for no number.
+    const kind = InputType.of(doc, id);
+    const shows_text = kind != null and kind.?.hasOwnValue() and (n.form_state.value != null or doc.hasAttribute(id, "value"));
+    const shown = if (shows_text) try dom_runtime_mod.forms.getText(doc, allocator, id) else null;
+    defer if (shown) |text| allocator.free(text);
+    for (n.attrs.items) |a| {
+        if (isOwn(a.name)) continue;
+        if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
+        if (n.form_state.checked != null and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
+        try sink.put(a.name, a.value);
+    }
+    if (shown) |text| try sink.put("value", text);
+    if (n.form_state.checked orelse false) try sink.put("checked", "");
+}
+
+const MarkupSink = struct {
+    allocator: std.mem.Allocator,
+    out: *std.ArrayList(u8),
+
+    fn put(self: MarkupSink, name: []const u8, value: []const u8) !void {
+        try self.out.append(self.allocator, ' ');
+        try self.out.appendSlice(self.allocator, name);
+        try self.out.appendSlice(self.allocator, "=\"");
+        try appendEscapedAttr(self.allocator, self.out, value);
+        try self.out.append(self.allocator, '"');
+    }
+};
+
 const own_attributes = [_][]const u8{ node_id_attribute, style_attribute, picture_attribute };
 
 fn isOwn(name: []const u8) bool {
@@ -26,7 +66,7 @@ fn isOwn(name: []const u8) bool {
 }
 
 /// What elements have loaded, by their number.
-const Files = struct {
+pub const Files = struct {
     /// Null when no policy forbids any.
     styles: ?*const computed_style.StyleDecisions,
     pictures: *const std.AutoHashMapUnmanaged(NodeId, usize),
@@ -83,50 +123,8 @@ fn serializeNodeRec(
             try out.append(allocator, '<');
             try out.appendSlice(allocator, n.tag);
 
-            // Stamp internal node id for 1-to-1 hit-test mapping.
-            var id_buf: [24]u8 = undefined;
-            const id_str = std.fmt.bufPrint(&id_buf, "{d}", .{id}) catch unreachable;
-            try out.appendSlice(allocator, " data-zbe-nid=\"");
-            try out.appendSlice(allocator, id_str);
-            try out.append(allocator, '"');
-
-            const has_picture = std.ascii.eqlIgnoreCase(n.tag, "img") or std.mem.eql(u8, n.tag, "iframe");
-            const is_textarea = std.mem.eql(u8, n.tag, "textarea");
-            // A field may show something else than its attribute says, such as nothing for no number.
-            const kind = InputType.of(doc, id);
-            const shows_text = kind != null and kind.?.hasOwnValue() and (n.form_state.value != null or doc.hasAttribute(id, "value"));
-            const shown = if (shows_text) try dom_runtime_mod.forms.getText(doc, allocator, id) else null;
-            defer if (shown) |text| allocator.free(text);
-            const has_live_checked = n.form_state.checked != null;
-
-            if (n.rare.get(.style)) |css| {
-                try out.appendSlice(allocator, " " ++ style_attribute ++ "=\"");
-                try appendEscapedAttr(allocator, out, css);
-                try out.append(allocator, '"');
-            }
-
-            if (has_picture) if (files) |f| try appendNumber(allocator, out, picture_attribute, f.pictures.get(id));
-
-            for (n.attrs.items) |a| {
-                if (isOwn(a.name)) continue;
-                if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
-                if (has_live_checked and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
-                try out.append(allocator, ' ');
-                try out.appendSlice(allocator, a.name);
-                try out.appendSlice(allocator, "=\"");
-                try appendEscapedAttr(allocator, out, a.value);
-                try out.append(allocator, '"');
-            }
-
-            if (shown) |v| {
-                try out.appendSlice(allocator, " value=\"");
-                try appendEscapedAttr(allocator, out, v);
-                try out.append(allocator, '"');
-            }
-            if (n.form_state.checked) |chk| {
-                if (chk) try out.appendSlice(allocator, " checked=\"\"");
-            }
-
+            const sink: MarkupSink = .{ .allocator = allocator, .out = out };
+            try writeAttributes(allocator, doc, id, files, sink);
             try out.append(allocator, '>');
 
             if (!html_mod.tree.isVoidElement(n.tag)) {
@@ -141,6 +139,7 @@ fn serializeNodeRec(
                     }
                 } else {
                     // The parser drops a line feed here, so that the first one of the text stays.
+                    const is_textarea = std.mem.eql(u8, n.tag, "textarea");
                     if (is_textarea or std.mem.eql(u8, n.tag, "pre") or std.mem.eql(u8, n.tag, "listing")) try out.append(allocator, '\n');
                     const live_text = if (is_textarea) n.form_state.value else null;
                     if (live_text) |text| try appendEscapedText(allocator, out, text);
@@ -156,12 +155,6 @@ fn serializeNodeRec(
             }
         },
     }
-}
-
-fn appendNumber(allocator: std.mem.Allocator, out: *std.ArrayList(u8), name: []const u8, number: ?usize) !void {
-    var buf: [64]u8 = undefined;
-    const text = if (number) |n| std.fmt.bufPrint(&buf, " {s}=\"{d}\"", .{ name, n }) catch unreachable else std.fmt.bufPrint(&buf, " {s}=\"\"", .{name}) catch unreachable;
-    try out.appendSlice(allocator, text);
 }
 
 fn appendEscapedText(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {

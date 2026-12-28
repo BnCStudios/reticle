@@ -22,6 +22,8 @@ pub const SecurityError = error{
 pub const ResponseHeaders = struct {
     set_cookies: []const []const u8 = &.{},
     content_security_policy: ?[]const u8 = null,
+    /// Says whether the document is one of XML. Without it, and for anything else, it is HTML.
+    content_type: ?[]const u8 = null,
     /// What follows is only for clients that watch the network.
     status: u16 = 200,
     status_text: []const u8 = "OK",

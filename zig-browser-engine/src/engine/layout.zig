@@ -11,6 +11,7 @@ const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const validation_mod = @import("../validation.zig");
 const images_mod = @import("images.zig");
+const render_document_mod = @import("render_document.zig");
 const render_html_mod = @import("render_html.zig");
 const scroll_mod = @import("scroll.zig");
 const style_resolver = @import("../style_resolver.zig");
@@ -113,13 +114,15 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     defer arena.deinit();
     var pictures = try images_mod.shownPictures(self);
     defer pictures.deinit(st.allocator);
-    const serialized = try render_html_mod.serializeWithFiles(st.allocator, &st.dom, .{
-        .styles = style_input.decisions,
-        .pictures = &pictures.of,
-    });
+    const files: render_html_mod.Files = .{ .styles = style_input.decisions, .pictures = &pictures.of };
+    const is_xml = st.dom.typeOf(st.dom.root) != .html;
+    const serialized = if (is_xml) "" else try render_html_mod.serializeWithFiles(st.allocator, &st.dom, files);
     defer st.allocator.free(serialized);
+    var made: ?render_document_mod.Made = if (is_xml) try render_document_mod.make(st.allocator, &st.dom, files) else null;
+    defer if (made) |*unused| unused.document.deinit();
+    const bytes = if (made) |document| document.bytes else serialized.len;
     // A script that asks for it again and again after small changes pays for it.
-    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.walkLength()));
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| bytes +| node_cost *| (least_nodes + st.dom.nodes.walkLength()));
 
     // Images of style sheets, that the policies allow.
     var resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
@@ -140,7 +143,7 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     const styles = &st.bridge.styles.cache;
     var sheets: style_resolver.Sheets = try .of(styles, st.allocator, style_input, st.dom.root);
     defer sheets.release(styles, st.allocator);
-    var page = try render_mod.buildPage(st.allocator, serialized, .{
+    const options: render_mod.RenderOptions = .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
         .style_cache = styles,
@@ -155,7 +158,11 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
         .reduced_motion = st.options.reduced_motion,
         .focused = focused,
         .style_override = render_html_mod.style_attribute,
-    });
+    };
+    var page = if (made) |document| blk: {
+        made = null;
+        break :blk try render_mod.buildPageFrom(st.allocator, document.document, options);
+    } else try render_mod.buildPage(st.allocator, serialized, options);
     var committed = false;
     errdefer if (!committed) page.deinit();
     try st.bridge.noteStyleSheets();

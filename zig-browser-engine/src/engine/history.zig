@@ -54,7 +54,7 @@ pub fn go(self: *BrowserEngine, delta: i32) !bool {
     }
 
     // Cross-document traversal: reload target document snapshot.
-    try self.loadDocumentInternal(target_snap.url, target_snap.html, target_snap.csp_header);
+    try self.loadDocumentInternal(target_snap.url, target_snap.html, target_snap.type, target_snap.csp_header);
     st.history.items[next_idx].doc_id = st.current_doc_id;
     try st.bridge.refreshHistoryObject();
     try self.flushPendingNavigation();
@@ -73,7 +73,7 @@ pub fn reload(self: *BrowserEngine) !bool {
     const st = self.state;
     const idx = st.history_index orelse return false;
     const snap = st.history.items[idx];
-    try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
+    try self.loadDocumentInternal(snap.url, snap.html, snap.type, snap.csp_header);
     try self.flushPendingNavigation();
     return true;
 }

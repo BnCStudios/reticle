@@ -123,7 +123,7 @@ fn projectNodeRec(
     try out.nodes.append(aa, .{
         .kind = kind,
         .namespace = if (src.kind != .element or dom_runtime_mod.names.isHtml(src)) .html else .svg,
-        .tag = if (src.tag.len > 0) try aa.dupe(u8, src.tag) else "",
+        .tag = try std.mem.concat(aa, u8, &dom_runtime_mod.names.qualifiedParts(src)),
         .attrs = attrs,
         .text = if (src.text.len > 0) try aa.dupe(u8, src.text) else "",
         .shadow_mode = if (kind == .shadow_root) mapDomShadowMode(src.shadow_mode) else null,
@@ -252,7 +252,7 @@ pub fn serializeOuterHtmlAlloc(
 /// Null for HTML.
 fn namespaceUri(namespace: html_mod.Namespace) ?[]const u8 {
     return switch (namespace) {
-        .html => null,
+        .html, .other => null,
         .svg => dom_runtime_mod.names.svg,
         .mathml => dom_runtime_mod.names.mathml,
     };
@@ -261,9 +261,8 @@ fn namespaceUri(namespace: html_mod.Namespace) ?[]const u8 {
 /// An element with its attributes and nothing in it. `.parsed` is for what the parser of a document
 /// makes, where scripts run.
 pub fn createParsedElement(dom: *Dom, src: *const html_mod.tree.Node, by: enum { parsed, pasted }) !NodeId {
-    const id = if (namespaceUri(src.namespace)) |uri| try dom.createElementNs(uri, src.tag) else try dom.createElement(src.tag);
     // To the parser a colon is a letter as any other.
-    dom.getMut(id).?.prefix_len = 0;
+    const id = if (namespaceUri(src.namespace)) |uri| try dom_runtime_mod.names.createNamed(dom, uri, "", src.tag) else try dom.createElement(src.tag);
     if (by == .parsed) dom_runtime_mod.scripts.noteParsed(dom.getMut(id).?);
     try addParsedAttributes(dom, id, src.namespace, src.attrs);
     // They are there all at once, so none of them has corrected what another one said.

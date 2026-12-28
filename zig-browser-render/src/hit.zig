@@ -207,13 +207,13 @@ fn describe(page: *const page_mod.PageContext, hit: Hit) ?HitTarget {
     while (cur != html_mod.tree.none and cur < page.doc.nodes.items.len and depth < 256) : (depth += 1) {
         const n = page.doc.get(cur);
         if (n.kind == .element) {
-            if (href == null and std.mem.eql(u8, n.tag, "a")) {
+            if (href == null and (n.namespace == .html or n.namespace == .svg) and std.mem.eql(u8, n.tag, "a")) {
                 if (page.doc.getAttr(cur, "href")) |h| {
                     href = h;
                     interactive = true;
                 }
             }
-            if (control_name == null and isFormControl(n.tag)) {
+            if (control_name == null and isFormControl(n.htmlTag())) {
                 control_name = page.doc.getAttr(cur, "name");
                 control_type = page.doc.getAttr(cur, "type") orelse n.tag;
                 interactive = true;

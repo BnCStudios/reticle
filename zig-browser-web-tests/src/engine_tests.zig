@@ -41,10 +41,11 @@ const entries = [_]fixture_mod.Entry{
     .{ "css/waits.html", "<!doctype html><html class=reftest-wait>" },
     .{ "dom/waits-crash.html", "<!doctype html><html class='a test-wait'>" },
     .{ "dom/later-crash.html", "<!doctype html><html class=test-wait><script>setTimeout(function() { document.documentElement.className = ''; }, 500)</script>" },
-    .{ "dom/x.xhtml", "<html xmlns='http://www.w3.org/1999/xhtml'><head>" ++ start["<!doctype html>".len..] ++ "</head><body><script>check('a', true); check('b', true); finish()</script></body></html>" },
+    .{ "dom/x.xhtml", "<html xmlns='http://www.w3.org/1999/xhtml'><head><script src='/resources/testharness.js'/><script src='/resources/testharnessreport.js'/></head><body><script><![CDATA[ check('a', 1 < 2 && true); check('b', true); finish() ]]></script></body></html>" },
     .{ "css/two.html", "<!doctype html><style>div { height: 20px; width: 20px; background: green } div + div { width: 40px; background: blue }</style><div></div><div></div>" },
     .{ "css/two.xht", "<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'x'><html xmlns='http://www.w3.org/1999/xhtml'><head><title/><style type='text/css'><![CDATA[ div { height: 20px; width: 20px; background: green } div + div { width: 40px; background: blue } ]]></style></head><body><div/><div/></body></html>" },
     .{ "css/broken.xht", "<html xmlns='http://www.w3.org/1999/xhtml'><body style='background: red'><p></body></html>" },
+    .{ "css/waits.svg", "<svg xmlns='http://www.w3.org/2000/svg' class='reftest-wait'/>" },
     .{ "css/x.xht", "<html xmlns='http://www.w3.org/1999/xhtml'><body style='background: red'></body></html>" },
 };
 
@@ -116,20 +117,17 @@ test "a reference test compares pictures of finished pages" {
     try testing.expect(itself.outcome == .pass and !itself.blank);
     try testing.expectEqual(Outcome.timeout, (try run(arena, .{ .url = "/css/waits.html", .kind = .reftest, .references = &.{red} })).outcome);
     const by_xml = try run(arena, .{ .url = "/css/red.html", .kind = .reftest, .references = &.{.{ .url = "/css/x.xht", .relation = .match }} });
-    try testing.expect(by_xml.outcome == .pass and by_xml.as_html == null);
+    try testing.expect(by_xml.outcome == .pass and by_xml.blank);
     const two: web_tests.reference.Reference = .{ .url = "/css/two.xht", .relation = .match };
     const styled = try run(arena, .{ .url = "/css/two.html", .kind = .reftest, .references = &.{two} });
     try testing.expect(styled.outcome == .pass and !styled.blank);
     try testing.expectEqual(Outcome.fail, (try run(arena, .{ .url = "/css/box.html", .kind = .reftest, .references = &.{two} })).outcome);
-    const unreadable = try run(arena, .{ .url = "/css/red.html", .kind = .reftest, .references = &.{.{ .url = "/css/broken.xht", .relation = .match }} });
-    try testing.expectEqual(Outcome.fail, unreadable.outcome);
-    try testing.expectEqualStrings("page: NotWellFormed", unreadable.reason);
+    // It is red as well, but for the box with the error.
+    try testing.expectEqual(Outcome.fail, (try run(arena, .{ .url = "/css/red.html", .kind = .reftest, .references = &.{.{ .url = "/css/broken.xht", .relation = .match }} })).outcome);
     const broken = try run(arena, .{ .url = "/css/script.html", .kind = .reftest, .references = &.{red} });
     try testing.expect(broken.outcome == .fail and std.mem.startsWith(u8, broken.uncaught.?, "ReferenceError: "));
-    // The browser shows no XML documents, whatever HTML rules make of one.
-    const xml = try run(arena, .{ .url = "/css/x.xht", .kind = .reftest, .references = &.{red} });
-    try testing.expectEqual(Outcome.fail, xml.outcome);
-    try testing.expectEqual(Outcome.pass, xml.as_html.?);
+    try testing.expectEqual(Outcome.pass, (try run(arena, .{ .url = "/css/x.xht", .kind = .reftest, .references = &.{red} })).outcome);
+    try testing.expectEqual(Outcome.timeout, (try run(arena, .{ .url = "/css/waits.svg", .kind = .reftest, .references = &.{red} })).outcome);
 }
 
 test "a crash test lasts until the page no longer waits" {
@@ -141,19 +139,10 @@ test "a crash test lasts until the page no longer waits" {
     try testing.expectEqual(Outcome.pass, (try run(arena, .{ .url = "/dom/later-crash.html", .kind = .crashtest })).outcome);
 }
 
-test "what HTML rules make of an XML document counts for nothing" {
+test "an XHTML page runs its scripts" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const ours = try run(arena, .{ .url = "/dom/x.xhtml", .kind = .testharness });
-    try testing.expectEqual(Outcome.pass, ours.as_html.?);
-    var c: web_tests.compare.Comparison = .init(arena);
-    try c.add(ours, .{ .url = ours.url, .kind = .testharness, .outcome = .pass, .subtests = &.{ .{ .name = "a", .status = .pass }, .{ .name = "b", .status = .pass } } });
-    const area = for (c.areas) |area| {
-        if (std.mem.eql(u8, area.name, "dom")) break area;
-    } else unreachable;
-    try testing.expectEqual(0, area.zig.subtests_passed);
-    try testing.expectEqual(2, area.subtests);
-    try testing.expectEqual(2, c.losses.items.len);
-    try testing.expectEqualStrings("XML document", c.losses.items[0].cause);
+    const ours = try run(arena_state.allocator(), .{ .url = "/dom/x.xhtml", .kind = .testharness });
+    try testing.expectEqual(Outcome.pass, ours.outcome);
+    try testing.expectEqual(2, ours.subtests.len);
 }

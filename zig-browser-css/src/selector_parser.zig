@@ -5,6 +5,7 @@ const tokenizer = @import("tokenizer.zig");
 
 const SelectorError = selector.SelectorError;
 const ComplexSelector = selector.ComplexSelector;
+const Namespaces = selector.Namespaces;
 const SelectorPart = selector.SelectorPart;
 const Combinator = selector.Combinator;
 const CompoundSelector = selector.CompoundSelector;
@@ -16,16 +17,33 @@ const NthExpr = selector.NthExpr;
 
 const max_selector_parts: usize = 64;
 
+/// One that stands outside of a style sheet, where no prefix is declared.
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
-    return parseSelectorAtDepth(allocator, raw, 0, max_not_depth, false);
+    return parseSelectorWith(allocator, raw, max_not_depth, &.{});
 }
+
+pub fn parseSelectorWith(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8, namespaces: *const Namespaces) SelectorError!ComplexSelector {
+    return parseSelectorAtDepth(allocator, raw, 0, .{ .max_not_depth = max_not_depth, .namespaces = namespaces });
+}
+
+/// What does not change with the depth but for `in_has`.
+const Context = struct {
+    max_not_depth: u8,
+    namespaces: *const Namespaces,
+    in_has: bool = false,
+
+    fn inHas(self: Context) Context {
+        var out = self;
+        out.in_has = true;
+        return out;
+    }
+};
 
 fn parseSelectorAtDepth(
     allocator: std.mem.Allocator,
     raw: []const u8,
     depth: u8,
-    max_not_depth: u8,
-    in_has: bool,
+    context: Context,
 ) SelectorError!ComplexSelector {
     const trimmed = source_text.trimCss(raw);
     if (trimmed.len == 0) return error.InvalidSelector;
@@ -61,7 +79,7 @@ fn parseSelectorAtDepth(
         }
 
         if (parts.items.len >= max_selector_parts) return error.NestingLimitExceeded;
-        const compound = try parseCompound(allocator, trimmed, &i, depth, max_not_depth, in_has);
+        const compound = try parseCompound(allocator, trimmed, &i, depth, context);
         try parts.append(allocator, .{ .compound = compound, .combinator_after = null });
     }
 
@@ -74,10 +92,11 @@ fn parseCompound(
     s: []const u8,
     i: *usize,
     depth: u8,
-    max_not_depth: u8,
-    in_has: bool,
+    context: Context,
 ) SelectorError!CompoundSelector {
     var tag: ?[]const u8 = null;
+    // An argument is about elements of any namespace, unless it names a type.
+    var namespace: ?[]const u8 = if (depth == 0) context.namespaces.default else null;
     var universal = false;
     var ids: std.ArrayList([]const u8) = .empty;
     errdefer ids.deinit(allocator);
@@ -93,11 +112,18 @@ fn parseCompound(
         const c = s[i.*];
         if (tokenizer.isWhitespace(c) or c == '>' or c == '+' or c == '~' or c == ',' or c == ')') break;
 
-        if (c == '*') {
+        if (c == '*' or c == '|' or isSelectorIdentStart(c)) {
             if (consumed_any) return error.InvalidSelector;
-            universal = true;
+            namespace = if (readPrefix(s, i)) |prefix| try namespaceOf(prefix, context.namespaces) else context.namespaces.default;
+            if (i.* < s.len and s[i.*] == '*') {
+                universal = true;
+                i.* += 1;
+            } else {
+                const name = readIdent(s, i);
+                if (name.len == 0) return error.InvalidSelector;
+                tag = name;
+            }
             consumed_any = true;
-            i.* += 1;
         } else if (c == '#') {
             i.* += 1;
             const name = readIdent(s, i);
@@ -111,18 +137,12 @@ fn parseCompound(
             try classes.append(allocator, name);
             consumed_any = true;
         } else if (c == '[') {
-            const matcher = try parseAttrMatcher(s, i);
+            const matcher = try parseAttrMatcher(s, i, context.namespaces);
             try attrs.append(allocator, matcher);
             consumed_any = true;
         } else if (c == ':') {
-            const pseudo = try parsePseudoClass(allocator, s, i, depth, max_not_depth, in_has);
+            const pseudo = try parsePseudoClass(allocator, s, i, depth, context);
             try pseudos.append(allocator, pseudo);
-            consumed_any = true;
-        } else if (isSelectorIdentStart(c)) {
-            if (consumed_any) return error.InvalidSelector;
-            const name = readIdent(s, i);
-            if (name.len == 0) return error.InvalidSelector;
-            tag = name;
             consumed_any = true;
         } else {
             return error.InvalidSelector;
@@ -132,6 +152,7 @@ fn parseCompound(
     if (!consumed_any) return error.InvalidSelector;
     return .{
         .tag = tag,
+        .namespace = namespace,
         .universal = universal,
         .ids = try ids.toOwnedSlice(allocator),
         .classes = try classes.toOwnedSlice(allocator),
@@ -140,16 +161,36 @@ fn parseCompound(
     };
 }
 
-fn parseAttrMatcher(s: []const u8, i: *usize) SelectorError!AttrMatcher {
+/// The prefix before the name of an element or an attribute, `*` for any namespace. Null when
+/// there is none, which is not the same as an empty one.
+fn readPrefix(s: []const u8, i: *usize) ?[]const u8 {
+    const start = i.*;
+    var end = start;
+    if (end < s.len and s[end] == '*') end += 1 else _ = readIdent(s, &end);
+    // `[a|=b]` has no prefix.
+    if (end + 1 >= s.len or s[end] != '|' or (s[end + 1] != '*' and !isSelectorIdentStart(s[end + 1]))) return null;
+    i.* = end + 1;
+    return s[start..end];
+}
+
+fn namespaceOf(prefix: []const u8, namespaces: *const Namespaces) SelectorError!?[]const u8 {
+    if (std.mem.eql(u8, prefix, "*")) return null;
+    if (prefix.len == 0) return "";
+    return namespaces.prefixes.get(prefix) orelse error.UnknownPrefix;
+}
+
+fn parseAttrMatcher(s: []const u8, i: *usize, namespaces: *const Namespaces) SelectorError!AttrMatcher {
     i.* += 1;
     _ = skipWs(s, i);
+    // The default namespace is not for attributes.
+    const namespace: ?[]const u8 = if (readPrefix(s, i)) |prefix| try namespaceOf(prefix, namespaces) else "";
     const name = readIdent(s, i);
     if (name.len == 0) return error.InvalidSelector;
     _ = skipWs(s, i);
 
     if (i.* < s.len and s[i.*] == ']') {
         i.* += 1;
-        return .{ .name = name, .op = .exists };
+        return .{ .name = name, .namespace = namespace, .op = .exists };
     }
 
     const op: AttrOp = blk: {
@@ -206,6 +247,7 @@ fn parseAttrMatcher(s: []const u8, i: *usize) SelectorError!AttrMatcher {
     i.* += 1;
     return .{
         .name = name,
+        .namespace = namespace,
         .op = op,
         .value = value,
         .case_insensitive = case_insensitive,
@@ -217,8 +259,7 @@ fn parsePseudoClass(
     s: []const u8,
     i: *usize,
     depth: u8,
-    max_not_depth: u8,
-    in_has: bool,
+    context: Context,
 ) SelectorError!PseudoClass {
     i.* += 1;
     if (i.* < s.len and s[i.*] == ':') i.* += 1;
@@ -242,9 +283,9 @@ fn parsePseudoClass(
         const is_last = std.ascii.eqlIgnoreCase(name, "nth-last-child");
         const inner = try readParenContent(s, i);
         if (splitNthOf(inner)) |split| {
-            if (depth >= max_not_depth) return error.NestingLimitExceeded;
+            if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
             const expr = parseNthExpr(split.anb) orelse return error.InvalidSelector;
-            const of_sels = try parseStrictSelectorList(allocator, split.of_selector, depth + 1, max_not_depth, in_has);
+            const of_sels = try parseStrictSelectorList(allocator, split.of_selector, depth + 1, context);
             return if (is_last)
                 .{ .nth_last_child_of = .{ .expr = expr, .selectors = of_sels } }
             else
@@ -262,32 +303,32 @@ fn parsePseudoClass(
     }
 
     if (std.ascii.eqlIgnoreCase(name, "not")) {
-        if (depth >= max_not_depth) return error.NestingLimitExceeded;
+        if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
         const inner = try readParenContent(s, i);
-        const args = try parseStrictSelectorList(allocator, inner, depth + 1, max_not_depth, in_has);
+        const args = try parseStrictSelectorList(allocator, inner, depth + 1, context);
         return .{ .not_selector = args };
     }
 
     if (std.ascii.eqlIgnoreCase(name, "is")) {
-        if (depth >= max_not_depth) return error.NestingLimitExceeded;
+        if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
         const inner = try readParenContent(s, i);
-        const args = try parseForgivingSelectorList(allocator, inner, depth + 1, max_not_depth, in_has);
+        const args = try parseForgivingSelectorList(allocator, inner, depth + 1, context);
         return .{ .is_selector = args };
     }
 
     if (std.ascii.eqlIgnoreCase(name, "where")) {
-        if (depth >= max_not_depth) return error.NestingLimitExceeded;
+        if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
         const inner = try readParenContent(s, i);
-        const args = try parseForgivingSelectorList(allocator, inner, depth + 1, max_not_depth, in_has);
+        const args = try parseForgivingSelectorList(allocator, inner, depth + 1, context);
         return .{ .where_selector = args };
     }
 
     if (std.ascii.eqlIgnoreCase(name, "has")) {
         // Per CSS Selectors Level 4, nested `:has()` is disallowed.
-        if (in_has) return error.InvalidSelector;
-        if (depth >= max_not_depth) return error.NestingLimitExceeded;
+        if (context.in_has) return error.InvalidSelector;
+        if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
         const inner = try readParenContent(s, i);
-        const args = try parseRelativeSelectorList(allocator, inner, depth + 1, max_not_depth);
+        const args = try parseRelativeSelectorList(allocator, inner, depth + 1, context);
         return .{ .has_selector = args };
     }
 
@@ -354,8 +395,7 @@ fn parseStrictSelectorList(
     allocator: std.mem.Allocator,
     inner: []const u8,
     depth: u8,
-    max_not_depth: u8,
-    in_has: bool,
+    context: Context,
 ) SelectorError![]const ComplexSelector {
     const trimmed = source_text.trimCss(inner);
     if (trimmed.len == 0) return error.InvalidSelector;
@@ -408,7 +448,7 @@ fn parseStrictSelectorList(
         seg_start = pos + 1;
         if (item.len == 0) return error.InvalidSelector;
 
-        const parsed = try parseSelectorAtDepth(allocator, item, depth, max_not_depth, in_has);
+        const parsed = try parseSelectorAtDepth(allocator, item, depth, context);
         try args.append(allocator, parsed);
     }
 
@@ -420,8 +460,7 @@ fn parseForgivingSelectorList(
     allocator: std.mem.Allocator,
     inner: []const u8,
     depth: u8,
-    max_not_depth: u8,
-    in_has: bool,
+    context: Context,
 ) SelectorError![]const ComplexSelector {
     if (inner.len == 0) return error.InvalidSelector;
 
@@ -473,8 +512,8 @@ fn parseForgivingSelectorList(
         seg_start = pos + 1;
         if (item.len == 0) continue;
 
-        const parsed = parseSelectorAtDepth(allocator, item, depth, max_not_depth, in_has) catch |err| switch (err) {
-            error.InvalidSelector => continue,
+        const parsed = parseSelectorAtDepth(allocator, item, depth, context) catch |err| switch (err) {
+            error.InvalidSelector, error.UnknownPrefix => continue,
             error.NestingLimitExceeded, error.OutOfMemory => return err,
         };
         try args.append(allocator, parsed);
@@ -487,7 +526,7 @@ fn parseRelativeSelectorList(
     allocator: std.mem.Allocator,
     inner: []const u8,
     depth: u8,
-    max_not_depth: u8,
+    context: Context,
 ) SelectorError![]const RelativeSelector {
     const trimmed = source_text.trimCss(inner);
     if (trimmed.len == 0) return error.InvalidSelector;
@@ -553,7 +592,7 @@ fn parseRelativeSelectorList(
             if (rest.len == 0) return error.InvalidSelector;
         }
 
-        const parsed = try parseSelectorAtDepth(allocator, rest, depth, max_not_depth, true);
+        const parsed = try parseSelectorAtDepth(allocator, rest, depth, context.inHas());
         try args.append(allocator, .{
             .leading_combinator = leading,
             .selector = parsed,

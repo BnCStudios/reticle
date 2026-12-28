@@ -1,6 +1,7 @@
 const std = @import("std");
 const css_mod = @import("css");
 const dom = @import("dom.zig");
+const names = @import("names.zig");
 const node_mod = @import("node.zig");
 const NodeTable = @import("node_table.zig").NodeTable;
 const traversal = @import("traversal.zig");
@@ -243,8 +244,7 @@ fn describe(
 
         const attrs = try aa.alloc(css_mod.Attribute, node.attrs.items.len);
         for (node.attrs.items, 0..) |a, ai| {
-            // `[a]` is about attributes in no namespace.
-            attrs[ai] = .{ .name = if (a.namespace == null) a.name else "", .value = a.value };
+            attrs[ai] = .{ .name = a.localName(), .namespace = a.uri() orelse "", .value = a.value };
         }
 
         var cls_list: std.ArrayList([]const u8) = .empty;
@@ -282,6 +282,9 @@ fn describe(
 
         css_elems[eidx] = .{
             .tag = node.tag,
+            .namespace = names.namespaceOf(node) orelse "",
+            .has_exact_names = node.in_xml,
+            .is_document_element = self.isDocument(node.parent),
             .id = self.getAttribute(nid, "id"),
             .classes = try cls_list.toOwnedSlice(aa),
             .attrs = attrs,

@@ -118,7 +118,7 @@ pub const What = union(enum) {
         if (self == .child_nodes) return true;
         if (n.kind != .element) return false;
         switch (self) {
-            .tag => |tag| return eql(u8, tag.name, "*") or eql(u8, n.tag, if (dom_names.foldsCase(n)) tag.lower else tag.name),
+            .tag => |tag| return eql(u8, tag.name, "*") or dom_names.isQualifiedName(n, if (dom_names.foldsCase(n)) tag.lower else tag.name),
             .tag_ns => |tag| {
                 if (!eql(u8, tag.local, "*") and !eql(u8, tag.local, dom_names.localName(n))) return false;
                 const own = dom_names.namespaceOf(n) orelse return tag.namespace == null;

@@ -206,7 +206,7 @@ pub fn handleDomGetOuterHTML(
         try appendEscapedText(allocator, &html_out, n.text);
     } else if (n.kind == .element) {
         try html_out.append(allocator, '<');
-        try html_out.appendSlice(allocator, n.tag);
+        for (dom_runtime_mod.names.qualifiedParts(n)) |part| try html_out.appendSlice(allocator, part);
         for (n.attrs.items) |a| {
             try html_out.append(allocator, ' ');
             try html_out.appendSlice(allocator, a.name);
@@ -220,7 +220,7 @@ pub fn handleDomGetOuterHTML(
             defer allocator.free(inner);
             try html_out.appendSlice(allocator, inner);
             try html_out.appendSlice(allocator, "</");
-            try html_out.appendSlice(allocator, n.tag);
+            for (dom_runtime_mod.names.qualifiedParts(n)) |part| try html_out.appendSlice(allocator, part);
             try html_out.append(allocator, '>');
         }
     }

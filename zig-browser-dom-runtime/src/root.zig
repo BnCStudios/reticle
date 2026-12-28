@@ -19,6 +19,8 @@
 //! - class_list.zig: `classList`
 //! - text_content.zig: text of nodes
 //! - markup.zig: innerHTML and other HTML in and out
+//! - xml_documents.zig: documents from XML; xml_markup.zig: nodes as XML;
+//!   xml_stylesheet.zig: style sheets that processing instructions name
 //! - query.zig: lookup by id, tag, class and selector
 //! - focus.zig: focus, tab order and visibility for focus
 //! - mutation_notify.zig: which observers hear of a change
@@ -46,7 +48,11 @@ pub const session = @import("session.zig");
 pub const shadow = @import("shadow.zig");
 pub const dataset = @import("dataset.zig");
 pub const documents = @import("documents.zig");
+pub const frame_documents = @import("frame_documents.zig");
 pub const names = @import("names.zig");
+pub const xml_documents = @import("xml_documents.zig");
+pub const xml_markup = @import("xml_markup.zig");
+pub const xml_stylesheet = @import("xml_stylesheet.zig");
 pub const attributes = @import("attributes.zig");
 pub const scripts = @import("changed_scripts.zig");
 pub const files = @import("changed_files.zig");

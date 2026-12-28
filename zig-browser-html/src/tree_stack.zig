@@ -88,6 +88,7 @@ fn isScopeBoundary(node: *const Node, kind: ScopeKind) bool {
                     }
                     return false;
                 },
+                .other => return false,
                 .mathml => return foreign.isMathMlTextIntegrationPoint(.mathml, node.tag) or std.mem.eql(u8, node.tag, "annotation-xml"),
                 .svg => return std.mem.eql(u8, node.tag, "foreignObject") or
                     std.mem.eql(u8, node.tag, "desc") or

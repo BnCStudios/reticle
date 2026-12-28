@@ -164,7 +164,7 @@ fn serializeNode(
         .processing_instruction => for ([_][]const u8{ "<?", n.tag, " ", n.text, ">" }) |part| try out.appendSlice(allocator, part),
         .element => {
             try out.append(allocator, '<');
-            try out.appendSlice(allocator, n.tag);
+            for (names.qualifiedParts(n)) |part| try out.appendSlice(allocator, part);
             for (n.attrs.items) |a| {
                 try out.append(allocator, ' ');
                 const prefix, const rest = names.inMarkup(a);
@@ -185,7 +185,7 @@ fn serializeNode(
                     child = self.nodes.at(child).next_sibling;
                 }
                 try out.appendSlice(allocator, "</");
-                try out.appendSlice(allocator, n.tag);
+                for (names.qualifiedParts(n)) |part| try out.appendSlice(allocator, part);
                 try out.append(allocator, '>');
             }
         },

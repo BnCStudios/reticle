@@ -262,7 +262,7 @@ fn baseHref(self: *BrowserEngine, steps: *usize) ?[]const u8 {
     var id = if (doc.get(doc.head_id)) |head| head.first_child else return null;
     while (doc.get(id)) |node| : (id = node.next_sibling) {
         steps.* += 1;
-        if (node.kind == .element and std.mem.eql(u8, node.tag, "base")) if (doc.getAttribute(id, "href")) |href| return href;
+        if (node.kind == .element and dom_runtime_mod.names.isHtml(node) and std.mem.eql(u8, node.tag, "base")) if (doc.getAttribute(id, "href")) |href| return href;
     }
     return null;
 }
@@ -363,7 +363,7 @@ pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
     const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return;
     if (answer) |given| {
-        var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
+        var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign, .kind = load.kind };
         load.response = try admit(&hops, given, load.cors);
     }
     try if (load.response) |*response| tellEnd(window.state, load.id, load.kind, load.place, response) else tellFailure(window.state, load.id, load.kind, unknown_reason);
@@ -397,7 +397,7 @@ pub fn allowsRedirect(self: *BrowserEngine, id: u64, url: []const u8) !bool {
     const queue = &window.state.loads;
     const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return false;
-    var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
+    var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign, .kind = load.kind };
     defer load.is_foreign = hops.is_foreign;
     return hops.allows(url);
 }
@@ -410,8 +410,19 @@ const Hops = struct {
     rules: ?Rules,
     /// Whether any of the addresses belongs to another origin.
     is_foreign: bool,
+    kind: Kind,
+    /// The last address that the host asked about and may go to.
+    allowed: ?[]u8 = null,
+
+    fn deinit(self: *Hops) void {
+        if (self.allowed) |url| self.engine.state.allocator.free(url);
+        self.* = undefined;
+    }
 
     fn allows(self: *Hops, next: []const u8) !bool {
+        // Whether the other server lets the page know where it redirects to is in an answer that only the
+        // host sees. So a script that waits gets nothing from there, also where Chrome would go on.
+        if (self.kind == .request and self.is_foreign) return false;
         if (self.rules) |rules| if (rules.directive == .connect_src and try isMixed(&self.engine, next)) return false;
         if (!try csp_mod.allowsHop(&self.engine, self.rules, withoutFragment(self.url), next)) return false;
         if (!self.is_foreign) self.is_foreign = !try isOwn(&self.engine, next);
@@ -420,7 +431,12 @@ const Hops = struct {
 
     fn decide(ctx: *anyopaque, url: []const u8) anyerror!bool {
         const self: *Hops = @ptrCast(@alignCast(ctx));
-        return self.allows(url);
+        if (!try self.allows(url)) return false;
+        const allocator = self.engine.state.allocator;
+        const own = try allocator.dupe(u8, url);
+        if (self.allowed) |before| allocator.free(before);
+        self.allowed = own;
+        return true;
     }
 };
 
@@ -436,7 +452,7 @@ const Asked = union(enum) {
 fn admit(hops: *Hops, answer: Answer, cors: Cors) !?Response {
     const self = &hops.engine;
     if (answer.url) |url| {
-        if (!std.mem.eql(u8, withoutFragment(url), withoutFragment(hops.url)) and !try hops.allows(url)) return null;
+        if (!std.mem.eql(u8, withoutFragment(url), withoutFragment(hops.allowed orelse hops.url)) and !try hops.allows(url)) return null;
     }
     var response: Response = try .copy(self.state.allocator, hops.url, answer);
     errdefer response.deinit(self.state.allocator);
@@ -494,7 +510,8 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     }
     const loader = st.options.loader orelse return .failed;
     self.checkUrlAllowed(url) catch |err| return if (err == error.OutOfMemory) err else .failed;
-    var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url) };
+    var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url), .kind = wanted.kind };
+    defer hops.deinit();
     try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{
         .id = wanted.id,
         .place = wanted.place,

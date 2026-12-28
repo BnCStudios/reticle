@@ -75,6 +75,7 @@ pub fn addRouteWithHeaders(
             r.set_cookies = new_cookies;
             if (r.csp_header) |old_c| alloc.free(old_c);
             r.csp_header = new_csp;
+            r.content_type = .ofContentType(headers.content_type);
             return;
         }
     }
@@ -88,6 +89,7 @@ pub fn addRouteWithHeaders(
         .html = h_dup,
         .set_cookies = new_cookies,
         .csp_header = new_csp,
+        .content_type = .ofContentType(headers.content_type),
     });
 }
 
@@ -109,6 +111,7 @@ pub fn navigateMatchedRoute(self: *BrowserEngine, url: []const u8, route: *const
     try navigation_mod.openDocument(self, u_copy, h_copy, .{
         .set_cookies = ck_const,
         .content_security_policy = csp_copy,
+        .content_type = route.content_type.mime(),
     });
 }
 

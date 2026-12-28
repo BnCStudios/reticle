@@ -14,7 +14,7 @@ const Pair = struct {
         errdefer self.page.deinit();
         var parsed = try html.parse(testing.allocator, frame, self.page.limits.htmlLimits());
         defer parsed.deinit();
-        try self.page.openFrame(&self.frame, &parsed);
+        try self.page.openFrame(&self.frame, .{ .html = &parsed });
     }
 
     fn deinit(self: *Pair) void {
@@ -170,7 +170,7 @@ test "the texts of all documents count together" {
     var parsed = try html.parse(testing.allocator, "<p title=" ++ text ++ text ++ text ++ ">", .{});
     defer parsed.deinit();
     var more: rt.Dom = undefined;
-    try testing.expectError(error.TextLimitExceeded, both.page.openFrame(&more, &parsed));
+    try testing.expectError(error.TextLimitExceeded, both.page.openFrame(&more, .{ .html = &parsed }));
 }
 
 test "the nodes of all documents count together" {
@@ -182,14 +182,42 @@ test "the nodes of all documents count together" {
     var parsed = try html.parse(testing.allocator, "<p>", .{});
     defer parsed.deinit();
     var more: rt.Dom = undefined;
-    try testing.expectError(error.NodeLimitExceeded, both.page.openFrame(&more, &parsed));
+    try testing.expectError(error.NodeLimitExceeded, both.page.openFrame(&more, .{ .html = &parsed }));
     try testing.expect(both.page.freeUnkept() > 300);
-    try both.page.openFrame(&more, &parsed);
+    try both.page.openFrame(&more, .{ .html = &parsed });
+    more.deinit();
+}
+
+fn repeated(comptime part: []const u8, comptime count: usize) *const [part.len * count]u8 {
+    const parts: [count][part.len]u8 = comptime @splat(part[0..part.len].*);
+    return @ptrCast(&parts);
+}
+
+test "the document of a frame can be XML, within the limits of the page" {
+    var page: rt.Dom = try .loadHtml(testing.allocator, "<p>", .{ .max_nodes = 100, .max_text_bytes = 3000 });
+    defer page.deinit();
+    var frame: rt.Dom = undefined;
+    try page.openFrame(&frame, .{ .xml = .{ .type = .xhtml, .text = "<!DOCTYPE html [<!ENTITY e 'text'>]><html xmlns='http://www.w3.org/1999/xhtml'><head/><body><P id='a'>&e;</P></body></html>" } });
+    defer frame.deinit();
+    const a = frame.getElementById("a").?;
+    try testing.expectEqualStrings("P", frame.get(a).?.tag);
+    try expectDocument(&page, frame.root, &.{ a, frame.head_id, frame.body_id, frame.html_id });
+    try testing.expectEqual(.xhtml, rt.documents.typeOf(&page, frame.root));
+    try testing.expectEqual(.html, rt.documents.typeOf(&frame, page.root));
+    try testing.expect(page.expanded_bytes >= 4);
+
+    var more: rt.Dom = undefined;
+    try testing.expectError(error.NodeLimitExceeded, page.openFrame(&more, .{ .xml = .{ .type = .xml, .text = "<a>" ++ repeated("<b/>", 100) ++ "</a>" } }));
+    try testing.expectError(error.TextLimitExceeded, page.openFrame(&more, .{ .xml = .{ .type = .xml, .text = "<a b='" ++ repeated("x", 3000) ++ "'/>" } }));
+    const before = page.nodes.windows.count();
+    _ = page.freeUnkept();
+    try page.openFrame(&more, .{ .xml = .{ .type = .xml, .text = "" } });
+    try testing.expectEqual(before + 1, page.nodes.windows.count());
     more.deinit();
 }
 
 /// Whether it had the memory for the frame.
-fn openWithout(fail_index: usize) !bool {
+fn openWithout(fail_index: usize, is_xml: bool) !bool {
     var failing: testing.FailingAllocator = .init(testing.allocator, .{});
     var page: rt.Dom = try .loadHtml(failing.allocator(), "<p>", .{});
     defer page.deinit();
@@ -198,7 +226,8 @@ fn openWithout(fail_index: usize) !bool {
     var frame: rt.Dom = undefined;
     const before = page.nodes.count;
     failing.fail_index = failing.alloc_index + fail_index;
-    page.openFrame(&frame, &parsed) catch |err| {
+    const source: rt.frame_documents.Source = if (is_xml) .{ .xml = .{ .type = .xhtml, .text = "<?a b?><html xmlns='http://www.w3.org/1999/xhtml'><template><b/></template><script a='b'>text</script><i></html>" } } else .{ .html = &parsed };
+    page.openFrame(&frame, source) catch |err| {
         try testing.expectEqual(error.OutOfMemory, err);
         // What was made is nobody's.
         _ = page.freeUnkept();
@@ -211,7 +240,9 @@ fn openWithout(fail_index: usize) !bool {
 }
 
 test "a frame that finds no memory leaves the page as it was" {
-    var fail_index: usize = 0;
-    while (!try openWithout(fail_index)) fail_index += 1;
-    try testing.expect(fail_index > 5);
+    for ([_]bool{ false, true }) |is_xml| {
+        var fail_index: usize = 0;
+        while (!try openWithout(fail_index, is_xml)) fail_index += 1;
+        try testing.expect(fail_index > 5);
+    }
 }

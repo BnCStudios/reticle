@@ -176,7 +176,7 @@ pub fn handleDomGetOuterHTML(self: *DevToolsSession, req_id: ?i64, params: ?std.
         try html_out.appendSlice(self.allocator, n.text);
     } else if (n.kind == .element) {
         try html_out.append(self.allocator, '<');
-        try html_out.appendSlice(self.allocator, n.tag);
+        for (dom_rt.names.qualifiedParts(n)) |part| try html_out.appendSlice(self.allocator, part);
         for (n.attrs.items) |a| {
             try html_out.append(self.allocator, ' ');
             try html_out.appendSlice(self.allocator, a.name);
@@ -190,7 +190,7 @@ pub fn handleDomGetOuterHTML(self: *DevToolsSession, req_id: ?i64, params: ?std.
             defer self.allocator.free(inner);
             try html_out.appendSlice(self.allocator, inner);
             try html_out.appendSlice(self.allocator, "</");
-            try html_out.appendSlice(self.allocator, n.tag);
+            for (dom_rt.names.qualifiedParts(n)) |part| try html_out.appendSlice(self.allocator, part);
             try html_out.append(self.allocator, '>');
         }
     }

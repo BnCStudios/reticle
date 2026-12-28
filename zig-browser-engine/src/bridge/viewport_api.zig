@@ -131,6 +131,7 @@ fn scrollBy(it: *Call) !Value {
 
 /// Whether the document is in quirks mode, where the body stands for the viewport.
 pub fn isQuirky(doc: *const dom_runtime_mod.Dom) bool {
+    if (doc.typeOf(doc.root) != .html) return false;
     var cur = (doc.get(doc.root) orelse return true).first_child;
     while (doc.get(cur)) |node| : (cur = node.next_sibling) if (node.kind == .doctype) return false;
     return true;

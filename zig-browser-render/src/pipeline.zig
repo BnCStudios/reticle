@@ -27,6 +27,11 @@ pub fn buildPage(
     html: []const u8,
     options: RenderOptions,
 ) RenderError!PageContext {
+    try checkViewport(options);
+    return buildPageFrom(allocator, try html_mod.parse(allocator, html, .{}), options);
+}
+
+fn checkViewport(options: RenderOptions) RenderError!void {
     if (options.viewport_width == 0 or options.viewport_height == 0 or
         options.viewport_width > max_viewport_dim or options.viewport_height > max_viewport_dim)
     {
@@ -34,13 +39,21 @@ pub fn buildPage(
     }
     const vp_pixels: u64 = @as(u64, options.viewport_width) * @as(u64, options.viewport_height);
     if (vp_pixels > max_viewport_pixels) return error.InvalidViewport;
+}
 
+/// Takes `document` over, also when it fails. Its `html_id` may be any root element.
+pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, options: RenderOptions) RenderError!PageContext {
+    checkViewport(options) catch |err| {
+        var unused = document;
+        unused.deinit();
+        return err;
+    };
     const vp_w: f32 = @floatFromInt(options.viewport_width);
     const vp_h: f32 = @floatFromInt(options.viewport_height);
 
     var page = PageContext{
         .allocator = allocator,
-        .doc = try html_mod.parse(allocator, html, .{}),
+        .doc = document,
         .tree = layout_mod.LayoutTree.init(allocator, vp_w, vp_h),
         .display_list = layout_mod.DisplayList.init(allocator),
         .render_list = stacking.RenderDisplayList.init(allocator),
@@ -68,7 +81,7 @@ pub fn buildPage(
     }
     for (page.doc.nodes.items) |node| {
         if (!options.reads_style_elements) break;
-        if (node.kind != .element or !std.mem.eql(u8, node.tag, "style")) continue;
+        if (!std.mem.eql(u8, node.htmlTag(), "style")) continue;
         var buf: std.ArrayList(u8) = .empty;
         var child = node.first_child;
         while (child != html_mod.tree.none) {
@@ -104,8 +117,16 @@ pub fn buildPage(
         var classes_list: std.ArrayList([]const u8) = .empty;
         var state: css_mod.ElementState = .{};
 
+        const own_namespaces = page.doc.namespaces.get(dom_id);
         for (dn.attrs, 0..) |a, ai| {
             css_attrs[ai] = .{ .name = a.name, .value = a.value };
+            if (own_namespaces) |own| {
+                css_attrs[ai].namespace = own.attributes[ai];
+                if (own.attributes[ai].len > 0) {
+                    if (std.mem.indexOfScalar(u8, a.name, ':')) |colon| css_attrs[ai].name = a.name[colon + 1 ..];
+                    continue;
+                }
+            }
             if (std.mem.eql(u8, a.name, "id")) {
                 id_attr = a.value;
             } else if (std.mem.eql(u8, a.name, "class")) {
@@ -149,6 +170,14 @@ pub fn buildPage(
             .classes = classes_list.items,
             .attrs = css_attrs,
             .state = state,
+            .namespace = if (own_namespaces) |own| own.element else switch (dn.namespace) {
+                .html => css_mod.selector.html_namespace,
+                .svg => "http://www.w3.org/2000/svg",
+                .mathml => "http://www.w3.org/1998/Math/MathML",
+                .other => "",
+            },
+            .has_exact_names = page.doc.has_exact_names,
+            .is_document_element = dom_id == page.doc.html_id,
             .parent = parent_ei,
             .prev_sibling = prev_ei,
             .next_sibling = next_ei,

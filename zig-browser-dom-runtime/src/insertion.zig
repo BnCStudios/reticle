@@ -19,6 +19,7 @@ const validateInsertChildDepth = node_position.validateInsertChildDepth;
 const noteStyleChange = changed_styles.noteStyleChange;
 const noteInsertedStyles = changed_styles.noteInsertedStyles;
 const collectDirectChildren = text_content.collectDirectChildren;
+const removeAllChildren = text_content.removeAllChildren;
 const notifyChildList = mutation_notify.notifyChildList;
 const leave = frame_documents.leave;
 const otherView = frame_documents.otherView;
@@ -323,6 +324,36 @@ pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child:
     const removed_arr = [_]NodeId{old_child};
     try notifyChildList(self, parent_id, &added_arr, &removed_arr, anchor_prev, anchor_next);
     return old_child;
+}
+
+/// Puts what is in a fragment into the place of all children of a node, which is one change for those
+/// who observe it (DOM, "replace all").
+pub fn replaceContents(self: *Dom, parent_id: NodeId, frag_id: NodeId) DomError!void {
+    if (self.get(parent_id) == null or !(self.get(frag_id) orelse return error.InvalidNode).givesItsChildren()) return error.InvalidNode;
+    try validateFragmentTransfer(self, parent_id, frag_id);
+    var removed: std.ArrayList(NodeId) = .empty;
+    defer removed.deinit(self.allocator);
+    if (self.nodes.observers.items.len > 0) try collectDirectChildren(self, parent_id, &removed);
+    var added: std.ArrayList(NodeId) = .empty;
+    defer added.deinit(self.allocator);
+    try collectDirectChildren(self, frag_id, &added);
+    for (added.items) |id| try documents.adopt(self, id, documents.documentOf(self, parent_id));
+
+    removeAllChildren(self, parent_id);
+    for (added.items, 0..) |id, i| {
+        detach(self, id);
+        const n = self.getMut(id).?;
+        n.parent = parent_id;
+        n.prev_sibling = if (i == 0) none else added.items[i - 1];
+        if (i == 0) self.getMut(parent_id).?.first_child = id else self.getMut(added.items[i - 1]).?.next_sibling = id;
+        self.getMut(parent_id).?.last_child = id;
+    }
+    revalidateFocus(self);
+    self.markDirty();
+    noteStyleChange(self, parent_id);
+    for (added.items) |id| noteInsertedStyles(self, id);
+    try notifyChildList(self, frag_id, &.{}, added.items, none, none);
+    try notifyChildList(self, parent_id, added.items, removed.items, none, none);
 }
 
 pub fn removeChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!NodeId {

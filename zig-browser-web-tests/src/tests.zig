@@ -194,36 +194,6 @@ test "references resolve as in a document" {
     }
 }
 
-test "an XHTML page becomes HTML that means the same" {
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const start = "<html xmlns='http://www.w3.org/1999/xhtml'>";
-    const cases = [_][2][]const u8{
-        .{ "<style><![CDATA[a > b { x: '&amp;' }]]></style>", "<style>a > b { x: '&amp;' }</style>" },
-        .{ "<style>a &gt; b {}<!-- c {} --> d {}</style>", "<style>a > b {} d {}</style>" },
-        .{ "<script><![CDATA[f('</b>')]]></script>", "<script>f('</b>')</script>" },
-        .{ "<div a='>' /><script src='x'/>t", "<div a='>' ></div><script src='x'></script>t" },
-        .{ "<br/><img src=\"a/\"></img><hr />", "<br><img src=\"a/\"><hr >" },
-        .{ "<p >a&nbsp;<![CDATA[<b> & c]]></p\n>", "<p >a&nbsp;&lt;b&gt; &amp; c</p>" },
-        .{ "<pre>\na</pre>", "<pre>\n\na</pre>" },
-        .{ "<?php a?><!-- <b> -->", "" },
-    };
-    for (cases) |case| {
-        errdefer std.debug.print("in {s}\n", .{case[0]});
-        const page = try std.mem.concat(arena, u8, &.{ "\u{feff}<?xml version='1.0'?>\n<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'x'>\n", start, case[0], "</html>\n<!-- end -->" });
-        try testing.expectEqualStrings(try std.mem.concat(arena, u8, &.{ "<!doctype html>", start, case[1], "</html>" }), try web_tests.xhtml.toHtml(arena, page));
-    }
-    for ([_][]const u8{ "", "text", "<a>", "<a><b></a></b>", "<a/><b/>", "<a></a></a>", "<a>x", "<a b='", "<a b='<'/>", "<a/>x", "<a/><!DOCTYPE a>", "<a><![CDATA[x</a>", "<![CDATA[x]]><a/>", "<a><!-- </a>", "<style><b/></style>", "<script>f('</b>')</script>", "<>", "</a>", "< a/>" }) |bad| {
-        errdefer std.debug.print("in {s}\n", .{bad});
-        try testing.expectError(error.NotWellFormed, web_tests.xhtml.toHtml(arena, bad));
-    }
-    for ([_][]const u8{ "<?xml-stylesheet href='a.css'?><a/>", "<!DOCTYPE a [<!ENTITY b 'c'>]><a/>", "<h:a/>", "<style>&nbsp;</style>", "<script><![CDATA['</SCRIPT>']]></script>" }) |other| {
-        errdefer std.debug.print("in {s}\n", .{other});
-        try testing.expectError(error.UnsupportedXml, web_tests.xhtml.toHtml(arena, other));
-    }
-}
-
 test "fuzzy values are read in both forms and bound both ends" {
     const named = try reference.parseFuzzy("totalPixels=10-20; maxDifference=3");
     try testing.expectEqual(reference.Fuzzy{ .channel = .{ .min = 3, .max = 3 }, .pixels = .{ .min = 10, .max = 20 } }, named);
@@ -376,13 +346,12 @@ test "the comparison counts subtests of both, losses and causes" {
     try c.add(.{ .url = "/dom/e.html", .kind = .reftest, .outcome = .fail }, .{ .url = "/dom/e.html", .kind = .reftest, .outcome = .fail });
     try c.add(.{ .url = "/dom/f.html", .kind = .manual, .outcome = .unsupported }, .{ .url = "/dom/f.html", .kind = .manual, .outcome = .unsupported });
 
-    try c.add(.{ .url = "/dom/g.xht", .kind = .reftest, .outcome = .fail, .reason = "XML document", .as_html = .pass }, .{ .url = "/dom/g.xht", .kind = .reftest, .outcome = .fail });
+    try c.add(.{ .url = "/dom/g.xht", .kind = .reftest, .outcome = .fail, .reason = "XML document" }, .{ .url = "/dom/g.xht", .kind = .reftest, .outcome = .fail });
     try c.add(.{ .url = "/dom/h.html", .kind = .reftest, .outcome = .timeout, .reason = "the page still asks to wait", .uncaught = missing }, .{ .url = "/dom/h.html", .kind = .reftest, .outcome = .pass });
     const area = for (c.areas) |area| {
         if (std.mem.eql(u8, area.name, "dom")) break area;
     } else unreachable;
     try testing.expectEqual(11, area.files);
-    try testing.expectEqual(1, area.as_html);
     try testing.expectEqual(4 + 2 + 8, area.subtests);
     try testing.expectEqual(2 + 0 + 3, area.zig.subtests_passed);
     try testing.expectEqual(3 + 1 + 5, area.chrome.subtests_passed);
@@ -400,7 +369,7 @@ test "the comparison counts subtests of both, losses and causes" {
     var summary: std.Io.Writer.Allocating = .init(arena);
     try c.write(&summary.writer, 10);
     try testing.expect(std.mem.indexOf(u8, summary.written(), "\n3 of our 3 passes say little") != null);
-    try testing.expect(std.mem.indexOf(u8, summary.written(), " | 2 | 1 | 2 | 1 |\n") != null);
+    try testing.expect(std.mem.indexOf(u8, summary.written(), " | 2 | 1 | 2 |\n") != null);
     const ranked = try c.causes.ranked();
     try testing.expectEqualStrings("a.b is not a function", ranked[0].text);
     try testing.expectEqual(3, ranked[0].files);

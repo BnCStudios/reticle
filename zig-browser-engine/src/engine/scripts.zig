@@ -59,8 +59,15 @@ pub const DeferredList = struct {
 /// `executeDeferredScripts`.
 pub fn executeInlineScripts(self: *BrowserEngine) !void {
     const st = self.state;
-    const scripts = try st.dom.getElementsByTagName(st.allocator, "script");
-    defer st.allocator.free(scripts);
+    const named = try st.dom.getElementsByTagName(st.allocator, "script");
+    defer st.allocator.free(named);
+    // Others can have the name in a document of XML.
+    var count: usize = 0;
+    for (named) |id| if (dom_runtime_mod.scripts.isScript(st.dom.get(id).?)) {
+        named[count] = id;
+        count += 1;
+    };
+    const scripts = named[0..count];
     try st.loads.scripts.appendSlice(st.allocator, scripts);
     var places = try parser_places.Places.init(st.allocator, &st.dom, scripts);
     defer places.deinit(st.allocator);

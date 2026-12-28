@@ -6,10 +6,9 @@ const bridge_mod = @import("../bridge.zig");
 const dom_markup = @import("../dom_markup.zig");
 const failures_mod = @import("failures.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
-const documents_mod = @import("documents.zig");
-const dom_exception_mod = @import("dom_exception.zig");
 const host_fn_mod = @import("host_fn.zig");
 const strings_mod = @import("strings.zig");
+const xml = @import("xml.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
@@ -37,16 +36,16 @@ fn contentText(self: *Bridge, val: Value, property: ContentProperty) ![]const u8
     return (try self.js.inner.valueToString(val)).bytes;
 }
 
-/// There is no parser for XML yet, so in such a document markup is refused.
-pub fn needHtml(self: *Bridge, node_id: NodeId) !void {
-    if (!documents_mod.isXml(self.dom, self.dom.documentOf(node_id))) return;
-    return dom_exception_mod.throw(self, "NotSupportedError", "Markup of an XML document is not supported.");
-}
-
 fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: []const u8) !void {
-    if (property == .innerHTML) return replaceInside(self, node_id, text, false);
-    if (property == .outerHTML) try needHtml(self, node_id);
+    const is_xml = property != .textContent and xml.isUsedFor(self, node_id);
+    if (property == .innerHTML and !is_xml) return replaceInside(self, node_id, text, false);
     try self.leaveFocus(node_id, if (property == .outerHTML) .itself else .children);
+    if (is_xml) {
+        if (property == .innerHTML) return xml.replaceInside(self, node_id, text);
+        const parent = self.dom.get(self.dom.get(node_id).?.parent) orelse return;
+        if (parent.extendedKind() != .document) try xml.replace(self, node_id, text);
+        return;
+    }
     try self.js.inner.chargeElements(if (property == .textContent) text.len / 4 else parse_cost *| text.len);
     try forgive(self, if (property == .textContent)
         self.dom.setTextContent(node_id, text)
@@ -56,7 +55,6 @@ fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: [
 
 /// Puts what `text` says in the place of what is in a node.
 pub fn replaceInside(self: *Bridge, node_id: NodeId, text: []const u8, shadow_roots: bool) !void {
-    try needHtml(self, node_id);
     try self.leaveFocus(node_id, .children);
     try self.js.inner.chargeElements(parse_cost *| text.len);
     try forgive(self, dom_markup.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text, shadow_roots));
@@ -79,12 +77,12 @@ fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsSt
     const cached = entry.content.getPtr(property);
     if (cached.generation == self.dom.generation) return cached.text.js.?;
 
-    if (property != .textContent) try needHtml(self, node_id);
+    const is_xml = property != .textContent and xml.isUsedFor(self, node_id);
     const options: html_mod.SerializeOptions = .{ .scripting = !self.dom.isInert(node_id) };
     const text = switch (property) {
         .textContent => self.dom.getTextContent(self.allocator, node_id),
-        .innerHTML => dom_markup.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, options, &.{}),
-        .outerHTML => dom_markup.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, options),
+        .innerHTML => if (is_xml) xml.write(self, node_id, .inside) else dom_markup.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, options, &.{}),
+        .outerHTML => if (is_xml) xml.write(self, node_id, .itself) else dom_markup.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, options),
     } catch |err| if (isEngineFailure(err)) return self.failDispatch(err) else try self.allocator.dupe(u8, "");
     defer self.allocator.free(text);
     try self.js.inner.chargeElements(markup_cost *| text.len);

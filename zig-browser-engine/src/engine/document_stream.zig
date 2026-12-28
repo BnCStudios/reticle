@@ -1,10 +1,12 @@
 const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
 const dom_markup = @import("../dom_markup.zig");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
+const Type = dom_runtime_mod.documents.Type;
 
 /// Starts incremental HTML ingestion using `html_mod.StreamParser`.
 /// Call `stream.feed(chunk)` zero or more times, then `stream.finish()` to
@@ -27,11 +29,12 @@ pub fn beginStreamingNavigation(
     const csp_dup: ?[]u8 = if (headers.content_security_policy) |c| try st.allocator.dupe(u8, c) else null;
     errdefer if (csp_dup) |c| st.allocator.free(c);
 
-    var parser = try html_mod.StreamParser.init(st.allocator, .{});
-    errdefer parser.deinit();
+    const kind: Type = .ofContentType(headers.content_type);
+    const parser: ?html_mod.StreamParser = if (kind == .html) try .init(st.allocator, .{}) else null;
 
     return .{
         .engine = self,
+        .type = kind,
         .parser = parser,
         .url = u_dup,
         .csp_header = csp_dup,
@@ -63,7 +66,9 @@ pub fn navigateHtmlStreamedWithHeaders(
 /// Incremental HTML document ingestion handle backed by `html_mod.StreamParser`.
 pub const DocumentStream = struct {
     engine: *BrowserEngine,
-    parser: html_mod.StreamParser,
+    type: Type,
+    /// Null for XML, which is only parsed when all of it is there.
+    parser: ?html_mod.StreamParser,
     url: []u8,
     csp_header: ?[]u8 = null,
     raw_html: std.ArrayList(u8) = .empty,
@@ -72,7 +77,9 @@ pub const DocumentStream = struct {
 
     pub fn feed(self: *DocumentStream, chunk: []const u8) !void {
         if (self.finished) return error.StreamAlreadyFinished;
-        try self.parser.feed(chunk);
+        if (self.parser) |*parser| {
+            try parser.feed(chunk);
+        } else if (chunk.len > self.engine.state.options.limits.dom.max_html_bytes -| self.total_bytes) return error.InputTooLarge;
         try self.raw_html.appendSlice(self.engine.state.allocator, chunk);
         self.total_bytes += chunk.len;
     }
@@ -82,12 +89,8 @@ pub const DocumentStream = struct {
         const st = self.engine.state;
         const alloc = st.allocator;
 
-        var parsed = try self.parser.finish();
-        defer parsed.deinit();
-        self.finished = true;
-
         var dom_transferred = false;
-        var new_dom = try dom_markup.domFromParsedHtml(alloc, &parsed, st.options.limits.dom);
+        var new_dom = try self.makeDom();
         errdefer if (!dom_transferred) new_dom.deinit();
 
         try st.history.ensureUnusedCapacity(alloc, 1);
@@ -100,7 +103,7 @@ pub const DocumentStream = struct {
         errdefer if (!in_history) if (csp_snap) |c| alloc.free(c);
 
         dom_transferred = true;
-        st.writers.keepSource(alloc, self.raw_html.items) catch |err| {
+        if (self.type == .html) st.writers.keepSource(alloc, self.raw_html.items) catch |err| {
             new_dom.deinit();
             return err;
         };
@@ -123,6 +126,7 @@ pub const DocumentStream = struct {
             .url = u_snap,
             .html = h_snap,
             .csp_header = csp_snap,
+            .type = self.type,
             .doc_id = st.current_doc_id,
             .state_json = null,
         });
@@ -132,9 +136,22 @@ pub const DocumentStream = struct {
         try self.engine.flushPendingNavigation();
     }
 
+    fn makeDom(self: *DocumentStream) !dom_runtime_mod.Dom {
+        const st = self.engine.state;
+        const limits = st.options.limits.dom;
+        if (self.parser) |*parser| {
+            var parsed = try parser.finish();
+            defer parsed.deinit();
+            self.finished = true;
+            return dom_markup.domFromParsedHtml(st.allocator, &parsed, limits);
+        }
+        self.finished = true;
+        return .loadXml(st.allocator, self.raw_html.items, self.type, limits);
+    }
+
     pub fn deinit(self: *DocumentStream) void {
         const alloc = self.engine.state.allocator;
-        self.parser.deinit();
+        if (self.parser) |*parser| parser.deinit();
         self.raw_html.deinit(alloc);
         alloc.free(self.url);
         if (self.csp_header) |c| alloc.free(c);

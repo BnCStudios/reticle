@@ -1,3 +1,4 @@
+const std = @import("std");
 const js_mod = @import("js");
 const storage_mod = @import("storage");
 const dom_runtime_mod = @import("dom_runtime");
@@ -20,18 +21,24 @@ const collectCsp = csp_mod.collectCsp;
 pub fn loadDocumentInternal(
     self: *BrowserEngine,
     url: []const u8,
-    html: []const u8,
+    text: []const u8,
+    kind: dom_runtime_mod.documents.Type,
     csp_header: ?[]const u8,
 ) !void {
     const st = self.state;
-    const new_dom = try Dom.loadHtml(st.allocator, html, st.options.limits.dom);
-    st.writers.keepSource(st.allocator, html) catch |err| {
+    const new_dom = try parse(st.allocator, text, kind, st.options.limits.dom);
+    if (kind == .html) st.writers.keepSource(st.allocator, text) catch |err| {
         var unused = new_dom;
         unused.deinit();
         return err;
     };
     defer st.writers.dropSource(st.allocator);
-    try self.loadDocumentFromDom(url, new_dom, html.len, csp_header);
+    try self.loadDocumentFromDom(url, new_dom, text.len, csp_header);
+}
+
+/// The document of a page.
+pub fn parse(allocator: std.mem.Allocator, text: []const u8, kind: dom_runtime_mod.documents.Type, limits: dom_runtime_mod.Limits) !Dom {
+    return if (kind == .html) Dom.loadHtml(allocator, text, limits) else Dom.loadXml(allocator, text, kind, limits);
 }
 
 pub fn loadDocumentFromDom(
@@ -140,12 +147,13 @@ pub fn loadDocumentFromDom(
     }
 
     const was_told = lifecycle_mod.begin(self);
+    const mime = st.dom.typeOf(st.dom.root).mime();
     const doc_req_id = devtools_mod.document_request;
     const response = &st.devtools.response;
     if (!was_told) try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{ .id = doc_req_id, .document_url = st.current_url, .url = st.current_url, .kind = "Document" });
-    const no_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
+    const no_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = mime }};
     const headers: []const devtools_mod.NetworkHeader = if (response.all.len > 0) response.all else &no_headers;
-    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, response.status, response.status_text, "text/html", headers, "Document", .{});
+    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, response.status, response.status_text, mime, headers, "Document", .{});
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, raw_byte_len);
     try navigation_mod.commit(self);
 

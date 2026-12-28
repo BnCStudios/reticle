@@ -88,7 +88,7 @@ fn buildCssContext(self: *const DevToolsSession) !CssContext {
         const node = self.doc.nodes.at(nid);
         const attrs = try aa.alloc(css_mod.Attribute, node.attrs.items.len);
         for (node.attrs.items, 0..) |a, ai| {
-            attrs[ai] = .{ .name = a.name, .value = a.value };
+            attrs[ai] = .{ .name = a.localName(), .namespace = a.uri() orelse "", .value = a.value };
         }
         var cls: std.ArrayList([]const u8) = .empty;
         if (self.doc.getAttribute(nid, "class")) |raw_cls| {
@@ -114,6 +114,9 @@ fn buildCssContext(self: *const DevToolsSession) !CssContext {
         }
         css_elems[ei] = .{
             .tag = node.tag,
+            .namespace = dom_rt.names.namespaceOf(node) orelse "",
+            .has_exact_names = node.in_xml,
+            .is_document_element = self.doc.isDocument(node.parent),
             .id = self.doc.getAttribute(nid, "id"),
             .classes = cls.items,
             .attrs = attrs,

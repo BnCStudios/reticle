@@ -28,6 +28,7 @@ pub const Interface = enum {
     ShadowRoot,
     DOMImplementation,
     DOMParser,
+    XMLSerializer,
     NodeList,
     HTMLCollection,
     HTMLOptionsCollection,
@@ -232,7 +233,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .DOMParser, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto => null,
+            .EventTarget, .DOMImplementation, .DOMParser, .XMLSerializer, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto => null,
             .UIEvent, .AnimationEvent, .TransitionEvent, .ProgressEvent, .CloseEvent, .MessageEvent, .HashChangeEvent, .PageTransitionEvent, .PopStateEvent, .PromiseRejectionEvent, .SubmitEvent, .FormDataEvent, .ToggleEvent, .TrackEvent, .ErrorEvent, .StorageEvent, .CustomEvent, .BeforeUnloadEvent, .CommandEvent, .ClipboardEvent, .DeviceMotionEvent, .DeviceOrientationEvent => .Event,
             .MouseEvent, .KeyboardEvent, .FocusEvent, .InputEvent, .CompositionEvent, .TextEvent => .UIEvent,
             .WheelEvent, .PointerEvent, .DragEvent => .MouseEvent,

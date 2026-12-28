@@ -160,6 +160,23 @@ test "the document of the page has a type as the others have" {
     }
 }
 
+test "a prefix does not hide what an element is" {
+    var doc = try load("<body></body>");
+    defer doc.deinit();
+    const id = try doc.createElementNs(rt.names.html, "h:script");
+    const n = doc.get(id).?;
+    try testing.expect(rt.scripts.isScript(n));
+    try testing.expectEqualStrings("script", n.tag);
+    try testing.expect(rt.names.isQualifiedName(n, "h:script"));
+    for ([_][]const u8{ "script", "h:", "h:Script", "x:script", "hh:script", "h-script" }) |other| try testing.expect(!rt.names.isQualifiedName(n, other));
+    const parent = try doc.createElement("div");
+    try doc.appendChild(parent, id);
+    const text = try doc.getInnerHTML(testing.allocator, parent);
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings("<h:script></h:script>", text);
+    try testing.expectError(error.InvalidNode, doc.createElementNs(null, "h:"));
+}
+
 test "a node keeps its document, and nothing else does" {
     var doc = try load("<body></body>");
     defer doc.deinit();

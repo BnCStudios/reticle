@@ -16,6 +16,10 @@ const eql = std.ascii.eqlIgnoreCase;
 const monospace_scale: f32 = 13.0 / 16.0;
 
 /// What else than its declarations and its parent decides the style of an element.
+pub fn isRoot(element: selector.Element) bool {
+    return element.is_document_element or (element.parent == null and std.ascii.eqlIgnoreCase(element.tag, "html"));
+}
+
 pub const Role = enum(u8) {
     ordinary,
     root,
@@ -25,7 +29,7 @@ pub const Role = enum(u8) {
 
     pub fn of(elements: []const selector.Element, index: usize) Role {
         const element = elements[index];
-        if (element.parent == null and eql(element.tag, "html")) return .root;
+        if (isRoot(element)) return .root;
         return if (source_text.matchesAnyIgnoreCase(element.tag, &.{
             "br",  "wbr",   "meter", "progress", "canvas", "embed",    "object", "audio", "iframe",
             "img", "video", "frame", "frameset", "input",  "textarea", "select",

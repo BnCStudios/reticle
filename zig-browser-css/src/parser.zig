@@ -10,6 +10,7 @@ const keyframe_rules = @import("keyframe_rules.zig");
 const nesting = @import("nesting.zig");
 const declarations = @import("declarations.zig");
 const selector = @import("selector.zig");
+const rule_parser = @import("cssom/rule_parser.zig");
 const selector_parser = @import("selector_parser.zig");
 
 const Rule = stylesheet.Rule;
@@ -52,6 +53,17 @@ const ParseState = struct {
     selectors: usize = 0,
     next_anon_layer: u32 = 0,
     limits: Limits,
+    namespaces: selector.Namespaces = .{},
+    /// Whether a rule came that no `@namespace` can follow.
+    is_past_namespaces: bool = false,
+
+    /// A rule that is wrong or too late says nothing.
+    fn declareNamespace(self: *ParseState, text: []const u8) ParseError!void {
+        if (self.is_past_namespaces) return;
+        const rule = try rule_parser.parseRule(self.aa, text, .top, .{}) orelse return;
+        if (rule.head.kind != .namespace) return;
+        if (rule.head.name.len == 0) self.namespaces.default = rule.head.text else try self.namespaces.prefixes.put(self.aa, rule.head.name, rule.head.text);
+    }
 
     fn recordLayerPath(self: *ParseState, path: []const []const u8) ParseError!void {
         if (path.len == 0) return;
@@ -74,8 +86,10 @@ const ParseState = struct {
         const layer_copy = try self.aa.dupe([]const u8, self.active_layer.items);
         var parsed: std.ArrayList(selector.ComplexSelector) = .empty;
         for (selectors) |text| {
-            try parsed.append(self.aa, selector_parser.parseSelector(self.aa, text, self.limits.max_not_depth) catch |err| switch (err) {
+            try parsed.append(self.aa, selector_parser.parseSelectorWith(self.aa, text, self.limits.max_not_depth, &self.namespaces) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
+                // A selector that is wrong takes the whole rule with it.
+                error.UnknownPrefix => return,
                 else => continue,
             });
         }
@@ -137,6 +151,21 @@ fn parseBlock(
             },
             .whitespace, .comment, .semicolon => continue,
             .at_keyword => {
+                if (std.ascii.eqlIgnoreCase(t.text, "@namespace")) {
+                    const end = while (true) {
+                        const next = try tok.next();
+                        if (next.kind == .eof or next.kind == .semicolon) break next.start;
+                        if (next.kind != .lbrace) continue;
+                        try skipBalancedBlock(tok);
+                        break null;
+                    };
+                    if (end) |at| if (depth == 0) try state.declareNamespace(input[t.start..at]);
+                    continue;
+                }
+                const may_precede = [_][]const u8{ "@charset", "@import", "@layer" };
+                for (may_precede) |known| {
+                    if (std.ascii.eqlIgnoreCase(t.text, known)) break;
+                } else state.is_past_namespaces = true;
                 if (std.ascii.eqlIgnoreCase(t.text, "@media")) {
                     const prelude_start = tok.pos;
                     var brace_found = false;
@@ -209,6 +238,7 @@ fn parseBlock(
                     if (semi_found) {
                         try registerLayerStatement(state, prelude);
                     } else if (brace_found) {
+                        state.is_past_namespaces = true;
                         if (state.active_layer.items.len >= state.limits.max_layer_depth) {
                             try skipBalancedBlock(tok);
                             continue;
@@ -320,6 +350,7 @@ fn parseBlock(
                 }
             },
             else => {
+                state.is_past_namespaces = true;
                 const sel_start = t.start;
                 var sel_end = t.end;
                 var found_lbrace = false;

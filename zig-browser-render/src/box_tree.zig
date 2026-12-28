@@ -51,7 +51,10 @@ pub const BuildCtx = struct {
             else => return,
         }
 
-        if (isSkippedTag(dn.tag)) return;
+        const tag = dn.htmlTag();
+        // What belongs in an <svg> has no box outside of one.
+        const is_svg = dn.namespace == .svg and std.mem.eql(u8, dn.tag, "svg");
+        if (isSkippedTag(tag) or (dn.namespace == .svg and !is_svg)) return;
 
         const ei = self.dom_to_elem[dom_id] orelse return;
         const shared = self.computed[ei] orelse return;
@@ -73,13 +76,13 @@ pub const BuildCtx = struct {
         }
 
         // Inline <svg>: serialize subtree and rasterize via svg_mod.
-        if (std.mem.eql(u8, dn.tag, "svg")) {
+        if (is_svg) {
             try self.buildSvgElement(dom_id, parent_layout, style, extra, &shared.style);
             return;
         }
 
         // Replaced <img>: decode from data: URI or preloaded resource map.
-        if (std.mem.eql(u8, dn.tag, "img")) {
+        if (std.mem.eql(u8, tag, "img")) {
             try self.buildImgElement(dom_id, parent_layout, style, extra, &shared.style);
             return;
         }
@@ -91,18 +94,18 @@ pub const BuildCtx = struct {
             return self.addReplaced(dom_id, parent_layout, 0, natural, replaced, extra);
         }
 
-        if (std.mem.eql(u8, dn.tag, "input")) {
+        if (std.mem.eql(u8, tag, "input")) {
             const kind = self.page.doc.getAttr(dom_id, "type") orelse "";
             if (std.ascii.eqlIgnoreCase(kind, "checkbox") or std.ascii.eqlIgnoreCase(kind, "radio")) {
                 drawToggle(&style, &extra);
             }
         }
 
-        const is_interactive = std.mem.eql(u8, dn.tag, "a") or
-            std.mem.eql(u8, dn.tag, "input") or
-            std.mem.eql(u8, dn.tag, "button") or
-            std.mem.eql(u8, dn.tag, "select") or
-            std.mem.eql(u8, dn.tag, "textarea") or
+        const is_interactive = std.mem.eql(u8, tag, "a") or
+            std.mem.eql(u8, tag, "input") or
+            std.mem.eql(u8, tag, "button") or
+            std.mem.eql(u8, tag, "select") or
+            std.mem.eql(u8, tag, "textarea") or
             self.page.doc.hasAttr(dom_id, "onclick") or
             self.page.doc.hasAttr(dom_id, "tabindex");
 
@@ -114,20 +117,20 @@ pub const BuildCtx = struct {
         if (text_field.isTextField(&self.page.doc, dom_id)) return text_field.build(self.page, dom_id, lid, style, extra, &shared.style);
 
         // The buttons among the inputs carry their label in the value attribute.
-        if (std.mem.eql(u8, dn.tag, "input")) {
+        if (std.mem.eql(u8, tag, "input")) {
             const label = self.page.doc.getAttr(dom_id, "value") orelse "";
             if (label.len > 0) try self.addText(dom_id, lid, label, textStyle(style), extra);
             return;
         }
         // What is in these is for browsers that do not know them.
-        if (std.mem.eql(u8, dn.tag, "progress") or std.mem.eql(u8, dn.tag, "meter")) return;
-        if (std.mem.eql(u8, dn.tag, "br") or std.mem.eql(u8, dn.tag, "wbr")) {
+        if (std.mem.eql(u8, tag, "progress") or std.mem.eql(u8, tag, "meter")) return;
+        if (std.mem.eql(u8, tag, "br") or std.mem.eql(u8, tag, "wbr")) {
             // Chrome gives them the font and line height of the text around
             // them, and lets a line end at <wbr> whatever white-space says.
             var ts = textStyle(parent_style);
             ts.white_space = .pre_line;
             ts.clear = style.clear;
-            return self.addText(dom_id, lid, if (dn.tag.len == 2) "\n" else layout_mod.zero_width_space, ts, extra);
+            return self.addText(dom_id, lid, if (tag.len == 2) "\n" else layout_mod.zero_width_space, ts, extra);
         }
 
         try self.buildChildren(dom_id, lid, style, extra, depth);
@@ -164,10 +167,10 @@ pub const BuildCtx = struct {
         }
         try self.page.tree.reserveChildren(layout, count);
         // A closed <details> only shows its first <summary>.
-        const closed = std.mem.eql(u8, doc.get(dom_id).tag, "details") and !doc.hasAttr(dom_id, "open");
+        const closed = std.mem.eql(u8, doc.get(dom_id).htmlTag(), "details") and !doc.hasAttr(dom_id, "open");
         var child = doc.get(dom_id).first_child;
         while (child != html_mod.tree.none) : (child = self.page.doc.get(child).next_sibling) {
-            if (closed and !std.mem.eql(u8, self.page.doc.get(child).tag, "summary")) continue;
+            if (closed and !std.mem.eql(u8, self.page.doc.get(child).htmlTag(), "summary")) continue;
             try self.buildSubtree(child, layout, style, extra, depth + 1);
             if (closed) return;
         }

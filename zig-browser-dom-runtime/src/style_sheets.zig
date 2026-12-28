@@ -1,10 +1,12 @@
-//! The style sheet of each `<style>` and `<link>`: which text counts and for which media. It is the
+//! The style sheet of each `<style>`, `<link>` and `<?xml-stylesheet?>`: which text counts and for which media. It is the
 //! text of the element or of the file that was loaded for it, until script changes the rules.
 
 const std = @import("std");
 const dom = @import("dom.zig");
+const names = @import("names.zig");
 const node_mod = @import("node.zig");
 const text_limit = @import("text_limit.zig");
+const xml_stylesheet = @import("xml_stylesheet.zig");
 
 const Allocator = std.mem.Allocator;
 const Dom = dom.Dom;
@@ -46,8 +48,9 @@ pub const Sheet = struct {
 /// Whether the element has a style sheet when it is in a document.
 pub fn hasSheet(self: *const Dom, id: NodeId) bool {
     const n = self.get(id) orelse return false;
+    if (n.kind == .processing_instruction) return if (n.sheet) |sheet| sheet.linked != null else false;
     if (n.kind != .element) return false;
-    if (std.mem.eql(u8, n.tag, "style")) {
+    if (std.mem.eql(u8, n.tag, "style") and (names.isHtml(n) or std.mem.eql(u8, n.namespace, names.svg))) {
         const kind = self.getAttribute(id, "type") orelse "";
         return kind.len == 0 or std.ascii.eqlIgnoreCase(kind, "text/css");
     }
@@ -73,7 +76,26 @@ pub fn sheetVersion(self: *const Dom, id: NodeId) [2]u32 {
 pub fn sheetMedia(self: *const Dom, id: NodeId) []const u8 {
     const n = self.get(id) orelse return "";
     if (n.sheet) |sheet| if (sheet.media) |text| return text;
-    return self.getAttribute(id, "media") orelse "";
+    return written(self, id, "media");
+}
+
+fn written(self: *const Dom, id: NodeId, name: []const u8) []const u8 {
+    const n = self.get(id) orelse return "";
+    return (if (n.kind == .processing_instruction) xml_stylesheet.attribute(n, name) else self.getAttribute(id, name)) orelse "";
+}
+
+pub fn sheetTitle(self: *const Dom, id: NodeId) []const u8 {
+    return written(self, id, "title");
+}
+
+/// Whether the sheet only counts when somebody chooses its title.
+pub fn isAlternateSheet(self: *const Dom, id: NodeId) bool {
+    const n = self.get(id) orelse return false;
+    if (n.kind == .processing_instruction) return std.mem.eql(u8, written(self, id, "alternate"), "yes");
+    if (!std.mem.eql(u8, n.tag, "link")) return false;
+    var words = std.mem.tokenizeAny(u8, self.getAttribute(id, "rel") orelse "", " \t\r\n\x0c");
+    while (words.next()) |word| if (std.ascii.eqlIgnoreCase(word, "alternate")) return true;
+    return false;
 }
 
 pub fn isSheetDisabled(self: *const Dom, id: NodeId) bool {

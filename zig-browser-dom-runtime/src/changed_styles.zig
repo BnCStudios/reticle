@@ -6,6 +6,7 @@ const node_mod = @import("node.zig");
 const NodeTable = @import("node_table.zig").NodeTable;
 const otherView = @import("frame_documents.zig").otherView;
 const style_sheets = @import("style_sheets.zig");
+const xml_stylesheet = @import("xml_stylesheet.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -37,7 +38,7 @@ pub fn dropChangedStyle(self: *Dom) void {
 
 /// Whether a change of the node can matter to anything here. Most nodes that move are none of these.
 fn isWatched(n: *const node_mod.Node) bool {
-    if (n.kind != .element) return false;
+    if (n.kind != .element) return xml_stylesheet.isInstruction(n);
     return switch (n.tag.len) {
         3 => std.mem.eql(u8, n.tag, "img"),
         4 => std.mem.eql(u8, n.tag, "link") or std.mem.eql(u8, n.tag, "meta"),

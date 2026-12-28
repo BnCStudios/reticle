@@ -411,3 +411,113 @@ test "rules of every kind of selector reach the element that they match" {
         try testing.expectEqual(case[1], style.get("width") != null);
     }
 }
+
+test "selectors: letter case counts in the names of an XML document" {
+    const Case = struct { sel: []const u8, in_html: bool, in_xml: bool };
+    const cases = [_]Case{
+        .{ .sel = "Item", .in_html = true, .in_xml = true },
+        .{ .sel = "item", .in_html = true, .in_xml = false },
+        .{ .sel = "[Size]", .in_html = true, .in_xml = true },
+        .{ .sel = "[size]", .in_html = true, .in_xml = false },
+        .{ .sel = "Item:first-of-type", .in_html = false, .in_xml = true },
+        .{ .sel = "Item:only-of-type", .in_html = false, .in_xml = true },
+    };
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    for (cases) |c| {
+        const parsed = try css.selector.parseSelector(arena.allocator(), c.sel, 4);
+        for ([_]bool{ false, true }, [_]bool{ c.in_html, c.in_xml }) |is_xml, expected| {
+            const elems = [_]css.Element{
+                .{ .tag = "list", .has_exact_names = is_xml },
+                .{ .tag = "item", .has_exact_names = is_xml, .parent = 0, .next_sibling = 2 },
+                .{ .tag = "Item", .has_exact_names = is_xml, .attrs = &.{.{ .name = "Size", .value = "1" }}, .parent = 0, .prev_sibling = 1 },
+            };
+            try testing.expectEqual(expected, css.selector.matches(parsed, &elems, 2));
+        }
+    }
+}
+
+test "selectors: elements of HTML and of another namespace are of different types" {
+    const elems = [_]css.Element{
+        .{ .tag = "div" },
+        .{ .tag = "a", .namespace = "urn:x", .parent = 0, .next_sibling = 2 },
+        .{ .tag = "a", .parent = 0, .prev_sibling = 1 },
+    };
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const parsed = try css.selector.parseSelector(arena.allocator(), "a:only-of-type", 4);
+    for (1..3) |i| try testing.expect(css.selector.matches(parsed, &elems, i));
+}
+
+test "selectors: namespaces of elements and attributes" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const elems = [_]css.Element{
+        .{ .tag = "e", .attrs = &.{.{ .name = "k", .value = "1" }} },
+        .{ .tag = "e", .namespace = "urn:p", .attrs = &.{ .{ .name = "k", .namespace = "urn:q", .value = "2" }, .{ .name = "k", .namespace = "urn:p", .value = "3" } } },
+        .{ .tag = "e", .namespace = "" },
+    };
+    const Case = struct { sel: []const u8, with_default: bool = false, expected: ?[3]u1 };
+    for ([_]Case{
+        .{ .sel = "e", .expected = .{ 1, 1, 1 } },
+        .{ .sel = "p|e", .expected = .{ 0, 1, 0 } },
+        .{ .sel = "p|*", .expected = .{ 0, 1, 0 } },
+        .{ .sel = "*|e", .with_default = true, .expected = .{ 1, 1, 1 } },
+        .{ .sel = "|e", .expected = .{ 0, 0, 1 } },
+        .{ .sel = "|*", .expected = .{ 0, 0, 1 } },
+        .{ .sel = "e", .with_default = true, .expected = .{ 0, 1, 0 } },
+        .{ .sel = "*", .with_default = true, .expected = .{ 0, 1, 0 } },
+        .{ .sel = ":not(b)", .with_default = true, .expected = .{ 0, 1, 0 } },
+        .{ .sel = "*|*:not(e)", .with_default = true, .expected = .{ 1, 0, 1 } },
+        .{ .sel = "*|*:not([k])", .with_default = true, .expected = .{ 0, 1, 1 } },
+        .{ .sel = "[k]", .expected = .{ 1, 0, 0 } },
+        .{ .sel = "[|k]", .expected = .{ 1, 0, 0 } },
+        .{ .sel = "[*|k]", .expected = .{ 1, 1, 0 } },
+        .{ .sel = "[*|k='3']", .expected = .{ 0, 1, 0 } },
+        .{ .sel = "[p|k|='3']", .expected = .{ 0, 1, 0 } },
+        .{ .sel = "[p|k='2']", .expected = .{ 0, 0, 0 } },
+        .{ .sel = "[k|='1']", .expected = .{ 1, 0, 0 } },
+        .{ .sel = ":is(z|e, p|e)", .expected = .{ 0, 1, 0 } },
+        .{ .sel = "z|e", .expected = null },
+        .{ .sel = "[z|k]", .expected = null },
+        .{ .sel = ":not(z|e)", .expected = null },
+        .{ .sel = "p|", .expected = null },
+        .{ .sel = "p||e", .expected = null },
+        .{ .sel = "a p|e|f", .expected = null },
+        .{ .sel = "|", .expected = null },
+    }) |case| {
+        errdefer std.debug.print("in {s}\n", .{case.sel});
+        var namespaces: css.selector.Namespaces = .{ .default = if (case.with_default) "urn:p" else null };
+        try namespaces.prefixes.put(a, "p", "urn:p");
+        const parsed = css.selector.parseSelectorWith(a, case.sel, 4, &namespaces) catch |err| {
+            try testing.expect(err == error.InvalidSelector or err == error.UnknownPrefix);
+            try testing.expectEqual(null, case.expected);
+            continue;
+        };
+        for (0..3) |i| try testing.expectEqual(case.expected.?[i] == 1, css.selector.matches(parsed, &elems, i));
+    }
+}
+
+test "@namespace counts at the start of a style sheet" {
+    const elements = [_]css.Element{.{ .tag = "e", .namespace = "urn:p" }};
+    for ([_]struct { []const u8, bool }{
+        .{ "@namespace p 'urn:p'; p|e { color: red }", true },
+        .{ "@charset 'x'; @import 'y'; @layer z; @NAMESPACE p url(urn:p); p|e { color: red }", true },
+        .{ "@namespace p 'urn:x'; @namespace p 'urn:p'; p|e { color: red }", true },
+        .{ "@namespace P 'urn:p'; p|e { color: red }", false },
+        .{ "a {} @namespace p 'urn:p'; p|e { color: red }", false },
+        .{ "@media all {} @namespace p 'urn:p'; p|e { color: red }", false },
+        .{ "@namespace p {} @namespace p 'urn:p' x; p|e { color: red }", false },
+        .{ "@namespace p 'urn:p'; e, z|e { color: red }", false },
+        .{ "@namespace 'urn:x'; e { color: red }", false },
+        .{ "@namespace 'urn:p'; e { color: red }", true },
+    }) |case| {
+        errdefer std.debug.print("in {s}\n", .{case[0]});
+        var cache = css.StyleCache.init(testing.allocator);
+        defer cache.deinit();
+        const set = try cache.begin(&.{.{ .text = case[0] }}, .{}, .{});
+        const style = &(try set.styleOf(&elements, 0, null, null, null)).style;
+        try testing.expectEqual(case[1], style.get("color") != null);
+    }
+}

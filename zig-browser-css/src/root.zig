@@ -64,6 +64,9 @@ pub const parser = struct {
 
 pub const selector = struct {
     pub const parseSelector = selector_parser.parseSelector;
+    pub const parseSelectorWith = selector_parser.parseSelectorWith;
+    pub const Namespaces = selector_mod.Namespaces;
+    pub const html_namespace = selector_mod.html_namespace;
     pub const parseNthExpr = selector_parser.parseNthExpr;
     pub const numberSiblings = selector_mod.numberSiblings;
     pub const matches = selector_match.matches;

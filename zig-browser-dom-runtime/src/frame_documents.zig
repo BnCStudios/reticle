@@ -10,19 +10,33 @@ const html_mod = @import("html");
 const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const xml_documents = @import("xml_documents.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
 const none = node_mod.none;
 
-/// Makes the document of a frame from `parsed` at `place`, where it stays until `closeFrame`. `self`
+/// What the document of a frame is made from.
+pub const Source = union(enum) {
+    html: *const html_mod.Document,
+    /// The type is not HTML.
+    xml: struct { type: documents.Type, text: []const u8 },
+};
+
+/// Makes the document of a frame from `source` at `place`, where it stays until `closeFrame`. `self`
 /// is that of the page, which may not move from now on either.
-pub fn openFrame(self: *Dom, place: *Dom, parsed: *const html_mod.Document) !void {
+pub fn openFrame(self: *Dom, place: *Dom, source: Source) !void {
     const nodes = self.nodes;
     if (nodes.windows_made == node_mod.window - node_mod.first_window) return error.NodeLimitExceeded;
     try nodes.windows.ensureUnusedCapacity(self.allocator, 2);
     var made: Dom = .{ .allocator = self.allocator, .limits = self.limits, .nodes = nodes, .has_nodes = false, .window_id = node_mod.window - 1 - nodes.windows_made };
-    try made.takeParsed(parsed);
+    switch (source) {
+        .html => |parsed| try made.takeParsed(parsed),
+        .xml => |given| {
+            defer self.expanded_bytes +|= made.expanded_bytes;
+            try xml_documents.take(&made, given.text, given.type);
+        },
+    }
     const root = nodes.at(made.root);
     if (root.facts == null) {
         root.facts = try self.allocator.create(documents.Facts);

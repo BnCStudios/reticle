@@ -133,7 +133,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
         cloned.namespace = try self.allocator.dupe(u8, src_snapshot.namespace);
     }
     cloned.has_no_namespace = src_snapshot.has_no_namespace;
-    cloned.prefix_len = src_snapshot.prefix_len;
+    if (src_snapshot.rare.get(.prefix)) |prefix| try cloned.rare.set(self.allocator, .prefix, prefix);
     cloned.script.is_started = src_snapshot.script.is_started;
     if (src_snapshot.rare.get(.nonce)) |nonce| try cloned.rare.set(self.allocator, .nonce, nonce);
     if (src_snapshot.text.len > 0) {

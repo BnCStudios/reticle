@@ -44,6 +44,14 @@ pub const Type = enum {
             .text_xml => "text/xml",
         };
     }
+
+    /// What a page with this `Content-Type` is. Nobody looks at its text to find out.
+    pub fn ofContentType(header: ?[]const u8) Type {
+        const text = header orelse return .html;
+        const essence = std.mem.trim(u8, text[0 .. std.mem.indexOfScalar(u8, text, ';') orelse text.len], " \t\r\n\x0c");
+        for (std.enums.values(Type)) |known| if (std.ascii.eqlIgnoreCase(essence, known.mime())) return known;
+        return if (std.ascii.endsWithIgnoreCase(essence, "+xml")) .xml else .html;
+    }
 };
 
 /// What a document that is not the page's knows of itself.

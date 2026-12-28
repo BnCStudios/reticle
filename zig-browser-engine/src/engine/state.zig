@@ -24,6 +24,7 @@ const HistorySnapshot = struct {
     url: []u8,
     html: []u8,
     csp_header: ?[]u8 = null,
+    type: dom_runtime_mod.documents.Type = .html,
     doc_id: u64 = 0,
     state_json: ?[]u8 = null,
     /// Scroll position when this entry was left, to return to.
@@ -42,6 +43,7 @@ pub const RouteEntry = struct {
     html: []u8,
     set_cookies: [][]u8 = &.{},
     csp_header: ?[]u8 = null,
+    content_type: dom_runtime_mod.documents.Type = .html,
 
     pub fn deinit(self: *RouteEntry, allocator: std.mem.Allocator) void {
         allocator.free(self.url);

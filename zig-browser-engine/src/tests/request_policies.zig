@@ -169,6 +169,9 @@ test "an answer has to have room" {
 const Loader = struct {
     engine: ?*BrowserEngine = null,
     later: std.ArrayList(u64) = .empty,
+    /// Where an address that ends in `/way` leads to, one after the other.
+    way: []const []const u8 = &.{},
+    way_headers: []const engine_mod.FetchHeader = shared("*", &.{}),
 
     fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
         const self: *Loader = @ptrCast(@alignCast(ctx.?));
@@ -181,6 +184,10 @@ const Loader = struct {
             // Everything else of the page is ready by now.
             for (self.later.items) |id| try self.engine.?.finishLoad(id, .{ .body = "log.push('script')" });
             return .{ .answer = .{ .body = "waited" } };
+        }
+        if (std.mem.endsWith(u8, request.url, "/way")) {
+            if (std.mem.indexOf(u8, request.url, "/tells/") == null) for (self.way) |to| if (!try request.redirects.allows(to)) return .failed;
+            return .{ .answer = .{ .url = self.way[self.way.len - 1], .body = "followed", .headers = self.way_headers } };
         }
         if (std.mem.endsWith(u8, request.url, "/plain")) return self.follow(request, "http://plain.test/", cors);
         if (std.mem.endsWith(u8, request.url, "/other")) return self.follow(request, "https://other.test/", cors);
@@ -220,6 +227,34 @@ test "a page that waits for an answer gets no more than one that does not" {
     var strict = try loader.open("<meta http-equiv=Content-Security-Policy content=\"connect-src 'self'\">");
     defer strict.deinit();
     try expectJs(&strict, "[get('/a'), get('/asks/other'), get('/tells/other'), get('https://other.test/other')].join()", "secret,NetworkError0,NetworkError0,NetworkError0");
+}
+
+test "a page that waits does not learn where a foreign server redirects to" {
+    var loader: Loader = .{};
+    var engine = try loader.open("");
+    defer engine.deinit();
+    const own = "https://site.example/b";
+    const get = "get('/way', (x) => { x.onload = () => log.push(x.responseURL) })";
+    for ([_]struct { []const u8, []const []const u8, []const u8 }{
+        .{ get, &.{own}, "followed" },
+        .{ get, &.{"https://a.test/"}, "followed" },
+        .{ get, &.{ own, "https://a.test/#part" }, "followed" },
+        .{ get, &.{ "https://a.test/", "https://b.test/?token" }, "NetworkError0" },
+        .{ get, &.{ "https://a.test/", own }, "NetworkError0" },
+        .{ "get('https://a.test/way')", &.{"https://b.test/?token"}, "NetworkError0" },
+        .{ "get('https://a.test/way')", &.{own}, "NetworkError0" },
+        .{ "get('https://a.test/tells/way')", &.{"https://b.test/?token"}, "NetworkError0" },
+        // Chrome goes on when the first answer has the permission, which is not known here.
+        .{ "get('https://a.test/way')", &.{"https://a.test/b"}, "NetworkError0" },
+    }) |case| {
+        const script, loader.way, const expected = case;
+        errdefer std.debug.print("{s} {s}\n", .{ script, loader.way[loader.way.len - 1] });
+        try expectJs(&engine, script, expected);
+    }
+    try expectJs(&engine, "log.join()", own ++ ",https://a.test/,https://a.test/");
+    loader.way = &.{"https://a.test/"};
+    loader.way_headers = &.{};
+    try expectJs(&engine, "get('/way')", "NetworkError0");
 }
 
 test "nothing else of the page runs while it waits for an answer" {

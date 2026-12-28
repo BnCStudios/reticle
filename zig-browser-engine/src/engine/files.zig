@@ -1,4 +1,4 @@
-//! What `<img>`, `<link>`, `<style>` and `<iframe>` elements load, and the events that tell the page
+//! What `<img>`, `<link>`, `<style>`, `<iframe>` and `<?xml-stylesheet?>` load, and the events that tell the page
 //! of it. `loads.zig` asks the host for the files.
 
 const std = @import("std");
@@ -94,6 +94,7 @@ fn update(self: *BrowserEngine, id: NodeId, order: Order, is_inserted: bool) !vo
         .link => try sheets_mod.updateLink(self, id, order),
         .style => try sheets_mod.updateStyle(self, id),
         .iframe => try frames_mod.update(self, id, is_inserted),
+        .instruction => try sheets_mod.updateInstruction(self, id),
     }
 }
 

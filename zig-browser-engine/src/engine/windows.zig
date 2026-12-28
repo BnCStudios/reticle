@@ -258,7 +258,7 @@ fn destroy(st: *EngineState) void {
 
 /// What a frame is to show.
 pub const Document = struct {
-    parsed: *const @import("html").Document,
+    source: dom_runtime_mod.frame_documents.Source,
     url: []const u8,
     /// For a document without an address of its own.
     base_url: ?[]const u8 = null,
@@ -293,7 +293,7 @@ pub fn makeWindow(parent: *EngineState, document: Document) !*EngineState {
     // As no page has: the number of the page is the lower half.
     st.context_id = (@as(u64, st.current_doc_id) << 32) | (page.context_id & std.math.maxInt(u32));
     if (document.base_url) |url| st.base_url = try allocator.dupe(u8, url);
-    try page.dom.openFrame(&st.dom, document.parsed);
+    try page.dom.openFrame(&st.dom, document.source);
     errdefer {
         st.dom.closeFrame("");
         st.dom.deinit();

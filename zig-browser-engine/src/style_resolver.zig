@@ -85,24 +85,17 @@ fn elementsWithSheets(a: Allocator, input: Input, scope: NodeId) ![]const NodeId
     var cur = if (dom.get(scope)) |root| root.first_child else dom_none;
     while (cur != dom_none) : (cur = nextInTree(dom, scope, cur)) {
         if (!computed_style.sheetApplies(dom, input.decisions, cur) or dom.isSheetDisabled(cur)) continue;
-        const title = if (scope == dom.root) dom.getAttribute(cur, "title") orelse "" else "";
+        const title = if (scope == dom.root) dom.sheetTitle(cur) else "";
         if (title.len > 0) {
-            if (chosen == null and !isAlternate(dom, cur)) chosen = title;
+            if (chosen == null and !dom.isAlternateSheet(cur)) chosen = title;
             if (!std.mem.eql(u8, title, chosen orelse continue)) continue;
-        } else if (scope == dom.root and isAlternate(dom, cur)) continue;
+        } else if (scope == dom.root and dom.isAlternateSheet(cur)) continue;
         const media = dom.sheetMedia(cur);
         if (input.vm) |vm| if (vm.isRunning()) vm.noteElements(inline_style.parseCost(media));
         if (media.len > 0 and !try computed_style.evalMatchMedia(a, media, input.media)) continue;
         try out.append(a, cur);
     }
     return out.items;
-}
-
-fn isAlternate(dom: *const Dom, link: NodeId) bool {
-    if (!std.mem.eql(u8, dom.get(link).?.tag, "link")) return false;
-    var words = std.mem.tokenizeAny(u8, dom.getAttribute(link, "rel") orelse "", " \t\r\n\x0c");
-    while (words.next()) |word| if (std.ascii.eqlIgnoreCase(word, "alternate")) return true;
-    return false;
 }
 
 /// Computes styles of single elements, and keeps what they share until the document changes: the
@@ -353,6 +346,9 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
         const n = dom.get(id).?;
         element.* = .{
             .tag = n.tag,
+            .namespace = dom_runtime_mod.names.namespaceOf(n) orelse "",
+            .has_exact_names = n.in_xml,
+            .is_document_element = dom.isDocument(n.parent),
             .state = .{ .hover = n.hover, .focus = n.focus },
             .parent = elementAt(now.element_of, n.parent),
             .prev_sibling = sibling(dom, now.element_of, n.prev_sibling, .prev_sibling),
@@ -360,8 +356,8 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
         };
         const attrs = try a.alloc(css_mod.Attribute, n.attrs.items.len);
         for (n.attrs.items, attrs) |from, *to| {
-            // Selectors here are about attributes in no namespace.
-            to.* = .{ .name = if (from.namespace == null) from.name else "", .value = from.value };
+            to.* = .{ .name = from.localName(), .namespace = from.uri() orelse "", .value = from.value };
+            if (to.namespace.len > 0) continue;
             if (std.mem.eql(u8, to.name, "id")) {
                 element.id = from.value;
             } else if (std.mem.eql(u8, to.name, "class")) {

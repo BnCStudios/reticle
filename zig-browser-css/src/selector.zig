@@ -1,5 +1,14 @@
 const std = @import("std");
 
+pub const html_namespace = "http://www.w3.org/1999/xhtml";
+
+/// What the prefixes of a style sheet stand for.
+pub const Namespaces = struct {
+    /// Of elements without a prefix. Null when all namespaces are meant.
+    default: ?[]const u8 = null,
+    prefixes: std.StringHashMapUnmanaged([]const u8) = .empty,
+};
+
 pub const Combinator = enum {
     descendant,
     child,
@@ -19,6 +28,8 @@ pub const AttrOp = enum {
 
 pub const AttrMatcher = struct {
     name: []const u8,
+    /// Empty for none, null for any.
+    namespace: ?[]const u8 = "",
     op: AttrOp = .exists,
     value: []const u8 = "",
     case_insensitive: bool = false,
@@ -106,6 +117,8 @@ pub const PseudoClass = union(enum) {
 
 pub const CompoundSelector = struct {
     tag: ?[]const u8 = null,
+    /// Empty for none, null for any.
+    namespace: ?[]const u8 = null,
     universal: bool = false,
     ids: []const []const u8 = &.{},
     classes: []const []const u8 = &.{},
@@ -218,7 +231,9 @@ pub const AncestorFilter = struct {
 };
 
 pub const Attribute = struct {
+    /// Without a prefix.
     name: []const u8,
+    namespace: []const u8 = "",
     value: []const u8,
 };
 
@@ -235,6 +250,12 @@ pub const Element = struct {
     classes: []const []const u8 = &.{},
     attrs: []const Attribute = &.{},
     state: ElementState = .{},
+    /// Empty for none.
+    namespace: []const u8 = html_namespace,
+    /// Whether letter case counts in its names, as it does in XML documents.
+    has_exact_names: bool = false,
+    /// Set for the root element of a document that is not `html`.
+    is_document_element: bool = false,
     parent: ?usize = null,
     prev_sibling: ?usize = null,
     next_sibling: ?usize = null,
@@ -242,6 +263,15 @@ pub const Element = struct {
     /// called `numberSiblings`, and matching then counts.
     position: usize = 0,
     position_from_end: usize = 0,
+
+    pub fn isHtml(self: Element) bool {
+        return std.mem.eql(u8, self.namespace, html_namespace);
+    }
+
+    /// Whether `a`, a name in it, is the name `b` of a selector or of another element beside it.
+    pub fn namesMatch(self: Element, a: []const u8, b: []const u8) bool {
+        return if (self.has_exact_names) std.mem.eql(u8, a, b) else std.ascii.eqlIgnoreCase(a, b);
+    }
 };
 
 pub fn numberSiblings(elements: []Element) void {
@@ -265,6 +295,8 @@ pub fn numberSiblings(elements: []Element) void {
 
 pub const SelectorError = error{
     InvalidSelector,
+    /// The style sheet declares no such prefix.
+    UnknownPrefix,
     NestingLimitExceeded,
     OutOfMemory,
 };

@@ -227,6 +227,28 @@ test "the style sheets of a document have a limit together" {
     try testing.expectEqual(0, cache.takeNews().refused);
 }
 
+test "rules of the user agent are only for HTML elements" {
+    const elements = [_]Element{ .{ .tag = "p" }, .{ .tag = "p", .namespace = "" }, .{ .tag = "p", .id = "a", .classes = &.{"b"}, .namespace = "" } };
+    var cache = css.StyleCache.init(testing.allocator);
+    defer cache.deinit();
+    const set = try cache.begin(&.{
+        .{ .text = "p { width: 1px } * { height: 1px } #a { height: 2px } .b { height: 3px }", .origin = .user_agent },
+        .{ .text = "p { color: red }" },
+    }, .{}, .{});
+    for (elements, 0..) |element, i| {
+        const style = &(try set.styleOf(&elements, i, null, null, null)).style;
+        try testing.expectEqualStrings("red", style.get("color").?);
+        try testing.expectEqual(element.isHtml(), style.get("width") != null);
+        try testing.expectEqual(element.isHtml(), style.get("height") != null);
+    }
+}
+
+test "the root element of a document has any name" {
+    const elements = [_]Element{ .{ .tag = "page", .is_document_element = true }, .{ .tag = "page" } };
+    try testing.expect(css.cascade.isRoot(elements[0]));
+    try testing.expect(!css.cascade.isRoot(elements[1]));
+}
+
 test "a style sheet with a name is not read again" {
     const text = "a { color: red }";
     var cache = css.StyleCache.init(testing.allocator);

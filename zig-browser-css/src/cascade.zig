@@ -307,6 +307,7 @@ pub fn computeElementStyleWithContainers(
 }
 
 pub const Role = computed_values.Role;
+pub const isRoot = computed_values.isRoot;
 
 /// The style of an element that `matches` apply to. It keeps nothing of the style sheets, the
 /// inline style or the parent. An inline style that is too large counts as none.

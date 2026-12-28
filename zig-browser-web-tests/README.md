@@ -69,9 +69,5 @@ of their own:
 Each test has a process with 1 GB of memory and 30 s of computing time, and the
 engine's own clock, so the same commit gives the same `results_sha256`. All
 limits are those of the browser, except the length of a console message, which
-carries the results. A document that is not `text/html` fails, because the
-browser shows none; `as_html` says what came out when it was read as HTML, and
-counts for nothing. An
-XHTML reference of an HTML test is only the yardstick, so `src/xhtml.zig` writes
-it as HTML that shows the same picture (`<![CDATA[` around a style sheet, `<div/>`);
-a reference that it cannot translate fails the test.
+carries the results. As in the browser, the
+content type decides whether a page is read as HTML or as XML.

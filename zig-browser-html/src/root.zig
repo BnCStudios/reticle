@@ -24,7 +24,7 @@
 //! - mode_select.zig: select and template modes
 //! - mode_after_body.zig: after-body and frameset modes
 //! - serialize.zig: document to HTML
-//! - xml.zig: the characters and names of XML
+//! - xml.zig: XML documents, see there
 //! - extract.zig: resources, forms and accessibility facts of a page
 
 const std = @import("std");
@@ -101,5 +101,6 @@ test {
     _ = tree;
     _ = serialize;
     _ = extract;
+    _ = xml;
     _ = OpenParser;
 }

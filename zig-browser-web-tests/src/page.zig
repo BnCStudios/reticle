@@ -46,7 +46,6 @@ pub const Host = struct {
     /// Of the test page itself, not of a reference.
     url: []const u8 = "",
     wait_classes: []const []const u8 = &.{},
-    is_xml: bool = false,
     first_error: ?[]const u8 = null,
     time_ms: u32 = usual_ms,
     random: std.Random.Xoshiro256 = .init(0),
@@ -62,8 +61,7 @@ pub const Host = struct {
             .print, .manual => unreachable,
         };
         record.uncaught = self.first_error;
-        // Nothing that HTML rules made of an XML document is a result of the test.
-        return if (self.is_xml) .{ .url = t.url, .kind = t.kind, .outcome = .fail, .reason = "XML document", .as_html = record.outcome } else record;
+        return record;
     }
 
     fn failed(self: *Host, t: Test, comptime what: []const u8, err: anyerror) !Record {
@@ -139,17 +137,17 @@ pub const Host = struct {
     }
 
     fn open(self: *Host, url: []const u8) !engine_mod.BrowserEngine {
-        var html: []const u8 = "<!doctype html>";
+        var text: []const u8 = "<!doctype html>";
+        var kind: dom_runtime.documents.Type = .html;
         var policy: ?[]const u8 = null;
         if (!std.mem.eql(u8, url, "about:blank")) {
             const response = try self.request(url) orelse return error.NotFound;
-            html = response.body;
+            text = response.body;
             policy = response.header("content-security-policy");
-            const kind = response.header("content-type") orelse "";
-            if (!std.ascii.startsWithIgnoreCase(kind, "text/html") and std.mem.eql(u8, url, self.url)) self.is_xml = true;
-            if (std.ascii.startsWithIgnoreCase(kind, "application/xhtml+xml")) html = try web_tests.xhtml.toHtml(self.arena, html);
+            kind = .ofContentType(response.header("content-type"));
         }
-        var dom = try dom_runtime.Dom.loadHtml(self.gpa, html, limits.dom);
+        const Dom = dom_runtime.Dom;
+        var dom = if (kind == .html) try Dom.loadHtml(self.gpa, text, limits.dom) else try Dom.loadXml(self.gpa, text, kind, limits.dom);
         var given = false;
         errdefer if (!given) dom.deinit();
 
@@ -168,7 +166,7 @@ pub const Host = struct {
         self.late.clearRetainingCapacity();
         self.random = .init(0);
         self.clock = 0;
-        try engine.loadDocumentFromDom(address, dom, html.len, policy);
+        try engine.loadDocumentFromDom(address, dom, text.len, policy);
         try engine.flushPendingNavigation();
         return engine;
     }
@@ -233,8 +231,9 @@ pub const Host = struct {
 
     fn isWaiting(self: *const Host, engine: *engine_mod.BrowserEngine) bool {
         const dom = engine.dom();
-        if (dom.html_id == dom_runtime.none) return false;
-        var words = std.mem.tokenizeAny(u8, dom.getAttribute(dom.html_id, "class") orelse return false, " \t\r\n");
+        var root = dom.get(dom.root).?.first_child;
+        while (dom.get(root)) |n| : (root = n.next_sibling) if (n.kind == .element) break;
+        var words = std.mem.tokenizeAny(u8, dom.getAttribute(root, "class") orelse return false, " \t\r\n");
         while (words.next()) |word| for (self.wait_classes) |class| if (std.mem.eql(u8, word, class)) return true;
         return false;
     }

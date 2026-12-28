@@ -61,11 +61,13 @@ pub const style_element: []const members.Member = &.{
     accessor("type", Attribute("type").get, Attribute("type").set),
 };
 
-/// Of the other elements that have a sheet.
+/// Of the other nodes that have a sheet.
 pub const linking_element: []const members.Member = &.{
     getter("sheet", sheetOfThis),
     accessor("media", Attribute("media").get, Attribute("media").set),
 };
+
+pub const instruction: []const members.Member = &.{getter("sheet", sheetOfThis)};
 
 /// Of a document and a shadow root.
 pub const scope: []const members.Member = &.{
@@ -162,7 +164,7 @@ pub fn sheetOf(bridge: *Bridge, id: NodeId) !*Sheet {
     const text = (try doc.sheetText(alloc, id)).?;
     try vm.chargeBytes(text.len);
     const linked = if (doc.get(id).?.sheet) |known| known.linked else null;
-    const name = doc.getAttribute(id, "title") orelse "";
+    const name = doc.sheetTitle(id);
     const sheet = try alloc.create(Sheet);
     sheet.* = .{
         .owner = owner,

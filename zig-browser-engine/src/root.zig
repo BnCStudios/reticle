@@ -19,6 +19,7 @@
 //! engine/style.zig                    computed style, media queries and colour scheme for the host
 //! engine/layout.zig                   layout, painting, hit tests, element boxes
 //! engine/render_html.zig              the document as HTML for the renderer
+//! engine/render_document.zig          the same for a document of XML
 //! engine/scroll.zig                   scroll position
 //! engine/input_glue.zig               mouse, keys, text and focus from people, agents and scripts
 //! engine/revision.zig                 document id and revision for observers
@@ -96,6 +97,7 @@
 //! bridge/file_elements.zig            properties of link and iframe elements
 //! bridge/script_element.zig           text, src, async and the like of script elements
 //! bridge/documents.zig                documents without a window, and what each says of its tree
+//! bridge/xml.zig                      markup of XML documents, DOMParser for them, XMLSerializer
 //! bridge/document_facts.zig           currentScript, forms and other lists, domain, visibility
 //! bridge/font_set.zig                 document.fonts
 //! bridge/numbered.zig                 native state of script objects that a collection may free

@@ -28,6 +28,7 @@ const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
 const traversal = @import("traversal.zig");
 const visual_viewport = @import("visual_viewport.zig");
+const xml = @import("xml.zig");
 const xml_http_request = @import("xml_http_request.zig");
 
 const Dom = dom_runtime_mod.Dom;
@@ -264,6 +265,7 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .Attr => attribute_nodes.isAttribute(this),
         .DOMImplementation => documents.isImplementation(this),
         .DOMParser => documents.isParser(this),
+        .XMLSerializer => xml.isSerializer(this),
         .CSSStyleDeclaration => style_declaration.isStyle(this),
         .DOMTokenList => class_list.isList(this),
         .DOMRectReadOnly, .DOMRect => dom_rect.isRect(this),

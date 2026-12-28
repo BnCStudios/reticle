@@ -4,6 +4,7 @@ const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 const NodeTable = @import("node_table.zig").NodeTable;
 const insertion = @import("insertion.zig");
+const changed_files = @import("changed_files.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
@@ -68,6 +69,7 @@ pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
         defer if (old_text.len > 0) self.allocator.free(old_text);
         self.markDirty();
         noteStyleChange(self, nm.parent);
+        if (nm.kind == .processing_instruction) changed_files.noteText(self, id);
         try notifyCharacterData(self, id, old_text);
         return;
     }

@@ -288,6 +288,7 @@ fn changeAddress(st: *EngineState, state_json: []const u8, url_opt: ?[]const u8,
             .url = u_snap,
             .html = html_dup,
             .csp_header = csp_dup,
+            .type = st.dom.typeOf(st.dom.root),
             .doc_id = st.current_doc_id,
             .state_json = state_dup,
         });

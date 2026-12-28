@@ -20,7 +20,7 @@ const kinds = std.StaticStringMap(Kind).initComptime(.{
 
 /// The size that the content of `id` comes with, or null if boxes are made of its children.
 pub fn naturalSize(doc: *const html_mod.Document, id: html_mod.tree.NodeId) ?Natural {
-    return switch (kinds.get(doc.get(id).tag) orelse return null) {
+    return switch (kinds.get(doc.get(id).htmlTag()) orelse return null) {
         .canvas => .of(side(doc.getAttr(id, "width"), 300), side(doc.getAttr(id, "height"), 150)),
         .video, .iframe, .embed => .{},
     };
@@ -28,12 +28,12 @@ pub fn naturalSize(doc: *const html_mod.Document, id: html_mod.tree.NodeId) ?Nat
 
 /// Whether `id` is an `<embed>` that says nothing of what it embeds, which has no box.
 pub fn isEmptyEmbed(doc: *const html_mod.Document, id: html_mod.tree.NodeId) bool {
-    return kinds.get(doc.get(id).tag) == .embed and !doc.hasAttr(id, "src") and !doc.hasAttr(id, "type");
+    return kinds.get(doc.get(id).htmlTag()) == .embed and !doc.hasAttr(id, "src") and !doc.hasAttr(id, "type");
 }
 
 /// Gives the style the sizes of the `width` and `height` attributes, which `computed` overrides.
 pub fn applySizeAttributes(style: *layout_mod.LayoutStyle, computed: *const css_mod.ComputedStyle, doc: *const html_mod.Document, id: html_mod.tree.NodeId) void {
-    const kind = kinds.get(doc.get(id).tag);
+    const kind = kinds.get(doc.get(id).htmlTag());
     // Those of a canvas say how many pixels it has.
     if (kind == .canvas) return;
     const w = dimension(doc.getAttr(id, "width"));

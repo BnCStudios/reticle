@@ -15,6 +15,7 @@ const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
 const nodes = @import("nodes.zig");
 const tree_reading = @import("tree_reading.zig");
+const xml = @import("xml.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -153,7 +154,7 @@ fn parseFromString(it: *Call) !Value {
     const wanted = try it.text(1);
     for (std.enums.values(Type)) |known| {
         if (!std.mem.eql(u8, wanted, known.mime())) continue;
-        if (known != .html) return it.fail("NotSupportedError", "Parsing '{s}' is not supported.", .{wanted});
+        if (known != .html) return try xml.parseDocument(it, text, known, it.bridge.current_url.*);
         return try parse(it, text, it.bridge.current_url.*, false);
     }
     return it.fail("TypeError", "The provided value '{s}' is not a valid enum value of type SupportedType.", .{wanted});
@@ -342,10 +343,13 @@ pub fn titleOf(allocator: std.mem.Allocator, dom: *const Dom, document: NodeId) 
 
 pub fn setTitle(bridge: *Bridge, document: NodeId, text: []const u8) !void {
     const dom = bridge.dom;
+    const top = tree_reading.elementAmong(dom, dom.get(document).?.first_child, .next);
+    const is_svg = isSvg(dom, top, "svg");
+    // Any other document keeps the title that it has.
+    if (!is_svg and !names.isHtml(dom.get(top) orelse return)) return;
     var id = titleElement(dom, document);
     if (id == none) {
-        const top = tree_reading.elementAmong(dom, dom.get(document).?.first_child, .next);
-        if (isSvg(dom, top, "svg")) {
+        if (is_svg) {
             id = try dom.createElementNs(names.svg, "title");
             try dom.insertBefore(top, id, dom.get(top).?.first_child);
         } else {

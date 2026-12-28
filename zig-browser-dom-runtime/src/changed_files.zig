@@ -7,6 +7,7 @@ const dom = @import("dom.zig");
 const otherView = @import("frame_documents.zig").otherView;
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
+const xml_stylesheet = @import("xml_stylesheet.zig");
 
 const Dom = dom.Dom;
 const Node = node_mod.Node;
@@ -20,9 +21,10 @@ pub const FileState = struct {
     next: NodeId = none,
 };
 
-pub const Kind = enum { img, link, style, iframe };
+pub const Kind = enum { img, link, style, iframe, instruction };
 
 pub fn kindOf(n: *const Node) ?Kind {
+    if (xml_stylesheet.isInstruction(n)) return .instruction;
     return if (n.kind == .element and names.isHtml(n)) std.meta.stringToEnum(Kind, n.tag) else null;
 }
 
@@ -33,6 +35,7 @@ fn isAddress(kind: Kind, name: []const u8) bool {
         .link => &.{ "href", "rel", "type", "disabled", "crossorigin", "as" },
         .style => &.{"type"},
         .iframe => &.{ "src", "srcdoc" },
+        .instruction => &.{},
     };
     for (list) |known| if (std.mem.eql(u8, known, name)) return true;
     return false;
@@ -54,9 +57,12 @@ pub fn noteInserted(self: *Dom, id: NodeId) void {
     self.getMut(id).?.file.is_inserted = true;
 }
 
-/// Called when the text of a `<style>` changed.
+/// Called when the text of a `<style>` or a processing instruction changed.
 pub fn noteText(self: *Dom, id: NodeId) void {
-    if (kindOf(self.get(id) orelse return) == .style) noteChange(self, id);
+    switch (kindOf(self.get(id) orelse return) orelse return) {
+        .style, .instruction => noteChange(self, id),
+        .img, .link, .iframe => {},
+    }
 }
 
 /// Called once the nodes from `first` on are there to stay, which markup or a copy made.

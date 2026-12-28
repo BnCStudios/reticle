@@ -47,8 +47,6 @@ pub const Record = struct {
     /// The first error of a reference or crash test that no script caught. It
     /// decides nothing but may explain the picture.
     uncaught: ?[]const u8 = null,
-    /// What came out when an XML document was read as HTML.
-    as_html: ?Outcome = null,
 
     /// Whether the test ended our process or kept it busy without end.
     pub fn isBroken(self: Record) bool {
@@ -77,7 +75,7 @@ pub const Record = struct {
                     }
                     field.* = subtests;
                 },
-                plan.Kind, Outcome, ?Outcome, bool => {},
+                plan.Kind, Outcome, bool => {},
                 else => |T| @compileError("no copy of " ++ @typeName(T)),
             }
         }

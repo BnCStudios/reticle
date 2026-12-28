@@ -160,6 +160,8 @@ pub const RareTexts = struct {
         nonce,
         /// The value before the first user edit since the last `change` event.
         value_before_edit,
+        /// The prefix of an element, which nearly none has.
+        prefix,
     };
 
     pub fn get(self: RareTexts, which: Which) ?[]const u8 {
@@ -226,6 +228,7 @@ pub const Node = struct {
     last_child: NodeId = none,
     prev_sibling: NodeId = none,
     next_sibling: NodeId = none,
+    /// The local name of an element.
     tag: []u8 = &.{},
     /// The namespace of an element, empty for HTML; `names.zig` reads it.
     namespace: []u8 = &.{},
@@ -234,8 +237,6 @@ pub const Node = struct {
     document: NodeId = none,
     /// That document is not one of HTML, so names keep their case.
     in_xml: bool = false,
-    /// How much of `tag` is the prefix, without the colon.
-    prefix_len: u32 = 0,
     /// Of a document. That of the page has them only when it has templates.
     facts: ?*Facts = null,
     attrs: std.ArrayList(Attr) = .empty,
@@ -320,6 +321,11 @@ pub const Node = struct {
             .document => 9,
             .doctype => 10,
         };
+    }
+
+    /// The prefix of an element, empty for none.
+    pub fn prefix(self: *const Node) []const u8 {
+        return self.rare.get(.prefix) orelse "";
     }
 
     pub fn deinit(self: *Node, allocator: std.mem.Allocator) void {

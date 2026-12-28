@@ -12,6 +12,7 @@ const state_mod = @import("state.zig");
 const BrowserEngine = engine_mod.BrowserEngine;
 const PendingNavigation = state_mod.PendingNavigation;
 const SubmissionRecord = options_mod.SubmissionRecord;
+const Type = dom_runtime_mod.documents.Type;
 const isFragmentChange = fragment_mod.isFragmentChange;
 
 /// Navigations that scripts may chain, for example pages that redirect while loading.
@@ -118,9 +119,10 @@ pub fn openDocument(
     const csp_snap: ?[]u8 = if (headers.content_security_policy) |c| try st.allocator.dupe(u8, c) else null;
     errdefer if (!in_history) if (csp_snap) |c| st.allocator.free(c);
 
+    const kind: Type = .ofContentType(headers.content_type);
     st.devtools.response = headers;
     defer st.devtools.response = .{};
-    try self.loadDocumentInternal(url, html, headers.content_security_policy);
+    try self.loadDocumentInternal(url, html, kind, headers.content_security_policy);
 
     // Truncate any forward history when navigating to a new page.
     if (st.history_index) |idx| {
@@ -139,6 +141,7 @@ pub fn openDocument(
         .url = u_snap,
         .html = h_snap,
         .csp_header = csp_snap,
+        .type = kind,
         .doc_id = st.current_doc_id,
         .state_json = null,
     });

@@ -10,8 +10,10 @@ const dom_markup = @import("../dom_markup.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const nodes = @import("nodes.zig");
+const xml = @import("xml.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
+const none = dom_runtime_mod.none;
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -37,7 +39,16 @@ fn insertAdjacentHtml(it: *Call) !Value {
         const parent = it.dom().get(it.node().parent);
         if (parent == null or parent.?.extendedKind() == .document) return it.fail("NoModificationAllowedError", "The element has no parent.", .{});
     }
-    try content.needHtml(it.bridge, it.id);
+    if (xml.isUsedFor(it.bridge, it.id)) {
+        const n = it.node();
+        switch (where) {
+            .beforebegin => try xml.insert(it.bridge, n.parent, it.id, html),
+            .afterbegin => try xml.insert(it.bridge, it.id, n.first_child, html),
+            .beforeend => try xml.insert(it.bridge, it.id, none, html),
+            .afterend => try xml.insert(it.bridge, n.parent, n.next_sibling, html),
+        }
+        return .undefined;
+    }
     try it.vm.chargeText(html.len);
     try dom_markup.insertAdjacentHtmlWithFragment(it.bridge.allocator, it.dom(), it.id, where_text, html);
     return .undefined;
@@ -54,7 +65,6 @@ fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []co
     const bridge = bridgeFromCtx(ctx);
     const nid = extractNodeId(this_val) orelse return .{ .string = try vm.heap.newString("") };
 
-    try content.needHtml(bridge, nid);
     var opts: html_mod.SerializeOptions = .{ .scripting = !bridge.dom.isInert(nid) };
     var extra_roots: std.ArrayList(NodeId) = .empty;
     defer extra_roots.deinit(bridge.allocator);

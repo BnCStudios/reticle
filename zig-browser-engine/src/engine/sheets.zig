@@ -13,6 +13,7 @@ const script_kinds = @import("script_kinds.zig");
 const BrowserEngine = engine_mod.BrowserEngine;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
+const xml_stylesheet = dom_runtime_mod.xml_stylesheet;
 
 const spaces = " \t\r\n\x0c";
 
@@ -86,6 +87,32 @@ pub fn updateLink(self: *BrowserEngine, id: NodeId, order: files_mod.Order) !voi
     defer if (response) |*answer| answer.deinit(st.allocator);
     const has_come = try accept(self, id, if (response) |*answer| answer else null);
     try files_mod.tellLater(self, id, if (has_come) .loaded else .failed);
+}
+
+/// Loads what an `<?xml-stylesheet?>` names. No event tells of it.
+pub fn updateInstruction(self: *BrowserEngine, id: NodeId) !void {
+    const st = self.state;
+    const doc = &st.dom;
+    files_mod.dropOpen(self, id);
+    const raw = if (xml_stylesheet.isUsed(doc, id)) try xml_stylesheet.addressAlloc(st.allocator, doc.get(id).?) else null;
+    defer if (raw) |text| st.allocator.free(text);
+    const is_wanted = raw != null and raw.?.len > 0 and raw.?[0] != '#' and !(doc.isAlternateSheet(id) and doc.sheetTitle(id).len == 0);
+    const url = if (is_wanted) try self.resolveUrl(raw.?) else null;
+    defer if (url) |text| st.allocator.free(text);
+    const rules = self.rulesFor(.style_src_elem, null);
+    if (url != null) {
+        if (try self.allowsRequest(rules, url.?, null)) {
+            return files_mod.keepOpen(self, .{ .kind = .style, .node = id, .url = url.?, .rules = rules, .finish = instructionReady });
+        }
+        st.console.push(.err, "csp blocked style sheet") catch {};
+    }
+    try dropSheet(self, id);
+}
+
+fn instructionReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
+    _ = self.state.files.open.remove(load.node);
+    if (!self.state.dom.isConnected(load.node)) return;
+    _ = try accept(self, load.node, if (load.response) |*response| response else null);
 }
 
 const Destination = struct {

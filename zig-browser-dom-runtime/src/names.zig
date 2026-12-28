@@ -87,18 +87,24 @@ pub fn foldsCase(node: *const Node) bool {
     return isHtml(node) and !node.in_xml;
 }
 
-/// Where the local name starts in the name of an element.
-fn localStart(node: *const Node) usize {
-    return if (node.prefix_len == 0) 0 else @as(usize, node.prefix_len) + 1;
-}
-
 pub fn localName(node: *const Node) []const u8 {
-    return node.tag[localStart(node)..];
+    return node.tag;
 }
 
 pub fn prefix(node: *const Node) ?[]const u8 {
-    const start = localStart(node);
-    return if (start == 0) null else node.tag[0 .. start - 1];
+    return node.rare.get(.prefix);
+}
+
+/// The name of an element with its prefix, in parts to be written one after the other.
+pub fn qualifiedParts(node: *const Node) [3][]const u8 {
+    return .{ node.prefix(), if (node.prefix().len == 0) "" else ":", node.tag };
+}
+
+/// Whether `name` is the name of an element with its prefix.
+pub fn isQualifiedName(node: *const Node, name: []const u8) bool {
+    if (node.prefix().len == 0) return std.mem.eql(u8, node.tag, name);
+    return name.len == node.prefix().len + 1 + node.tag.len and name[node.prefix().len] == ':' and
+        std.mem.startsWith(u8, name, node.prefix()) and std.mem.endsWith(u8, name, node.tag);
 }
 
 /// `text` is what stands after `<!DOCTYPE`.
@@ -109,21 +115,24 @@ pub fn createDoctype(self: *Dom, text: []const u8) DomError!NodeId {
 }
 
 /// Creates an element whose name keeps its case.
-pub fn createElementNs(self: *Dom, given: ?[]const u8, name: []const u8) DomError!NodeId {
+pub fn createElementNs(self: *Dom, namespace: ?[]const u8, name: []const u8) DomError!NodeId {
+    const colon = std.mem.indexOfScalar(u8, name, ':') orelse 0;
+    return if (colon == 0) createNamed(self, namespace, "", name) else createNamed(self, namespace, name[0..colon], name[colon + 1 ..]);
+}
+
+/// The same with the prefix apart. A parser may have colons in the local name.
+pub fn createNamed(self: *Dom, given: ?[]const u8, own_prefix: []const u8, local: []const u8) DomError!NodeId {
+    if (local.len == 0) return error.InvalidNode;
     const namespace = if (given) |uri| if (uri.len > 0) uri else null else null;
     const is_html = if (namespace) |uri| std.mem.eql(u8, uri, html) else false;
-    if (name.len == 0 or name.len > std.math.maxInt(u32)) return error.InvalidNode;
-    const tag = try self.allocator.dupe(u8, name);
-    errdefer self.allocator.free(tag);
-    const uri: []u8 = if (namespace) |uri| if (is_html) &.{} else try self.allocator.dupe(u8, uri) else &.{};
-    errdefer if (uri.len > 0) self.allocator.free(uri);
-    const id = try node_store.addElement(self, .{
-        .kind = .element,
-        .tag = tag,
-        .prefix_len = @intCast(std.mem.indexOfScalar(u8, tag, ':') orelse 0),
-        .namespace = uri,
-        .has_no_namespace = namespace == null,
-    });
+    var node: Node = .{ .kind = .element, .has_no_namespace = namespace == null };
+    errdefer node.deinit(self.allocator);
+    node.tag = try self.allocator.dupe(u8, local);
+    if (own_prefix.len > 0) try node.rare.set(self.allocator, .prefix, own_prefix);
+    if (namespace) |uri| if (!is_html) {
+        node.namespace = try self.allocator.dupe(u8, uri);
+    };
+    const id = try node_store.addElement(self, node);
     self.markDirty();
     return id;
 }

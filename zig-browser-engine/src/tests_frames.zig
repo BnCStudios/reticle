@@ -33,8 +33,14 @@ const files = [_]File{
     .{ .url = "https://site.example/dir/t.js", .body = "var fail = () => { throw 'file' }, make = w => w.eval(\"() => { throw 'made' }\"), leave = () => { const f = frameElement; f.remove(); throw 'left' }", .headers = &script_type },
     .{ .url = "https://site.example/dir/muted.html", .body = "<script src=https://other.example/x.js></script>" },
     .{ .url = "https://other.example/x.js", .body = "var secret = () => { throw 'secret' }, refuse = () => { Promise.reject('secret') }, later = async () => { throw 'secret' }", .headers = &script_type },
+    .{ .url = "https://site.example/dir/x.xhtml", .body = "<?xml version='1.0'?><!DOCTYPE html [<!ENTITY e 'by entity'>]><html xmlns='http://www.w3.org/1999/xhtml'><head><title>X</title><script>var name1 = 'x', made = document.createElement('DIV').localName;</script><style/></head><body><p id='p'>&e;<b/></p><script><![CDATA[parent.note(document.contentType, 1 < 2 && made)]]></script></body></html>", .headers = xhtml },
+    .{ .url = "https://site.example/dir/broken.xhtml", .body = "<html xmlns='http://www.w3.org/1999/xhtml'><body><p id='p'>before</p><b></body></html>", .headers = xhtml },
+    .{ .url = "https://site.example/dir/deep.xhtml", .body = "<!DOCTYPE a [<!ENTITY a '01234567890123456789'><!ENTITY b '&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;'><!ENTITY c '&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;'><!ENTITY d '&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;'><!ENTITY e '&d;&d;&d;&d;&d;&d;&d;&d;&d;&d;'><!ENTITY f '&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;'>]><a>&f;</a>", .headers = &.{.{ .name = "Content-Type", .value = "application/xml" }} },
+    .{ .url = "https://site.example/dir/policy.xhtml", .body = "<html xmlns='http://www.w3.org/1999/xhtml'><head><meta http-equiv='content-security-policy' content=\"script-src 'none'\"/><script>top.ran = 'policy'</script></head><body/></html>", .headers = xhtml },
     .{ .url = "https://other.example/page.html", .body = "<title>secret</title><script>try { top.ran = 'other' } catch (e) {}</script>" },
 };
+
+const xhtml: []const engine_mod.FetchHeader = &.{.{ .name = "Content-Type", .value = "application/xhtml+xml; charset=utf-8" }};
 
 /// The files of a site, and what was asked for.
 const Site = struct {
@@ -141,6 +147,34 @@ test "a frame loads the document at its address, and tells when it has" {
         .{ "add({ src: 'gone.html' }, f => note(f.contentDocument, 'told'))", "null,told" },
         .{ "let sync = 0; const f = document.createElement('iframe'); f.onload = () => sync++; document.body.append(f); note(sync); f.src = 'about:blank'; note(sync); setTimeout(() => note(sync), 5)", "1,1,2" },
         .{ "add({ src: 'self.html' }); setTimeout(() => note(count), 20)", "2" },
+    });
+}
+
+test "a frame reads XML as XML" {
+    try expectAll(&.{
+        .{
+            "add({ src: 'x.xhtml' }, f => { const d = f.contentDocument; note(d.title, d.getElementById('p').firstChild.data, d.body.localName, d.compatMode, f.contentWindow.name1, d.getElementsByTagName('P').length) })",
+            "application/xhtml+xml,DIV,X,by entity,body,CSS1Compat,x,0",
+        },
+        // What is wrong stands in the document, with what was read before.
+        .{
+            "add({ src: 'broken.xhtml' }, f => { const d = f.contentDocument; note(d.querySelectorAll('parsererror').length, d.getElementById('p').textContent) })",
+            "1,before",
+        },
+        .{
+            "add({ src: 'deep.xhtml' }, f => { const d = f.contentDocument; note(d.contentType, d.documentElement.textContent.includes('amplification'), d.documentElement.textContent.length < 2e6) })",
+            "application/xml,true,true",
+        },
+        .{ "add({ src: 'policy.xhtml' }, f => note(typeof ran, f.contentDocument.scripts.length))", "undefined,1" },
+        .{
+            "add({ src: 'x.xhtml' }, f => { const d = f.contentDocument; note(thrown(() => d.write('<b>')), thrown(() => d.open()), d.getElementById('p').textContent) })",
+            "application/xhtml+xml,DIV,InvalidStateError,InvalidStateError,by entity",
+        },
+        // Nodes go from one kind of document to the other, which keep their own rules.
+        .{
+            "add({ src: 'x.xhtml' }, f => { const p = document.body.appendChild(f.contentDocument.getElementById('p')); note(p.ownerDocument === document, document.createElement('DIV').localName, f.contentDocument.createElement('DIV').localName, p.outerHTML); f.remove(); note(f.contentDocument) })",
+            "application/xhtml+xml,DIV,true,div,DIV,<p id=\"p\">by entity<b></b></p>,null",
+        },
     });
 }
 

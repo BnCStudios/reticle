@@ -107,12 +107,18 @@ pub fn nameOf(it: *const Call, id: NodeId) !Value {
 }
 
 fn upperName(it: *const Call, n: *const Node) !Value {
-    if (!names.foldsCase(n)) return try it.shared(n.tag);
-    var buf: [32]u8 = undefined;
-    if (n.tag.len <= buf.len) return try it.shared(std.ascii.upperString(&buf, n.tag));
-    const upper = try std.ascii.allocUpperString(it.bridge.allocator, n.tag);
-    defer it.bridge.allocator.free(upper);
-    return try it.string(upper);
+    const folds = names.foldsCase(n);
+    if (n.prefix().len == 0) {
+        if (!folds) return try it.shared(n.tag);
+        var buf: [32]u8 = undefined;
+        if (n.tag.len <= buf.len) return try it.shared(std.ascii.upperString(&buf, n.tag));
+    }
+    const name = try std.mem.concat(it.bridge.allocator, u8, &names.qualifiedParts(n));
+    defer it.bridge.allocator.free(name);
+    if (folds) for (name) |*c| {
+        c.* = std.ascii.toUpper(c.*);
+    };
+    return try it.string(name);
 }
 
 fn nodeName(it: *Call) !Value {
@@ -276,7 +282,7 @@ fn treesEqual(it: *Call, top: NodeId, other_top: NodeId) !bool {
 fn nodesEqual(doc: *const Dom, a: NodeId, b: NodeId) bool {
     const x = doc.get(a).?;
     const y = doc.get(b).?;
-    if (x.nodeType() != y.nodeType() or !std.mem.eql(u8, x.tag, y.tag) or !std.mem.eql(u8, x.text, y.text)) return false;
+    if (x.nodeType() != y.nodeType() or !std.mem.eql(u8, x.tag, y.tag) or !std.mem.eql(u8, x.prefix(), y.prefix()) or !std.mem.eql(u8, x.text, y.text)) return false;
     if (x.has_no_namespace != y.has_no_namespace or !std.mem.eql(u8, x.namespace, y.namespace)) return false;
     if (x.attrs.items.len != y.attrs.items.len) return false;
     for (x.attrs.items) |attribute| {

@@ -50,7 +50,7 @@ pub const Node = struct {
     last_child: NodeId = none,
     prev_sibling: NodeId = none,
     next_sibling: NodeId = none,
-    /// Element namespace (`.html`, `.svg`, or `.mathml` for `.element`).
+    /// Element namespace. The HTML parser never uses `.other`.
     namespace: Namespace = .html,
     /// Element tag name (lowercased for HTML; case-adjusted for SVG/MathML).
     tag: []const u8 = "",
@@ -75,6 +75,18 @@ pub const Node = struct {
     shadow_serializable: bool = false,
     /// Internal parser marker for `<template shadowrootmode="...">` while open.
     is_declarative_shadow: bool = false,
+
+    /// The tag of an HTML element, or nothing.
+    pub fn htmlTag(self: *const Node) []const u8 {
+        return if (self.kind == .element and self.namespace == .html) self.tag else "";
+    }
+};
+
+/// The namespaces of an element of XML, empty for none.
+pub const NamespacesOf = struct {
+    element: []const u8,
+    /// One for each attribute.
+    attributes: []const []const u8,
 };
 
 pub const Document = struct {
@@ -84,6 +96,10 @@ pub const Document = struct {
     html_id: NodeId = none,
     head_id: NodeId = none,
     body_id: NodeId = none,
+    /// Whether letter case counts in the names of its elements and attributes, as in XML.
+    has_exact_names: bool = false,
+    /// Of the elements for which `Node.namespace` does not say it all.
+    namespaces: std.AutoHashMapUnmanaged(NodeId, NamespacesOf) = .empty,
     /// Hears of every change, if somebody follows them.
     changes: ?*changes_mod.Changes = null,
 

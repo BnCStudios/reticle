@@ -7,6 +7,8 @@ pub const Namespace = enum {
     html,
     svg,
     mathml,
+    /// Any other namespace, or none. Only XML has these.
+    other,
 };
 
 pub const NameMap = struct {
@@ -181,7 +183,7 @@ pub fn isHtmlIntegrationPoint(ns: Namespace, tag: []const u8, encoding_attr: ?[]
             return std.ascii.eqlIgnoreCase(enc, "text/html") or
                 std.ascii.eqlIgnoreCase(enc, "application/xhtml+xml");
         },
-        .html => return false,
+        .html, .other => return false,
     }
 }
 

@@ -38,14 +38,11 @@ pub const Area = struct {
     chrome: Side = .{},
     /// Our blank passes where Chrome shows something.
     only_we_blank: usize = 0,
-    /// XML documents that would pass if our browser read them as HTML.
-    as_html: usize = 0,
 
     fn addTo(self: Area, total: *Area) void {
         total.files += self.files;
         total.subtests += self.subtests;
         total.only_we_blank += self.only_we_blank;
-        total.as_html += self.as_html;
         inline for (.{ "zig", "chrome" }) |side| {
             const from = @field(self, side);
             const to = &@field(total, side);
@@ -93,7 +90,6 @@ pub const Comparison = struct {
         if ((zig.outcome == .unsupported) != (chrome.outcome == .unsupported)) return error.DifferentTests;
         if (zig.outcome == .unsupported) return;
         area.only_we_blank += @intFromBool(zig.blank and !chrome.blank);
-        area.as_html += @intFromBool(zig.as_html == .pass);
         if (zig.isBroken()) try self.broken.append(self.arena, zig);
         if (zig.hasNoResult()) try self.without_result.append(self.arena, zig);
 
@@ -152,10 +148,9 @@ pub const Comparison = struct {
             \\"runnable" leaves out tests that this runner supports in no browser.
             \\"blank" are our passes with an empty picture, "only ours" those where Chrome's is not empty.
             \\"with error" are our passes where the page had a script error that nothing caught.
-            \\"as HTML" are XML documents that would pass if our browser read them as HTML.
             \\
-            \\| area | tests | runnable | ours pass | Chrome pass | ours timeout/crash | Chrome timeout/crash | subtests | ours pass | Chrome pass | blank | only ours | with error | as HTML |
-            \\|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+            \\| area | tests | runnable | ours pass | Chrome pass | ours timeout/crash | Chrome timeout/crash | subtests | ours pass | Chrome pass | blank | only ours | with error |
+            \\|---|---|---|---|---|---|---|---|---|---|---|---|---|
             \\
         );
         var total: Area = .{ .name = "all" };
@@ -181,7 +176,7 @@ pub const Comparison = struct {
 };
 
 fn writeRow(w: *std.Io.Writer, area: Area) !void {
-    try w.print("| {s} | {d} | {d} | {d} | {d} | {d}/{d} | {d}/{d} | {d} | {d} | {d} | {d} | {d} | {d} | {d} |\n", .{
+    try w.print("| {s} | {d} | {d} | {d} | {d} | {d}/{d} | {d}/{d} | {d} | {d} | {d} | {d} | {d} | {d} |\n", .{
         area.name,
         area.files,
         area.files - area.zig.files.get(.unsupported),
@@ -197,6 +192,5 @@ fn writeRow(w: *std.Io.Writer, area: Area) !void {
         area.zig.blank,
         area.only_we_blank,
         area.zig.uncaught,
-        area.as_html,
     });
 }
