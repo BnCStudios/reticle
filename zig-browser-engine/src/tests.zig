@@ -1,5 +1,6 @@
 comptime {
     _ = @import("tests/page.zig");
+    _ = @import("tests/navigator.zig");
     _ = @import("tests/performance.zig");
     _ = @import("tests/profile.zig");
     _ = @import("tests/security.zig");
@@ -8,6 +9,7 @@ comptime {
     _ = @import("tests/cdp_network.zig");
     _ = @import("tests/cdp_frames.zig");
     _ = @import("tests/cdp_worlds.zig");
+    _ = @import("tests/cdp_accessibility.zig");
     _ = @import("tests/cdp_new_page.zig");
     _ = @import("tests/cdp_nodes.zig");
     _ = @import("tests/cdp_page_events.zig");

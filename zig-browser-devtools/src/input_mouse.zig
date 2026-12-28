@@ -77,41 +77,9 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             }
         },
         .pressed => {
-            const first_button = state.buttons & ~in.button.mask() == 0;
-            state.buttons = in.buttons orelse (state.buttons | in.button.mask());
-            state.presses.set(in.button, .{ .target = target, .epoch = host.inputEpoch() });
-            data.button = in.button.domButton();
-            data.buttons = state.buttons;
-            data.click_count = in.click_count;
-            // A button that the press itself brings up, with the focus, is not pressed.
-            const button = try input_number.buttonAt(host, target, in);
-            if (in.button == .left) {
-                state.button = button;
-                state.stepped = none;
-            }
-
-            // One pointer goes down once: further buttons only change its state.
-            if (first_button) {
-                state.suppress_compat_mouse = !try firePointer(host, target, "pointerdown", data, origin);
-            } else {
-                _ = try firePointer(host, target, "pointermove", data, origin);
-            }
-            if (state.suppress_compat_mouse) return;
-            // A disabled control gets no mousedown, but pressing it still takes focus elsewhere.
-            if (!hasDisabledControlAncestor(doc, target) and !try firePointer(host, target, "mousedown", data, origin)) {
-                out.default_prevented = true;
-                return;
-            }
-            const focusable = try nearestFocusable(host, target);
-            _ = try moveFocus(host, focusable);
-            if (focusable) |field| {
-                if (field == target and button != null) {
-                    try input_number.press(host, state, field, button.?, origin, out);
-                } else if (in.button == .left and input_targets.isTextField(doc, field)) {
-                    try input_select.press(host, state, field, in, origin);
-                }
-            } else doc.focus_start = target;
-            if (!input_select.isInControl(doc, target)) try dom_rt.text_edit.left(doc, origin);
+            try pressButton(host, state, in, origin, target, data, out);
+            // Whatever the listeners of the press said, as in Chrome.
+            if (in.button == .right) try openMenu(host, state, target, data, origin);
         },
         .released => {
             state.buttons = in.buttons orelse (state.buttons & ~in.button.mask());
@@ -145,6 +113,64 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             if (on_button and press.epoch == host.inputEpoch()) try input_number.clearSearch(host, target, origin);
         },
     }
+}
+
+fn pressButton(
+    host: anytype,
+    state: anytype,
+    in: MouseInput,
+    origin: Origin,
+    target: NodeId,
+    data: dom_rt.PointerData,
+    out: *Outcome,
+) anyerror!void {
+    const doc = host.inputDom();
+    var point = data;
+    const first_button = state.buttons & ~in.button.mask() == 0;
+    state.buttons = in.buttons orelse (state.buttons | in.button.mask());
+    state.presses.set(in.button, .{ .target = target, .epoch = host.inputEpoch() });
+    point.button = in.button.domButton();
+    point.buttons = state.buttons;
+    point.click_count = in.click_count;
+    // A button that the press itself brings up, with the focus, is not pressed.
+    const button = try input_number.buttonAt(host, target, in);
+    if (in.button == .left) {
+        state.button = button;
+        state.stepped = none;
+    }
+
+    // One pointer goes down once: further buttons only change its state.
+    if (first_button) {
+        state.suppress_compat_mouse = !try firePointer(host, target, "pointerdown", point, origin);
+    } else {
+        _ = try firePointer(host, target, "pointermove", point, origin);
+    }
+    if (state.suppress_compat_mouse) return;
+    // A disabled control gets no mousedown, but pressing it still takes focus elsewhere.
+    if (!hasDisabledControlAncestor(doc, target) and !try firePointer(host, target, "mousedown", point, origin)) {
+        out.default_prevented = true;
+        return;
+    }
+    const focusable = try nearestFocusable(host, target);
+    _ = try moveFocus(host, focusable);
+    if (focusable) |field| {
+        if (field == target and button != null) {
+            try input_number.press(host, state, field, button.?, origin, out);
+        } else if (in.button == .left and input_targets.isTextField(doc, field)) {
+            try input_select.press(host, state, field, in, origin);
+        }
+    } else doc.focus_start = target;
+    if (!input_select.isInControl(doc, target)) try dom_rt.text_edit.left(doc, origin);
+}
+
+/// Tells the page that the user wants a menu, of which there is none.
+fn openMenu(host: anytype, state: anytype, target: NodeId, data: dom_rt.PointerData, origin: Origin) anyerror!void {
+    const doc = host.inputDom();
+    if (!doc.isConnected(target) or hasDisabledControlAncestor(doc, target)) return;
+    var point = data;
+    point.button = input_types.MouseButton.right.domButton();
+    point.buttons = state.buttons;
+    _ = try firePointer(host, target, "contextmenu", point, origin);
 }
 
 /// The click that a release makes together with its press.

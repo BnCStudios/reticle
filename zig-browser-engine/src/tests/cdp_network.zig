@@ -220,3 +220,82 @@ test "running out of memory leaves what a client has set in one piece" {
         try testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
     }
 }
+
+/// What the next request that ends has for a client.
+fn expectBody(engine: *BrowserEngine, expected: []const u8) !void {
+    var buf: [64]u8 = undefined;
+    while (engine.popDevToolsEvent()) |event| {
+        defer testing.allocator.free(event);
+        if (std.mem.indexOf(u8, event, "\"Network.loadingFinished\"") == null) continue;
+        const at = std.mem.indexOf(u8, event, "\"requestId\":").?;
+        const params = try std.fmt.bufPrint(&buf, "{{{s}}}", .{event[at..std.mem.indexOfScalarPos(u8, event, at, ',').?]});
+        return dispatch(engine, "Network.getResponseBody", params, expected);
+    }
+    return error.NoEvent;
+}
+
+test "a client gets what servers sent, text as text" {
+    var network: Network = .{};
+    var engine = try open(&network);
+    defer engine.deinit();
+    const Sent = struct { []const u8, []const u8, []const u8 };
+    for ([_]Sent{
+        .{ "application/json; charset=UTF-8", "{\"a\":\"\xc3\xa4\"}", "{\"body\":\"{\\\"a\\\":\\\"\xc3\xa4\\\"}\",\"base64Encoded\":false}" },
+        .{ "text/plain;charset=\"windows-1252\"", "\xe4", "{\"body\":\"\xc3\xa4\",\"base64Encoded\":false}" },
+        .{ "text/plain", "\xe4", "{\"body\":\"5A==\",\"base64Encoded\":true}" },
+        .{ "image/png", "ab", "{\"body\":\"YWI=\",\"base64Encoded\":true}" },
+        .{ "text/plain", "", "{\"body\":\"\",\"base64Encoded\":false}" },
+    }) |sent| {
+        _ = try engine.evalJs("fetch('/a')");
+        try engine.finishFetch(network.last(), .{ .status = 200, .body = sent[1], .headers = &.{.{ .name = "Content-Type", .value = sent[0] }} });
+        network.count = 0;
+        _ = try engine.tickTimers(0);
+        try expectBody(&engine, sent[2]);
+    }
+    const unknown = "\"message\":\"No resource with given identifier found\"";
+    for ([_][]const u8{ "req-999", "req-0", "loader-1", "loader-", "other" }) |name| {
+        var buf: [64]u8 = undefined;
+        try dispatch(&engine, "Network.getResponseBody", try std.fmt.bufPrint(&buf, "{{\"requestId\":\"{s}\"}}", .{name}), unknown);
+    }
+    try dispatch(&engine, "Network.getResponseBody", "{}", "\"code\":-32602");
+}
+
+test "the bodies of a document go with it" {
+    var network: Network = .{};
+    var engine = try open(&network);
+    defer engine.deinit();
+    // Nobody watched when this one came.
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"loader-2\"}", "No resource with given identifier found");
+    _ = try engine.evalJs("fetch('/a')");
+    try engine.finishFetch(network.last(), .{ .status = 200, .body = "old" });
+    _ = try engine.tickTimers(0);
+    try expectBody(&engine, "\"body\":\"b2xk\"");
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"req-1\"}", "\"result\"");
+    try engine.navigateHtml("https://site.example/next", "<title>next</title>");
+    try expectBody(&engine, "{\"body\":\"<title>next</title>\",\"base64Encoded\":false}");
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"req-1\"}", "No resource with given identifier found");
+    try engine.navigateHtmlWithHeaders("https://site.example/image", "<img>", .{ .body = "ab", .all = &.{.{ .name = "content-type", .value = "image/png" }} });
+    try expectBody(&engine, "{\"body\":\"YWI=\",\"base64Encoded\":true}");
+    try dispatch(&engine, "Network.disable", "{}", "\"result\"");
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"loader-4\"}", "Network agent is not enabled");
+}
+
+test "the oldest bodies make room for new ones" {
+    var network: Network = .{};
+    var engine = try open(&network);
+    defer engine.deinit();
+    const large = try testing.allocator.alloc(u8, 30 << 20);
+    defer testing.allocator.free(large);
+    @memset(large, 'a');
+    for (0..3) |i| {
+        _ = try engine.evalJs("fetch('/a', { mode: 'no-cors' })");
+        try engine.finishFetch(network.last(), .{ .status = 200, .body = if (i == 2) large[0 .. 5 << 20] else large });
+        network.count = 0;
+        _ = try engine.tickTimers(0);
+    }
+    const evicted = "Request content was evicted from inspector cache";
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"req-1\"}", evicted);
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"req-2\"}", "\"result\"");
+    try dispatch(&engine, "Network.getResponseBody", "{\"requestId\":\"req-3\"}", "\"result\"");
+    try testing.expectEqual(35 << 20, engine.state.devtools.bodies.bytes);
+}

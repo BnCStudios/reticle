@@ -120,6 +120,7 @@
 //! bridge/messages.zig                 postMessage
 //! bridge/history.zig                  history
 //! bridge/crypto.zig                   crypto, isSecureContext
+//! bridge/navigator.zig                navigator
 //! bridge/xml_http_request.zig         XMLHttpRequest: its states, its events, what it sends
 //! bridge/request_body.zig             what `send` is given, as bytes
 //! bridge/request_response.zig         what an XMLHttpRequest shows of its answer
@@ -173,6 +174,8 @@
 //! devtools/notes.zig                  events that the engine reports to a client
 //! devtools/intercept.zig              Fetch: a client decides what becomes of requests
 //! devtools/overrides.zig              headers that a client wants in every request
+//! devtools/bodies.zig                 what servers sent, for a client
+//! devtools/accessibility.zig          elements by their names and roles
 //! devtools/trace.zig                  trace log
 //! devtools/remote_objects.zig         script values that a client holds
 //! devtools/page.zig                   Page

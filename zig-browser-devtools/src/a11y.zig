@@ -195,7 +195,8 @@ fn emitAXSubtree(
     }
 }
 
-fn isIgnoredNode(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) bool {
+/// Whether the markup alone leaves a node and all in it out of the tree.
+pub fn isIgnoredNode(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) bool {
     switch (n.kind) {
         .doctype, .comment, .processing_instruction => return true,
         .text => {
@@ -226,7 +227,9 @@ pub fn computeRole(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.N
         .text => "StaticText",
         .element => blk: {
             if (doc.getAttribute(id, "role")) |r| {
-                if (r.len > 0) break :blk r;
+                // The later ones are for browsers that do not know the first.
+                var roles = std.mem.tokenizeAny(u8, r, " \t\r\n\x0c");
+                if (roles.next()) |first| break :blk first;
             }
             if (std.mem.eql(u8, n.tag, "a")) break :blk if (doc.hasAttribute(id, "href")) "link" else "generic";
             if (std.mem.eql(u8, n.tag, "button")) break :blk "button";
@@ -234,11 +237,14 @@ pub fn computeRole(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.N
                 const t = doc.getAttribute(id, "type") orelse "text";
                 if (std.ascii.eqlIgnoreCase(t, "checkbox")) break :blk "checkbox";
                 if (std.ascii.eqlIgnoreCase(t, "radio")) break :blk "radio";
-                if (std.ascii.eqlIgnoreCase(t, "submit") or std.ascii.eqlIgnoreCase(t, "button") or std.ascii.eqlIgnoreCase(t, "reset")) break :blk "button";
+                for ([_][]const u8{ "submit", "button", "reset", "image", "file" }) |kind| if (std.ascii.eqlIgnoreCase(t, kind)) break :blk "button";
+                if (std.ascii.eqlIgnoreCase(t, "number")) break :blk "spinbutton";
+                if (std.ascii.eqlIgnoreCase(t, "search")) break :blk "searchbox";
+                if (std.ascii.eqlIgnoreCase(t, "range")) break :blk "slider";
                 break :blk "textbox";
             }
             if (std.mem.eql(u8, n.tag, "textarea")) break :blk "textbox";
-            if (std.mem.eql(u8, n.tag, "select")) break :blk "combobox";
+            if (std.mem.eql(u8, n.tag, "select")) break :blk if (doc.hasAttribute(id, "multiple")) "listbox" else "combobox";
             if (std.mem.eql(u8, n.tag, "option")) break :blk "option";
             if (std.mem.eql(u8, n.tag, "h1") or std.mem.eql(u8, n.tag, "h2") or
                 std.mem.eql(u8, n.tag, "h3") or std.mem.eql(u8, n.tag, "h4") or

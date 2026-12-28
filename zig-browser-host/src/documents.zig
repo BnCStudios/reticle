@@ -20,6 +20,8 @@ pub const Wanted = struct {
     method: fetch.Method = .GET,
     body: []const u8 = "",
     content_type: ?[]const u8 = null,
+    /// From where a client says that a person comes, and what of that may be told.
+    referrer: ?struct { url: []const u8, policy: headers_mod.ReferrerPolicy } = null,
 };
 
 /// All in the arena of its `Loading`.
@@ -31,6 +33,8 @@ pub const Document = struct {
     status_text: []const u8 = "OK",
     headers: []const engine_mod.FetchHeader = &.{},
     html: []const u8,
+    /// What came, for clients that watch the network.
+    body: ?[]const u8 = null,
     security_policy: ?[]const u8 = null,
     space: net.policy.AddressSpace = .loopback,
     referrer: headers_mod.ReferrerPolicy = .strict_origin_when_cross_origin,
@@ -81,6 +85,7 @@ pub const Loading = struct {
         own.body = try arena.dupe(u8, wanted.body);
         if (wanted.from) |from| own.from = try arena.dupe(u8, from);
         if (wanted.content_type) |kind| own.content_type = try arena.dupe(u8, kind);
+        if (wanted.referrer) |given| own.referrer.?.url = try arena.dupe(u8, given.url);
         self.url = own.url;
         self.body = own.body;
         return self;
@@ -183,6 +188,7 @@ pub const Loading = struct {
             .status_text = try arena.dupe(u8, response.headers.reason),
             .headers = headers,
             .html = try content.toHtml(arena, self.url, response.headers.get("content-type"), response.body),
+            .body = if (page.engine.state.devtools.network_enabled) try arena.dupe(u8, response.body) else null,
             .security_policy = if (response.content_security_policy) |policy| try arena.dupe(u8, policy) else null,
             .space = self.space.?,
             .referrer = .parse(response.headers.get("referrer-policy")),
@@ -227,6 +233,10 @@ fn requestHeaders(self: *Loading) ![]const fetch.Header {
             const origin = if (referrer == .no_referrer) "null" else try (try headers_mod.originOf(arena, from)).serialize(arena);
             try headers.append(arena, .{ .name = "Origin", .value = origin });
         }
+    }
+    if (wanted.referrer) |given| {
+        const buf = try arena.create([net.url.max_url_bytes]u8);
+        if (given.policy.referer(given.url, url, buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
     }
     const cookies = try page.cookiesFor(arena, url, .{ .is_same_site = self.is_same_site, .is_top_level_navigation = true, .is_safe_method = self.method.isSafe() });
     if (cookies.len > 0) try headers.append(arena, .{ .name = "Cookie", .value = cookies });

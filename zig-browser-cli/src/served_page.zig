@@ -242,7 +242,7 @@ pub const ServedPage = struct {
             if (self.page.engine.takeUnloadedNavigation()) |taken| {
                 var next = taken;
                 defer next.deinit(self.worker.gpa);
-                try self.page.start(next.url);
+                try self.page.startFor(&next);
             }
             return self.flush(null);
         }

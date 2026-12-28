@@ -4,6 +4,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
+const Bridge = @import("../bridge.zig").Bridge;
 const members = @import("members.zig");
 const style_api = @import("style_api.zig");
 
@@ -46,7 +47,7 @@ fn isRendered(it: *Call, has_opacity: bool, has_visibility: bool) !bool {
         if (std.mem.eql(u8, try style_api.resolvedValue(a, it.bridge, cur, "display"), "none")) return false;
         if (has_opacity and std.mem.eql(u8, try style_api.resolvedValue(a, it.bridge, cur, "opacity"), "0")) return false;
         if (cur == dom.html_id) return true;
-        cur = try renderedParent(it, cur) orelse return false;
+        cur = try renderedParent(it.bridge, cur) orelse return false;
     }
 }
 
@@ -56,15 +57,15 @@ fn option(it: *Call, options: Value, name: []const u8) !bool {
 }
 
 /// The element in whose box this one lies. Null when that shows no children, or not this one.
-fn renderedParent(it: *Call, id: NodeId) !?NodeId {
-    const dom = it.dom();
+pub fn renderedParent(bridge: *Bridge, id: NodeId) !?NodeId {
+    const dom = bridge.dom;
     const parent_id = (dom.get(id) orelse return null).parent;
     const parent = dom.get(parent_id) orelse return null;
     if (parent.isShadowRoot()) return dom.shadowHost(parent_id);
     if (parent.kind != .element) return null;
     if (dom.internalShadowRoot(parent_id) != null) {
         // The slot is looked for in the whole shadow tree.
-        try it.vm.chargeElements(1 + dom.nodes.count / 8);
+        try bridge.js.inner.chargeElements(1 + dom.nodes.count / 8);
         return dom_runtime_mod.shadow.assignedSlot(dom, id, false);
     }
     for ([_][]const u8{ "canvas", "audio", "video" }) |replaced| {

@@ -12,6 +12,7 @@ const csp_mod = @import("csp.zig");
 const module_scripts_mod = @import("module_scripts.zig");
 const frames_mod = @import("frames.zig");
 const ticks_mod = @import("ticks.zig");
+const security_mod = @import("../security.zig");
 const windows_mod = @import("windows.zig");
 
 const Dom = dom_runtime_mod.Dom;
@@ -34,6 +35,9 @@ pub fn loadDocumentInternal(
         return err;
     };
     defer st.writers.dropSource(st.allocator);
+    const response = &st.devtools.response;
+    st.devtools.bodies.next = .{ .content_type = if (response.body != null) security_mod.typeIn(response.all) else "text/html", .bytes = response.body orelse text };
+    defer st.devtools.bodies.next = null;
     try self.loadDocumentFromDom(url, new_dom, text.len, csp_header);
 }
 
@@ -166,6 +170,7 @@ pub fn loadDocumentFromDom(
     const headers: []const devtools_mod.NetworkHeader = if (response.all.len > 0) response.all else &no_headers;
     try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, response.status, response.status_text, mime, headers, "Document", .{});
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, raw_byte_len);
+    st.devtools.bodies.arrive(st.devtools.allocator, st.devtools.network_enabled);
     try navigation_mod.commit(self);
 
     try st.bridge.install();

@@ -28,7 +28,14 @@ pub const ResponseHeaders = struct {
     status: u16 = 200,
     status_text: []const u8 = "OK",
     all: []const FetchHeader = &.{},
+    /// What came, when the document was made of something else.
+    body: ?[]const u8 = null,
 };
+
+pub fn typeIn(headers: []const FetchHeader) ?[]const u8 {
+    for (headers) |header| if (std.ascii.eqlIgnoreCase(header.name, "content-type")) return header.value;
+    return null;
+}
 
 /// Mixed content: whether a document that came over a safe connection asks for what anybody on the way
 /// could read and change.

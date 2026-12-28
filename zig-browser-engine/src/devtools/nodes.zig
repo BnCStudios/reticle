@@ -22,9 +22,10 @@ const NodeId = dom_runtime_mod.NodeId;
 const Rect = layout_mod.Rect;
 const client_rects = render_mod.client_rects;
 
-const Named = union(enum) { node: NodeId, wrong: []const u8 };
+pub const Named = union(enum) { node: NodeId, wrong: []const u8 };
 
-fn nodeOf(it: Request) Named {
+/// The node that the parameters name.
+pub fn nodeOf(it: Request) Named {
     if (it.string("objectId")) |id| return switch (it.engine.state.devtools.findRemoteObject(id)) {
         .value => |val| if (host_fn.extractNodeId(val)) |node| .{ .node = node } else .{ .wrong = "Object id doesn't reference a Node" },
         .missing => |why| .{ .wrong = why },
@@ -167,7 +168,10 @@ fn writeQuad(w: *Writer, r: Rect) !void {
 }
 
 pub fn scrollIntoView(it: Request) ![]u8 {
-    if (it.params) |params| if (params.get("rect") != null) return it.refuse("Only a whole node can be scrolled into view");
+    const part: ?Rect = if (it.params) |params| if (params.get("rect")) |given|
+        rectOf(given) orelse return it.invalid("rect: four numbers are required")
+    else
+        null else null;
     const node = switch (nodeOf(it)) {
         .node => |node| node,
         .wrong => |why| return it.refuse(why),
@@ -175,9 +179,25 @@ pub fn scrollIntoView(it: Request) ![]u8 {
     const st = it.engine.state;
     if (!st.dom.isConnected(node)) return it.refuse("Node is detached from document");
     st.js.resetInstructionCount();
-    if (!(box_metrics.scrollToShow(&st.bridge, node, @splat(.if_needed)) catch |err| return runtime.refusal(it, err)))
+    if (!(box_metrics.scrollToShow(&st.bridge, node, part, @splat(.if_needed)) catch |err| return runtime.refusal(it, err)))
         return it.refuse("Node does not have a layout object");
     return it.done();
+}
+
+fn rectOf(given: std.json.Value) ?Rect {
+    if (given != .object) return null;
+    var rect: Rect = undefined;
+    inline for (.{ .{ "x", "x" }, .{ "y", "y" }, .{ "width", "w" }, .{ "height", "h" } }) |side| {
+        const asked: f64 = switch (given.object.get(side[0]) orelse return null) {
+            .integer => |n| @floatFromInt(n),
+            .float => |n| n,
+            else => return null,
+        };
+        // Farther than any page goes, and still a number after sums.
+        if (!(@abs(asked) <= 1e9)) return null;
+        @field(rect, side[1]) = @floatCast(asked);
+    }
+    return rect;
 }
 
 pub fn focus(it: Request) ![]u8 {

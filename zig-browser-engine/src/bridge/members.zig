@@ -261,6 +261,7 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .Location => it.isThis(it.bridge.location_obj),
         .FontFaceSet => it.isThis(it.bridge.interfaces.fonts),
         .Crypto => it.isThis(it.bridge.interfaces.crypto),
+        .Navigator => it.isThis(it.bridge.interfaces.navigator.object),
         .XMLHttpRequestEventTarget, .XMLHttpRequest, .XMLHttpRequestUpload => xml_http_request.isOf(this, interface),
         .Attr => attribute_nodes.isAttribute(this),
         .DOMImplementation => documents.isImplementation(this),

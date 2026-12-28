@@ -642,3 +642,56 @@ test "headers and a name that a client adds are in every request" {
         try testing.expect(!std.mem.eql(u8, "elsewhere", headerOf(request, "host").?));
     }
 }
+
+test "a client gets the bodies of documents and files as servers sent them" {
+    const routes = [_]Route{
+        .{ "/", .{ .headers = "Content-Type: text/html; charset=windows-1252\r\n", .body = "<title>\xe4</title><script src=/s.js></script><img src=/i.png>" } },
+        .{ "/s.js", .{ .headers = script, .body = "document.title += navigator.userAgent + navigator.languages" } },
+        .{ "/i.png", .{ .headers = "Content-Type: image/png\r\n", .body = "ab" } },
+        .{ "/data", .{ .headers = "Content-Type: application/json\r\n", .body = "{\"a\": \"<b>\"}" } },
+    };
+    const bodies = struct {
+        fn next(own: *World, kind: []const u8) !Value {
+            while (true) {
+                const answer = try own.event("Network.responseReceived");
+                try testing.expectEqualStrings(answer.object.get("requestId").?.string, (try own.event("Network.loadingFinished")).object.get("requestId").?.string);
+                if (std.mem.eql(u8, kind, answer.object.get("type").?.string)) return .{ .object = try own.on(answer, "Network.getResponseBody", "") };
+            }
+        }
+    };
+    var own: World = undefined;
+    try own.init(&routes, .{ .user_agent = "Own/1", .accept_language = "de,en;q=0.5" }, false);
+    defer own.deinit();
+    try own.start("/");
+    const document = try bodies.next(&own, "Document");
+    try eql("<title>ä</title><script src=/s.js></script><img src=/i.png>", document, &.{"body"});
+    try testing.expect(!document.object.get("base64Encoded").?.bool);
+    try eql("document.title += navigator.userAgent + navigator.languages", try bodies.next(&own, "Script"), &.{"body"});
+    try eql("YWI=", try bodies.next(&own, "Image"), &.{"body"});
+    try own.until("document.title == 'äOwn/1de,en'");
+    try testing.expectEqualStrings("Own/1", headerOf(own.first.request("GET /s.js ").?, "user-agent").?);
+    try own.start("/data");
+    // Not the document that shows it.
+    try eql("{\"a\": \"<b>\"}", try bodies.next(&own, "Document"), &.{"body"});
+}
+
+test "a client says from where the user comes, and its policy how much of that is told" {
+    const routes = [_]Route{
+        .{ "/from", .{ .status = "302 Found", .headers = "Location: /\r\n" } },
+        .{ "/", .{ .headers = html, .body = "<title>a</title>" } },
+    };
+    var own: World = undefined;
+    try own.init(&routes, .{}, false);
+    defer own.deinit();
+    for ([_][3][]const u8{
+        .{ "http://other.example/b?c#d", "", "http://other.example/" },
+        .{ "http://other.example/b?c#d", "unsafe-url", "http://other.example/b?c" },
+        .{ "http://other.example/b", "no-referrer", "" },
+    }) |case| {
+        const before = own.first.count();
+        try own.page.startFor(&.{ .method = .GET, .url = @constCast(try own.url(&own.first, "/from")), .body = &.{}, .referrer = .{ .url = @constCast(case[0]), .policy = case[1] } });
+        while (own.first.count() < before + 2) try own.wait(try own.page.step());
+        for (own.first.requests.items[before..]) |request| try testing.expectEqualStrings(case[2], headerOf(request, "referer") orelse "");
+        try own.until("document.title == 'a' && document.readyState == 'complete'");
+    }
+}

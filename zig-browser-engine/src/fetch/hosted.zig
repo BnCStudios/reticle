@@ -735,6 +735,7 @@ fn note(host: *FetchHost, open: *const Open) !void {
     defer host.allocator.free(headers);
     if (open.is_told) {
         try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, open.request_id, open.url, answer.status, answer.status_text, answer.header("content-type") orelse "", headers, open.waiter.kind(), host.place.*);
+        host.devtools.keepBody(open.request_id, answer.header("content-type"), answer.body);
         try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, host.timers.now_ms, open.request_id, answer.body.len);
     }
     try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, answer.status, .ok);

@@ -34,6 +34,7 @@ const markup_writing = @import("markup_writing.zig");
 const named_globals = @import("named_globals.zig");
 const media_list = @import("media_list.zig");
 const members = @import("members.zig");
+const navigator = @import("navigator.zig");
 const node_lists = @import("node_lists.zig");
 const mutation_observer = @import("mutation_observer.zig");
 const nodes = @import("nodes.zig");
@@ -70,6 +71,7 @@ pub const Table = struct {
     fonts_ready: ?*js_mod.value.JsPromise = null,
     visual_viewport: visual_viewport.Table = .{},
     crypto: ?*JsObject = null,
+    navigator: navigator.Table = .{},
     /// Why modules of the page cannot run, by the number that `engine/module_scripts.zig` gave them.
     module_errors: std.ArrayList(Value) = .empty,
     /// What script made `document.domain`.
@@ -207,6 +209,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .NodeIterator => traversal.iterator,
         .TreeWalker => traversal.walker,
         .Crypto => crypto.crypto,
+        .Navigator => navigator.members,
         .XMLHttpRequestEventTarget => xml_http_request.event_target,
         .XMLHttpRequest => xml_http_request.request,
         .HTMLScriptElement => script_element.members,

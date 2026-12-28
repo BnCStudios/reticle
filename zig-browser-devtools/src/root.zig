@@ -8,6 +8,7 @@
 //! - input_domain.zig: Input methods, DOM.focus and the input host of the session
 //! - session_layout.zig: layout of the page and its mapping to live nodes
 //! - a11y.zig: accessibility tree
+//! - accessible_name.zig: the names of elements in it
 //! - input.zig: what other packages use of the input translator, and what a host must provide
 //! - input_types.zig: mouse, key and selection state
 //! - input_parse.zig: protocol parameters to input
@@ -28,6 +29,7 @@
 
 pub const json_rpc = @import("json_rpc.zig");
 pub const a11y = @import("a11y.zig");
+pub const accessible_name = @import("accessible_name.zig");
 pub const input = @import("input.zig");
 pub const session = @import("session.zig");
 pub const field_state = @import("field_state.zig");

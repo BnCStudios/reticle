@@ -634,6 +634,7 @@ fn tellEnd(st: *EngineState, id: u64, kind: Kind, place: Place, response: *const
             place,
         );
     }
+    st.devtools.keepBody(id, response.header("content-type"), response.body);
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, id, response.body.len);
 }
 

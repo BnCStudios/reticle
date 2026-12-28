@@ -13,12 +13,28 @@ pub const Overrides = struct {
     /// Empty for that of the host.
     user_agent: []u8 = &.{},
     accept_language: []u8 = &.{},
+    platform: []u8 = &.{},
 
     pub fn deinit(self: *Overrides, gpa: Allocator) void {
         self.headers.promote(gpa).deinit();
         gpa.free(self.user_agent);
         gpa.free(self.accept_language);
+        gpa.free(self.platform);
         self.* = undefined;
+    }
+
+    fn setAgent(self: *Overrides, gpa: Allocator, agent: []const u8, language: []const u8, platform: []const u8) !void {
+        const own_agent = try gpa.dupe(u8, agent);
+        errdefer gpa.free(own_agent);
+        const own_language = try gpa.dupe(u8, language);
+        errdefer gpa.free(own_language);
+        const own_platform = try gpa.dupe(u8, platform);
+        gpa.free(self.user_agent);
+        gpa.free(self.accept_language);
+        gpa.free(self.platform);
+        self.user_agent = own_agent;
+        self.accept_language = own_language;
+        self.platform = own_platform;
     }
 };
 
@@ -48,16 +64,7 @@ pub fn setUserAgent(it: Request) ![]u8 {
     const language = it.string("acceptLanguage") orelse "";
     if (!isHeader("a", agent) or !isHeader("a", language)) return it.invalid("userAgent: this value cannot be sent");
     const devtools = it.engine.state.devtools;
-    const own_agent = try devtools.allocator.dupe(u8, agent);
-    const own_language = devtools.allocator.dupe(u8, language) catch |err| {
-        devtools.allocator.free(own_agent);
-        return err;
-    };
-    const own = &devtools.overrides;
-    devtools.allocator.free(own.user_agent);
-    devtools.allocator.free(own.accept_language);
-    own.user_agent = own_agent;
-    own.accept_language = own_language;
+    try devtools.overrides.setAgent(devtools.allocator, agent, language, it.string("platform") orelse "");
     return it.done();
 }
 

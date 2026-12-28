@@ -184,6 +184,9 @@ pub const Bridge = struct {
     fetch_host: ?fetch_mod.FetchHost = null,
     storage_host: ?storage_bindings_mod.StorageBindingsHost = null,
     streaming_host: ?streaming_mod.StreamingHost = null,
+    /// What requests say of the browser, unless a client has them say something else.
+    user_agent: []const u8 = "",
+    accept_language: []const u8 = "",
     /// The files that the page waits for.
     loads: ?*const loads_mod.Queue = null,
     rejections: rejections_mod.Queue = .{},

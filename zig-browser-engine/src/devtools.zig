@@ -12,6 +12,7 @@ const notes_mod = @import("devtools/notes.zig");
 const overrides_mod = @import("devtools/overrides.zig");
 const remote_objects_mod = @import("devtools/remote_objects.zig");
 const bindings_mod = @import("devtools/bindings.zig");
+const bodies_mod = @import("devtools/bodies.zig");
 const search_mod = @import("devtools/search.zig");
 const security_mod = @import("security.zig");
 const trace_mod = @import("devtools/trace.zig");
@@ -67,6 +68,7 @@ pub const DevToolsBridge = struct {
     navigation: navigation_mod.Navigation = .{},
     interception: intercept_mod.Interception = .{},
     overrides: overrides_mod.Overrides = .{},
+    bodies: bodies_mod.Bodies = .{},
     /// How the document came that is being loaded.
     response: security_mod.ResponseHeaders = .{},
 
@@ -98,6 +100,7 @@ pub const DevToolsBridge = struct {
         self.navigation.deinit(self.allocator);
         self.interception.deinit(self.allocator);
         self.overrides.deinit(self.allocator);
+        self.bodies.deinit(self.allocator);
         if (self.completed_trace) |*ct| ct.deinit();
     }
 
@@ -109,6 +112,11 @@ pub const DevToolsBridge = struct {
     }
 
     pub const noteNavigation = notes_mod.noteNavigation;
+    /// Has a client get at what came for a request, once it hears of the end of that.
+    pub fn keepBody(self: *DevToolsBridge, request: u64, content_type: ?[]const u8, bytes: []const u8) void {
+        if (self.network_enabled) self.bodies.keep(self.allocator, request, content_type, bytes);
+    }
+
     pub const nextRequestId = notes_mod.nextRequestId;
     pub const noteSent = notes_mod.noteSent;
     pub const writeName = notes_mod.writeName;

@@ -75,3 +75,22 @@ test "scrolling to a node only if it is needed" {
     _ = try c.send("Runtime.evaluate {\"expression\":\"document.createElement('p')\"}");
     try c.expect("DOM.scrollIntoViewIfNeeded {\"objectId\":\"obj-5\"}", "\"error\":{\"code\":-32000,\"message\":\"Node is detached from document\"}");
 }
+
+test "scrolling to a part of a node" {
+    var c: Client = try .init(.{ .viewport_width = 400, .viewport_height = 300 });
+    defer c.deinit();
+    try c.engine.navigateHtml("https://site.example/", "<!doctype html><style>body { margin: 0 }</style><div id=tall style=\"height: 2000px; border: 5px solid; padding: 7px\"></div>");
+    const Part = struct {
+        fn expect(client: *Client, rect: []const u8, answer: []const u8, y: []const u8) !void {
+            try client.expect(try std.fmt.allocPrint(client.arena.allocator(), "DOM.scrollIntoViewIfNeeded {{\"objectId\":\"{s}\",\"rect\":{s}}}", .{ try handle(client, "tall"), rect }), answer);
+            try client.value("'' + scrollY", y);
+        }
+    };
+    try Part.expect(&c, "{\"x\":0,\"y\":100,\"width\":10,\"height\":10}", "\"result\":{}", "0");
+    try Part.expect(&c, "{\"x\":0,\"y\":295,\"width\":10,\"height\":10.0}", "\"result\":{}", "5");
+    try Part.expect(&c, "{\"x\":0,\"y\":1000,\"width\":0,\"height\":0}", "\"result\":{}", "850");
+    const wrong = "\"error\":{\"code\":-32602,\"message\":\"rect: four numbers are required\"}";
+    try Part.expect(&c, "{\"x\":0,\"y\":0,\"width\":1}", wrong, "850");
+    try Part.expect(&c, "{\"x\":0,\"y\":1e300,\"width\":1,\"height\":1}", wrong, "850");
+    try Part.expect(&c, "[]", wrong, "850");
+}

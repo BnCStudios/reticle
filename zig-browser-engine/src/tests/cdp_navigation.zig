@@ -140,3 +140,20 @@ test "a client hears of the files of a page" {
     const id = host.later;
     try testing.expectEqualStrings(try std.fmt.allocPrint(a, "responseReceived req-{d} loader-2 F1 Script 503 Service Unavailable  https://site.example/late.js {{}}\nloadingFinished req-{d} 5\n", .{ id, id }), try network(&c));
 }
+
+test "a client says from where the user comes" {
+    var c: Client = try .init(.{});
+    defer c.deinit();
+    try c.expect("Page.navigate {\"url\":\"https://site.example/a\",\"referrer\":\"https://other.example/b\",\"referrerPolicy\":\"unsafeUrl\"}", "later");
+    var wanted = c.engine.takeUnloadedNavigation().?;
+    defer wanted.deinit(testing.allocator);
+    try testing.expectEqualStrings("https://other.example/b", wanted.referrer.?.url);
+    try testing.expectEqualStrings("unsafe-url", wanted.referrer.?.policy);
+    try c.expect("Page.navigate {\"url\":\"https://site.example/a\",\"referrer\":\"\"}", "later");
+    var other = c.engine.takeUnloadedNavigation().?;
+    defer other.deinit(testing.allocator);
+    try testing.expectEqual(null, other.referrer);
+    const wrong = "\"error\":{\"code\":-32602,\"message\":\"Invalid ";
+    try c.expect("Page.navigate {\"url\":\"https://site.example/a\",\"referrer\":\"nowhere\"}", wrong ++ "referrerURL\"}");
+    try c.expect("Page.navigate {\"url\":\"https://site.example/a\",\"referrerPolicy\":\"unsafe-url\"}", wrong ++ "referrerPolicy\"}");
+}

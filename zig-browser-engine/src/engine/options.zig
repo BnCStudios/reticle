@@ -75,6 +75,9 @@ pub const EngineOptions = struct {
     stop: ?js_mod.Stop = null,
     /// The local time of scripts. Its name has to outlive the engine.
     time_zone: js_mod.Zone = .{},
+    /// What the host sends with requests, for `navigator`. Both have to outlive the engine.
+    user_agent: []const u8 = "Mozilla/5.0 (compatible; zig-browser/0.1)",
+    accept_language: []const u8 = "en-US,en;q=0.9",
     context_id: u64 = 1,
     shared_storage: ?*storage_mod.StorageManager = null,
     /// Cookies that several engines on one thread have in common. They must outlive the engines, and
@@ -123,11 +126,17 @@ pub const SubmissionRecord = struct {
     url: []u8,
     body: []u8,
     content_type: ?[]u8 = null,
+    /// From where a client says that the user comes.
+    referrer: ?Referrer = null,
+
+    /// The policy is one of those that a `Referrer-Policy` header can name.
+    pub const Referrer = struct { url: []u8, policy: []const u8 };
 
     pub fn deinit(self: *SubmissionRecord, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         allocator.free(self.body);
         if (self.content_type) |ct| allocator.free(ct);
+        if (self.referrer) |from| allocator.free(from.url);
     }
 };
 

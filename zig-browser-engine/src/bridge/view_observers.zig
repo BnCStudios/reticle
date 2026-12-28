@@ -129,10 +129,15 @@ pub fn disconnect(bridge: *Bridge, id: u64) void {
 pub fn frozenArray(vm: *js_mod.vm.Vm, values: []const Value) !Value {
     const array = try vm.heap.newArray();
     try array.items.appendSlice(vm.heap.alloc(), values);
+    lock(array);
+    return .{ .array = array };
+}
+
+/// Lets script change nothing of the array.
+pub fn lock(array: *js_mod.value.JsArray) void {
     array.extensible = false;
     array.sealed = true;
     array.frozen = true;
-    return .{ .array = array };
 }
 
 /// What an object without methods has under each name.

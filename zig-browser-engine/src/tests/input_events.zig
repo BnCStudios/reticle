@@ -181,6 +181,32 @@ test "a second button changes the pointer without ending or replacing the first 
     );
 }
 
+test "the right button asks for a menu, whatever the listeners of the press say" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, logging_page);
+    _ = try engine.evalJs(
+        \\order = "";
+        \\document.addEventListener("contextmenu", function(ev) { order += "(" + [ev.button, ev.buttons, ev instanceof PointerEvent, ev.cancelable, ev.isTrusted, ev.target.id].join("/") + ")"; });
+        \\document.addEventListener("mousedown", function(ev) { ev.preventDefault(); });
+    );
+    const go = try centerOf(&engine, "go");
+    const message = "{{\"id\":1,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"{s}\",\"x\":{d:.2},\"y\":{d:.2},\"button\":\"{s}\",\"clickCount\":1}}}}";
+    try cdpOk(&engine, message, .{ "mousePressed", go[0], go[1], "right" });
+    try expectJs(&engine, "order", "pointerdown,mousedown(2/2/true/true/true/go)");
+    try cdpOk(&engine, message, .{ "mouseReleased", go[0], go[1], "right" });
+    _ = try engine.evalJs("order = ''; document.getElementById('go').addEventListener('pointerdown', function(ev) { ev.preventDefault(); })");
+    try cdpOk(&engine, message, .{ "mousePressed", go[0], go[1], "right" });
+    try expectJs(&engine, "order", "pointerdown(2/2/true/true/true/go)");
+    try cdpOk(&engine, message, .{ "mouseReleased", go[0], go[1], "right" });
+    _ = try engine.evalJs("order = ''; document.getElementById('go').disabled = true");
+    try cdpOk(&engine, message, .{ "mousePressed", go[0], go[1], "right" });
+    try cdpOk(&engine, message, .{ "mouseReleased", go[0], go[1], "right" });
+    try cdpOk(&engine, message, .{ "mousePressed", go[0], go[1], "middle" });
+    const heard = try engine.evalJs("order");
+    try testing.expect(std.mem.indexOf(u8, heard.string.bytes, "(") == null);
+}
+
 test "a cancelled pointerdown also drops mousemove until release, and cancelled mousedown is reported" {
     var engine = try initEngine();
     defer engine.deinit();

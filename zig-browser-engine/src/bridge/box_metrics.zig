@@ -390,15 +390,16 @@ fn scrollIntoView(it: *Call) !Value {
     for (&to, how) |*axis, asked| axis.* = switch (asked) {
         inline else => |known| @field(Place, @tagName(known)),
     };
-    _ = try scrollToShow(it.bridge, it.id, to);
+    _ = try scrollToShow(it.bridge, it.id, null, to);
     return .undefined;
 }
 
 /// Where a view shows what it scrolls to. `if_needed` puts what is out of sight in the middle.
 pub const Place = enum { start, center, end, nearest, if_needed };
 
-/// Scrolls everything around `id` that scrolls. False when it has no box.
-pub fn scrollToShow(bridge: *Bridge, id: NodeId, how: [2]Place) !bool {
+/// Scrolls everything around `id` that scrolls to show all of it, or only `part`, which starts where its
+/// border does. False when it has no box.
+pub fn scrollToShow(bridge: *Bridge, id: NodeId, part: ?Rect, how: [2]Place) !bool {
     const vm = &bridge.js.inner;
     var node: ?NodeId = id;
     while (node) |cur| {
@@ -409,7 +410,8 @@ pub fn scrollToShow(bridge: *Bridge, id: NodeId, how: [2]Place) !bool {
         const a = bridge.allocator;
         const rects = try client_rects.ofBox(a, box.page, box.id, .viewport);
         defer a.free(rects);
-        const target = client_rects.around(rects, .not_empty);
+        var target = client_rects.around(rects, .not_empty);
+        if (part) |own| target = .{ .x = target.x + own.x, .y = target.y + own.y, .w = own.w, .h = own.h };
         const tree = &box.page.tree;
         const view: Rect = if (container.box == 0)
             .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height }

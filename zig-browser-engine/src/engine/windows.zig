@@ -133,6 +133,8 @@ fn newBridge(st: *EngineState, sharing: Bridge.Sharing) !Bridge {
     bridge.color_scheme_ptr = &st.options.color_scheme;
     bridge.reduced_motion_ptr = &st.options.reduced_motion;
     bridge.cookies = st.cookies;
+    bridge.user_agent = st.options.user_agent;
+    bridge.accept_language = st.options.accept_language;
     return bridge;
 }
 

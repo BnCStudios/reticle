@@ -4,6 +4,7 @@
 const std = @import("std");
 const devtools_mod = @import("devtools");
 const devtools_state = @import("../devtools.zig");
+const net = @import("net");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const EngineState = @import("../engine/state.zig").EngineState;
 const isFragmentChange = @import("../engine/fragment.zig").isFragmentChange;
@@ -14,6 +15,18 @@ const page = @import("page.zig");
 const Request = @import("request.zig").Request;
 
 const json_rpc = devtools_mod.json_rpc;
+
+/// `Page.ReferrerPolicy`, as headers have it.
+const policies: std.StaticStringMap([]const u8) = .initComptime(.{
+    .{ "noReferrer", "no-referrer" },
+    .{ "noReferrerWhenDowngrade", "no-referrer-when-downgrade" },
+    .{ "origin", "origin" },
+    .{ "originWhenCrossOrigin", "origin-when-cross-origin" },
+    .{ "sameOrigin", "same-origin" },
+    .{ "strictOrigin", "strict-origin" },
+    .{ "strictOriginWhenCrossOrigin", "strict-origin-when-cross-origin" },
+    .{ "unsafeUrl", "unsafe-url" },
+});
 
 pub const Navigation = struct {
     waiting: ?Waiting = null,
@@ -37,6 +50,9 @@ pub fn navigate(it: Request) ![]u8 {
         error.SsrfBlocked => it.refuse("Navigation blocked by SSRF policy"),
         error.InvalidUrl => it.refuse(invalid_url),
     };
+    const referrer = it.string("referrer") orelse "";
+    if (referrer.len > 0) _ = net.url.Url.parse(referrer) catch return it.invalid("Invalid referrerURL");
+    const policy = if (it.string("referrerPolicy")) |name| policies.get(name) orelse return it.invalid("Invalid referrerPolicy") else "";
     if (it.string("frameId")) |frame| if (!std.mem.eql(u8, frame, st.devtools.frame_id)) return navigateFrame(it, frame, url);
 
     if (isFragmentChange(st.current_url, url)) {
@@ -48,8 +64,12 @@ pub fn navigate(it: Request) ![]u8 {
     const is_here = it.engine.navigateToRoute(url) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else it.refuse(@errorName(err));
     if (is_here) return it.answer(committed(it.engine));
 
-    try it.engine.noteUnloadedNavigation(.GET, url, "", null);
     const later = try it.allocator.dupe(u8, "");
+    errdefer it.allocator.free(later);
+    const from = if (referrer.len > 0) try st.allocator.dupe(u8, referrer) else null;
+    errdefer if (from) |text| st.allocator.free(text);
+    try it.engine.noteUnloadedNavigation(.GET, url, "", null);
+    if (from) |text| st.unloaded.?.referrer = .{ .url = text, .policy = policy };
     st.devtools.navigation.waiting = .{ .id = it.id };
     return later;
 }

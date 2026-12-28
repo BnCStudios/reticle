@@ -144,6 +144,8 @@ pub const Page = struct {
             .fonts = options.fonts,
             .time_zone = options.time_zone,
             .limits = options.limits,
+            .user_agent = host.options.user_agent,
+            .accept_language = host.options.accept_language,
             .stop = .{ .ctx = self, .is_due = mustStop },
             .clock = if (options.time == .real) engine_mod.realClock(&host.io) else null,
             .initial_epoch_ms = if (options.time == .virtual) options.time.virtual else 0,
@@ -268,6 +270,7 @@ pub const Page = struct {
             .status = document.status,
             .status_text = document.status_text,
             .all = document.headers,
+            .body = document.body,
         });
         if (old_root) |path| self.host.gpa.free(path);
         self.traffic.cancel(NotFor{ .document = self.engine.documentId() });
@@ -351,9 +354,17 @@ pub const Page = struct {
     /// Begins to go to an address that a person or a program names. `step` does the rest, and the present
     /// document goes on until then. Another navigation that was under way ends.
     pub fn start(self: *Page, url: []const u8) !void {
+        return self.startFor(&.{ .method = .GET, .url = @constCast(url), .body = &.{} });
+    }
+
+    /// As `start`, for what a client has asked the engine for.
+    pub fn startFor(self: *Page, next: *const engine_mod.SubmissionRecord) !void {
         self.stop();
         self.followed = 0;
-        return self.depart(.{ .url = url });
+        return self.depart(.{
+            .url = next.url,
+            .referrer = if (next.referrer) |from| .{ .url = from.url, .policy = .parse(from.policy) } else null,
+        });
     }
 
     /// As `start`, for the document that is there.

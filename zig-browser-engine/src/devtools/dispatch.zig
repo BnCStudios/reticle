@@ -5,7 +5,9 @@ const std = @import("std");
 const devtools_mod = @import("devtools");
 const agent_mod = @import("../agent.zig");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
+const accessibility = @import("accessibility.zig");
 const bindings = @import("bindings.zig");
+const bodies = @import("bodies.zig");
 const body_streams = @import("body_streams.zig");
 const contexts = @import("contexts.zig");
 const cookies = @import("cookies.zig");
@@ -92,12 +94,16 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Runtime.runIfWaitingForDebugger", Request.done },
 
     .{ "Accessibility.getFullAXTree", getFullAXTree },
+    .{ "Accessibility.queryAXTree", accessibility.query },
+    .{ "Accessibility.enable", Request.done },
+    .{ "Accessibility.disable", Request.done },
 
     .{ "Network.enable", flag("network_enabled", true) },
     .{ "Network.disable", flag("network_enabled", false) },
     .{ "Network.setExtraHTTPHeaders", overrides.setHeaders },
     .{ "Network.setUserAgentOverride", overrides.setUserAgent },
     .{ "Emulation.setUserAgentOverride", overrides.setUserAgent },
+    .{ "Network.getResponseBody", bodies.get },
     .{ "Network.getCookies", plain(storage.handleNetworkGetCookies) },
     .{ "Network.setCookie", cookies.set },
     .{ "Network.setCookies", cookies.setAll },
