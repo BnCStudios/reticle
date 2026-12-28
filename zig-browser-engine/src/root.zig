@@ -5,6 +5,7 @@
 //! engine/state.zig                    `EngineState` and what it holds: history, routes, pending navigation
 //! engine/routes.zig                   registered pages and fetch answers, and going to them
 //! engine/navigation.zig               links, navigations that scripts ask for, unloaded navigations
+//! engine/focus_visibility.zig         whether what is rendered lets an element have the focus
 //! engine/fragment.zig                 navigation inside a document and its scroll target
 //! engine/history.zig                  back, forward, reload
 //! engine/document_load.zig            replacing the document and its lifecycle events

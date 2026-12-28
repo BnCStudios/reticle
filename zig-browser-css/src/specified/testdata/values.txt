@@ -1421,3 +1421,180 @@ z-index	calc(1.5)	calc(1.5)
 z-index	auto	auto
 z-index	1	1
 z-index	1e2	
+margin-inline	1px	1px
+margin-inline	1px 2px	1px 2px
+margin-inline	auto	auto
+margin-inline	1px 1px	1px
+margin-inline	-1px	-1px
+margin-inline	1px 2px 3px	
+margin-inline	1px / 2px	
+margin-inline	inherit	inherit
+margin-inline	10%	10%
+margin-inline	calc(1px + 2px) 0	calc(3px) 0px
+margin-inline	foo	
+margin-inline	0	0px
+padding-block	1px	1px
+padding-block	1px 2px	1px 2px
+padding-block	auto	
+padding-block	1px 1px	1px
+padding-block	-1px	
+padding-block	1px 2px 3px	
+padding-block	1px / 2px	
+padding-block	inherit	inherit
+padding-block	10%	10%
+padding-block	calc(1px + 2px) 0	calc(3px) 0px
+padding-block	foo	
+padding-block	0	0px
+inset-inline	1px	1px
+inset-inline	1px 2px	1px 2px
+inset-inline	auto	auto
+inset-inline	1px 1px	1px
+inset-inline	-1px	-1px
+inset-inline	1px 2px 3px	
+inset-inline	1px / 2px	
+inset-inline	inherit	inherit
+inset-inline	10%	10%
+inset-inline	calc(1px + 2px) 0	calc(3px) 0px
+inset-inline	foo	
+inset-inline	0	0px
+inset-block	1px	1px
+inset-block	1px 2px	1px 2px
+inset-block	auto	auto
+inset-block	1px 1px	1px
+inset-block	-1px	-1px
+inset-block	1px 2px 3px	
+inset-block	1px / 2px	
+inset-block	inherit	inherit
+inset-block	10%	10%
+inset-block	calc(1px + 2px) 0	calc(3px) 0px
+inset-block	foo	
+inset-block	0	0px
+border-inline	1px solid red	1px solid red
+border-inline	none	
+border-inline	0	0px
+border-inline	solid	solid
+border-inline	red 2px	2px red
+border-inline	medium	
+border-inline	1px 2px	
+border-inline	thin dotted	thin dotted
+border-inline	initial	initial
+border-block-start	1px solid red	1px solid red
+border-block-start	none	none
+border-block-start	0	0px
+border-block-start	solid	solid
+border-block-start	red 2px	2px red
+border-block-start	medium	medium
+border-block-start	1px 2px	
+border-block-start	thin dotted	thin dotted
+border-block-start	initial	initial
+border-block	1px solid red	1px solid red
+border-block	none	
+border-block	0	0px
+border-block	solid	solid
+border-block	red 2px	2px red
+border-block	medium	
+border-block	1px 2px	
+border-block	thin dotted	thin dotted
+border-block	initial	initial
+border-inline-width	1px	1px
+border-inline-width	thin 2px	thin 2px
+border-inline-width	solid	
+border-inline-width	solid dotted	
+border-inline-width	red	
+border-inline-width	red blue	
+border-inline-width	1px 2px 3px	
+border-inline-width	unset	unset
+border-inline-width	auto	
+border-block-style	1px	
+border-block-style	thin 2px	
+border-block-style	solid	solid
+border-block-style	solid dotted	solid dotted
+border-block-style	red	
+border-block-style	red blue	
+border-block-style	1px 2px 3px	
+border-block-style	unset	unset
+border-block-style	auto	
+border-inline-color	1px	
+border-inline-color	thin 2px	
+border-inline-color	solid	
+border-inline-color	solid dotted	
+border-inline-color	red	red
+border-inline-color	red blue	red blue
+border-inline-color	1px 2px 3px	
+border-inline-color	unset	unset
+border-inline-color	auto	
+inline-size	10px	10px
+inline-size	auto	auto
+inline-size	none	
+inline-size	50%	50%
+inline-size	min-content	min-content
+inline-size	-1px	
+inline-size	fit-content(20px)	
+inline-size	stretch	stretch
+max-block-size	10px	10px
+max-block-size	auto	
+max-block-size	none	none
+max-block-size	50%	50%
+max-block-size	min-content	min-content
+max-block-size	-1px	
+max-block-size	fit-content(20px)	
+max-block-size	stretch	stretch
+min-inline-size	10px	10px
+min-inline-size	auto	auto
+min-inline-size	none	
+min-inline-size	50%	50%
+min-inline-size	min-content	min-content
+min-inline-size	-1px	
+min-inline-size	fit-content(20px)	
+min-inline-size	stretch	stretch
+border-start-end-radius	1px	1px
+border-start-end-radius	1px 2px	1px 2px
+border-start-end-radius	1px / 2px	
+border-start-end-radius	50%	50%
+border-start-end-radius	-1px	
+margin-inline-start	0	0px
+margin-inline-start	auto	auto
+margin-inline-start	-2px	-2px
+margin-inline-start	3em	3em
+margin-inline-start	1px 2px	
+padding-inline-end	0	0px
+padding-inline-end	auto	
+padding-inline-end	-2px	
+padding-inline-end	3em	3em
+padding-inline-end	1px 2px	
+inset-block-start	0	0px
+inset-block-start	auto	auto
+inset-block-start	-2px	-2px
+inset-block-start	3em	3em
+inset-block-start	1px 2px	
+border-inline-start-width	0	0px
+border-inline-start-width	thin	thin
+border-inline-start-width	solid	
+border-inline-start-width	red	
+border-inline-start-width	auto	
+border-block-end-style	0	
+border-block-end-style	thin	
+border-block-end-style	solid	solid
+border-block-end-style	red	
+border-block-end-style	auto	
+border-inline-end-color	0	
+border-inline-end-color	thin	
+border-inline-end-color	solid	
+border-inline-end-color	red	red
+border-inline-end-color	auto	
+direction	rtl	rtl
+direction	ltr	ltr
+direction	auto	
+direction	RTL	rtl
+writing-mode	horizontal-tb	horizontal-tb
+writing-mode	vertical-rl	vertical-rl
+writing-mode	vertical-lr	vertical-lr
+writing-mode	sideways-rl	sideways-rl
+writing-mode	sideways-lr	sideways-lr
+writing-mode	lr-tb	lr-tb
+writing-mode	tb	tb
+writing-mode	tb-rl	tb-rl
+writing-mode	lr	lr
+writing-mode	rl	rl
+writing-mode	Vertical-RL	vertical-rl
+writing-mode	foo	

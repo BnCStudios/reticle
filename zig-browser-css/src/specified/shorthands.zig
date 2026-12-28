@@ -30,6 +30,8 @@ const Form = enum {
     radii,
     /// Width, style and colour of every side.
     border,
+    /// Colour, style and width of a side, and the same of the opposite one.
+    two_lines,
     line,
     border_image,
     outline,
@@ -60,6 +62,25 @@ fn sides(comptime before: []const u8, comptime after: []const u8) [4][]const u8 
 
 const image_border = [_][]const u8{ "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat" };
 const rows = [_][]const u8{ "grid-template-rows", "grid-template-columns", "grid-template-areas" };
+
+fn ends(comptime before: []const u8, comptime after: []const u8) [2][]const u8 {
+    return .{ before ++ "-start" ++ after, before ++ "-end" ++ after };
+}
+
+/// `border-block` or `border-inline` and the shorthands for parts of them.
+fn borderAxis(comptime axis: []const u8) [6]Shorthand {
+    const widths = ends(axis, "-width");
+    const styles = ends(axis, "-style");
+    const colors = ends(axis, "-color");
+    return .{
+        .{ .name = axis, .form = .two_lines, .longhands = &.{ colors[0], styles[0], widths[0], colors[1], styles[1], widths[1] } },
+        .{ .name = axis ++ "-width", .form = .pair, .longhands = &widths },
+        .{ .name = axis ++ "-style", .form = .pair, .longhands = &styles },
+        .{ .name = axis ++ "-color", .form = .pair, .longhands = &colors },
+        .{ .name = axis ++ "-start", .form = .outline, .longhands = &.{ widths[0], styles[0], colors[0] } },
+        .{ .name = axis ++ "-end", .form = .outline, .longhands = &.{ widths[1], styles[1], colors[1] } },
+    };
+}
 
 pub const all = [_]Shorthand{
     .{ .name = "margin", .form = .sides, .longhands = &sides("margin-", "") },
@@ -105,7 +126,13 @@ pub const all = [_]Shorthand{
     .{ .name = "grid-area", .form = .grid_lines, .longhands = &.{ "grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end" } },
     .{ .name = "grid-row", .form = .grid_lines, .longhands = &.{ "grid-row-start", "grid-row-end" } },
     .{ .name = "grid-column", .form = .grid_lines, .longhands = &.{ "grid-column-start", "grid-column-end" } },
-};
+    .{ .name = "margin-block", .form = .pair, .longhands = &ends("margin-block", "") },
+    .{ .name = "margin-inline", .form = .pair, .longhands = &ends("margin-inline", "") },
+    .{ .name = "padding-block", .form = .pair, .longhands = &ends("padding-block", "") },
+    .{ .name = "padding-inline", .form = .pair, .longhands = &ends("padding-inline", "") },
+    .{ .name = "inset-block", .form = .pair, .longhands = &ends("inset-block", "") },
+    .{ .name = "inset-inline", .form = .pair, .longhands = &ends("inset-inline", "") },
+} ++ borderAxis("border-block") ++ borderAxis("border-inline");
 
 const by_name = std.StaticStringMap(*const Shorthand).initComptime(blk: {
     var out: [all.len]struct { []const u8, *const Shorthand } = undefined;
@@ -169,6 +196,12 @@ pub fn expand(a: Allocator, shorthand: *const Shorthand, items: []const Componen
             for (line, 0..) |value, i| for (values[i * 4 ..][0..4], names[i * 4 ..][0..4]) |*to, name| {
                 to.* = value orelse initial(name);
             };
+            break :blk true;
+        },
+        .two_lines => blk: {
+            var line: [3]?[]const u8 = @splat(null);
+            if (!try takeAnyOrder(a, names[0..3], items, &line)) break :blk false;
+            for (values[0..6], names, 0..) |*to, name, i| to.* = line[i % 3] orelse initial(name);
             break :blk true;
         },
         .line, .outline, .flex_flow => try takeAnyOrder(a, names, items, values[0..names.len]),
@@ -446,6 +479,13 @@ pub fn join(a: Allocator, shorthand: *const Shorthand, parts: []const Part) Erro
                 if (!eql(u8, same[0], initial(shorthand.longhands[i * 4]))) try out.append(a, same[0]);
             }
             for (v[12..], image_border) |text, name| if (!eql(u8, text, initial(name))) return null;
+            if (out.items.len == 0) return null;
+        },
+        .two_lines => {
+            for ([_]usize{ 2, 1, 0 }) |i| {
+                if (!eql(u8, v[i], v[i + 3])) return null;
+                if (!eql(u8, v[i], initial(shorthand.longhands[i]))) try out.append(a, v[i]);
+            }
             if (out.items.len == 0) return null;
         },
         .line => {

@@ -59,6 +59,7 @@ pub fn layoutNodeWithFloats(
     const given_height = tree.nodes.items[id].definite_height;
     const given_width = tree.nodes.items[id].definite_width;
     tree.nodes.items[id].definite_height = null;
+    tree.nodes.items[id].has_given_height = given_height != null;
     tree.nodes.items[id].definite_width = null;
     tree.nodes.items[id].margin_top = .of(style.margin.top);
     tree.nodes.items[id].margin_bottom = .of(style.margin.bottom);

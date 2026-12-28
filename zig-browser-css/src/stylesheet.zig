@@ -45,6 +45,8 @@ pub const Setting = struct {
     has_var: bool,
     /// The shorthand that `value` belongs to when only its variables tell what the longhand gets.
     shorthand: ?[]const u8 = null,
+    /// `property` names a side by the direction of the text.
+    is_logical: bool = false,
 };
 
 pub const ScopeRule = struct {

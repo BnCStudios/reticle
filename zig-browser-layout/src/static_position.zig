@@ -124,12 +124,23 @@ fn own(mode: style.AlignSelf, safe: bool) ?Place {
     };
 }
 
-/// The containing block that `parent`, which is one, gives to its absolutely positioned child `id`.
-/// In a grid it is the area that the child asks for.
-pub fn containingBlock(tree: *const LayoutTree, parent: NodeId, id: NodeId) Rect {
-    const g = &tree.nodes.items[parent].geom;
+/// The containing block of an absolutely positioned box if that is an area of a grid.
+pub fn outerArea(tree: *const LayoutTree, id: NodeId) ?Rect {
+    if (!tree.outer_areas.contains(id)) return null;
+    const is_fixed = tree.nodes.items[id].style.position == .fixed;
+    var around = tree.nodes.items[id].parent;
+    while (around != box.invalid_node) : (around = tree.nodes.items[around].parent) {
+        const s = &tree.nodes.items[around].style;
+        if (if (is_fixed) s.establishesFixedContainingBlock() else s.establishesAbsoluteContainingBlock(tree.root == around)) return containingBlock(tree, around, id);
+    }
+    return null;
+}
+
+/// The containing block that `around` gives to the absolutely positioned box `id` in it. In a grid it
+/// is the area that the box asks for.
+pub fn containingBlock(tree: *const LayoutTree, around: NodeId, id: NodeId) Rect {
+    const g = &tree.nodes.items[around].geom;
     const area = tree.outer_areas.get(id) orelse return g.padding;
-    if (tree.nodes.items[id].parent != parent) return g.padding;
     const left = if (area.left) |v| g.content.x + v else g.padding.x;
     const right = if (area.right) |v| g.content.x + v else g.padding.right();
     const top = if (area.top) |v| g.content.y + v else g.padding.y;

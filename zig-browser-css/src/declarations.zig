@@ -2,6 +2,7 @@ const std = @import("std");
 const stylesheet = @import("stylesheet.zig");
 const source_text = @import("source_text.zig");
 const tokenizer = @import("tokenizer.zig");
+const logical = @import("logical.zig");
 const property_table = @import("property_table.zig");
 
 const Limits = stylesheet.Limits;
@@ -121,6 +122,7 @@ pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration) std.
             .has_var = has_var,
         });
     }
+    for (out.items) |*setting| setting.is_logical = logical.find(setting.property) != null;
     return out.toOwnedSlice(allocator);
 }
 

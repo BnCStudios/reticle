@@ -103,3 +103,8 @@ test "boxes deeper in each other than layout goes are left out" {
         }
     }
 }
+
+test "columns that wrap measure what is in them once" {
+    const part = "<div style='display:flex;flex-flow:column wrap;width:max-content;height:100px;padding-left:1px'>";
+    try expectEnd("<div id=z style='height:3px'></div>", part, 100, "<div style='width:7px;height:9px'></div>", .{ 0, 0, 320, 3 });
+}

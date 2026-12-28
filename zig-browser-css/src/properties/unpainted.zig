@@ -5,6 +5,8 @@ const Property = @import("grammar.zig").Property;
 const images = [_][]const u8{ "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat" };
 
 pub const properties = [_]Property{
+    .{ .name = "direction", .kind = .keyword, .inherited = true, .initial = "ltr" },
+    .{ .name = "writing-mode", .kind = .keyword, .inherited = true, .initial = "horizontal-tb" },
     .{ .name = "border-image", .longhands = &images },
     .{ .name = "border-image-source", .kind = .image, .initial = "none" },
     .{ .name = "border-image-slice", .initial = "100%" },

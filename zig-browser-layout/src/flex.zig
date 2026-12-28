@@ -237,7 +237,11 @@ const Flex = struct {
             try self.layout(it);
         } else {
             const width = try self.widthFromHeight(it) orelse n.geom.content.w;
-            if (@abs(width - n.geom.content.w) > 1.0 / 128.0 or self.tree.dependsOnHeight(it.id, it.main, self.h != null)) try self.layoutAgain(it, width, it.main);
+            // The height is definite if that of the container is, and in Chrome also if the item starts from one.
+            const start = if (n.style.flex_basis == .auto) n.style.height else n.style.flex_basis;
+            const is_definite = self.h != null or start.resolve(style.indefinite) != null;
+            if (@abs(width - n.geom.content.w) > 1.0 / 128.0 or self.tree.dependsOnHeight(it.id, it.main, is_definite)) try self.layoutAgain(it, width, it.main);
+            n.has_given_height = is_definite;
         }
         const g = &n.geom;
         it.cross = if (self.is_row) g.border.h else g.border.w;
@@ -252,6 +256,7 @@ const Flex = struct {
             const height = self.stretchedHeight(it, line_cross);
             it.cross = height + it.cross_edges;
             const known = self.cs.flex_wrap == .nowrap and self.h != null;
+            n.has_given_height = true;
             if (!known and self.tree.dependsOnHeight(it.id, height, true)) try self.layoutAgain(it, it.main, height);
         } else {
             if (!it.stretches(n.style.width)) return;

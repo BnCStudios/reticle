@@ -176,3 +176,24 @@ fn readStyles(allocator: std.mem.Allocator) !void {
 test "a style that runs out of memory leaves the engine whole" {
     try testing.checkAllAllocationFailures(testing.allocator, readStyles, .{});
 }
+
+test "names by the direction of the text are the physical ones that Chrome makes of them" {
+    var engine = try open("<body><div id=a></div>");
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\function sides(style, expected) { var a = document.getElementById('a'); a.style.cssText = style; var s = getComputedStyle(a);
+        \\  return expected.split('|').map(function (e) { var name = e.split('=')[0]; return name + '=' + s.getPropertyValue(name) }).join('|') }
+    );
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var wrong: usize = 0;
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("testdata/sides.txt"), '\n');
+    while (lines.next()) |line| {
+        const tab = std.mem.findScalar(u8, line, '\t').?;
+        const got = try engine.evalJs(try std.fmt.allocPrint(arena.allocator(), "sides('{s}', '{s}')", .{ line[0..tab], line[tab + 1 ..] }));
+        if (std.mem.eql(u8, line[tab + 1 ..], got.string.bytes)) continue;
+        std.debug.print("{s}\n  Chrome: {s}\n  here:   {s}\n", .{ line[0..tab], line[tab + 1 ..], got.string.bytes });
+        wrong += 1;
+    }
+    try testing.expectEqual(0, wrong);
+}

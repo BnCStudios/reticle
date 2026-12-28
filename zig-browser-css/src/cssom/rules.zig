@@ -94,7 +94,7 @@ pub const How = enum {
 
 /// The text of a rule. `inner` has the texts of the rules in it.
 pub fn text(a: Allocator, head: Head, items: []const block.Item, inner: []const []const u8, how: How) Error![]const u8 {
-    const declared = if (how == .effective and try block.hasBrokenShorthand(a, items)) try block.effective(a, items) else try block.serialize(a, items);
+    const declared = if (how == .effective and try block.needsEffective(a, items)) try block.effective(a, items) else try block.serialize(a, items);
     var out: std.ArrayList(u8) = .empty;
     switch (head.kind) {
         .style => {

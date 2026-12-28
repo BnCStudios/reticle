@@ -255,7 +255,7 @@ pub const StyleResolver = struct {
             now.matches.items,
             input.dom.styleText(node),
             if (parent) |p| &p.style else null,
-            css_mod.cascade.isRoot(now.elements[element]),
+            .of(now.elements, element),
         );
         errdefer style.deinit();
 

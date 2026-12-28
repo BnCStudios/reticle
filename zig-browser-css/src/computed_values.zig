@@ -6,6 +6,7 @@ const computed_style = @import("computed_style.zig");
 const length_value = @import("length_value.zig");
 const source_text = @import("source_text.zig");
 const media_query = @import("media_query.zig");
+const selector = @import("selector.zig");
 
 const Allocator = std.mem.Allocator;
 const ComputedStyle = computed_style.ComputedStyle;
@@ -14,11 +15,29 @@ const eql = std.ascii.eqlIgnoreCase;
 /// The size of `font-family: monospace` text for each pixel of other text at the default size.
 const monospace_scale: f32 = 13.0 / 16.0;
 
+/// What else than its declarations and its parent decides the style of an element.
+pub const Role = enum(u8) {
+    ordinary,
+    root,
+    /// It has more than a box and its children, so nothing is left of it with `display: contents`
+    /// (CSS Display 3, appendix B).
+    not_only_a_box,
+
+    pub fn of(elements: []const selector.Element, index: usize) Role {
+        const element = elements[index];
+        if (element.parent == null and eql(element.tag, "html")) return .root;
+        return if (source_text.matchesAnyIgnoreCase(element.tag, &.{
+            "br",  "wbr",   "meter", "progress", "canvas", "embed",    "object", "audio", "iframe",
+            "img", "video", "frame", "frameset", "input",  "textarea", "select",
+        })) .not_only_a_box else .ordinary;
+    }
+};
+
 pub const Inheritance = struct {
     parent: ?*const ComputedStyle,
     /// The `font-size` before the element's own declarations.
     font_size: ?[]const u8,
-    is_root: bool,
+    role: Role,
 };
 
 pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, media: media_query.MediaContext) Allocator.Error!void {
@@ -124,10 +143,14 @@ fn finishBox(a: Allocator, style: *ComputedStyle, from: Inheritance) Allocator.E
     else
         false;
     style.flex_or_grid_item = in_flex_or_grid;
-    if (out_of_flow or floats or in_flex_or_grid or from.is_root) {
+    if (out_of_flow or floats or in_flex_or_grid or from.role == .root) {
         const display = style.properties.get("display") orelse "inline";
         if (blockDisplay(display)) |block| try style.properties.put(a, "display", block);
     }
+
+    if (from.role == .not_only_a_box) if (style.properties.get("display")) |d| {
+        if (eql(d, "contents")) try style.properties.put(a, "display", "none");
+    };
 
     const x = style.properties.get("overflow-x") orelse "visible";
     const y = style.properties.get("overflow-y") orelse "visible";

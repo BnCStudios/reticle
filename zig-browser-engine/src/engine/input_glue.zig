@@ -162,7 +162,7 @@ fn leaveLostFocus(self: *BrowserEngine) !void {
     const active = st.dom.active_element;
     if (active == none) return;
     const laid_out = !st.layout_dirty and st.cached_page != null and st.rendered_generation == st.dom.generation;
-    if (st.dom.isFocusable(active) and (!laid_out or try self.isBeingRendered(active))) return;
+    if (st.dom.isFocusable(active) and (!laid_out or try self.mayShowFocus(active))) return;
     try self.moveScriptFocus(null);
 }
 
@@ -180,7 +180,7 @@ pub fn fireTextEvents(self: *BrowserEngine) !void {
 /// Focuses the first of `nodes` that can take focus, with focus events.
 pub fn focusFirst(self: *BrowserEngine, nodes: []const NodeId) !void {
     for (nodes) |node| {
-        if (!self.state.dom.isFocusable(node) or !try self.isBeingRendered(node)) continue;
+        if (!self.state.dom.isFocusable(node) or !try self.mayShowFocus(node)) continue;
         return self.moveScriptFocus(node);
     }
 }
@@ -245,7 +245,7 @@ pub const InputHost = struct {
     }
 
     pub fn inputIsVisible(self: InputHost, id: NodeId) anyerror!bool {
-        return self.engine.isBeingRendered(id);
+        return self.engine.mayShowFocus(id);
     }
 
     pub fn inputFieldView(self: InputHost, id: NodeId) anyerror!?render_mod.FieldView {

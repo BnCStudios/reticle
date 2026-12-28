@@ -32,6 +32,17 @@ test "elements share a style only when everything it depends on is the same" {
     try testing.expect(below != try set.styleOf(&elements, 0, null, null, other));
 }
 
+test "display: contents leaves nothing of an element that is more than a box" {
+    const elements = [_]Element{ .{ .tag = "div" }, .{ .tag = "button" }, .{ .tag = "canvas" }, .{ .tag = "INPUT" }, .{ .tag = "br" } };
+    var cache = css.StyleCache.init(testing.allocator);
+    defer cache.deinit();
+    const set = try cache.begin(&.{.{ .text = "* { display: contents }" }}, .{}, .{});
+    for ([_][]const u8{ "contents", "contents", "none", "none", "none" }, 0..) |display, i| {
+        try testing.expectEqualStrings(display, (try set.styleOf(&elements, i, null, null, null)).style.get("display").?);
+    }
+    try testing.expectEqualStrings("inline", (try set.styleOf(&elements, 2, null, "display: inline", null)).style.get("display").?);
+}
+
 test "styles and style sheets stay while a document changes" {
     var elements = [_]Element{.{ .tag = "div", .classes = &.{"a"} }};
     const sheets = [_]Source{ .{ .text = ".a { width: 1px } .b { width: 2px }" }, .{ .text = "@media (min-width: 900px) { .a { width: 3px } }" } };

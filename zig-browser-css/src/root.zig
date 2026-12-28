@@ -13,6 +13,7 @@
 //! - computed_values: what a computed value takes from the parent, the font or another property.
 //! - computed_style: the result and its typed getters. serialize: its values as text for scripts.
 //! - property_table: every property, by family, and the lookups on it.
+//! - logical: the properties that name a side by the direction of the text.
 //!   property_aliases: older names.
 //! - properties/: one file per family with names, `@supports` grammar, shorthands, inheritance and
 //!   initial values. A new property goes into its family file; a new family into property_table too.
@@ -91,6 +92,8 @@ pub const properties = struct {
     pub const computedImages = @import("image_text.zig").imagesText;
     pub const UrlResolver = @import("image_text.zig").UrlResolver;
     pub const joinShorthand = serialize.joinShorthand;
+    /// What a name such as `margin-inline-start` stands for in a style.
+    pub const physicalName = @import("logical.zig").physicalName;
     pub const pxText = serialize.pxText;
     pub const colorText = serialize.colorText;
 };

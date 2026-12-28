@@ -9,6 +9,7 @@ const decorations = @import("properties/text.zig");
 const grammar = @import("properties/grammar.zig");
 const image_text = @import("image_text.zig");
 const length_value = @import("length_value.zig");
+const logical = @import("logical.zig");
 const media_query = @import("media_query.zig");
 const property_table = @import("property_table.zig");
 const source_text = @import("source_text.zig");
@@ -23,7 +24,8 @@ const matchesAny = source_text.matchesAnyIgnoreCase;
 /// The computed value of a longhand or custom property. Empty when there is no such property.
 pub fn computedValue(a: Allocator, style: *const ComputedStyle, name: []const u8, media: media_query.MediaContext) Error![]const u8 {
     if (std.mem.startsWith(u8, name, "--")) return style.getCustomProp(name) orelse "";
-    const property = property_table.find(name) orelse return "";
+    const named = property_table.find(name) orelse return "";
+    const property = property_table.find(logical.physicalName(style, named.name)).?;
     const raw = source_text.trimCss(style.properties.get(property.name) orelse property.initial orelse return "");
     const ctx = style.lengthContext(media);
     return switch (property.kind) {

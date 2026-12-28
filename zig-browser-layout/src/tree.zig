@@ -97,6 +97,8 @@ pub const LayoutNode = struct {
     /// Content height that the parent will give the box. Percentages of the children resolve
     /// against it. Used up by the next layout of the node.
     definite_height: ?f32 = null,
+    /// Whether the parent gave the box its height, so that percentages may refer to it.
+    has_given_height: bool = false,
     /// The same for the content width, whatever the style says.
     definite_width: ?f32 = null,
     /// The height that the content has by itself.
@@ -117,7 +119,7 @@ pub const UsedTracks = struct {
     }
 };
 
-/// The lines of a grid between which an absolutely positioned child lies, from the content box of the
+/// The lines of a grid between which an absolutely positioned box lies, from the content box of the
 /// grid. Null stands for the padding edge.
 pub const OuterArea = struct {
     left: ?f32 = null,
@@ -136,7 +138,7 @@ pub const LayoutTree = struct {
     /// The first dropped run, whose place is free.
     free_run: ?u32 = null,
     used_tracks: std.AutoHashMapUnmanaged(NodeId, UsedTracks) = .empty,
-    /// By the child of the grid. Those that lie between padding edges are not in it.
+    /// By the box in the grid that is its containing block. Those that lie between padding edges are not in it.
     outer_areas: std.AutoHashMapUnmanaged(NodeId, OuterArea) = .empty,
     /// How often layout may still repeat a box because its height became definite late. Nested
     /// boxes multiply the repeats.
@@ -148,6 +150,8 @@ pub const LayoutTree = struct {
     max_span_steps: u64 = 1 << 29,
     /// What is left of these, during a layout. Tables in each other are measured many times.
     span_steps_left: ?*u64 = null,
+    /// Whether some box out of flow asks for an area of a grid.
+    has_outer_areas: bool = false,
     /// Whether some box has a ratio or is an image.
     has_ratios: bool = false,
     root: NodeId = invalid_node,
@@ -239,6 +243,7 @@ pub const LayoutTree = struct {
         });
         if (self.root == invalid_node) self.root = id;
         if (kind == .image or style.aspect_ratio != null) self.has_ratios = true;
+        if ((style.position == .absolute or style.position == .fixed) and style.asksForGridArea()) self.has_outer_areas = true;
         return id;
     }
 

@@ -5,6 +5,7 @@ comptime {
     _ = @import("inline_container_tests.zig");
     _ = @import("static_position_tests.zig");
     _ = @import("ratio_tests.zig");
+    _ = @import("content_size_tests.zig");
     _ = @import("replaced_tests.zig");
     _ = @import("text_field_tests.zig");
     _ = @import("browser_picture_tests.zig");

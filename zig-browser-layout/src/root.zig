@@ -8,6 +8,7 @@
 //!   container. margin_strut: collapsing margins. float_context: floats.
 //! - edges: margins and paddings that depend on the containing block, `auto` margins.
 //! - inline_items: the words and boxes of a paragraph. inline_flow: its lines. bidi_order: lines that run in both directions.
+//! - flex_widths: how wide a flex container is if its items decide.
 //! - static_position: where an absolutely positioned box lies by its alignment.
 //! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
 //!   replaced_size: boxes whose content has a size of its own.

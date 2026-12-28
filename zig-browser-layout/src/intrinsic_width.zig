@@ -7,6 +7,7 @@ const box = @import("box.zig");
 const text_measure = @import("text_measure.zig");
 const table_columns = @import("table_columns.zig");
 const flex_sizes = @import("flex_sizes.zig");
+const flex_widths = @import("flex_widths.zig");
 const sizing = @import("sizing.zig");
 const style_mod = @import("style.zig");
 
@@ -51,6 +52,11 @@ pub fn ofContent(tree: *const LayoutTree, id: NodeId, heights: Heights, measurer
 
     const indent = s.text_indent.resolveSigned(style_mod.indefinite) orelse 0;
     var lines: Lines = .{ .measurer = measurer, .block_font = s.textFont(), .height = own_h, .done = indent, .word = indent };
+    if (s.display == .flex and !s.flex_direction.isRow() and s.flex_wrap != .nowrap) {
+        const own_v = s.padding.vert() + s.border.vert();
+        const limit = own_h orelse sizing.clampAxis(std.math.floatMax(f32), .auto, s.max_height, heights.basis, s.box_sizing, own_v);
+        if (limit < std.math.floatMax(f32)) if (try flex_widths.ofWrappedColumn(tree, id, own_h, limit, measurer, depth + 1)) |widths| return widths;
+    }
     if (n.kind == .text)
         lines.addText(n.text, s)
     else if (s.display == .flex)
@@ -79,6 +85,11 @@ const Lines = struct {
     /// White space that counts only if more follows on the line.
     space: ?struct { text: []const u8, node: usize, font: text_measure.TextFont, wraps: bool } = null,
     is_empty: bool = true,
+    /// The widths of the floats at each side of the line, which it stands between, and the most
+    /// that floats took of it before one had to go below them.
+    left: f32 = 0,
+    right: f32 = 0,
+    beside: f32 = 0,
     /// The tabs of a line that touch are rounded together.
     after_tab: bool = false,
     word: f32 = 0,
@@ -106,15 +117,33 @@ const Lines = struct {
                 continue;
             }
 
-            const widths = try self.outerWidths(tree, cid, null, depth);
-            if (cs.isInlineAtomic() or cs.display == .inline_flow) {
+            const widths = try self.outerWidths(tree, cid, depth);
+            if (cs.float != .none) {
+                self.clear(cs.clear);
+                const side = if (cs.float == .left) &self.left else &self.right;
+                side.* += widths.max_w;
+                self.beside = @max(self.beside, self.left + self.right);
+                self.widest_word = @max(self.widest_word, widths.min_w);
+            } else if (cs.isInlineAtomic() or cs.display == .inline_flow) {
                 self.addBox(widths, tree.nodes.items[id].style.white_space.wraps());
             } else {
+                if (!self.is_empty) self.end();
+                self.clear(cs.clear);
+                // It is as wide as if it was alone, but does not go below floats if it is a context of its own.
+                var width = widths.max_w;
+                if (cs.establishesBfc(false) or cn.kind == .image) width += @max(self.left - cs.margin.left, 0) + @max(self.right - cs.margin.right, 0);
                 self.end();
                 self.widest_word = @max(self.widest_word, widths.min_w);
-                self.widest_line = @max(self.widest_line, widths.max_w);
+                self.widest_line = @max(self.widest_line, width);
             }
         }
+    }
+
+    /// What comes next goes below the floats at these sides.
+    fn clear(self: *Lines, sides: style_mod.Clear) void {
+        if (sides == .none) return;
+        if (sides != .right) self.left = 0;
+        if (sides != .left) self.right = 0;
     }
 
     /// The items of a row, which is one line, or parts where the row may wrap. Those of a column are
@@ -125,12 +154,14 @@ const Lines = struct {
         for (tree.nodes.items[id].children.items) |cid| {
             const cs = &tree.nodes.items[cid].style;
             if (cs.display == .none or cs.position == .absolute or cs.position == .fixed) continue;
-            const widths = try self.outerWidths(tree, cid, flex_sizes.filledHeight(tree, cid, container, self.height), depth);
             if (!container.flex_direction.isRow()) {
+                const widths = try self.outerWidths(tree, cid, depth);
                 self.widest_word = @max(self.widest_word, widths.min_w);
                 self.widest_line = @max(self.widest_line, widths.max_w);
                 continue;
             }
+            const heights: Heights = .{ .basis = self.height orelse style_mod.indefinite, .given = flex_sizes.filledHeight(tree, cid, container, self.height) };
+            const widths = try flex_widths.ofItem(tree, cid, heights, self.measurer, depth + 1);
             const wraps = container.flex_wrap != .nowrap;
             if (!self.is_empty) {
                 self.done += gap;
@@ -140,8 +171,8 @@ const Lines = struct {
         }
     }
 
-    fn outerWidths(self: *Lines, tree: *const LayoutTree, id: NodeId, given_h: ?f32, depth: usize) box.LayoutError!Widths {
-        const heights: Heights = .{ .basis = self.height orelse style_mod.indefinite, .given = given_h };
+    fn outerWidths(self: *Lines, tree: *const LayoutTree, id: NodeId, depth: usize) box.LayoutError!Widths {
+        const heights: Heights = .{ .basis = self.height orelse style_mod.indefinite };
         const outer = try content_width.outerWidths(tree, id, heights, self.measurer, depth + 1);
         return .{ .min_w = outer.min_w, .max_w = outer.max_w };
     }
@@ -242,7 +273,9 @@ const Lines = struct {
         self.has_boxes = false;
         self.part();
         self.has_parts = false;
-        self.widest_line = @max(self.widest_line, self.done);
+        self.clear(.both);
+        self.widest_line = @max(self.widest_line, self.done + self.beside);
+        self.beside = 0;
         self.done = 0;
         self.space = null;
         self.is_empty = true;

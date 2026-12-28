@@ -24,6 +24,7 @@ const families = [_][]const Property{
     &@import("properties/interaction.zig").properties,
     &@import("properties/svg.zig").properties,
     &@import("properties/unpainted.zig").properties,
+    &@import("properties/logical.zig").properties,
 };
 
 const table = blk: {

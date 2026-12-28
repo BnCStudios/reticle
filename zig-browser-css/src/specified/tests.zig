@@ -81,6 +81,17 @@ test "a block changes one property at a time" {
         .{ "margin: 1px", "margin-top", null, "margin-right: 1px; margin-bottom: 1px; margin-left: 1px;" },
         .{ "margin: var(--m)", "margin-top", "1px", "margin-top: 1px; margin-right: ; margin-bottom: ; margin-left: ;" },
         .{ "margin: var(--m)", "margin-top", null, "margin-right: ; margin-bottom: ; margin-left: ;" },
+        .{ "margin-left:1px;margin-inline-start:2px", "margin-left", "3px", "margin-inline-start: 2px; margin-left: 3px;" },
+        .{ "margin-left:1px;margin-inline-start:2px;color:red", "margin-inline-start", "3px", "margin-left: 1px; margin-inline-start: 3px; color: red;" },
+        .{ "margin-inline-start:2px;margin-left:1px;color:red", "margin-inline-start", "3px", "margin-left: 1px; color: red; margin-inline-start: 3px;" },
+        .{ "margin-left:1px;margin-block-start:2px;color:red", "margin-left", "3px", "margin-block-start: 2px; color: red; margin-left: 3px;" },
+        .{ "margin-left:1px;margin-inline-start:2px;color:red", "margin-left", "1px", "margin-inline-start: 2px; color: red; margin-left: 1px;" },
+        .{ "margin-left:1px;padding-inline-start:2px;color:red", "margin-left", "3px", "margin-left: 3px; padding-inline-start: 2px; color: red;" },
+        .{ "margin:1px;margin-inline-start:2px;color:red", "margin", "3px", "margin-inline-start: 2px; color: red; margin: 3px;" },
+        .{ "margin:1px;margin-block:2px;color:red", "margin-left", "3px", "margin: 1px 1px 1px 3px; margin-block: 2px; color: red;" },
+        .{ "width:1px;block-size:2px;color:red", "width", "3px", "block-size: 2px; color: red; width: 3px;" },
+        .{ "border-left:1px solid;border-inline-style:dotted;color:red", "border-left-width", "3px", "border-left: 3px solid; border-inline-style: dotted; color: red;" },
+        .{ "margin-inline-start:2px;margin-inline-end:4px;margin-left:1px", "margin-inline", "7px", "margin-left: 1px; margin-inline: 7px;" },
     }) |case| {
         const from, const name, const value, const expected = case;
         errdefer std.debug.print("{s} | {s}: {?s}\n", .{ from, name, value });
@@ -109,13 +120,24 @@ test "a shorthand of which a part is gone can still be said to the cascade" {
     defer arena.deinit();
     const a = arena.allocator();
     const whole = try block.parse(a, "margin: var(--m); color: red");
-    try testing.expect(!try block.hasBrokenShorthand(a, whole));
+    try testing.expect(!try block.needsEffective(a, whole));
     try testing.expectEqualStrings(try block.serialize(a, whole), try block.effective(a, whole));
     const removed = (try block.remove(a, whole, "margin-top")).?;
-    try testing.expect(try block.hasBrokenShorthand(a, removed));
+    try testing.expect(try block.needsEffective(a, removed));
     try testing.expectEqualStrings("margin: var(--m); margin-top: revert-layer; color: red;", try block.effective(a, removed));
     const set = (try block.set(a, whole, "margin-top", "1px", true)).?;
     try testing.expectEqualStrings("margin: var(--m); margin-top: 1px !important; color: red;", try block.effective(a, set));
+}
+
+test "a shorthand that something counts between is not one for the cascade" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const divided = (try block.set(a, try block.parse(a, "margin: 1px; margin-block: 2px"), "margin-top", "3px", false)).?;
+    try testing.expectEqualStrings("margin: 3px 1px 1px; margin-block: 2px;", try block.serialize(a, divided));
+    try testing.expect(try block.needsEffective(a, divided));
+    try testing.expectEqualStrings("margin-right: 1px; margin-bottom: 1px; margin-left: 1px; margin-block: 2px; margin-top: 3px;", try block.effective(a, divided));
+    try testing.expect(!try block.needsEffective(a, try block.parse(a, "margin: 1px; margin-block: 2px")));
 }
 
 test "no text takes long or breaks a block" {

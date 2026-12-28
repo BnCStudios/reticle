@@ -57,7 +57,7 @@ pub fn scrollToFragment(self: *BrowserEngine) !void {
     };
 
     try self.scrollToElement(target);
-    const takes_focus = st.dom.isFocusable(target) and try self.isBeingRendered(target);
+    const takes_focus = st.dom.isFocusable(target) and try self.mayShowFocus(target);
     _ = try input.moveFocus(InputHost{ .engine = self }, if (takes_focus) target else null);
     st.dom.focus_start = target;
 }

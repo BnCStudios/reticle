@@ -81,10 +81,10 @@ pub const StyleSet = struct {
     ) Allocator.Error!*const Shared {
         const a = self.allocator;
         try self.cascade.match(a, &self.matches, elements, index, ancestors, &.{});
-        const is_root = cascade_mod.isRoot(elements[index]);
+        const role: cascade_mod.Role = .of(elements, index);
 
         self.key.clearRetainingCapacity();
-        try self.key.append(a, @intFromBool(is_root));
+        try self.key.append(a, @backingInt(role));
         const parent_id: u64 = if (parent) |p| p.id else std.math.maxInt(u64);
         try self.key.appendSlice(a, std.mem.asBytes(&parent_id));
         try self.key.appendSlice(a, std.mem.asBytes(&self.matches.items.len));
@@ -106,7 +106,7 @@ pub const StyleSet = struct {
             const shared = try a.create(Shared);
             errdefer a.destroy(shared);
             shared.* = .{
-                .style = try cascade_mod.computeStyle(a, &self.cascade, self.matches.items, inline_style, if (parent) |p| &p.style else null, is_root),
+                .style = try cascade_mod.computeStyle(a, &self.cascade, self.matches.items, inline_style, if (parent) |p| &p.style else null, role),
                 .id = self.next_id,
                 .last_pass = 0,
             };

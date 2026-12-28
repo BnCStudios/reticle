@@ -127,7 +127,7 @@ fn valueNow(a: std.mem.Allocator, asking: *Bridge, node: dom_runtime_mod.NodeId,
         return css_mod.properties.computedImages(a, try bridge.styles.styleOf(node, input), p.name, media, urls);
     };
     const computed = try css_mod.properties.computedValue(a, try bridge.styles.styleOf(node, input), name, media);
-    const longhand = if (property) |p| p.name else return computed;
+    const longhand = css_mod.properties.physicalName(try bridge.styles.styleOf(node, input), (property orelse return computed).name);
     if (!used_values.dependsOnBox(try bridge.styles.styleOf(node, input), longhand, computed)) return computed;
     const find = bridge.host.element_box orelse return computed;
     const box = try find(bridge.host.ctx, node) orelse return computed;

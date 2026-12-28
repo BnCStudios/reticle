@@ -249,3 +249,26 @@ test "every number of a style may be without sense" {
         };
     }
 }
+
+test "boxes deeper than layout goes have no size and do not fail the others" {
+    const fb = makeFallback();
+    for ([_]layout.Display{ .block, .flex, .grid }) |display| {
+        var tree = layout.LayoutTree.init(std.testing.allocator, 400, 300);
+        defer tree.deinit();
+        const root = try tree.addNode(.document, .{});
+        var parent = root;
+        for (0..layout.box.max_depth + 20) |_| {
+            const child = try tree.addNode(.element, .{ .display = display });
+            try tree.appendChild(parent, child);
+            parent = child;
+        }
+        const deepest = try tree.addNode(.element, .{ .height = .{ .px = 9 } });
+        try tree.appendChild(parent, deepest);
+        const next = try tree.addNode(.element, .{ .height = .{ .px = 5 } });
+        try tree.appendChild(root, next);
+        try layout.layoutTree(&tree, fb.measurer());
+        try std.testing.expectEqual(0, tree.nodes.items[deepest].geom.border.h);
+        const b = tree.nodes.items[next].geom.border;
+        try std.testing.expectEqual([4]f32{ 0, 0, 400, 5 }, [4]f32{ b.x, b.y, b.w, b.h });
+    }
+}

@@ -225,13 +225,6 @@ pub fn hitTestDom(self: *BrowserEngine, x: f32, y: f32) !?NodeId {
     return hitTestLaidOut(try self.ensureLayout(), x, y);
 }
 
-/// Whether `node` has a visible box, which may be empty.
-pub fn isBeingRendered(self: *BrowserEngine, node: NodeId) !bool {
-    const page = try self.ensureLayout();
-    const id = devtools_mod.findLayoutNodeForDom(page, node) orelse return false;
-    return page.tree.nodes.items[id].style.visible;
-}
-
 /// The box of an element in the current layout.
 pub fn elementBox(self: *BrowserEngine, node: NodeId) !?used_values.Box {
     const page = try self.ensureLayout();

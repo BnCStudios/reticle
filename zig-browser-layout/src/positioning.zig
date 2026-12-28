@@ -34,21 +34,20 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
     try flow.layoutNode(tree, tree.root, 0, 0, tree.viewport_width, tree.viewport_height, measurer, 0);
 
     const vp: Rect = .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
-    try applyPositioning(tree, tree.root, vp, vp, vp, null, measurer, 0);
+    try applyPositioning(tree, tree.root, vp, vp, vp, measurer, 0);
     scroll_extents.finalizeScrollBoundsSubtree(tree, tree.root, 0);
     updateStickyPositions(tree);
     applyClipsWithFixed(tree, tree.root, null, null, 0);
 }
 
 /// `flow_cb` is the content box of the block container around `id`. Its height is indefinite when
-/// it depends on the content. `area` is what a parent gives to this box alone as its containing block.
+/// it depends on the content.
 fn applyPositioning(
     tree: *LayoutTree,
     id: NodeId,
     flow_cb: Rect,
     abs_cb: Rect,
     fixed_cb: Rect,
-    area: ?Rect,
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!void {
@@ -78,7 +77,7 @@ fn applyPositioning(
             tree.shiftSubtree(id, dx, dy, depth);
         }
     } else if (style.position == .absolute or style.position == .fixed) {
-        const cb = area orelse if (style.position == .fixed) fixed_cb else abs_cb;
+        const cb = static_position.outerArea(tree, id) orelse if (style.position == .fixed) fixed_cb else abs_cb;
         const left_opt = style.left.resolveSigned(cb.w);
         const right_opt = style.right.resolveSigned(cb.w);
         const top_opt = style.top.resolveSigned(cb.h);
@@ -168,18 +167,16 @@ fn applyPositioning(
     var next_flow_cb = flow_cb;
     if (style.display != .inline_flow) {
         next_flow_cb = tree.nodes.items[id].geom.content;
-        if (style.height.resolve(flow_cb.h) == null and tree.root != id) next_flow_cb.h = indefinite;
+        if (!tree.nodes.items[id].has_given_height and style.height.resolve(flow_cb.h) == null and tree.root != id) next_flow_cb.h = indefinite;
     }
 
     for (tree.nodes.items[id].children.items) |cid| {
-        var child_area: ?Rect = null;
         const position = tree.nodes.items[cid].style.position;
         if ((position == .absolute or position == .fixed) and (style.display == .flex or style.display == .grid)) {
             const contains = if (position == .fixed) style.establishesFixedContainingBlock() else style.establishesAbsoluteContainingBlock(tree.root == id);
-            if (contains and style.display == .grid) child_area = static_position.containingBlock(tree, id, cid);
-            tree.setStaticArea(cid, child_area orelse tree.nodes.items[id].geom.content);
+            tree.setStaticArea(cid, if (contains and style.display == .grid) static_position.containingBlock(tree, id, cid) else tree.nodes.items[id].geom.content);
         }
-        try applyPositioning(tree, cid, next_flow_cb, next_abs_cb, next_fixed_cb, child_area, measurer, depth + 1);
+        try applyPositioning(tree, cid, next_flow_cb, next_abs_cb, next_fixed_cb, measurer, depth + 1);
     }
 }
 

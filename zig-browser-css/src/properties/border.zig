@@ -63,7 +63,7 @@ pub const properties = [_]Property{
 
 /// A width, a style and a colour in any order, for each side that `longhands` lists. One value that
 /// is none of them makes the declaration invalid.
-fn expandLine(comptime longhands: []const []const u8) *const fn (std.mem.Allocator, []const u8) Error!?[]PropertyDecl {
+pub fn expandLine(comptime longhands: []const []const u8) *const fn (std.mem.Allocator, []const u8) Error!?[]PropertyDecl {
     return &struct {
         fn expand(allocator: std.mem.Allocator, value: []const u8) Error!?[]PropertyDecl {
             const toks = try grammar.splitValueTokens(allocator, value);

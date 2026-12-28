@@ -5,6 +5,7 @@ const std = @import("std");
 const component = @import("component.zig");
 const declarations = @import("../declarations.zig");
 const grammar = @import("../properties/grammar.zig");
+const logical = @import("../logical.zig");
 const property_table = @import("../property_table.zig");
 const shorthands = @import("shorthands.zig");
 const specified = @import("specified.zig");
@@ -158,19 +159,32 @@ pub fn set(a: Allocator, items: []const Item, name: []const u8, value: []const u
     out.appendSliceAssumeCapacity(items);
     var changed = false;
     for (new) |item| {
-        const known = for (out.items[0..items.len]) |*other| {
-            if (eql(u8, other.name, item.name)) break other;
-        } else {
+        const at = for (out.items, 0..) |other, i| {
+            if (eql(u8, other.name, item.name)) break i;
+        } else out.items.len;
+        // In its place it would give way to what comes after it.
+        if (at == out.items.len or crosses(out.items[at + 1 ..], item.name)) {
+            if (at < out.items.len) _ = out.orderedRemove(at);
             out.appendAssumeCapacity(item);
             changed = true;
             continue;
-        };
+        }
+        const known = &out.items[at];
         const same = eql(u8, known.value, item.value) and known.important == item.important and
             known.implicit == item.implicit and eql(u8, known.pending, item.pending);
         changed = changed or !same;
         known.* = item;
     }
     return if (changed) out.items else null;
+}
+
+/// Whether one of `items` names a side like `name` does, but in the other way.
+fn crosses(items: []const Item, name: []const u8) bool {
+    const own = logical.Group.of(name) orelse return false;
+    for (items) |item| {
+        if (logical.Group.of(item.name)) |group| if (group.crosses(own)) return true;
+    }
+    return false;
 }
 
 /// The names of the longhands that `name` stands for.
@@ -263,13 +277,18 @@ pub fn serialize(a: Allocator, items: []const Item) Error![]const u8 {
 }
 
 /// Like `serialize`, but text that sets the same when it is parsed. A shorthand of which only some
-/// longhands are left, and whose value is not known yet, has no such text otherwise.
+/// longhands are left, and whose value is not known yet, has no such text otherwise. And Chrome
+/// says a shorthand in the place of its first longhand, whatever stands between them.
 pub fn effective(a: Allocator, items: []const Item) Error![]const u8 {
     return write(a, items, true);
 }
 
 /// Whether `effective` differs from `serialize`.
-pub fn hasBrokenShorthand(a: Allocator, items: []const Item) Error!bool {
+pub fn needsEffective(a: Allocator, items: []const Item) Error!bool {
+    for (items) |item| {
+        const group = logical.Group.of(item.name) orelse continue;
+        if (group.is_logical) return !eql(u8, try serialize(a, items), try effective(a, items));
+    }
     var whole: []const u8 = "";
     for (items) |item| {
         if (item.pending.len == 0 or eql(u8, item.pending, whole)) continue;
@@ -298,6 +317,7 @@ fn write(a: Allocator, items: []const Item, reparsable: bool) Error![]const u8 {
                 part.* = items[at];
             }
             const text = try shorthandText(a, shorthand, parts[0..shorthand.longhands.len]) orelse continue;
+            if (reparsable and isDivided(items, &places, shorthand.longhands)) continue;
             try writeOne(a, &out, shorthand.name, text, item.important);
             for (shorthand.longhands) |name| done[places.get(name).?] = true;
             break;
@@ -307,6 +327,21 @@ fn write(a: Allocator, items: []const Item, reparsable: bool) Error![]const u8 {
         }
     }
     return out.items;
+}
+
+/// Whether something between the longhands counts more than the first of them, and less than the last.
+fn isDivided(items: []const Item, places: *const std.StringHashMapUnmanaged(usize), longhands: []const []const u8) bool {
+    var first = items.len;
+    var last: usize = 0;
+    for (longhands) |name| {
+        const at = places.get(name).?;
+        first = @min(first, at);
+        last = @max(last, at);
+    }
+    // They stand together most of the time.
+    if (last - first + 1 == longhands.len) return false;
+    for (longhands) |name| if (crosses(items[first..last], name)) return true;
+    return false;
 }
 
 /// The shorthands that are only there in part, each with `revert-layer` for what is gone. What the

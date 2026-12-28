@@ -215,3 +215,34 @@ test "a press or a label does not focus what is hidden" {
     try click(&engine, "lab");
     try expectJs(&engine, "el('check').checked + ' ' + active()", "true body");
 }
+
+test "what is in a rendered canvas can take the focus without a box" {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240 });
+    defer engine.deinit();
+    try engine.navigateHtml("https://form.example/canvas",
+        \\<!doctype html><canvas><button id=a>x</button><button id=b style="display:none">x</button><button id=d style="visibility:hidden">x</button><div style="display:none"><button id=e>x</button></div><div style="visibility:hidden"><button id=f>x</button></div><span id=s tabindex=0>x</span><p id=p>x</p></canvas>
+        \\<canvas style="display:none"><button id=g>x</button></canvas><canvas style="visibility:hidden"><button id=h>x</button></canvas><div style="display:none"><canvas><button id=i>x</button></canvas></div><canvas><button id=j disabled>x</button></canvas>
+        \\<canvas style="display:none"><canvas><button id=k>x</button></canvas></canvas><canvas><canvas style="display:none"><button id=l>x</button></canvas></canvas><canvas><input id=m></canvas><video controls><button id=n>x</button></video><canvas width=0 height=0><button id=o>x</button></canvas><canvas style="display:contents"><button id=q>x</button></canvas>
+    );
+    // The answers of Chrome: whether it takes the focus, and how many boxes it has.
+    try expectJs(&engine,
+        \\Array.from("abdefsghijklmnopq", function(id) {
+        \\  var x = document.getElementById(id);
+        \\  document.activeElement.blur();
+        \\  x.focus();
+        \\  return id + (document.activeElement === x ? "+" : "-") + x.getClientRects().length;
+        \\}).join(" ")
+    , "a+0 b-0 d-0 e-0 f-0 s+0 g-0 h-0 i-0 j-0 k-0 l-0 m+0 n-0 o+0 p-0 q-0");
+    // Beside a shadow tree only what a slot takes is rendered.
+    try expectJs(&engine,
+        \\var host = document.createElement("div");
+        \\host.innerHTML = "<button id=t></button><button id=u slot=there></button><p slot=there><button id=v></button></p>";
+        \\host.attachShadow({ mode: "closed" }).innerHTML = "<slot name=there></slot>";
+        \\document.getElementById("s").after(host);
+        \\Array.from("tuv", function(id) { var x = document.getElementById(id); x.focus(); return id + (document.activeElement === x ? "+" : "-"); }).join(" ")
+    , "t- u+ v+");
+    // It is lost again when it is hidden.
+    _ = try engine.evalJs("document.getElementById('a').focus(); document.getElementById('a').style.display = 'none'; document.body.offsetWidth");
+    _ = try engine.tickTimers(50);
+    try expectJs(&engine, "document.activeElement.tagName", "BODY");
+}

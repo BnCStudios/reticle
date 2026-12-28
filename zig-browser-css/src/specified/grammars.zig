@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const syntax = @import("syntax.zig");
+const logical = @import("../logical.zig");
 const property_table = @import("../property_table.zig");
 
 const color = "<color>";
@@ -65,6 +66,8 @@ const table = .{
     .{ "none | left | right | both | inline-start | inline-end", .{"clear"} },
     .{ overflow, .{ "overflow-x", "overflow-y" } },
     .{ "visible | hidden | collapse", .{"visibility"} },
+    .{ "ltr | rtl", .{"direction"} },
+    .{ "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr | lr | lr-tb | rl | rl-tb | tb | tb-rl", .{"writing-mode"} },
 
     .{ "row | row-reverse | column | column-reverse", .{"flex-direction"} },
     .{ "nowrap | wrap | wrap-reverse", .{"flex-wrap"} },
@@ -202,7 +205,12 @@ const by_name = std.StaticStringMap(*const syntax.Node).initComptime(entries: {
     var out: []const Entry = &.{};
     for (table) |row| {
         const node = syntax.parse(row[0]);
-        for (row[1]) |name| out = out ++ &[_]Entry{.{ name, node }};
+        for (row[1]) |name| {
+            out = out ++ &[_]Entry{.{ name, node }};
+            for (logical.all) |longhand| {
+                if (std.mem.eql(u8, longhand.physical[0], name)) out = out ++ &[_]Entry{.{ longhand.name, node }};
+            }
+        }
     }
     break :entries out[0..out.len].*;
 });

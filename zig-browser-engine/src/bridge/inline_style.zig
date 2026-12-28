@@ -88,7 +88,7 @@ fn write(it: *Call, a: std.mem.Allocator, state: *State, id: NodeId, items: []co
     try it.vm.chargeElements(itemsCost(items));
     const text = try block.serialize(a, items);
     // Script can have taken a part out of a shorthand that no text can say without the part.
-    const applied = if (try block.hasBrokenShorthand(a, items)) try block.effective(a, items) else text;
+    const applied = if (try block.needsEffective(a, items)) try block.effective(a, items) else text;
     try it.vm.chargeBytes(text.len +| applied.len);
     try keep(it.bridge, state, items, applied);
     try doc.setAttribute(id, "style", text);

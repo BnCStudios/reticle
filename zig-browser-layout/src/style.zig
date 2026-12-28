@@ -528,6 +528,12 @@ pub const LayoutStyle = struct {
         return self.min_width == .auto and !self.overflow_x.clips() and self.container_type == .normal;
     }
 
+    /// Whether some line or span says where the box lies in a grid.
+    pub fn asksForGridArea(self: *const LayoutStyle) bool {
+        return self.grid_column_start != 0 or self.grid_column_end != 0 or self.grid_column_span != 0 or
+            self.grid_row_start != 0 or self.grid_row_end != 0 or self.grid_row_span != 0 or self.grid_line_names != null;
+    }
+
     pub fn establishesFixedContainingBlock(self: LayoutStyle) bool {
         return self.has_transform;
     }

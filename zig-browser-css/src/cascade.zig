@@ -9,6 +9,7 @@ const rule_index = @import("rule_index.zig");
 const declarations = @import("declarations.zig");
 const variables = @import("variables.zig");
 const property_table = @import("property_table.zig");
+const logical = @import("logical.zig");
 
 const ComputedStyle = computed_style.ComputedStyle;
 const Setting = stylesheet.Setting;
@@ -139,11 +140,12 @@ const Rollback = struct {
     declarations: Declarations,
     /// By property, the strongest declaration first.
     ordered: ?std.StringHashMapUnmanaged(std.ArrayList(Declared)) = null,
+    flow: logical.Flow = .{},
 
     fn before(self: *Rollback, from: Declared, keyword: Keyword) std.mem.Allocator.Error!?Declared {
         const limit: u64 = if (keyword == .revert) @min(1, stepOf(from.key)) else stepOf(from.key);
         if (self.ordered == null) try self.collect();
-        const all = self.ordered.?.get(from.setting.property) orelse return null;
+        const all = self.ordered.?.get(physicalName(from.setting, self.flow)) orelse return null;
         // The ones as strong as `from` or stronger can not be below it.
         const start = std.sort.partitionPoint(Declared, all.items, from, struct {
             fn above(than: Declared, d: Declared) bool {
@@ -158,7 +160,7 @@ const Rollback = struct {
         var ordered: std.StringHashMapUnmanaged(std.ArrayList(Declared)) = .empty;
         var declarations_left = self.declarations;
         while (declarations_left.next()) |d| {
-            const known = try ordered.getOrPutValue(self.a, d.setting.property, .empty);
+            const known = try ordered.getOrPutValue(self.a, physicalName(d.setting, self.flow), .empty);
             try known.value_ptr.append(self.a, d);
         }
         var lists = ordered.valueIterator();
@@ -170,6 +172,11 @@ const Rollback = struct {
         self.ordered = ordered;
     }
 };
+
+fn physicalName(setting: *const Setting, flow: logical.Flow) []const u8 {
+    if (!setting.is_logical) return setting.property;
+    return logical.find(setting.property).?.in(flow);
+}
 
 const unset_setting: Setting = .{ .property = "", .value = "unset", .important = false, .has_var = false };
 
@@ -200,7 +207,7 @@ const Settling = struct {
     fn settle(self: *Settling, prop: []const u8, winner: Declared) std.mem.Allocator.Error!void {
         var declared = winner;
         while (true) {
-            const value = try self.resolved(prop, declared) orelse "unset";
+            const value = try self.resolved(declared) orelse "unset";
             switch (keywordOf(value) orelse {
                 return self.result.properties.put(self.aa, prop, try self.aa.dupe(u8, value));
             }) {
@@ -226,7 +233,7 @@ const Settling = struct {
     }
 
     /// The value without variables, or null when they leave none.
-    fn resolved(self: *Settling, prop: []const u8, declared: Declared) std.mem.Allocator.Error!?[]const u8 {
+    fn resolved(self: *Settling, declared: Declared) std.mem.Allocator.Error!?[]const u8 {
         const setting = declared.setting;
         if (!setting.has_var) return setting.value;
         const shorthand = setting.shorthand orelse return self.withoutVars(setting.value);
@@ -238,7 +245,7 @@ const Settling = struct {
             }
         }
         for (known.value_ptr.*) |*sub| {
-            if (std.mem.eql(u8, sub.property, prop)) return try sub.text(self.scratch);
+            if (std.mem.eql(u8, sub.property, setting.property)) return try sub.text(self.scratch);
         }
         return null;
     }
@@ -296,12 +303,10 @@ pub fn computeElementStyleWithContainers(
     var found: std.ArrayList(Match) = .empty;
     defer found.deinit(allocator);
     try cascade.match(allocator, &found, elements, index, null, containers);
-    return computeStyle(allocator, &cascade, found.items, inline_style, parent_style, isRoot(elements[index]));
+    return computeStyle(allocator, &cascade, found.items, inline_style, parent_style, .of(elements, index));
 }
 
-pub fn isRoot(element: selector.Element) bool {
-    return element.parent == null and std.ascii.eqlIgnoreCase(element.tag, "html");
-}
+pub const Role = computed_values.Role;
 
 /// The style of an element that `matches` apply to. It keeps nothing of the style sheets, the
 /// inline style or the parent. An inline style that is too large counts as none.
@@ -311,7 +316,7 @@ pub fn computeStyle(
     matches: []const Match,
     inline_style: ?[]const u8,
     parent_style: ?*const ComputedStyle,
-    is_root: bool,
+    role: Role,
 ) std.mem.Allocator.Error!ComputedStyle {
     const media_ctx = cascade.media;
     const limits = cascade.limits;
@@ -332,8 +337,10 @@ pub fn computeStyle(
     const all: Declarations = .{ .cascade = cascade, .matches = matches, .inline_settings = inline_settings };
     var rollback: Rollback = .{ .a = sa, .declarations = all };
     var winners: std.StringHashMapUnmanaged(Declared) = .empty;
+    var some_logical = false;
     var left = all;
     while (left.next()) |declared| {
+        some_logical = some_logical or declared.setting.is_logical;
         const known = try winners.getOrPut(sa, declared.setting.property);
         if (!known.found_existing or declared.key.winsOver(known.value_ptr.key)) known.value_ptr.* = declared;
     }
@@ -428,6 +435,13 @@ pub fn computeStyle(
         .vars = &cp_view,
         .limits = limits,
     };
+    if (some_logical) {
+        for ([_][]const u8{ "direction", "writing-mode" }) |name| {
+            if (winners.fetchRemove(name)) |found| try settling.settle(try keepName(aa, name), found.value);
+        }
+        rollback.flow = .of(&result);
+        try makePhysical(sa, &winners, rollback.flow);
+    }
     var r_it = winners.iterator();
     while (r_it.next()) |entry| {
         if (std.mem.startsWith(u8, entry.key_ptr.*, "--")) continue;
@@ -437,9 +451,19 @@ pub fn computeStyle(
     try computed_values.finish(aa, &result, .{
         .parent = parent_style,
         .font_size = inherited_font_size,
-        .is_root = is_root,
+        .role = role,
     }, media_ctx);
     return result;
+}
+
+/// Puts what won for each logical property up against what won for the physical one that it is in
+/// this flow.
+fn makePhysical(sa: std.mem.Allocator, winners: *std.StringHashMapUnmanaged(Declared), flow: logical.Flow) std.mem.Allocator.Error!void {
+    for (&logical.all) |*longhand| {
+        const declared = (winners.fetchRemove(longhand.name) orelse continue).value;
+        const known = try winners.getOrPut(sa, longhand.in(flow));
+        if (!known.found_existing or declared.key.winsOver(known.value_ptr.key)) known.value_ptr.* = declared;
+    }
 }
 
 /// A name of a property that does not need the style sheet it came from.

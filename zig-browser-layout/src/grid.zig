@@ -50,12 +50,10 @@ pub fn layoutGrid(
     const row_gap = gs.usedRowGap(rows_basis);
 
     var ids: std.ArrayList(NodeId) = .empty;
-    var outside: std.ArrayList(NodeId) = .empty;
     for (tree.nodes.items[container_id].children.items) |cid| {
         const s = &tree.nodes.items[cid].style;
         if (s.position == .absolute or s.position == .fixed) {
             edges.resolveEdges(tree, cid, content_w);
-            try outside.append(a, cid);
         } else if (s.display == .none) {
             tree.syncBoxes(cid, .{ .x = content_x, .y = content_y });
         } else {
@@ -122,8 +120,10 @@ pub fn layoutGrid(
 
     for (items) |*it| try self.placeItem(it, row_ascents);
     if (firstItem(items)) |it| tree.nodes.items[container_id].geom.baseline = self.baselineOf(it);
-    try tree.outer_areas.ensureUnusedCapacity(tree.allocator, @intCast(outside.items.len));
-    for (outside.items) |id| self.noteArea(id, &arrangement);
+    if (tree.has_outer_areas) try self.noteAreas(container_id, &arrangement, .{
+        .absolute = gs.establishesAbsoluteContainingBlock(tree.root == container_id),
+        .fixed = gs.establishesFixedContainingBlock(),
+    }, depth + 1);
 
     if (items.len == 0 and extent.cols == 0 and extent.rows == 0) return 0;
     const col_widths = try a.alloc(f32, cols.len);
@@ -278,8 +278,26 @@ const Grid = struct {
         return g.content.y + g.baseline - self.y;
     }
 
-    /// Remembers the area of an absolutely positioned child, which is its containing block if the
-    /// grid is one.
+    /// The boxes that have the grid as their containing block.
+    const Contained = struct { absolute: bool, fixed: bool };
+
+    /// Remembers the areas of these boxes below `id`.
+    fn noteAreas(self: *const Grid, id: NodeId, arrangement: *const Arrangement, which: Contained, depth: usize) LayoutError!void {
+        if (depth > box.max_depth or !which.absolute and !which.fixed) return;
+        for (self.tree.nodes.items[id].children.items) |cid| {
+            const s = &self.tree.nodes.items[cid].style;
+            if (s.display == .none) continue;
+            if (s.position == .absolute and which.absolute or s.position == .fixed and which.fixed) {
+                try self.tree.outer_areas.ensureUnusedCapacity(self.tree.allocator, 1);
+                self.noteArea(cid, arrangement);
+            }
+            try self.noteAreas(cid, arrangement, .{
+                .absolute = which.absolute and !s.establishesAbsoluteContainingBlock(false),
+                .fixed = which.fixed and !s.establishesFixedContainingBlock(),
+            }, depth + 1);
+        }
+    }
+
     fn noteArea(self: *const Grid, id: NodeId, arrangement: *const Arrangement) void {
         const s = &self.tree.nodes.items[id].style;
         const names: grid_placement.LineNames = if (s.grid_line_names) |names| names.* else .{};
@@ -328,6 +346,7 @@ const Grid = struct {
             if (fills) n.definite_height = height;
             try flow.layoutNode(tree, it.id, self.x, self.y, area_w, area_h, self.measurer, self.depth);
         }
+        n.has_given_height = fills or s.height.isRelative();
 
         const content: box.Rect = .{ .x = n.geom.content.x, .y = n.geom.content.y, .w = n.geom.content.w, .h = if (fills) height else n.geom.content.h };
         const free_w = area_w - (content.w + s.padding.horiz() + s.border.horiz() + s.margin.horiz());

@@ -1,0 +1,40 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+section { display: flow-root; }
+[id$="a"] { background-color: rgb(200, 40, 40); }
+[id$="b"] { background-color: rgb(40, 160, 40); }
+[id$="c"] { background-color: rgb(40, 40, 200); }
+[id$="d"] { background-color: rgb(160, 120, 20); }
+[id$="e"] { background-color: rgb(20, 120, 120); }
+[id$="f"] { background-color: rgb(200, 40, 40); }
+[id$="g"] { background-color: rgb(40, 160, 40); }
+[id$="h"] { background-color: rgb(40, 40, 200); }
+[id$="i"] { background-color: rgb(160, 120, 20); }
+[id$="j"] { background-color: rgb(20, 120, 120); }
+[id$="k"] { background-color: rgb(200, 40, 40); }
+[id$="l"] { background-color: rgb(40, 160, 40); }
+[id$="m"] { background-color: rgb(40, 40, 200); }
+[id$="n"] { background-color: rgb(160, 120, 20); }
+</style></head>
+<body>
+<section>
+<div style="width:240px"><div id="s1-a" style="float:left;clear:left;font-size:0;line-height:0"><div style="float:left;width:60px;height:10px;"></div><div style="float:left;width:30px;height:10px;"></div></div></div><div style="clear:both"></div>
+<div style="width:240px"><div id="s1-b" style="float:left;clear:left;font-size:0;line-height:0"><div style="float:left;width:60px;height:10px;"></div><div style="float:left;width:30px;height:10px;clear:left"></div></div></div><div style="clear:both"></div>
+<div style="width:240px"><div id="s1-c" style="float:left;clear:left;font-size:0;line-height:0"><div style="float:left;width:60px;height:10px;"></div><div style="overflow:hidden"><div style="width:30px;height:10px"></div></div></div></div><div style="clear:both"></div>
+</section>
+<section>
+<div style="width:0"><div id="s2-a" style="float:left;clear:left;display:flex;height:10px"><div id="s2-b" style="flex:1 0 50px"></div></div></div><div style="clear:both"></div>
+<div style="width:240px"><div id="s2-c" style="float:left;clear:left;display:flex;height:10px"><div id="s2-d" style="flex:0 1 40px;width:70px;margin:0 5px"></div></div></div><div style="clear:both"></div>
+<div style="width:240px"><div id="s2-e" style="float:left;clear:left;display:flex;height:10px"><div id="s2-f" style="flex:1 1 90px;width:50px"><div style="width:70px"></div></div></div></div><div style="clear:both"></div>
+</section>
+<section>
+<div id="s3-a" style="display:flex;flex-flow:column wrap;height:30px;width:max-content"><div id="s3-b" style="width:50px;height:30px"></div><div id="s3-c" style="width:40px;height:30px"></div></div>
+<div style="display:flex;flex-direction:column"><div id="s3-d" style="flex:0 1 20px"><div id="s3-e" style="width:30px;height:50%"></div></div></div>
+<div style="display:grid;position:relative;grid:20px 30px/40px 50px;width:150px"><div style="grid-area:1/1"><div id="s3-f" style="position:absolute;grid-area:2/2;inset:0"></div></div></div>
+</section>
+<section>
+<div id="s4-a" style="margin-inline:10px 20px;padding-block-start:5px;inline-size:60px;block-size:9px;border-inline-start:3px solid black"></div>
+<div style="direction:rtl"><div id="s4-b" style="margin-inline-end:140px;padding-inline-start:7px;block-size:9px;border-inline-end:3px solid black"></div></div>
+</section>
+</body></html>
