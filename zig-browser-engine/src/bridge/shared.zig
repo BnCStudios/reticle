@@ -45,6 +45,8 @@ pub const Shared = struct {
     name: []u8 = &.{},
     /// Short strings that events repeat, such as type names and keys.
     interned: std.StringHashMapUnmanaged(*JsString) = .empty,
+    /// The window of the page as documents of other origins have it; `cross_origin.zig`.
+    page_view: ?*js_mod.value.JsObject = null,
 
     pub fn create(allocator: std.mem.Allocator, max_listeners: usize) !*Shared {
         std.debug.assert(max_listeners > 0);
@@ -79,6 +81,7 @@ pub const Shared = struct {
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*listener| listener.in_use = false;
         self.listener_count = 0;
+        self.page_view = null;
         self.has_worlds = false;
     }
 
@@ -176,12 +179,12 @@ pub fn ofFunction(self: *Bridge, callback: js_mod.Value) *Bridge {
     return @ptrCast(@alignCast(host.ctx));
 }
 
-/// Whether the window of a function, or of an object with one, still has its document. Without it the
-/// function hears of no events.
+/// Whether the window of a function, or of an object with one, still has its document and may run scripts.
+/// Else the function hears of no events.
 pub fn isActive(self: *Bridge, callback: js_mod.Value) bool {
     const host = self.js.inner.realmOf(callback).host orelse return true;
     const window: *Bridge = @ptrCast(@alignCast(host.ctx));
-    return !window.dom.is_closed;
+    return !window.dom.is_closed and (window.world != 0 or !window.sandbox.scripts);
 }
 
 /// The window whose script began all that runs now: HTML, "entry settings object".
@@ -189,6 +192,14 @@ pub fn entry(self: *Bridge) *Bridge {
     const vm = &self.js.inner;
     var frame = vm.frames orelse return self;
     while (frame.outer) |outer| frame = outer;
+    return @ptrCast(@alignCast(vm.realmAt(vm.chunks.items[frame.chunk_index].realm).host.?.ctx));
+}
+
+/// The window of the innermost script that runs, whatever functions of the browser it calls: HTML,
+/// "incumbent settings object".
+pub fn incumbent(self: *Bridge) *Bridge {
+    const vm = &self.js.inner;
+    const frame = vm.frames orelse return self;
     return @ptrCast(@alignCast(vm.realmAt(vm.chunks.items[frame.chunk_index].realm).host.?.ctx));
 }
 

@@ -594,7 +594,7 @@ const Stringifier = struct {
             else => return false,
         };
         if (own) |o| {
-            if (val == .object and o.owner() != null) return false;
+            if (val == .object and (o.owner() != null or internal.namesOf(o) != null)) return false;
             if (try self.vm.findOwn(o, "toJSON") != null) return false;
         }
         const first = proto orelse return true;

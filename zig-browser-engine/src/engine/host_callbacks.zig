@@ -3,6 +3,7 @@ const render_mod = @import("render");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const bridge_frames = @import("../bridge/frames.zig");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
 const used_values = @import("../used_values.zig");
@@ -87,6 +88,7 @@ fn hostScriptFile(ctx: ?*anyopaque, script: usize) ?[]const u8 {
 /// a say there; what script sets, by the policies of this moment.
 fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8, source: bridge_mod.HandlerSource) anyerror!bool {
     var eng = engineFromCtx(ctx);
+    if (eng.state.bridge.sandbox.scripts) return false;
     const csp = if (eng.state.csp) |*list| list else return true;
     const position = csp.position;
     if (source == .markup) csp.position = node;
@@ -319,7 +321,7 @@ fn hostHistoryStateJson(ctx: ?*anyopaque) ?[]const u8 {
     return st.history.items[idx].state_json;
 }
 
-fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool) anyerror!void {
+fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool, asker: *bridge_mod.Bridge) anyerror!void {
     var eng = engineFromCtx(ctx);
     const st = eng.state;
     const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_url);
@@ -327,7 +329,9 @@ fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool) a
 
     try eng.checkUrlAllowed(resolved);
 
-    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace } });
+    const is_foreign = if (st.bridge.parent) |holder| !bridge_frames.isSameOrigin(asker, holder) else false;
+    const from: ?[]u8 = if (is_foreign) try st.allocator.dupe(u8, EngineState.of(asker).address()) else null;
+    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace, .from = from } });
 }
 
 fn hostShownUrl(ctx: ?*anyopaque) []const u8 {

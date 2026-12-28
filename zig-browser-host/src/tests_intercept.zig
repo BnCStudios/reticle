@@ -413,6 +413,8 @@ test "a request of a frame is held under the name of the frame" {
     _ = try own.page.engine.evalJs("got = 0; document.body.innerHTML = '<iframe src=/old onload=\"got = String(this.contentDocument)\"></iframe>'");
     const other = try std.fmt.allocPrint(own.arena.allocator(), ",\"url\":\"{s}\"", .{try own.url(&own.second, "/new")});
     _ = try own.on(try own.event("Fetch.requestPaused"), "Fetch.continueRequest", other);
+    // What that asks for in turn: its script and its picture.
+    for (0..2) |_| _ = try own.on(try own.event("Fetch.requestPaused"), "Fetch.continueRequest", "");
     try own.until("got == 'null'");
 }
 
@@ -472,6 +474,32 @@ test "a client gives a name and a password, or none" {
     _ = try own.on(try own.event("Fetch.requestPaused"), "Fetch.continueRequest", "");
     try own.until("got == 401");
     try testing.expectEqual(null, try own.seen("Fetch.authRequired"));
+}
+
+test "nobody is asked for a password for what a sandbox wants" {
+    const routes = [_]Route{
+        .{ "/", .{ .headers = html, .body = "<title>free</title>" } },
+        .{ "/sandbox", .{ .headers = html ++ "Content-Security-Policy: sandbox allow-scripts\r\n", .body = "<title>shut</title>" } },
+        .{ "/closed", .{ .status = "401 Unauthorized", .headers = "WWW-Authenticate: Basic realm=\"x\"\r\n", .body = "" } },
+    };
+    for ([_][]const u8{ "/", "/sandbox" }, [_][]const u8{ "free", "shut" }, [_]bool{ true, false }) |path, title, is_asked| {
+        var own: World = undefined;
+        try own.init(&routes, .{}, true);
+        defer own.deinit();
+        try own.start(path);
+        var ready_buf: [64]u8 = undefined;
+        try own.until(try std.fmt.bufPrint(&ready_buf, "document.title == '{s}'", .{title}));
+        _ = try own.call("Fetch.enable", everything);
+        _ = try own.page.engine.evalJs("var got; fetch('/closed', { mode: 'no-cors' }).then(r => got = r.type)");
+        _ = try own.on(try own.event("Fetch.requestPaused"), "Fetch.continueRequest", "");
+        if (is_asked) {
+            _ = try own.on(try own.event("Fetch.authRequired"), "Fetch.continueWithAuth", ",\"authChallengeResponse\":{\"response\":\"CancelAuth\"}");
+            try own.until("got == 'basic'");
+        } else {
+            try own.until("got == 'opaque'");
+            try testing.expectEqual(null, try own.seen("Fetch.authRequired"));
+        }
+    }
 }
 
 test "a client looks at an answer and changes it" {

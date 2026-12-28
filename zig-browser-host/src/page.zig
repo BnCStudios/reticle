@@ -486,9 +486,9 @@ pub const Page = struct {
         return self.context.cookies.cookieHeaderAlloc(arena, url, self.engine.state.epoch_s, context);
     }
 
-    pub fn keepCookies(self: *Page, url: []const u8, headers: *const fetch.HeaderBlock) !void {
+    pub fn keepCookies(self: *Page, url: []const u8, headers: *const fetch.HeaderBlock, is_same_site: bool) !void {
         for (headers.items) |h| if (std.ascii.eqlIgnoreCase(h.name, "set-cookie")) {
-            _ = try self.context.cookies.setCookie(url, h.value, self.engine.state.epoch_s, true);
+            _ = try self.context.cookies.setCookieFrom(url, h.value, self.engine.state.epoch_s, .{ .is_http_api = true, .is_same_site = is_same_site });
         };
     }
 

@@ -21,6 +21,7 @@ pub fn isExtensible(vm: *Vm, val: Value) Error!bool {
         .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => false,
         .proxy => |pr| try proxy.isExtensible(vm, pr),
         .array => |a| a.extensible,
+        .object => |o| o.extensible or internal.changeOf(val) != null,
         else => if (objects.props(val)) |pr| pr.extensible else true,
     };
 }

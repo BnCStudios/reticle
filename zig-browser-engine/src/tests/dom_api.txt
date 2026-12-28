@@ -1327,3 +1327,7 @@ throws TypeError: Failed to execute 'supports' on 'DOMTokenList': DOMTokenList h
 ["object", "object"]
 > document.createElement('link').relList.add('')
 throws DOMException 12 SyntaxError: Failed to execute 'add' on 'DOMTokenList': The token provided must not be empty.
+> let s = document.createElement('slot'); [s.name, s.name = 'a B', s.getAttribute('name'), s.setAttribute('name', 'c'), s.name, s.name = null, s.outerHTML, 'name' in HTMLSlotElement.prototype, 'name' in document.createElement('span')]
+["", "a B", "a B", undefined, "c", null, "<slot name=\"null\"></slot>", true, false]
+> document.body.innerHTML = '<canvas><section><button slot=a>x</button></section></canvas>'; let h = document.querySelector('section'), b = h.firstChild, s = document.createElement('slot'); h.attachShadow({ mode: 'open' }).append(s); let r = [], at = (name) => { if (name) s.name = name; b.blur(); b.focus(); r.push(document.activeElement === b) }; at(); at('a'); at('b'); r
+[false, true, false]

@@ -48,7 +48,7 @@ pub const Steps = struct {
 pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
     const page: *Page = @ptrCast(@alignCast(ctx.?));
     const gpa = page.host.gpa;
-    const from = page.engine.state.current_url;
+    const from = request.from;
     const space = page.steps.next(request.id, page.origins.spaceOf(from));
     if (page.isLate()) return error.Timeout;
     if (!origins.isNetwork(request.url)) return error.UnsupportedScheme;
@@ -68,7 +68,7 @@ pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
         .place = request.place,
         .kind = if (request.is_preflight) "Preflight" else if (request.is_xhr) "XHR" else "Fetch",
         // Whether another server may know the user is not said here.
-        .takes_login = !request.is_preflight and own.isSameOrigin(&server),
+        .takes_login = !request.is_preflight and !request.is_opaque and own.isSameOrigin(&server),
         .document = page.engine.state.current_doc_id,
         .url = request.url,
         .method = method,

@@ -50,6 +50,10 @@ pub const Request = struct {
     /// With `Cookie` and `Origin` where they belong. The names are in lower case and none is there twice.
     headers: []const FetchHeader,
     body: []const u8,
+    /// The address of the document that asks, or of the one that it was made of.
+    from: []const u8,
+    /// Whether that document does not have the origin of its address, as in a sandbox.
+    is_opaque: bool = false,
 };
 
 /// What came back for exactly this request. The engine follows redirects itself.
@@ -383,7 +387,7 @@ fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
         if (sendsCredentials(open, is_own)) {
             const cookies = try host.cookies.cookieHeaderAlloc(arena, open.url, host.epoch_s.*, .{
                 .is_http_api = true,
-                .is_same_site = host.current_origin.isSameSite(&target),
+                .is_same_site = !host.is_cross_site.* and host.current_origin.isSameSite(&target),
                 .is_safe_method = is_reading,
             });
             if (cookies.len > 0) try headers.append(arena, .{ .name = "cookie", .value = cookies });
@@ -401,6 +405,8 @@ fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
         .method = if (needs_preflight) "OPTIONS" else open.method,
         .headers = headers.items,
         .body = if (needs_preflight) "" else open.body,
+        .from = host.source_url.* orelse host.current_url.*,
+        .is_opaque = host.current_origin.is_opaque,
     }) catch |err| return if (err == error.OutOfMemory) err else false;
     return true;
 }
@@ -591,7 +597,7 @@ fn goOn(host: *FetchHost, open: *Open, shown: *std.ArrayList(OwnedHeader)) !Next
     }
 
     if (sendsCredentials(open, is_own)) for (answer.headers) |h| if (std.ascii.eqlIgnoreCase(h.name, "set-cookie")) {
-        _ = try host.cookies.setCookie(open.url, h.value, host.epoch_s.*, true);
+        _ = try host.cookies.setCookieFrom(open.url, h.value, host.epoch_s.*, .{ .is_http_api = true, .is_same_site = !host.is_cross_site.* and host.current_origin.isSameSite(&target) });
     };
     if (!is_own and open.mode == .cors) {
         const decision = try policy.validateActualResponse(alloc, corsRequest(host, open, &target, &.{}), answer.corsHeaders());

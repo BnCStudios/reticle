@@ -111,10 +111,11 @@ test "the box of a frame is the viewport of its document" {
     try expectScript(&engine, "f.style.display = ''; f.style.width = '50%'; state()", "45,30,22.5,rgb(0, 0, 0),false,45,2");
 }
 
-test "a frame without a document that script may see shows nothing yet" {
+test "a frame is painted whether or not script may look into it" {
     var engine = try open(testing.allocator, .{}, "<iframe sandbox srcdoc=\"<body style='background:red'>\"></iframe>");
     defer engine.deinit();
-    try expectSpots(&engine, &.{ .{ 5, 5, green }, .{ 39, 19, green } });
+    try expectScript(&engine, "String(document.querySelector('iframe').contentDocument)", "null");
+    try expectSpots(&engine, &.{ .{ 5, 5, red }, .{ 39, 19, red }, .{ 40, 19, green } });
 }
 
 test "a lazy image waits for as long as its frame has no box" {

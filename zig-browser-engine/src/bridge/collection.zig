@@ -100,6 +100,7 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const shared = sharedOf(ctx);
     const page = shared.page();
     tracer.visit(shared.interned);
+    tracer.visit(shared.page_view);
     if (shared.mutations.deliver) |deliver| tracer.visit(deliver);
     for (page.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(.{ timer.callback, timer.arguments });
     for (page.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
@@ -133,12 +134,14 @@ fn visitWindow(self: *Bridge, tracer: *Tracer) void {
     self.is_visited = true;
     visitObjects(self, tracer);
     tracer.visit(self.interfaces);
+    tracer.visit(self.cross_origin);
+    for (self.messages.waiting.items) |*message| tracer.visit(.{ message.data, message.origin });
     forgetOldSheets(self);
     tracer.visit(.{ self.window_handlers, self.changed_sheets.items });
     for (self.rejections.waiting()) |item| tracer.visit(item.promise);
     for (self.decodes.items) |*known| tracer.visit(known.promise);
     for (self.frames.items) |frame| {
-        tracer.visit(frame.object);
+        tracer.visit(.{ frame.object, frame.view });
         if (frame.name) |name| tracer.visit(.{ name.text, name.attribute });
     }
 

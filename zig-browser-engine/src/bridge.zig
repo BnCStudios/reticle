@@ -5,6 +5,7 @@ const render_mod = @import("render");
 const storage_mod = @import("storage");
 const css_mod = @import("css");
 const collection_mod = @import("bridge/collection.zig");
+const cross_origin_mod = @import("bridge/cross_origin.zig");
 const document_mod = @import("bridge/document.zig");
 const event_target_mod = @import("bridge/event_target.zig");
 const failures_mod = @import("bridge/failures.zig");
@@ -18,11 +19,13 @@ const interfaces_mod = @import("bridge/interfaces.zig");
 const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
 const markup_writing_mod = @import("bridge/markup_writing.zig");
+const messages_mod = @import("bridge/messages.zig");
 const registry_mod = @import("bridge/registry.zig");
 const rejections_mod = @import("bridge/rejections.zig");
 const console_api_mod = @import("bridge/console_api.zig");
 const contexts_mod = @import("devtools/contexts.zig");
 const exceptions_mod = @import("devtools/exceptions.zig");
+const sandbox_mod = @import("bridge/sandbox.zig");
 const shared_mod = @import("bridge/shared.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
@@ -60,7 +63,8 @@ pub const HostCallbacks = struct {
     history_go: ?*const fn (?*anyopaque, i32) anyerror!bool = null,
     history_length: ?*const fn (?*anyopaque) usize = null,
     history_state_json: ?*const fn (?*anyopaque) ?[]const u8 = null,
-    location_assign: ?*const fn (?*anyopaque, []const u8, bool) anyerror!void = null,
+    /// The last is the window whose script asks.
+    location_assign: ?*const fn (?*anyopaque, []const u8, bool, *Bridge) anyerror!void = null,
     /// The address that scripts see, which a change of the fragment that still waits has already.
     shown_url: ?*const fn (?*anyopaque) []const u8 = null,
     location_reload: ?*const fn (?*anyopaque) anyerror!void = null,
@@ -140,6 +144,15 @@ pub const Bridge = struct {
     origin_number: u64 = 0,
     /// Against which a document without an address of its own resolves others.
     base_url: ?[]const u8 = null,
+    sandbox: sandbox_mod.Sandbox = .{},
+    /// Whether the document, or one between it and the page, is of another site than the page, so that the
+    /// servers of its site are not to know the user by it.
+    is_cross_site: bool = false,
+    /// Under which `localStorage` and the like are kept, where that is not under the origin.
+    storage_origin: ?*storage_mod.Origin = null,
+    /// What views of other windows gave the scripts of this one.
+    cross_origin: cross_origin_mod.Functions = .initFill(null),
+    messages: messages_mod.Queue = .{},
     /// For the current collection.
     is_visited: bool = false,
     /// Whether nothing of `realm` is left, so that no function can have this any more.
@@ -241,6 +254,7 @@ pub const Bridge = struct {
         self.frames.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
         self.rejections.deinit(self.allocator);
+        self.messages.deinit(self.allocator);
         self.console_labels.deinit(self.allocator);
         self.allocator.free(self.style_properties);
         if (self.has_shared) self.shared.destroy(self.allocator) else self.shared.remove(self);
@@ -266,6 +280,8 @@ pub const Bridge = struct {
         self.element_proto = null;
         self.event_model = null;
         self.rejections.clear();
+        self.messages.clear(self.allocator);
+        self.cross_origin = .initFill(null);
         self.console_labels.clear(self.allocator);
         self.data_transfer_proto = null;
         self.interfaces = .{};
@@ -285,6 +301,16 @@ pub const Bridge = struct {
     }
 
     pub const install = registry_mod.install;
+
+    pub fn storageOrigin(self: *const Bridge) *storage_mod.Origin {
+        return self.storage_origin orelse self.current_origin;
+    }
+
+    /// Whether the document keeps nothing for later, as a sandbox or its address leaves it without an
+    /// origin. A page without one is the user's own.
+    pub fn isWithoutData(self: *const Bridge) bool {
+        return self.sandbox.origin or self.current_origin.is_opaque and self.origin_number != self.shared.page().origin_number;
+    }
 
     /// The window itself, whose scripts are those of the page.
     pub fn main(self: *Bridge) *Bridge {

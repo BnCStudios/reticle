@@ -6,6 +6,7 @@ const devtools_mod = @import("../devtools.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
 const navigation_mod = @import("../devtools/navigation.zig");
 const new_document_mod = @import("../devtools/new_document.zig");
+const Sandbox = @import("../bridge/sandbox.zig").Sandbox;
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
 const module_scripts_mod = @import("module_scripts.zig");
@@ -69,6 +70,15 @@ pub fn loadDocumentFromDom(
     errdefer if (!swapped) {
         if (new_csp) |*c| c.deinit();
     };
+    const sandbox: Sandbox = if (csp_header) |header| .ofHeader(header) else .{};
+    if (sandbox.origin) {
+        const own = new_origin;
+        new_origin = try .initOpaque(alloc);
+        if (new_csp) |*list| list.self_origin = own else {
+            var unused = own;
+            unused.deinit(alloc);
+        }
+    }
 
     // Fire beforeunload on the outgoing document before tearing down its JS context.
     // A document that ran out of memory before its first script has no events.
@@ -110,6 +120,7 @@ pub fn loadDocumentFromDom(
     alloc.free(st.current_url);
     st.current_url = new_url;
     st.bridge.origin_number = st.next_doc_id;
+    st.bridge.sandbox = sandbox;
 
     const sm = st.shared_storage orelse &st.profile.storage;
     sm.unsubscribeContext(st.context_id);

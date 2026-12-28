@@ -31,6 +31,9 @@ pub const FetchHost = struct {
     fetch_state: *FetchState,
     ssrf_mode: *security_mod.SsrfMode,
     csp: *?storage_mod.policy.CspList,
+    /// `EngineState.source_url` and `Bridge.is_cross_site`
+    source_url: *const ?[]u8,
+    is_cross_site: *const bool,
     report_exception_ctx: ?*anyopaque = null,
     report_exception_fn: ?*const fn (?*anyopaque, anyerror) anyerror!void = null,
     failures: guard.FailureSink = .{},

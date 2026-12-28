@@ -91,7 +91,7 @@ pub fn holderOf(st: *EngineState, name: []const u8) ?Holder {
     return null;
 }
 
-/// The window that shows the document of the frame of this name. Null also when script may not see that.
+/// The window that shows the document of the frame of this name.
 pub fn windowNamed(st: *EngineState, name: []const u8) ?*EngineState {
     const number = numberIn(st, name) orelse return null;
     if (number == 0) return st.page;

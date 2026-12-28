@@ -4,11 +4,13 @@ const std = @import("std");
 const net_mod = @import("net");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const cross_origin = @import("cross_origin.zig");
 const documents = @import("documents.zig");
 const loads_mod = @import("../engine/loads.zig");
 const members = @import("members.zig");
 const shared = @import("shared.zig");
 
+const Origin = @import("storage").Origin;
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -41,6 +43,8 @@ pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const alloc = vm.heap.alloc();
     const object = try vm.heap.newObject(try self.interfacePrototype(.Location));
+    // It cannot be cloned.
+    _ = try js_mod.internal.Slot(struct {}, "Location").attach(vm, object, .{});
     self.location_obj = object;
     try members.addOwn(self, object, .Location, own);
     const value_of = vm.realm.object_proto.getOwnProp("valueOf").?.val;
@@ -75,7 +79,10 @@ fn href(it: *Call) !Value {
 
 fn origin(it: *Call) !Value {
     const allocator = it.bridge.allocator;
-    const text = try it.bridge.current_origin.serialize(allocator);
+    // That of the address, also where a sandbox took it from the document.
+    var at = Origin.fromUrl(allocator, shownUrl(it.bridge)) catch |err| return if (err == error.OutOfMemory) err else try it.shared("null");
+    defer at.deinit(allocator);
+    const text = try at.serialize(allocator);
     defer allocator.free(text);
     return try it.string(text);
 }
@@ -97,7 +104,9 @@ fn urlText(it: *Call) ![]const u8 {
 /// Goes to `url`. A place that the page may not go to is ignored.
 fn navigate(it: *Call, url: []const u8, is_replace: bool) !Value {
     const f = it.bridge.host.location_assign orelse return .undefined;
-    f(it.bridge.host.ctx, url, is_replace) catch |err| return it.bridge.refused(err, .undefined);
+    const from = shared.incumbent(it.bridge);
+    if (!cross_origin.mayNavigate(from, it.bridge)) return it.fail("SecurityError", "The current window does not have permission to navigate the target frame.", .{});
+    f(it.bridge.host.ctx, url, is_replace, from) catch |err| return it.bridge.refused(err, .undefined);
     return .undefined;
 }
 

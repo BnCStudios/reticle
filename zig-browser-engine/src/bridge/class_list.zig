@@ -1,4 +1,4 @@
-//! `DOMTokenList`: the `class` or `rel` attribute as a list of words.
+//! `DOMTokenList`: the `class`, `rel` or `sandbox` attribute as a list of words.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -9,6 +9,7 @@ const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
 const owners = @import("owners.zig");
+const sandbox_mod = @import("sandbox.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -32,6 +33,9 @@ pub const element: []const members.Member = &.{accessor("classList", Shown(.clas
 /// Of links.
 pub const with_rel: []const members.Member = &.{accessor("relList", Shown(.rel).get, Shown(.rel).set)};
 
+/// Of `iframe`.
+pub const with_sandbox: []const members.Member = &.{accessor("sandbox", Shown(.sandbox).get, Shown(.sandbox).set)};
+
 pub const token_list: []const members.Member = &.{
     getter("length", length),
     accessor("value", value, setValue),
@@ -52,7 +56,7 @@ const TokenList = struct {
     attribute: Attribute,
 };
 
-const Attribute = enum { class, rel };
+const Attribute = enum { class, rel, sandbox };
 
 /// An attribute of an element.
 const Place = struct {
@@ -121,7 +125,7 @@ fn Shown(comptime attribute: Attribute) type {
     return struct {
         fn get(it: *Call) anyerror!Value {
             const lists = &(try node_state.stateOf(it.bridge, it.object())).token_lists;
-            const kept = &lists[@backingInt(attribute)];
+            const kept = &lists[@intFromBool(attribute != .class)];
             if (kept.* == null) {
                 kept.* = (try Lists.create(it.vm, try it.bridge.interfacePrototype(.DOMTokenList), .{ .element = it.object(), .attribute = attribute })).object;
             }
@@ -237,7 +241,7 @@ fn supports(it: *Call) !Value {
     if (place.attribute == .class) return it.fail("TypeError", "DOMTokenList has no supported tokens.", .{});
     const token = try it.text(0);
     const is_link = std.mem.eql(u8, it.dom().get(place.id).?.tag, "link");
-    const known: []const []const u8 = if (is_link) &link_types else &.{ "noopener", "noreferrer", "opener" };
+    const known: []const []const u8 = if (place.attribute == .sandbox) &sandbox_mod.words else if (is_link) &link_types else &.{ "noopener", "noreferrer", "opener" };
     return boolean(for (known) |word| {
         if (std.ascii.eqlIgnoreCase(word, token)) break true;
     } else false);

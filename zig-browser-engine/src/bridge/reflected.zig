@@ -40,7 +40,7 @@ const properties = [_]Reflected{
     .{ .property = "type", .attribute = "type", .kind = .type, .tags = &.{ "input", "button", "select", "textarea" } },
     .{ .property = "disabled", .attribute = "disabled", .kind = .flag, .tags = &.{ "input", "button", "select", "textarea", "option", "fieldset" } },
     .{ .property = "hidden", .attribute = "hidden", .kind = .flag },
-    .{ .property = "name", .attribute = "name", .tags = &.{ "input", "button", "select", "textarea", "form", "fieldset", "a", "iframe", "meta" } },
+    .{ .property = "name", .attribute = "name", .tags = &.{ "input", "button", "select", "textarea", "form", "fieldset", "a", "iframe", "meta", "slot" } },
     .{ .property = "readOnly", .attribute = "readonly", .kind = .flag, .tags = &.{ "input", "textarea" } },
     .{ .property = "required", .attribute = "required", .kind = .flag, .tags = &.{ "input", "select", "textarea" } },
     .{ .property = "placeholder", .attribute = "placeholder", .tags = &.{ "input", "textarea" } },

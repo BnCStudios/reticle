@@ -5,14 +5,17 @@
 //! waits for it and for all that the frame loads. Each document has a window of its own, see
 //! `windows.zig`. A frame that is taken out of its document is gone, also if it comes back.
 //!
-//! Script sees only documents of its own origin that say nothing about who may show them. Of any
-//! other the frame shows nothing yet, and its window is closed.
+//! A document that did not come, or that does not let the frame show it, leaves an empty one there that
+//! no other document has the origin of. What scripts see of a document of another origin is in
+//! `bridge/cross_origin.zig`.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
 const storage_mod = @import("storage");
 const bridge_frames = @import("../bridge/frames.zig");
+const cross_origin = @import("../bridge/cross_origin.zig");
+const Sandbox = @import("../bridge/sandbox.zig").Sandbox;
 const Bridge = @import("../bridge.zig").Bridge;
 const parse_cost = @import("../bridge/content.zig").parse_cost;
 const contexts_mod = @import("../devtools/contexts.zig");
@@ -22,6 +25,7 @@ const devtools_navigation = @import("../devtools/navigation.zig");
 const lifecycle = @import("../devtools/lifecycle.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
+const frame_policies = @import("frame_policies.zig");
 const data_url = @import("data_url.zig");
 const files_mod = @import("files.zig");
 const isFragmentChange = @import("fragment.zig").isFragmentChange;
@@ -48,7 +52,7 @@ const default_size = .{ 300, 150 };
 
 const aborted = "net::ERR_ABORTED";
 
-const Source = enum(usize) { address, markup, blank };
+const Source = enum(usize) { address, markup, blank, nothing };
 
 fn engineOf(bridge: *Bridge) BrowserEngine {
     return .{ .state = .of(bridge) };
@@ -118,12 +122,14 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
         frame.is_waiting = true;
         return files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:srcdoc", .rules = null, .content = markup, .tag = @backingInt(Source.markup), .finish = show });
     }
+    // Scripts in addresses are not supported. Running one would not take the document away.
+    if (!is_inserted and isScript(st.dom.getAttribute(id, "src") orelse "")) return;
     const address = try addressOf(self, id);
     defer if (address) |url| st.allocator.free(url);
-    if (address) |url| return ask(self, id, url);
+    if (address) |url| return ask(self, id, url, null);
     if (is_inserted) {
         if (frame.window) |window| {
-            try devtools_frames.noteCommitted(.of(window), if (hasScriptAddress(self, id)) .initial else .navigated);
+            try devtools_frames.noteCommitted(.of(window), if (isScript(st.dom.getAttribute(id, "src") orelse "")) .initial else .navigated);
             var own = engineOf(window);
             try new_document_mod.run(&own);
             if (window.dom.is_closed) return;
@@ -131,7 +137,7 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
         }
         return self.fireAt(id, .load);
     }
-    try showLater(self, id);
+    try showLater(self, id, .blank);
 }
 
 /// Where the document is to come from. Null for the empty one.
@@ -140,16 +146,15 @@ fn addressOf(self: *BrowserEngine, id: NodeId) !?[]u8 {
     const raw = st.dom.getAttribute(id, "src") orelse return null;
     if (std.mem.trim(u8, raw, " \t\r\n\x0c").len == 0) return null;
     const url = try self.resolveUrl(raw) orelse return null;
-    if (isBlank(url) or std.ascii.startsWithIgnoreCase(url, "javascript:") or isInItself(self, url)) {
+    if (isBlank(url) or isScript(url) or isInItself(self, url)) {
         st.allocator.free(url);
         return null;
     }
     return url;
 }
 
-fn hasScriptAddress(self: *BrowserEngine, id: NodeId) bool {
-    const raw = self.state.dom.getAttribute(id, "src") orelse return false;
-    return std.ascii.startsWithIgnoreCase(std.mem.trim(u8, raw, " \t\r\n\x0c"), "javascript:");
+fn isScript(url: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(std.mem.trimStart(u8, url, &std.ascii.whitespace), "javascript:");
 }
 
 fn isBlank(url: []const u8) bool {
@@ -173,25 +178,27 @@ fn dropLoad(self: *BrowserEngine, id: NodeId) void {
     if (bridge_frames.of(&self.state.bridge, id)) |frame| devtools_navigation.failFrame(self.state.devtools, frame.number, aborted);
 }
 
-/// Lets the frame of an element in the document of `self` show what is at `url` from now on.
-pub fn go(self: *BrowserEngine, id: NodeId, url: []const u8) !void {
+/// Lets the frame of an element in the document of `self` show what is at `url` from now on. `asker`
+/// is as for `ask`.
+pub fn go(self: *BrowserEngine, id: NodeId, url: []const u8, asker: ?[]const u8) !void {
     dropLoad(self, id);
-    if (isBlank(url)) try showLater(self, id) else try ask(self, id, url);
+    if (isBlank(url)) try showLater(self, id, if (asker == null) .blank else .nothing) else try ask(self, id, url, asker);
 }
 
-/// Asks for the document at `url`, unless the policies of this one are against it.
-fn ask(self: *BrowserEngine, id: NodeId, url: []const u8) !void {
+/// Asks for the document at `url`, unless the policies of this one are against it. `asker` is the address
+/// of the document that wants it there, if that is of another origin than this one.
+fn ask(self: *BrowserEngine, id: NodeId, url: []const u8, asker: ?[]const u8) !void {
     const st = self.state;
     const rules = self.rulesFor(.frame_src, null);
     const is_allowed = try self.allowsRequest(rules, url, null);
     if (!is_allowed) st.console.push(.err, "csp blocked frame") catch {};
     bridge_frames.of(&st.bridge, id).?.is_waiting = true;
-    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = if (is_allowed) url else "", .rules = rules, .tag = @backingInt(Source.address), .finish = show });
+    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = if (is_allowed) url else "", .rules = rules, .from = asker, .tag = @backingInt(Source.address), .finish = show });
 }
 
-fn showLater(self: *BrowserEngine, id: NodeId) !void {
+fn showLater(self: *BrowserEngine, id: NodeId, source: Source) !void {
     bridge_frames.of(&self.state.bridge, id).?.is_waiting = true;
-    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:blank", .rules = null, .content = "", .tag = @backingInt(Source.blank), .finish = show });
+    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:blank", .rules = null, .content = "", .tag = @backingInt(source), .finish = show });
 }
 
 /// Makes the frame of an element, with an empty document. Returns whether there can be one more.
@@ -210,11 +217,11 @@ fn add(self: *BrowserEngine, id: NodeId) !bool {
     try bridge.frames.append(st.allocator, .{
         .number = number,
         .element = id,
-        .object = try bridge_frames.newClosed(bridge),
+        .object = try cross_origin.newView(bridge, dom_runtime_mod.none),
         .in_shadow = st.dom.getRootNode(id, .{}) != st.dom.root,
     });
     errdefer remove(bridge, bridge.frames.items.len - 1) catch {};
-    if (!st.dom.hasAttribute(id, "sandbox")) _ = try open(self, id, .{ .url = "about:blank", .markup = "", .source = .blank, .loader = number });
+    _ = try open(self, id, .{ .url = "about:blank", .markup = "", .kind = .made, .is_loading = false }, number);
     try bridge_frames.noteCount(bridge, before);
     try devtools_frames.noteAttached(st, number);
     return true;
@@ -223,29 +230,52 @@ fn add(self: *BrowserEngine, id: NodeId) !bool {
 const Content = struct {
     url: []const u8,
     markup: []const u8,
-    source: Source,
+    kind: enum {
+        /// Of what the document around has. It has the origin and the policies of that.
+        made,
+        /// Of a server, which says what its policies are.
+        fetched,
+        /// In the address itself. It has the policies of the document around but not its origin.
+        local,
+        /// The document did not come or may not be shown.
+        nothing,
+    },
     type: dom_runtime_mod.documents.Type = .html,
-    /// For clients of DevTools.
-    loader: u64,
     csp_header: ?[]const u8 = null,
+    is_loading: bool = true,
+
+    const nothing: Content = .{ .url = "about:blank", .markup = "", .kind = .nothing };
 };
 
+/// Under which origin a third party keeps its data: apart for each site that has it in its pages, as in
+/// Chrome. No address leads to such an origin.
+fn partitionOf(page: *const Bridge, own: *const storage_mod.Origin, allocator: std.mem.Allocator) !storage_mod.Origin {
+    const around = page.current_origin;
+    const site = if (around.is_opaque) "" else storage_mod.origin.registrableDomain(around.host) orelse around.host;
+    const host = try std.fmt.allocPrint(allocator, "{s}^{s}^{s}", .{ own.host, around.scheme, site });
+    errdefer allocator.free(host);
+    return .{ .is_opaque = false, .scheme = try allocator.dupe(u8, own.scheme), .host = host, .port = own.port };
+}
+
 /// Lets the frame of an element have a document of `content`, whose scripts have yet to run. Null when
-/// there is no room for it: then the frame shows nothing.
-fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
+/// there is no room for it: then the frame shows nothing. Clients of DevTools know it as `loader`.
+fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64) !?*EngineState {
     const st = self.state;
     const bridge = &st.bridge;
     st.js.inner.noteElements(window_cost + content.markup.len);
-    var parsed: ?html_mod.Document = if (content.type == .html) try html_mod.parse(st.allocator, content.markup, st.options.limits.dom.htmlLimits()) else null;
+    var sandbox = bridge.sandbox;
+    if (st.dom.getAttribute(id, "sandbox")) |text| sandbox = sandbox.with(.parse(text));
+    if (content.csp_header) |header| sandbox = sandbox.with(.ofHeader(header));
+    var limits = st.options.limits.dom.htmlLimits();
+    limits.scripting = !sandbox.scripts;
+    var parsed: ?html_mod.Document = if (content.type == .html) try html_mod.parse(st.allocator, content.markup, limits) else null;
     defer if (parsed) |*tree| tree.deinit();
     const page = &st.page.dom;
     const expanded = page.expanded_bytes;
     defer st.js.inner.noteElements(parse_cost *| (page.expanded_bytes -| expanded));
-    // As a document that is made of the other one is its own.
-    const is_own = content.source != .address;
     var csp: ?storage_mod.policy.CspList = null;
     errdefer if (csp) |*list| list.deinit();
-    if (is_own) {
+    if (content.kind == .made or content.kind == .local) {
         if (st.csp) |*creator| {
             csp = .init(st.allocator);
             try csp.?.inherit(creator);
@@ -254,13 +284,44 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
         csp = .init(st.allocator);
         try csp.?.addHeader(header);
     }
-    const base = if (is_own) try documentBase(self) else null;
+    const base = if (content.kind == .made) try documentBase(self) else null;
     defer if (base) |url| st.allocator.free(url);
-    const origin: storage_mod.Origin = if (is_own) try st.current_origin.clone(st.allocator) else try .fromUrl(st.allocator, content.url);
+    const source = if (content.kind == .fetched) null else st.address();
     const width, const height = sizeOf(self, id);
+
+    var own: storage_mod.Origin = switch (content.kind) {
+        .made => try st.current_origin.clone(st.allocator),
+        .fetched => try .fromUrl(st.allocator, content.url),
+        .local, .nothing => try .initOpaque(st.allocator),
+    };
+    errdefer own.deinit(st.allocator);
+    const is_holders = content.kind == .made and !sandbox.origin;
+    // Without an origin it has no site either.
+    const is_cross_site = bridge.is_cross_site or !is_holders and (sandbox.origin or !own.isSameSite(st.page.bridge.current_origin));
+    if (csp) |*list| if (list.self_origin == null and (sandbox.origin or own.is_opaque)) {
+        list.self_origin = if (content.kind == .fetched) try own.clone(st.allocator) else try st.current_origin.clone(st.allocator);
+    };
+    if (sandbox.origin and !own.is_opaque) {
+        const without = try storage_mod.Origin.initOpaque(st.allocator);
+        own.deinit(st.allocator);
+        own = without;
+    }
+    const partition: ?storage_mod.Origin = if (is_cross_site and !own.is_opaque) try partitionOf(st.page.bridge.shared.page(), &own, st.allocator) else null;
     const own_csp = csp;
     csp = null;
-    const made = windows_mod.makeWindow(st, .{ .source = if (parsed) |*tree| .{ .html = tree } else .{ .xml = .{ .type = content.type, .text = content.markup } }, .url = content.url, .base_url = base, .origin = origin, .csp = own_csp, .width = width, .height = height }) catch |err| {
+    const own_origin = own;
+    own = .{ .is_opaque = true, .scheme = &.{}, .host = &.{}, .port = 0 };
+    const made = windows_mod.makeWindow(st, .{
+        .source = if (parsed) |*tree| .{ .html = tree } else .{ .xml = .{ .type = content.type, .text = content.markup } },
+        .url = content.url,
+        .base_url = base,
+        .source_url = source,
+        .origin = own_origin,
+        .partition = partition,
+        .csp = own_csp,
+        .width = width,
+        .height = height,
+    }) catch |err| {
         if (err == error.OutOfMemory) return err;
         st.console.push(.err, "frame blocked: too large") catch {};
         try closeFor(bridge, id);
@@ -269,9 +330,11 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
     errdefer windows_mod.close(made);
     const window = &made.bridge;
     window.parent = bridge;
-    made.place = .{ .frame = bridge_frames.of(bridge, id).?.number, .loader = content.loader };
+    made.place = .{ .frame = bridge_frames.of(bridge, id).?.number, .loader = loader };
     window.base_url = made.base_url;
-    window.origin_number = if (is_own) bridge.origin_number else made.current_doc_id;
+    window.origin_number = if (is_holders) bridge.origin_number else made.current_doc_id;
+    window.sandbox = sandbox;
+    window.is_cross_site = is_cross_site;
 
     const before = window.enter();
     defer window.leave(before);
@@ -281,7 +344,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
     if (old) |known| try leave(known);
     try window.install();
     try csp_mod.takeMetaPolicies(made);
-    if (content.source == .blank) {
+    if (!content.is_loading) {
         window.ready_state = "complete";
         made.dom.meta_changed = false;
     }
@@ -327,46 +390,59 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     frame.is_initial = false;
     const source: Source = @fromBackingInt(@intCast(load.tag));
     const content = try contentOf(self, load, source);
-    defer if (content) |made| if (source == .address) st.allocator.free(made.markup);
-    const made = if (content) |known| try open(self, id, known) else null;
-    if (made) |window| {
+    defer if (content.kind == .fetched or content.kind == .local) st.allocator.free(content.markup);
+    const reason = if (load.response == null) "net::ERR_FAILED" else "net::ERR_BLOCKED_BY_RESPONSE";
+    if (content.kind == .nothing and source != .nothing) devtools_navigation.failFrame(st.devtools, frame.number, reason);
+    if (try open(self, id, content, load.id)) |window| {
         var child: BrowserEngine = .{ .state = window };
         const before = window.bridge.enter();
         defer window.bridge.leave(before);
-        if (content.?.type == .html) try window.writers.keepSource(window.allocator, content.?.markup);
+        if (content.type == .html) try window.writers.keepSource(window.allocator, content.markup);
         defer window.writers.dropSource(window.allocator);
         try devtools_navigation.commitFrame(window);
         try devtools_frames.noteCommitted(window, .navigated);
         return child.runDocument();
     }
-    if (content == null) try closeFor(&st.bridge, id);
     if (bridge_frames.of(&st.bridge, id)) |known| {
         known.is_waiting = false;
-        devtools_navigation.failFrame(st.devtools, known.number, if (load.response == null) "net::ERR_FAILED" else "net::ERR_BLOCKED_BY_RESPONSE");
+        devtools_navigation.failFrame(st.devtools, known.number, reason);
     }
     try self.fireAt(id, .load);
 }
 
-/// What there is to show, or null for a document that script may not see. The caller frees the markup
-/// of one that came from an address.
-fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !?Content {
+/// What there is to show. The caller frees the markup of a document that came from an address.
+fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !Content {
     const st = self.state;
-    const response = if (load.response) |*known| known else return null;
-    // What it may do is not known here, so script may do nothing with it.
-    if (st.dom.hasAttribute(load.node, "sandbox")) return null;
-    if (source != .address) return .{ .url = load.url, .markup = response.body, .source = source, .loader = load.id };
-    if (data_url.isDataUrl(response.url) or !try loads_mod.isOwn(self, response.url)) return null;
-    if (response.header("x-frame-options") != null) return null;
-    const policy = response.header("content-security-policy");
-    if (policy) |text| if (std.ascii.findIgnoreCase(text, "frame-ancestors") != null or std.ascii.findIgnoreCase(text, "sandbox") != null) return null;
+    const response = if (load.response) |*known| known else return .nothing;
+    switch (source) {
+        .nothing => return .nothing,
+        .markup, .blank => return .{ .url = load.url, .markup = response.body, .kind = .made },
+        .address => {},
+    }
+    if (data_url.isDataUrl(response.url)) return .{ .url = response.url, .markup = try markupOf(st.allocator, response), .kind = .local, .type = .ofContentType(response.header("content-type")) };
+    const header = response.header("content-security-policy");
+    if (!try mayShow(self, response, header)) {
+        st.console.push(.err, "frame blocked: its document does not allow it") catch {};
+        return .nothing;
+    }
     return .{
         .url = if (std.mem.indexOfScalar(u8, response.url, '#') == null and std.mem.eql(u8, response.url, loads_mod.withoutFragment(load.url))) load.url else response.url,
         .markup = try markupOf(st.allocator, response),
-        .source = .address,
+        .kind = .fetched,
         .type = .ofContentType(response.header("content-type")),
-        .loader = load.id,
-        .csp_header = policy,
+        .csp_header = header,
     };
+}
+
+fn mayShow(self: *BrowserEngine, response: *const loads_mod.Response, header: ?[]const u8) !bool {
+    const allocator = self.state.allocator;
+    var origin = storage_mod.Origin.fromUrl(allocator, response.url) catch |err| return if (err == error.OutOfMemory) err else false;
+    defer origin.deinit(allocator);
+    var policy: storage_mod.policy.CspList = .init(allocator);
+    defer policy.deinit();
+    // One that cannot be read allows nothing.
+    if (header) |text| policy.addHeader(text) catch |err| return if (err == error.OutOfMemory) err else false;
+    return frame_policies.allows(&self.state.bridge, response, &policy, &origin);
 }
 
 fn markupOf(allocator: std.mem.Allocator, response: *const loads_mod.Response) ![]u8 {
@@ -448,7 +524,8 @@ pub fn flushNavigations(page: *BrowserEngine) !void {
                     try self.navigateFragment(to.url, to.replace);
                     continue;
                 }
-                try go(&parent, frame.element, to.url);
+                if (isScript(to.url)) continue;
+                try go(&parent, frame.element, to.url, to.from);
             },
             else => self.state.console.push(.err, "navigation in a frame is not supported") catch {},
         }

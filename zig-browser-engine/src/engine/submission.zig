@@ -42,6 +42,10 @@ pub fn prepareFormSubmission(
 ) !?PendingNavigation {
     const st = self.state;
     if (!st.dom.isConnected(form_id)) return null;
+    if (st.bridge.sandbox.forms) {
+        st.console.push(.err, "form blocked: the frame is sandboxed") catch {};
+        return null;
+    }
     if (!bypass_validation_and_event) {
         if (!forms_mod.shouldSkipValidation(&st.dom, form_id, submitter_id)) {
             var unhandled: std.ArrayList(NodeId) = .empty;

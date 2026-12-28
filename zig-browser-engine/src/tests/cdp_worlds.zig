@@ -255,6 +255,36 @@ test "each frame has worlds of its own, which end with it" {
     }
 }
 
+test "a world has the origin and the sandbox of its document" {
+    for ([_]bool{ false, true }) |stress| {
+        var w: Worlds = undefined;
+        try w.init(stress, "<!doctype html><p>");
+        defer w.c.deinit();
+        _ = try w.c.send("Page.addScriptToEvaluateOnNewDocument {\"source\":\"var made = 1; const thrown = f => { try { return String(f()) } catch (e) { return e.name } }\",\"worldName\":\"util\"}");
+        try w.c.engine.navigateHtml(url, "<!doctype html><iframe id=f sandbox=allow-scripts srcdoc='<script>var secret = 1</script>'></iframe><iframe id=g srcdoc='<p>'></iframe><iframe sandbox srcdoc='<p>'></iframe><script>var heard = []; onmessage = e => heard.push(e.data, e.origin, e.source === f.contentWindow)</script>");
+        for (0..4) |_| _ = try w.c.engine.tickTimers(10);
+        const frames = (try w.result("Page.getFrameTree")).get("frameTree").?.object.get("childFrames").?.array.items;
+        const outer = try w.create("F1", "util");
+        const inner = try w.create(frames[0].object.get("frame").?.object.get("id").?.string, "util");
+        try w.expect(inner, "made + location.href", "1about:srcdoc");
+        try w.expect(outer, "const v = f.contentWindow; [thrown(() => v.made), thrown(() => v.document), f.contentDocument, v.window === v, v.length, thrown(() => v.location.href), v.parent === window, v.top === window, v.closed, Object.getPrototypeOf(v)].join()", "SecurityError,SecurityError,,true,0,SecurityError,true,true,false,");
+        try w.expect(inner, "[thrown(() => parent.made), thrown(() => top.document), frameElement, parent === window, parent.length, thrown(() => parent[1].made), thrown(() => { top.location = 'https://other.example/' }), thrown(() => parent.location.replace('a')), thrown(() => localStorage), thrown(() => document.cookie), origin].join()", "SecurityError,SecurityError,,false,3,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,null");
+        // What the page may not run there, a client may.
+        const mute = try w.create(frames[2].object.get("frame").?.object.get("id").?.string, "util");
+        try w.expect(mute, "var count = 0; addEventListener('x', () => count++); dispatchEvent(new Event('x')); String(count)", "1");
+        // It sends as its document does.
+        try w.expect(inner, "parent.postMessage('hello', '*'); 'x'", "x");
+        for (0..2) |_| _ = try w.c.engine.tickTimers(10);
+        try w.expect(w.page(), "heard.join()", "hello,null,true");
+        try w.expect(w.page(), "location.href", url);
+
+        // The page itself can be in one.
+        try w.c.engine.navigateHtmlWithHeaders(url, "<!doctype html><p>", .{ .content_security_policy = "sandbox allow-scripts" });
+        const boxed = try w.create("F1", "util");
+        try w.expect(boxed, "[thrown(() => localStorage), thrown(() => document.cookie), origin].join()", "SecurityError,SecurityError,null");
+    }
+}
+
 test "what goes wrong in a world is not for the page" {
     var w: Worlds = undefined;
     try w.init(false, "<!doctype html><script>var heard = 0; onerror = () => { heard++ }; onunhandledrejection = () => { heard++ }</script>");

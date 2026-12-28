@@ -56,10 +56,22 @@ pub const Request = struct {
     is_blocking: bool,
     /// The host sends `Origin` for all but `none`. The engine looks at the answer.
     cors: Cors = .none,
+    /// The document that asks, for `Referer`, `Origin`, cookies and which servers it may reach.
+    from: From,
     /// For clients of DevTools.
     place: Place = .{},
     /// Only good while `load` runs.
     redirects: Redirects,
+};
+
+/// What a server learns of the document that asks. A document in a frame is not the page.
+pub const From = struct {
+    /// Its address, or that of the document it was made of.
+    url: []const u8,
+    /// Whether its origin is not that of the address: servers are told "null".
+    is_opaque: bool = false,
+    /// Whether it is in a page of another site, so that no server is asked as one of the same site.
+    is_cross_site: bool = false,
 };
 
 /// What the host asks before it follows a redirect.
@@ -158,6 +170,8 @@ pub const Load = struct {
     /// Whose file it is. It lives as long as the request.
     node: NodeId,
     url: []u8,
+    /// `Wanted.from`
+    from: ?[]u8,
     in_order: bool,
     delays_window: bool,
     cors: Cors,
@@ -171,6 +185,7 @@ pub const Load = struct {
 
     fn deinit(self: *Load, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
+        if (self.from) |url| allocator.free(url);
         if (self.rules) |*rules| rules.deinit(allocator);
         if (self.response) |*response| response.deinit(allocator);
         self.* = undefined;
@@ -296,6 +311,8 @@ pub const Wanted = struct {
     /// What the caller asked the policies of the page by, for the redirects. Null for what the host is
     /// not asked for.
     rules: ?Rules,
+    /// The address of a document of another origin that wants the file, if not this one does.
+    from: ?[]const u8 = null,
     /// What is already there and only waits for its turn. Then the host is not asked.
     content: ?[]const u8 = null,
     /// For the caller's own use.
@@ -315,11 +332,14 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
     const is_asked = response == null and wanted.url.len > 0 and queue.items.items.len < max_loads;
     var rules: ?Rules = if (wanted.rules) |given| try given.copy(st.allocator) else null;
     errdefer if (rules) |*own| own.deinit(st.allocator);
+    const from: ?[]u8 = if (wanted.from) |url| try st.allocator.dupe(u8, url) else null;
+    errdefer if (from) |url| st.allocator.free(url);
     queue.items.appendAssumeCapacity(.{
         .id = id,
         .kind = wanted.kind,
         .node = wanted.node,
         .url = try st.allocator.dupe(u8, wanted.url),
+        .from = from,
         .in_order = wanted.in_order,
         .delays_window = wanted.delays_window,
         .cors = wanted.cors,
@@ -498,7 +518,7 @@ pub fn isSharedWith(self: *BrowserEngine, response: *const Response, cors: Cors)
 }
 
 /// `url` may have a fragment, which the host does not see.
-const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules, place: Place };
+const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules, place: Place, from: ?[]const u8 = null };
 
 fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     const st = self.state;
@@ -525,6 +545,12 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
         .url = url,
         .is_blocking = wanted.is_blocking,
         .cors = wanted.cors,
+        .from = if (wanted.from) |other| .{ .url = other, .is_cross_site = true } else .{
+            .url = st.address(),
+            // With an address of its own it has the origin of that, unless a sandbox took it.
+            .is_opaque = st.bridge.sandbox.origin or st.current_origin.is_opaque and st.source_url != null,
+            .is_cross_site = st.bridge.is_cross_site,
+        },
         .place = wanted.place,
         .redirects = .{ .ctx = &hops, .decide = Hops.decide },
     }) catch |err| if (err == error.OutOfMemory) return err else .failed;
@@ -618,7 +644,7 @@ fn nextAnswered(self: *BrowserEngine) !?usize {
     var i: usize = 0;
     while (i < queue.items.items.len) : (i += 1) {
         const open = &queue.items.items[i];
-        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules, .place = open.place })) {
+        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules, .place = open.place, .from = open.from })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
             .later => |is_foreign| {

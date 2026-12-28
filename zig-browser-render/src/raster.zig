@@ -415,7 +415,9 @@ fn paint(
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0 and cur_xf.inv != null) {
                     if (try paintedImage(page, cmd.image_id, box, clip_state, box_xf)) |img| {
                         const extra = page.nodeExtra(cmd.node_id);
-                        const radii = resolveCmdRadii(extra, cmd, box);
+                        const geom = &page.tree.nodes.items[cmd.node_id].geom;
+                        var radii: corner_radii.ResolvedCornerRadii = if (extra) |ex| ex.contentRadii(geom.border, geom.content) else .{};
+                        radii.clampToBox(box.w, box.h);
                         const rendering = if (extra) |ex| ex.image_rendering else image_fit.ImageRendering.auto;
                         const fit = if (extra) |ex| ex.object_fit else image_fit.ObjectFit.fill;
                         const pos = if (extra) |ex| ex.object_position else image_fit.Position2D.center;

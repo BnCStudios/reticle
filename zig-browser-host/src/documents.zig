@@ -53,7 +53,7 @@ pub const Loading = struct {
     body: []const u8,
     /// The farthest server so far. Unknown for what a person named.
     space: ?net.policy.AddressSpace,
-    /// A redirect over a foreign site makes the request one of that site.
+    /// As in Chrome, only the page that asks and the server that is asked count, and none between them.
     is_same_site: bool = true,
     redirects: u8 = 0,
     /// The request that the document waits for.
@@ -146,7 +146,7 @@ pub const Loading = struct {
         const arena = self.arena.allocator();
         defer page.traffic.release(job);
         const response = if (job.result) |*response| response else |err| return err;
-        try page.keepCookies(self.url, &response.headers);
+        try page.keepCookies(self.url, &response.headers, true);
         self.is_moved = job.held.is_moved;
         self.space = job.farthest();
         const from_page = self.wanted.from != null;
@@ -158,7 +158,7 @@ pub const Loading = struct {
             const next = try page_files.resolve(arena, self.url, location);
             if (from_page) {
                 if (!try page.engine.allowsNavigationRedirect(next)) return error.RedirectNotAllowed;
-                if (!try headers_mod.isSameSite(arena, self.url, next)) self.is_same_site = false;
+                self.is_same_site = try headers_mod.isSameSite(arena, self.wanted.from.?, next);
             }
             const becomes_get = switch (response.status) {
                 301, 302 => self.method == .POST,

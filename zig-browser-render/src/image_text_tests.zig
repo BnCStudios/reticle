@@ -111,6 +111,28 @@ test "the corners of a picture are smoothed as in Chrome" {
     };
 }
 
+test "a picture ends at the inner side of a round border and of the padding" {
+    const html =
+        \\<!doctype html><style>body { margin: 0 } img { position: absolute; top: 10px; width: 60px; height: 60px; border-radius: 12px; box-sizing: border-box }</style>
+        \\<img style="left: 10px; border: 3px solid #f00" x-picture=0><img style="left: 80px; padding: 3px; background: #f00" x-picture=0><img style="left: 150px; padding: 12px; background: #f00" x-picture=0>
+    ;
+    const black: [4][4]u8 = @splat(.{ 0, 0, 0, 255 });
+    var rendered = try render.renderPage(std.testing.allocator, html, .{
+        .viewport_width = 220,
+        .viewport_height = 80,
+        .pictures = .{ .attribute = "x-picture", .items = &.{.{ .pixels = .{ .width = 2, .height = 2, .bytes = @ptrCast(&black) } }} },
+    });
+    defer rendered.deinit();
+    // Red up to the inner side, and black from there on. With the corners of the outer side, white shows between.
+    for ([_]u32{ 10, 80 }) |left| for ([_][2]u32{ .{ 8, 3 }, .{ 6, 4 }, .{ 5, 5 }, .{ 4, 7 }, .{ 7, 7 } }, [_]u8{ 255, 255, 230, 140, 0 }, [_]u8{ 160, 200, 160, 70, 0 }) |at, most, least| {
+        const pixel = rendered.framebuffer.getPixel(@intCast(left + at[0]), @intCast(10 + at[1]));
+        try std.testing.expect(pixel.g < 90 and pixel.r <= most and pixel.r >= least);
+    };
+    // Nothing is left of the corners inside so much padding.
+    const corner = rendered.framebuffer.getPixel(162, 22);
+    try std.testing.expectEqual([3]u8{ 0, 0, 0 }, .{ corner.r, corner.g, corner.b });
+}
+
 test "image resampling (nearest vs bilinear), object-fit, object-position, and rounded-corner image clipping" {
     const allocator = std.testing.allocator;
     const checker_png = try makeChecker2x2Png(allocator);

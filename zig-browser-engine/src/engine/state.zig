@@ -74,14 +74,19 @@ pub const RevisionKey = struct {
 /// A navigation that a script asked for. It runs after the script returns, because loading a
 /// document destroys the VM that is executing the script. A later request replaces it.
 pub const PendingNavigation = union(enum) {
-    location: struct { url: []u8, replace: bool },
+    /// `from` is the address of the document that wants it, if that is of another origin than the one with the
+    /// frame that goes there.
+    location: struct { url: []u8, replace: bool, from: ?[]u8 = null },
     reload,
     traverse: i32,
     submission: struct { url: []u8 },
 
     pub fn deinit(self: PendingNavigation, allocator: std.mem.Allocator) void {
         switch (self) {
-            .location => |l| allocator.free(l.url),
+            .location => |l| {
+                allocator.free(l.url);
+                if (l.from) |url| allocator.free(url);
+            },
             .submission => |s| allocator.free(s.url),
             .reload, .traverse => {},
         }
@@ -123,6 +128,10 @@ pub const EngineState = struct {
     page: *EngineState,
     /// Against which addresses are resolved in a document without an address of its own.
     base_url: ?[]u8 = null,
+    /// The address of the document that this one was made of, where its own says nothing of where it is from.
+    source_url: ?[]u8 = null,
+    /// `Bridge.storage_origin`
+    partition: ?storage_mod.Origin = null,
     shared_storage: ?*storage_mod.StorageManager = null,
     /// Of the profile, or `EngineOptions.shared_cookies`.
     cookies: *storage_mod.CookieJar,
@@ -180,6 +189,11 @@ pub const EngineState = struct {
 
     pub fn of(bridge: *bridge_mod.Bridge) *EngineState {
         return @alignCast(@fieldParentPtr("bridge", bridge.main()));
+    }
+
+    /// The address that says where the document is from, its own or that of the one it was made of.
+    pub fn address(self: *const EngineState) []const u8 {
+        return self.source_url orelse self.current_url;
     }
 
     pub fn isPage(self: *const EngineState) bool {

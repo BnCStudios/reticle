@@ -100,7 +100,7 @@ const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
         .{ "hidden", &.{.HTMLElement} },
         .{ "type", &controls },
         .{ "disabled", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLFieldSetElement }) },
-        .{ "name", &(controls ++ [_]Interface{ .HTMLFormElement, .HTMLFieldSetElement, .HTMLAnchorElement, .HTMLIFrameElement, .HTMLMetaElement }) },
+        .{ "name", &(controls ++ [_]Interface{ .HTMLFormElement, .HTMLFieldSetElement, .HTMLAnchorElement, .HTMLIFrameElement, .HTMLMetaElement, .HTMLSlotElement }) },
         .{ "readOnly", &fields },
         .{ "required", &.{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement } },
         .{ "placeholder", &fields },
@@ -222,7 +222,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .HTMLAreaElement => hyperlinks.area ++ class_list.with_rel,
         .HTMLBaseElement => hyperlinks.base,
         .HTMLLinkElement => class_list.with_rel ++ file_elements.link ++ style_sheets.linking_element,
-        .HTMLIFrameElement => file_elements.iframe,
+        .HTMLIFrameElement => file_elements.iframe ++ class_list.with_sandbox,
         else => if (comptime interface.is(.Event)) comptime event_classes.membersOf(interface) else &.{},
     };
 }

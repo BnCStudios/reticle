@@ -203,6 +203,138 @@ test "a page of the public web reaches no private address, not over a redirect e
     try expectJs(servers.page, "out.length + location.pathname", "1/");
 }
 
+test "a frame of a public server reaches no private address through the page around it" {
+    var servers: Net = undefined;
+    try servers.init(&.{
+        .{ "/", .{ .headers = html, .body = start } },
+        .{ "/frame", .{ .headers = "Content-Type: text/html\r\nSet-Cookie: lax=1\r\nReferrer-Policy: no-referrer\r\n", .body = "<body><script>const s = document.createElement('script'); s.onload = s.onerror = e => fetch(s.src, { mode: 'no-cors' }).then(r => r.type, () => 'refused').then(t => parent.postMessage(e.type + ' ' + t, '*')); s.src = decodeURIComponent(location.search.slice(1)); document.body.append(s)</script>" } },
+        .{ "/s.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "" } },
+    }, .{});
+    defer servers.deinit();
+    var server_buf: [64]u8 = undefined;
+    var overrides = [_]host_mod.SpaceOverride{.{ .server = try std.fmt.bufPrint(&server_buf, "http://127.0.0.1:{d}", .{servers.second.port}), .space = .loopback }};
+    servers.host.options.space_overrides = &overrides;
+    // From near to far, as what was learned of a server stays.
+    for ([_]net.policy.AddressSpace{ .loopback, .public }, [_][]const u8{ "load opaque", "error refused" }, [_]usize{ 2, 0 }) |space, expected, more| {
+        overrides[0].space = space;
+        _ = try servers.goto("/", .{});
+        const asked = servers.first.count();
+        _ = try servers.page.engine.evalJs("onmessage = e => out.push(e.data, e.origin === other); const f = document.createElement('iframe'); f.src = other + '/frame?' + encodeURIComponent(origin + '/s.js'); document.body.append(f)");
+        _ = try servers.page.settle(.{});
+        var buf: [32]u8 = undefined;
+        try expectJs(servers.page, "out.join()", try std.fmt.bufPrint(&buf, "{s},true", .{expected}));
+        try testing.expectEqual(asked + more, servers.first.count());
+    }
+}
+
+test "a frame of a public server does not go to a private address itself" {
+    var servers: Net = undefined;
+    try servers.init(&.{
+        .{ "/", .{ .headers = html, .body = start } },
+        .{ "/frame", .{ .headers = html, .body = "<script>location = decodeURIComponent(location.search.slice(1))</script>" } },
+        .{ "/there", .{ .headers = html, .body = "<script>parent.postMessage('there', '*')</script>" } },
+    }, .{});
+    defer servers.deinit();
+    var server_buf: [64]u8 = undefined;
+    var overrides = [_]host_mod.SpaceOverride{.{ .server = try std.fmt.bufPrint(&server_buf, "http://127.0.0.1:{d}", .{servers.second.port}), .space = .loopback }};
+    servers.host.options.space_overrides = &overrides;
+    for ([_]net.policy.AddressSpace{ .loopback, .public }, [_][]const u8{ "there", "" }, [_]usize{ 1, 0 }) |space, expected, more| {
+        overrides[0].space = space;
+        _ = try servers.goto("/", .{});
+        const asked = servers.first.count();
+        _ = try servers.page.engine.evalJs("onmessage = e => out.push(e.data); const f = document.createElement('iframe'); f.src = other + '/frame?' + encodeURIComponent(origin + '/there'); document.body.append(f)");
+        _ = try servers.page.settle(.{});
+        try expectJs(servers.page, "out.join()", expected);
+        try testing.expectEqual(asked + more, servers.first.count());
+    }
+}
+
+test "a frame of another site gets and keeps only the cookies that are for it" {
+    var servers: Net = undefined;
+    try servers.init(&.{
+        .{ "/", .{ .headers = html, .body = start } },
+        .{ "/set", .{ .headers = html ++ "Set-Cookie: strict=1; SameSite=Strict\r\nSet-Cookie: lax=1; SameSite=Lax\r\nSet-Cookie: unset=1\r\n", .body = "" } },
+        .{ "/frame", .{ .headers = html ++ "Set-Cookie: framed=1\r\nSet-Cookie: framed_lax=1; SameSite=Lax\r\n", .body = "<img src=/near.png><script>const s = document.createElement('img'); s.src = '/back?' + location.search.slice(1); document.body.append(s); fetch('/fetched')</script>" } },
+        .{ "/near.png", .{ .headers = "Set-Cookie: near=1\r\n", .body = "" } },
+        .{ "/fetched", .{ .headers = "Set-Cookie: fetched=1\r\n", .body = "" } },
+        .{ "/back", .{ .status = "302 Found", .headers = "Location: /home.png\r\nSet-Cookie: back=1\r\n", .body = "" } },
+        .{ "/home.png", .{ .headers = "Set-Cookie: home=1\r\n", .body = "" } },
+    }, .{});
+    defer servers.deinit();
+    // The same server under two names, which are two sites.
+    var buf: [96]u8 = undefined;
+    const elsewhere = try std.fmt.bufPrint(&buf, "http://localhost:{d}/set", .{servers.second.port});
+    _ = try servers.page.goto(elsewhere, .{});
+    try expectJs(servers.page, "document.cookie", "strict=1; lax=1; unset=1");
+    _ = try servers.goto("/", .{});
+    _ = try servers.page.engine.evalJs("const f = document.createElement('iframe'); f.src = 'http://localhost:' + location.hash.slice(1) + '/frame'; document.body.append(f)");
+    _ = try servers.page.settle(.{});
+    for ([_][]const u8{ "GET /frame", "GET /near.png ", "GET /back", "GET /home.png ", "GET /fetched " }) |name| {
+        errdefer std.debug.print("{s}\n", .{name});
+        try testing.expectEqual(null, headerOf(servers.second.request(name) orelse return error.NotAsked, "cookie"));
+    }
+    _ = try servers.page.goto(elsewhere, .{});
+    try expectJs(servers.page, "document.cookie", "strict=1; lax=1; unset=1");
+}
+
+test "which site a request is of does not depend on the redirects before" {
+    const set = "Set-Cookie: strict=1; SameSite=Strict\r\nSet-Cookie: lax=1; SameSite=Lax\r\nSet-Cookie: unset=1\r\n";
+    var routes = [_]Route{
+        .{ "/", .{ .headers = html ++ set, .body = start } },
+        .{ "/away", .{ .status = "302 Found" } },
+        .{ "/back", .{ .status = "302 Found" } },
+        .{ "/home", .{ .headers = html ++ "Access-Control-Allow-Origin: null\r\nAccess-Control-Allow-Credentials: true\r\nSet-Cookie: late=1; SameSite=Strict\r\nSet-Cookie: later=1\r\n", .body = "" } },
+        .{ "/seen", .{ .headers = html, .body = "" } },
+    };
+    const all = "strict=1; lax=1; unset=1";
+    // As Chrome 158 answers.
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "document.body.append(Object.assign(new Image(), { src: '/away' }))", "" },
+        .{ "fetch('/away', { credentials: 'include' }).catch(() => {})", "" },
+        .{ "document.body.append(Object.assign(document.createElement('iframe'), { src: '/away' }))", "" },
+        .{ "location.href = '/away'", "between=1; between_lax=1" },
+    }) |case| {
+        const code, const kept_between = case;
+        errdefer std.debug.print("{s}\n", .{code});
+        var servers: Net = undefined;
+        try servers.init(&routes, .{});
+        defer servers.deinit();
+        var bufs: [3][256]u8 = undefined;
+        routes[1][1].headers = try std.fmt.bufPrint(&bufs[0], "Location: http://localhost:{d}/back\r\n", .{servers.second.port});
+        routes[2][1].headers = try std.fmt.bufPrint(&bufs[1], "Access-Control-Allow-Origin: http://127.0.0.1:{d}\r\nAccess-Control-Allow-Credentials: true\r\n" ++
+            "Set-Cookie: between=1; SameSite=Strict\r\nSet-Cookie: between_lax=1\r\nLocation: http://127.0.0.1:{d}/home\r\n", .{ servers.first.port, servers.first.port });
+        _ = try servers.goto("/", .{});
+        _ = try servers.page.engine.evalJs(code);
+        _ = try servers.page.settle(.{});
+        try testing.expectEqual(null, headerOf(servers.second.request("GET /back ") orelse return error.NotAsked, "cookie"));
+        try testing.expectEqualStrings(all, headerOf(servers.first.request("GET /home ") orelse return error.NotAsked, "cookie") orelse "");
+        try expectJs(servers.page, "document.cookie", all ++ "; late=1; later=1");
+        _ = try servers.page.goto(try std.fmt.bufPrint(&bufs[2], "http://localhost:{d}/seen", .{servers.second.port}), .{});
+        try expectJs(servers.page, "document.cookie", kept_between);
+    }
+}
+
+test "an answer to a navigation keeps its cookies wherever it was asked for" {
+    const set = "Set-Cookie: strict=1; SameSite=Strict\r\nSet-Cookie: lax=1; SameSite=Lax\r\nSet-Cookie: unset=1\r\n";
+    const routes = [_]Route{
+        .{ "/", .{ .headers = html, .body = start } },
+        .{ "/set", .{ .headers = html ++ set, .body = "" } },
+        .{ "/seen", .{ .headers = html, .body = "" } },
+    };
+    var servers: Net = undefined;
+    try servers.init(&routes, .{});
+    defer servers.deinit();
+    for ([_][]const u8{ "/set", "/seen" }) |path| {
+        _ = try servers.goto("/", .{});
+        var buf: [96]u8 = undefined;
+        _ = try servers.page.engine.evalJs(try std.fmt.bufPrint(&buf, "location.href = 'http://localhost:{d}{s}'", .{ servers.second.port, path }));
+        _ = try servers.page.settle(.{});
+        try expectJs(servers.page, "location.pathname + ' ' + document.cookie", if (path.len == 4) "/set strict=1; lax=1; unset=1" else "/seen strict=1; lax=1; unset=1");
+    }
+    // They stay, but a page of another site does not get the strict one sent.
+    try testing.expectEqualStrings("lax=1; unset=1", headerOf(servers.second.request("GET /seen ") orelse return error.NotAsked, "cookie").?);
+}
+
 test "a public server leads no request of a local page back to the local network" {
     var routes = [_]Route{
         .{ "/", .{ .headers = html, .body = start } },

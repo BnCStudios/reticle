@@ -584,6 +584,9 @@ pub const CspList = struct {
     allocator: std.mem.Allocator,
     entries: std.ArrayList(Entry) = .empty,
     violations: std.ArrayList(CspViolation) = .empty,
+    /// What 'self' means where the document has an opaque origin: the origin of its address, or of the
+    /// document that it was made of.
+    self_origin: ?origin_mod.Origin = null,
     /// The element the document is parsed up to, where ids follow document order.
     position: u32 = std.math.maxInt(u32),
 
@@ -602,8 +605,13 @@ pub const CspList = struct {
     pub fn deinit(self: *CspList) void {
         for (self.entries.items) |*e| e.policy.deinit();
         self.entries.deinit(self.allocator);
+        if (self.self_origin) |*origin| origin.deinit(self.allocator);
         for (self.violations.items) |*v| v.deinit(self.allocator);
         self.violations.deinit(self.allocator);
+    }
+
+    fn selfOf(self: *const CspList, document_origin: *const origin_mod.Origin) *const origin_mod.Origin {
+        return if (self.self_origin) |*origin| origin else document_origin;
     }
 
     /// Adds the policies of a `Content-Security-Policy` header, which commas separate. Several
@@ -635,6 +643,12 @@ pub const CspList = struct {
         try self.add(.{ .policy = policy, .node = node, .everywhere = by_script });
     }
 
+    /// Whether a policy says who may frame the document.
+    pub fn hasAncestors(self: *const CspList) bool {
+        for (self.entries.items) |*e| if (e.policy.findDirective(.frame_ancestors) != null) return true;
+        return false;
+    }
+
     pub fn hasMeta(self: *const CspList, node: u32) bool {
         for (self.entries.items) |e| if (e.node == node) return true;
         return false;
@@ -660,7 +674,7 @@ pub const CspList = struct {
         nonce: ?[]const u8,
     ) bool {
         for (self.entries.items) |*e| {
-            if (self.inForce(e) and !e.policy.allows(directive, document_origin, target_url, nonce)) return false;
+            if (self.inForce(e) and !e.policy.allows(directive, self.selfOf(document_origin), target_url, nonce)) return false;
         }
         return true;
     }
@@ -679,7 +693,7 @@ pub const CspList = struct {
         var allowed = true;
         for (self.entries.items) |*e| {
             if (!self.inForce(e)) continue;
-            if (e.policy.allows(directive, document_origin, url, nonce)) continue;
+            if (e.policy.allows(directive, self.selfOf(document_origin), url, nonce)) continue;
             allowed = false;
             try self.record(directive, url);
         }
@@ -721,10 +735,10 @@ pub const CspList = struct {
         for (self.entries.items) |*e| {
             if (!self.inForce(e)) continue;
             const ok = if (request.is_hint)
-                e.policy.allowsHint(document_origin, request.url, is_redirected)
+                e.policy.allowsHint(self.selfOf(document_origin), request.url, is_redirected)
             else
                 (request.is_by_script and e.policy.isStrictDynamic(request.directive)) or
-                    e.policy.allowsUrl(request.directive, document_origin, request.url, request.nonce, is_redirected);
+                    e.policy.allowsUrl(request.directive, self.selfOf(document_origin), request.url, request.nonce, is_redirected);
             if (ok) continue;
             allowed = false;
             try self.record(request.directive, request.first_url orelse request.url);

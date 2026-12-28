@@ -152,6 +152,8 @@ test "a server stops while the script of a page does not end" {
     var guard: Guard = .{};
     try guard.start();
     defer guard.stop();
+    // The limits end a script some day. The server must not wait for that.
+    var limit: ?Io.Duration = null;
     for ([_]Allocator{ testing.allocator, Deaf.allocator }) |gpa| {
         var world: World = undefined;
         try world.startWith(gpa, &.{}, .{});
@@ -163,19 +165,20 @@ test "a server stops while the script of a page does not end" {
         _ = try client.call(null, "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
         _ = try client.call(null, "Target.createTarget", "{\"url\":\"about:blank\"}");
         const session = (try client.event(null, "Target.attachedToTarget")).string("sessionId");
-        _ = try client.call(session, "Runtime.enable", "{}");
-        const endless = "{\"expression\":\"console.log('begun'); while (true);\"}";
-        // The limits end one some day, and that has to take longer than the end of the server.
-        const before = Io.Clock.awake.now(io);
-        _ = try client.call(session, "Runtime.evaluate", endless);
-        const limit = before.untilNow(io, .awake);
-        _ = try client.event(session, "Runtime.consoleAPICalled");
+        const endless = "{\"expression\":\"for (let i = 0; ; i++) Math.abs(i)\"}";
+        if (limit == null) {
+            const before = Io.Clock.awake.now(io);
+            _ = try client.call(session, "Runtime.evaluate", endless);
+            limit = before.untilNow(io, .awake);
+        }
         for (0..4) |_| _ = try client.send(session, "Runtime.evaluate", endless);
-        _ = try client.event(session, "Runtime.consoleAPICalled");
+        // The page has them after this, and has begun with the first one.
+        _ = try client.call(null, "Browser.getVersion", "{}");
+        try Io.sleep(io, .fromMilliseconds(20), .awake);
         const stopped = Io.Clock.awake.now(io);
         is_running = false;
         world.stop();
-        try testing.expect(stopped.untilNow(io, .awake).nanoseconds < limit.nanoseconds);
+        try testing.expect(stopped.untilNow(io, .awake).nanoseconds < @divTrunc(limit.?.nanoseconds, 4));
     }
 }
 

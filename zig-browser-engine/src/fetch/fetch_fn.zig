@@ -195,7 +195,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const cookie_hdr = if (send_credentials)
         try host.cookies.cookieHeaderAlloc(alloc, url_str, host.epoch_s.*, .{
             .is_http_api = true,
-            .is_same_site = is_same_origin,
+            .is_same_site = is_same_origin and !host.is_cross_site.*,
         })
     else
         try alloc.dupe(u8, "");
@@ -309,7 +309,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     // 9. Immediate delivery: apply Set-Cookie, emit CDP Network events, resolve Promise
     if (send_credentials and route.set_cookies.len > 0) {
         for (route.set_cookies) |sc| {
-            _ = try host.cookies.setCookie(url_str, sc, host.epoch_s.*, true);
+            _ = try host.cookies.setCookieFrom(url_str, sc, host.epoch_s.*, .{ .is_http_api = true, .is_same_site = !host.is_cross_site.* });
         }
     }
 
@@ -354,7 +354,7 @@ pub fn processNext(host: *FetchHost, due_ms: u64) !void {
         if (flight.settled or flight.due_ms > due_ms) continue;
         flight.settled = true;
         if (flight.apply_cookies) for (flight.set_cookies) |line| {
-            _ = try host.cookies.setCookie(flight.url, line, host.epoch_s.*, true);
+            _ = try host.cookies.setCookieFrom(flight.url, line, host.epoch_s.*, .{ .is_http_api = true, .is_same_site = !host.is_cross_site.* });
         };
         try host.devtools.noteNetworkResponseReceived(
             host.epoch_s.*,

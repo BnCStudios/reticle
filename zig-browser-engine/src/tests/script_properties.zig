@@ -252,8 +252,8 @@ test "what an element shows of the document is on the prototype and always curre
     var engine = try loadLogged("<p id=\"p\" class=\"one\">x</p><div id=\"open\"></div><div id=\"closed\"></div>");
     defer engine.deinit();
     _ = try engine.evalJs(
-        \\var p = document.getElementById("p"), open = document.getElementById("open"), closed = document.getElementById("closed");
-        \\var root = open.attachShadow({ mode: "open", clonable: true }), secret = closed.attachShadow({ mode: "closed" });
+        \\var p = document.getElementById("p"), open = document.getElementById("open"), shut = document.getElementById("closed");
+        \\var root = open.attachShadow({ mode: "open", clonable: true }), secret = shut.attachShadow({ mode: "closed" });
         \\var own = function(o) { return Object.keys(o).filter(function(k) { return k.indexOf("__") !== 0; }).join(); };
     );
     const steps = [_][2][]const u8{
@@ -266,7 +266,7 @@ test "what an element shows of the document is on the prototype and always curre
         .{ "p.className = 7; typeof p.className + p.getAttribute('class')", "string7" },
         .{ "document.createElement('x'.repeat(70)).tagName === 'X'.repeat(70)", "true" },
         .{ "var thrown; try { p.className = { toString: function() { throw 'no text'; } }; } catch (e) { thrown = e; } thrown + p.className", "no text7" },
-        .{ "[open.shadowRoot === root, closed.shadowRoot, p.shadowRoot, root.host === open, secret.host === closed].join()", "true,,,true,true" },
+        .{ "[open.shadowRoot === root, shut.shadowRoot, p.shadowRoot, root.host === open, secret.host === shut].join()", "true,,,true,true" },
         .{ "[root.mode, secret.mode, root.clonable, secret.clonable, root.delegatesFocus, root.serializable].join()", "open,closed,true,false,false,false" },
         .{ "root.mode = 'closed'; root.host = null; root.mode + (root.host === open)", "opentrue" },
         .{ "p.host = 1; p.mode = 2; root.className = 'r'; [p.host, p.mode, open.host, root.className, root.tagName].join()", "1,2,,r," },

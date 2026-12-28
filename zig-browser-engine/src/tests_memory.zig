@@ -144,15 +144,15 @@ test "abort signals and closed sockets do not run out" {
     defer engine.deinit();
     try engine.addWebSocketRoute(.{ .url = "wss://form.example/live" });
     _ = try engine.evalJs(
-        \\var kept = new AbortController(), aborted = 0, closed = 0;
+        \\var kept = new AbortController(), aborted = 0, ended = 0;
         \\(() => { const own = { v: 1 }; kept.signal.addEventListener('abort', () => { aborted += own.v; }); })();
         \\for (let i = 0; i < 1000; i++) new AbortController().signal.addEventListener('abort', () => i);
     );
     for (0..200) |_| {
-        _ = try engine.evalJs("{ const ws = new WebSocket('wss://form.example/live'); ws.onopen = () => ws.close(); ws.onclose = () => { closed++; }; }");
+        _ = try engine.evalJs("{ const ws = new WebSocket('wss://form.example/live'); ws.onopen = () => ws.close(); ws.onclose = () => { ended++; }; }");
         engine.state.js.inner.heap.hurry();
     }
-    try expectJs(&engine, "kept.abort(); aborted + ' ' + closed", "1 200");
+    try expectJs(&engine, "kept.abort(); aborted + ' ' + ended", "1 200");
 }
 
 test "a page can hold thousands of abort signals with any number of listeners" {

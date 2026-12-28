@@ -257,6 +257,35 @@ test "a page that waits does not learn where a foreign server redirects to" {
     try expectJs(&engine, "get('/way')", "NetworkError0");
 }
 
+test "which server is foreign to a request that waits is up to the document that asks" {
+    const asking = "<script>const get = (url) => { const x = new XMLHttpRequest(); x.open('GET', url, false); try { x.send() } catch (e) { return e.name } return x.responseText }; " ++
+        "parent.postMessage(['https://site.example', 'https://a.test'].map((server) => get(server + '/way')).join(), '*')</script>";
+    var loader: Loader = .{};
+    defer loader.later.deinit(testing.allocator);
+    for ([_]struct { []const u8, []const []const u8, []const u8 }{
+        .{ "", &.{"https://site.example/b"}, "followed,NetworkError" },
+        // It has no origin, so that every server is foreign.
+        .{ "sandbox", &.{"https://site.example/b"}, "NetworkError,NetworkError" },
+        .{ "src", &.{"https://a.test/b"}, "NetworkError,followed" },
+        .{ "src", &.{"https://site.example/b"}, "NetworkError,followed" },
+        .{ "src", &.{ "https://site.example/b", "https://a.test/b" }, "NetworkError,NetworkError" },
+    }) |case| {
+        const kind, loader.way, const expected = case;
+        errdefer std.debug.print("{s} {s}\n", .{ kind, loader.way[loader.way.len - 1] });
+        loader.later.clearRetainingCapacity();
+        var engine = try loader.open("");
+        defer engine.deinit();
+        const script = try std.mem.concat(testing.allocator, u8, &.{ "onmessage = (e) => log.push(e.data); const f = document.createElement('iframe'); if ('", kind, "' === 'sandbox') f.setAttribute('sandbox', 'allow-scripts'); " ++
+            "if ('", kind, "' === 'src') f.src = 'https://a.test/frame'; else f.srcdoc = `", asking, "`; document.body.append(f)" });
+        defer testing.allocator.free(script);
+        _ = try engine.evalJs(script);
+        for (0..3) |_| _ = try engine.tickTimers(20);
+        for (loader.later.items) |id| try engine.finishLoad(id, .{ .body = asking });
+        for (0..3) |_| _ = try engine.tickTimers(20);
+        try expectJs(&engine, "log.join()", expected);
+    }
+}
+
 test "nothing else of the page runs while it waits for an answer" {
     var loader: Loader = .{};
     defer loader.later.deinit(testing.allocator);

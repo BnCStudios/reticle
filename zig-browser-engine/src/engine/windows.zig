@@ -171,6 +171,9 @@ pub fn worldOf(st: *EngineState, number: u32) !*Bridge {
     world.isolated_from = window;
     world.world = number;
     world.origin_number = window.origin_number;
+    world.sandbox = window.sandbox;
+    world.is_cross_site = window.is_cross_site;
+    world.storage_origin = window.storage_origin;
     window.worlds.appendAssumeCapacity(world);
     window.shared.has_worlds = true;
     // Functions that were made already point to it, so it stays, but nobody gets it.
@@ -190,6 +193,7 @@ fn connect(st: *EngineState, sharing: Bridge.Sharing) !void {
     st.bridge = try newBridge(st, sharing);
     st.bridge.external_stylesheets = st.options.external_stylesheets;
     st.bridge.loads = &st.loads;
+    if (st.partition) |*origin| st.bridge.storage_origin = origin;
     // Where relative addresses start.
     const address = if (st.base_url) |*own| own else &st.current_url;
     st.bridge.fetch_host = .{
@@ -207,12 +211,14 @@ fn connect(st: *EngineState, sharing: Bridge.Sharing) !void {
         .fetch_state = &st.fetch,
         .ssrf_mode = &st.page.options.ssrf_mode,
         .csp = &st.csp,
+        .source_url = &st.source_url,
+        .is_cross_site = &st.bridge.is_cross_site,
         .end_ctx = &st.bridge,
         .end_request = @import("../bridge/xml_http_request.zig").end,
         .load_ctx = st,
         .load_now = host_callbacks_mod.loadForScript,
     };
-    st.bridge.storage_host = storage_bindings_mod.StorageBindingsHost.init(allocator, st.js, st.cache_storage, st.idb, &st.current_origin, address, &st.epoch_s, st.timers, st.devtools, st.dom.window_id);
+    st.bridge.storage_host = storage_bindings_mod.StorageBindingsHost.init(allocator, st.js, st.cache_storage, st.idb, st.bridge.storageOrigin(), address, &st.epoch_s, st.timers, st.devtools, st.dom.window_id);
     st.bridge.streaming_host = streaming_mod.StreamingHost.init(allocator, st.js, &st.streaming, &st.current_origin, address, &st.epoch_s, st.timers, st.devtools, &st.csp);
 }
 
@@ -233,6 +239,8 @@ fn free(st: *EngineState) void {
     st.own_clipboard.deinit(allocator);
     allocator.free(st.current_url);
     if (st.base_url) |url| allocator.free(url);
+    if (st.source_url) |url| allocator.free(url);
+    if (st.partition) |*origin| origin.deinit(allocator);
     for (st.history.items) |*entry| entry.deinit(allocator);
     st.history.deinit(allocator);
     st.element_scrolls.deinit(allocator);
@@ -262,8 +270,10 @@ pub const Document = struct {
     url: []const u8,
     /// For a document without an address of its own.
     base_url: ?[]const u8 = null,
-    /// `makeWindow` takes these two, also when it fails.
+    source_url: ?[]const u8 = null,
+    /// `makeWindow` takes these three, also when it fails.
     origin: storage_mod.Origin,
+    partition: ?storage_mod.Origin = null,
     csp: ?storage_mod.policy.CspList = null,
     width: u32,
     height: u32,
@@ -278,6 +288,8 @@ pub fn makeWindow(parent: *EngineState, document: Document) !*EngineState {
     errdefer if (csp) |*list| list.deinit();
     var origin: ?storage_mod.Origin = document.origin;
     errdefer if (origin) |*own| own.deinit(allocator);
+    var partition = document.partition;
+    errdefer if (partition) |*own| own.deinit(allocator);
     try page.common.closed.ensureUnusedCapacity(allocator, page.bridge.shared.bridges.items.len + 1);
     var options = page.options;
     options.viewport_width = document.width;
@@ -288,11 +300,14 @@ pub fn makeWindow(parent: *EngineState, document: Document) !*EngineState {
     origin = null;
     const st = try create(allocator, options, page.common, page, document.url, given);
     errdefer free(st);
+    st.partition = partition;
+    partition = null;
     page.next_doc_id += 1;
     st.current_doc_id = page.next_doc_id;
     // As no page has: the number of the page is the lower half.
     st.context_id = (@as(u64, st.current_doc_id) << 32) | (page.context_id & std.math.maxInt(u32));
     if (document.base_url) |url| st.base_url = try allocator.dupe(u8, url);
+    if (document.source_url) |url| st.source_url = try allocator.dupe(u8, url);
     try page.dom.openFrame(&st.dom, document.source);
     errdefer {
         st.dom.closeFrame("");
@@ -320,6 +335,7 @@ pub fn close(st: *EngineState) void {
     st.bridge.realm.is_held = false;
     st.loads.is_window_waiting = false;
     st.bridge.rejections.clear();
+    st.bridge.messages.clear(st.allocator);
     st.bridge.shared.endObservers(&st.bridge);
     for (st.bridge.worlds.items) |world| {
         world.realm.is_held = false;

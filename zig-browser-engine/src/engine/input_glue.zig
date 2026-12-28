@@ -311,7 +311,7 @@ pub const InputHost = struct {
         const st = self.engine.state;
         const url = try self.engine.resolveUrl(href) orelse return false;
         defer st.allocator.free(url);
-        st.bridge.host.location_assign.?(st.bridge.host.ctx, url, false) catch |err| return self.refused(err);
+        st.bridge.host.location_assign.?(st.bridge.host.ctx, url, false, &st.bridge) catch |err| return self.refused(err);
         return true;
     }
 

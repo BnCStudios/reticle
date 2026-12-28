@@ -46,6 +46,23 @@ const long_page = "<!doctype html><html><body><ul id=list></ul><script>" ++ help
     \\for (var i = 0; i < 1500; i++) list.appendChild(document.createElement('li')).setAttribute('class', i % 3 ? 'a' : 'b');
 ++ "</script></body></html>";
 
+test "the document knows its body after markup or text replaced it" {
+    var engine = try BrowserEngine.init(testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "<!doctype html><title>t</title><body id=old>");
+    for ([_][2][]const u8{
+        .{ "document.body.outerHTML = '<body id=a></body>'", "a true" },
+        .{ "document.body.insertAdjacentHTML('beforebegin', '<body id=b></body>')", "b true" },
+        .{ "document.documentElement.innerHTML = '<head></head><body id=c></body>'", "c true" },
+        .{ "document.documentElement.textContent = ''", "none" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        _ = try engine.evalJs(case[0]);
+        const found = try engine.evalJs("document.body ? document.body.id + ' ' + document.body.isConnected : 'none'");
+        try testing.expectEqualStrings(case[1], found.string.bytes);
+    }
+}
+
 test "a loop over the indices of a live list walks the document once" {
     var engine = try open(.{ .js = .{} }, long_page);
     defer engine.deinit();

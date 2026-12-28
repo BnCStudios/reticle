@@ -32,6 +32,7 @@
 //! engine/files.zig                    what img, link, style and iframe elements load, and when
 //! engine/images.zig                   the images of img elements, those that the page keeps
 //! engine/frame_boxes.zig              the size of a frame's viewport, resize events
+//! engine/frame_policies.zig           which documents may be shown in a frame of which
 //! engine/frame_pictures.zig           painting the documents of frames
 //! engine/sheets.zig                   style sheets of link elements, events of style elements
 //! engine/data_url.zig                 data: addresses
@@ -58,7 +59,7 @@
 //! bridge/character_data.zig           Text, Comment
 //! bridge/attributes.zig               attribute methods
 //! bridge/attribute_nodes.zig          Attr, NamedNodeMap
-//! bridge/class_list.zig               classList
+//! bridge/class_list.zig               classList, relList, sandbox
 //! bridge/query.zig                    finding nodes by id, name, tag, class and selector
 //! bridge/unmatched_selectors.zig      valid selectors that the engine cannot match yet
 //! bridge/dom_exception.zig            DOMException
@@ -113,6 +114,10 @@
 //! bridge/controls.zig                 state of form controls: checked
 //! bridge/form_api.zig                 validity and submission methods
 //! bridge/location.zig                 location
+//! bridge/frames.zig                   contentWindow, parent, top and the like, the window of a frame
+//! bridge/cross_origin.zig             what script has of a window of another origin
+//! bridge/sandbox.zig                  the flags of the sandbox attribute
+//! bridge/messages.zig                 postMessage
 //! bridge/history.zig                  history
 //! bridge/crypto.zig                   crypto, isSecureContext
 //! bridge/xml_http_request.zig         XMLHttpRequest: its states, its events, what it sends

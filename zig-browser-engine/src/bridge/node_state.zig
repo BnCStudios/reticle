@@ -25,7 +25,7 @@ pub const Kept = struct {
     attributes: ?*JsObject = null,
     /// Of a form control.
     labels: ?*JsObject = null,
-    /// `classList` and `relList`.
+    /// `classList`, and `relList` or `sandbox`, which no element has together.
     token_lists: [2]?*JsObject = @splat(null),
     dataset: ?*JsObject = null,
     style: ?*JsObject = null,

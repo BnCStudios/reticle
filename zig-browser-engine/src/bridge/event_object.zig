@@ -341,6 +341,16 @@ pub fn newRejectionEvent(bridge: *Bridge, promise: *js_mod.value.JsPromise) !*Js
     return obj;
 }
 
+/// The `MessageEvent` that a window sends another one. `source` is a window or null.
+pub fn newMessageEvent(bridge: *Bridge, data: Value, origin: *JsString, source: Value) !*JsObject {
+    const obj = try newOf(bridge, .MessageEvent);
+    const state = stateOf(obj);
+    try state.setField(&bridge.js.inner, "data", data);
+    try state.setField(&bridge.js.inner, "origin", .{ .string = origin });
+    try state.setField(&bridge.js.inner, "source", source);
+    return obj;
+}
+
 /// What scripts see as the target of an event at `node`, which can be the window.
 pub fn targetValue(bridge: *Bridge, node: dom_runtime_mod.NodeId) !Value {
     return if (dom_runtime_mod.isWindow(node)) .{ .object = bridge.at(node).window_obj.? } else bridge.wrapNode(node);

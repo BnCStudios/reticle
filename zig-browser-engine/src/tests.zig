@@ -39,6 +39,7 @@ comptime {
 // `zig build test -Dtest-filter=tests_dom` runs one of them.
 test {
     _ = @import("tests_computed_style.zig");
+    _ = @import("tests_cross_origin.zig");
     _ = @import("tests_csp.zig");
     _ = @import("tests_dispatch.zig");
     _ = @import("tests_document.zig");

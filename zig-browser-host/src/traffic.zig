@@ -124,7 +124,11 @@ pub const Traffic = struct {
         own.headers = headers;
         own.kind = try arena.dupe(u8, request.kind);
         try intercept.prepare(self, job);
-        if (own.purpose == .file) own.purpose.file.asked = try arena.dupe(u8, own.purpose.file.asked);
+        if (own.purpose == .file) {
+            const file = &own.purpose.file;
+            file.asked = try arena.dupe(u8, file.asked);
+            file.from.url = try arena.dupe(u8, file.from.url);
+        }
         const start = (std.mem.indexOf(u8, own.url, "://") orelse return error.InvalidUrl) + 3;
         job.server = own.url[0 .. std.mem.indexOfAnyPos(u8, own.url, start, "/?#") orelse own.url.len];
         job.policy = try host.reach(own.space, job.server);

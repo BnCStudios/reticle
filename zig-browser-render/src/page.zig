@@ -158,6 +158,12 @@ pub const NodePaintExtra = struct {
         return outer.insetEdges(b.top, b.right, b.bottom, b.left, padding.w, padding.h);
     }
 
+    /// The radii of the content box of an image, inside its border and its padding.
+    pub fn contentRadii(self: *const NodePaintExtra, outer: layout_mod.Rect, inner: layout_mod.Rect) corner_radii_mod.ResolvedCornerRadii {
+        const left, const top = .{ inner.x - outer.x, inner.y - outer.y };
+        return self.corner_radii.resolve(outer.w, outer.h).insetEdges(top, outer.w - left - inner.w, outer.h - top - inner.h, left, inner.w, inner.h);
+    }
+
     /// Where the background colour ends if a border hides its edge. Like Chrome,
     /// under the middle of the border, so that it does not shine through round
     /// corners. Null if it fills the whole box.

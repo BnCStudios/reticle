@@ -60,6 +60,7 @@ pub const CookieSetResult = enum {
     rejected_prefix_invariant,
     rejected_domain,
     rejected_samesite_insecure,
+    rejected_samesite_foreign,
     rejected_httponly_from_script,
     rejected_too_large,
     rejected_secure_from_insecure,
@@ -118,6 +119,18 @@ pub const CookieJar = struct {
         now_epoch_s: i64,
         is_http_api: bool,
     ) !CookieSetResult {
+        return self.setCookieFrom(request_url, set_cookie_header, now_epoch_s, .{ .is_http_api = is_http_api });
+    }
+
+    /// `setCookie` for a document or an answer that may belong to a page of another site.
+    pub fn setCookieFrom(
+        self: *CookieJar,
+        request_url: []const u8,
+        set_cookie_header: []const u8,
+        now_epoch_s: i64,
+        context: struct { is_http_api: bool, is_same_site: bool = true },
+    ) !CookieSetResult {
+        const is_http_api = context.is_http_api;
         if (set_cookie_header.len == 0) return .rejected_invalid;
         if (set_cookie_header.len > self.limits.max_cookie_bytes) return .rejected_too_large;
         if (containsControlChars(set_cookie_header)) return .rejected_invalid;
@@ -199,6 +212,8 @@ pub const CookieJar = struct {
 
         // SameSite=None requires Secure attribute.
         if (same_site == .none and !secure) return .rejected_samesite_insecure;
+        // RFC 6265bis §5.7: any other belongs to pages of its own site.
+        if (same_site != .none and !context.is_same_site) return .rejected_samesite_foreign;
 
         const is_secure_origin = parsed_url.isSecureScheme();
 

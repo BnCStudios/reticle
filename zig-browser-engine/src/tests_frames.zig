@@ -13,7 +13,24 @@ const File = struct { url: []const u8, body: []const u8, headers: []const engine
 
 const script_type = [_]engine_mod.FetchHeader{.{ .name = "content-type", .value = "text/javascript" }};
 
+const running = "<script>onmessage = e => { if (typeof e.data !== 'string') return; let got; try { got = eval(e.data) } catch (error) { got = error.name + (error instanceof DOMException ? ' DOM' : '') } if (got !== 'later') e.source.postMessage({ got: String(got) }, '*') }</script>";
+
 const files = [_]File{
+    // It runs what it is sent.
+    .{ .url = "https://other.example/run.html", .body = running },
+    .{ .url = "https://third.example/run.html", .body = running },
+    .{ .url = "https://sub.site.example/run.html", .body = running },
+    .{ .url = "https://site.example/dir/run.html", .body = running },
+    .{ .url = "https://other.example/around.html", .body = "<body><iframe src=https://site.example/dir/run.html></iframe>" ++ running },
+    .{ .url = "https://site.example/dir/ancestor.html", .body = "<title>shown</title>", .headers = &.{ .{ .name = "content-security-policy", .value = "frame-ancestors https://site.example" }, .{ .name = "x-frame-options", .value = "DENY" } } },
+    .{ .url = "https://site.example/dir/both.html", .body = "<title>shown</title>", .headers = &.{ .{ .name = "X-Frame-Options", .value = "SAMEORIGIN" }, .{ .name = "x-frame-options", .value = "ALLOWALL" } } },
+    .{ .url = "https://site.example/dir/same.html", .body = "<title>shown</title>", .headers = &.{.{ .name = "X-Frame-Options", .value = " SameOrigin , sameorigin" }} },
+    .{ .url = "https://site.example/dir/unknown.html", .body = "<title>shown</title>", .headers = &.{.{ .name = "X-Frame-Options", .value = "allow-from x" }} },
+    .{ .url = "https://site.example/dir/tell-self.html", .body = "<script>parent.postMessage('self', '*')</script>", .headers = &.{.{ .name = "content-security-policy", .value = "frame-ancestors 'self'" }} },
+    .{ .url = "https://site.example/dir/tell-same.html", .body = "<script>parent.postMessage('same', '*')</script>", .headers = &.{.{ .name = "x-frame-options", .value = "SAMEORIGIN" }} },
+    .{ .url = "https://site.example/dir/tell-box.html", .body = "<script>parent.postMessage('box ' + origin, '*')</script>", .headers = &.{.{ .name = "content-security-policy", .value = "sandbox allow-scripts; frame-ancestors 'self'" }} },
+    .{ .url = "https://site.example/dir/tell-any.html", .body = "<script>parent.postMessage('any', '*')</script>" },
+    .{ .url = "https://site.example/dir/sandbox.html", .body = running, .headers = &.{.{ .name = "content-security-policy", .value = "script-src 'self' 'unsafe-inline' 'unsafe-eval'; sandbox allow-scripts" }} },
     .{ .url = "https://site.example/dir/a.html", .body = "<!doctype html><title>A</title><body class=a><p id=p>text</p><script>var name1 = 'a', made = [1]; function read() { return [name1, document.title, location.pathname].join() } class Local {}</script>" },
     .{ .url = "https://site.example/dir/b.html", .body = "<title>B</title><script>var name1 = 'b'; function read() { return name1 }</script>" },
     .{ .url = "https://site.example/other/c.html", .body = "<script>var name1 = 'c'</script>" },
@@ -43,13 +60,16 @@ const files = [_]File{
 const xhtml: []const engine_mod.FetchHeader = &.{.{ .name = "Content-Type", .value = "application/xhtml+xml; charset=utf-8" }};
 
 /// The files of a site, and what was asked for.
-const Site = struct {
+pub const Site = struct {
     asked: std.ArrayList(u8) = .empty,
+    /// Who asked for what.
+    askers: std.ArrayList(u8) = .empty,
     /// Where a request for `moved.html` ends.
     target: []const u8 = "https://other.example/page.html",
 
     fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
         const self: *Site = @ptrCast(@alignCast(ctx.?));
+        try self.askers.print(testing.allocator, "{s}{s}{s} {s}\n", .{ request.from.url, if (request.from.is_opaque) " opaque" else "", if (request.from.is_cross_site) " foreign" else "", request.url });
         try self.asked.print(testing.allocator, "{t} {s}\n", .{ request.kind, request.url });
         var url = request.url;
         if (std.mem.endsWith(u8, url, "moved.html")) {
@@ -60,7 +80,7 @@ const Site = struct {
         return .failed;
     }
 
-    fn open(self: *Site, html: []const u8, headers: engine_mod.ResponseHeaders, stress: bool) !BrowserEngine {
+    pub fn open(self: *Site, html: []const u8, headers: engine_mod.ResponseHeaders, stress: bool) !BrowserEngine {
         var limits: engine_mod.EngineLimits = .{};
         limits.js.heap.stress = stress;
         var engine = try BrowserEngine.init(testing.allocator, .{ .limits = limits, .loader = .{ .ctx = self, .load = load } });
@@ -70,23 +90,26 @@ const Site = struct {
         return engine;
     }
 
-    fn deinit(self: *Site) void {
+    pub fn deinit(self: *Site) void {
         self.asked.deinit(testing.allocator);
+        self.askers.deinit(testing.allocator);
     }
 };
 
-const helpers =
+pub const helpers =
     \\<script>
     \\  var seen = [], note = (...what) => void seen.push(...what), out = () => seen.map(String).join();
     \\  onerror = m => note(m);
     \\  var thrown = f => { try { return f() } catch (e) { return e.name + (e instanceof DOMException ? ' DOM' : '') } };
-    \\  var add = (attributes, then, parent = document.body) => { const f = document.createElement('iframe'); Object.assign(f, attributes); if (then) f.onload = () => { f.onload = null; then(f) }; parent.append(f); return f };
+    \\  var add = (attributes, then, parent = document.body) => { const f = document.createElement('iframe'), { sandbox, ...rest } = attributes; if (sandbox !== undefined) f.setAttribute('sandbox', sandbox); Object.assign(f, rest); if (then) f.onload = () => { f.onload = null; then(f) }; parent.append(f); return f };
+    \\  // Runs `code` in the window of a frame, whatever its origin is.
+    \\  var ask = (w, code) => new Promise(done => { addEventListener('message', function hear(e) { if (e.source !== w) return; removeEventListener('message', hear); done(e.data.got) }); w.postMessage(code, '*') });
     \\</script>
     \\<body>
 ;
 
 /// Each script runs in a page of its own. What it notes has to be `expected` in the end.
-fn expectAll(cases: []const struct { []const u8, []const u8 }) !void {
+pub fn expectAll(cases: []const struct { []const u8, []const u8 }) !void {
     var failed = false;
     for ([_]bool{ false, true }) |stress| for (cases) |case| {
         const script, const expected = case;
@@ -323,27 +346,6 @@ test "a frame that is gone does nothing more, and what script has of it still wo
         .{ "const f = add({}), w = f.contentWindow, d = f.contentDocument; const hear = who => new w.Function(`parent0.note('${who}')`); w.parent0 = window; d.body.addEventListener('x', hear('frame')); d.body.addEventListener('x', () => note('page')); d.body.onx = 1; d.body.onclick = hear('handler'); const tell = () => { d.body.dispatchEvent(new Event('x')); d.body.dispatchEvent(new Event('click')) }; tell(); f.remove(); tell()", "frame,page,handler,page" },
         .{ "const f = add({ srcdoc: '<iframe src=a.html></iframe>' }, () => note('outer', f.contentWindow[0].name1))", "outer,a" },
         .{ "const f = add({ srcdoc: '<iframe src=a.html></iframe><script>addEventListener(\"load\", () => parent.note(length)); frames[0].frameElement.remove()<\\/script>' }, () => note('outer'))", "0,outer" },
-    });
-}
-
-test "of a document that script may not see there is only a closed window" {
-    const all = "note(f.contentDocument, thrown(() => w.document), thrown(() => w.name1), thrown(() => { w.x = 1; return 'set' }), thrown(() => w[0]), thrown(() => 'x' in w), thrown(() => delete w.x), thrown(() => Object.keys(w)), thrown(() => Object.getOwnPropertyDescriptor(w, 'document')), thrown(() => JSON.stringify(w)), Object.getPrototypeOf(w), thrown(() => { Object.defineProperty(w, 'x', { value: 1 }); return 'defined' }), Reflect.setPrototypeOf(w, {}), w === f.contentWindow, w === frames[0])";
-    const closed = "null,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,null,SecurityError DOM,false,true,true";
-    inline for (.{
-        "{ src: 'https://other.example/page.html' }",
-        "{ src: 'denied.html' }",
-        "{ src: 'ancestors.html' }",
-        "{ src: 'moved.html' }",
-        "{ src: 'data:text/html,<script>parent.ran = 1<\\/script>' }",
-    }) |attributes| {
-        // The window that was there before gets closed too.
-        try expectAll(&.{.{ "const f = add(" ++ attributes ++ "), w = f.contentWindow, old = f.contentDocument; f.onload = () => { " ++ all ++ "; note(typeof ran, old.URL) }", closed ++ ",undefined,about:blank" }});
-    }
-    try expectAll(&.{
-        .{ "const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-same-origin'); f.srcdoc = '<script>top.ran = 1<\\/script>'; document.body.append(f); const w = f.contentWindow; " ++ all ++ "; f.onload = () => note(typeof ran, f.contentDocument)", closed ++ ",undefined,null" },
-        .{ "const f = add({ src: 'https://other.example/page.html' }), w = f.contentWindow; f.onload = () => { f.onload = () => note(w === f.contentWindow, w.name1, w.document === f.contentDocument); f.src = 'a.html' }", "true,a,true" },
-        .{ "const f = add({ src: 'https://other.example/page.html' }, () => Promise.resolve(f.contentWindow).then(w => note(w === f.contentWindow)))", "true" },
-        .{ "add({ src: 'a.html' }, f => { const w = f.contentWindow, g = w.read, d = f.contentDocument; f.onload = () => note(thrown(() => w.read), g(), d.title, thrown(() => w.getComputedStyle)); f.src = 'https://other.example/page.html' })", "SecurityError DOM,a,A,/dir/a.html,A,SecurityError DOM" },
     });
 }
 

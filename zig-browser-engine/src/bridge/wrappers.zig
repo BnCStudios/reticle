@@ -42,6 +42,7 @@ pub const WrapperEntry = struct {
 
 /// `result` is what the change is about to return. Scripts that it inserted run before that.
 pub fn documentChanged(self: *Bridge, result: Value) !void {
+    self.dom.refreshLandmarks();
     collection_mod.hurryForNodes(self);
     if (self.dom.first_changed_script == dom_runtime_mod.none and self.main().decodes.items.len == 0) {
         try noteObservers(self);

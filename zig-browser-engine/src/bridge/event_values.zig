@@ -4,6 +4,7 @@
 const std = @import("std");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const cross_origin = @import("cross_origin.zig");
 const data_transfer = @import("data_transfer.zig");
 const event_object = @import("event_object.zig");
 const form_data = @import("../fetch/form_data.zig");
@@ -126,7 +127,7 @@ fn real(vm: *Vm, kind: Kind, given: Value) !Converted {
 }
 
 fn isWindow(self: *Bridge, given: Value) bool {
-    return shared.ofWindow(self, given) != null;
+    return shared.ofWindow(self, given) != null or (given == .object and cross_origin.isView(given.object));
 }
 
 fn isTarget(self: *Bridge, given: Value) bool {

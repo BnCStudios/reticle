@@ -82,6 +82,11 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
                 try state.seen.put(vm.backing, key, copy);
                 return copy;
             }
+            // The global object belongs to the embedder.
+            const is_global = for (vm.realms.items) |realm| {
+                if (realm != null and realm.?.global_object == obj) break true;
+            } else false;
+            if (is_global) return vm.throwJsError("DataCloneError", "Value cannot be cloned");
             if (obj.rare) |rare| if (rare.internal != null) return vm.throwJsError("DataCloneError", "Value cannot be cloned");
 
             const cloned = try vm.heap.newObject(vm.realm.object_proto);

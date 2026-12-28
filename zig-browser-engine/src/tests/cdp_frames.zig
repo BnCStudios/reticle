@@ -20,6 +20,7 @@ fn load(_: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
         .{ "https://other.example/", "<script>fetch('/of-other')</script>" },
     };
     for (files) |file| if (std.mem.eql(u8, file[0], request.url)) return .{ .answer = .{ .body = file[1] } };
+    if (std.mem.endsWith(u8, request.url, "/denied")) return .{ .answer = .{ .body = "", .headers = &.{.{ .name = "x-frame-options", .value = "DENY" }} } };
     return .failed;
 }
 
@@ -127,7 +128,8 @@ const World = struct {
 
 fn eql(expected: []const u8, map: ObjectMap, name: []const u8) !void {
     errdefer std.debug.print("{s} in {f}\n", .{ name, std.json.fmt(Value{ .object = map }, .{}) });
-    try testing.expectEqualStrings(expected, map.get(name).?.string);
+    const found = map.get(name) orelse return error.TestUnexpectedResult;
+    try testing.expectEqualStrings(expected, found.string);
 }
 
 test "each request has the frame and the loader of its document" {
@@ -249,11 +251,16 @@ test "a frame without a document of a server" {
     try eql(blank, asked, "frameId");
     try eql(shown.get("loaderId").?.string, asked, "loaderId");
 
-    // Clients hear of one that no script may look into as well, but not what it shows.
+    // Of one that scripts of the page may not look into clients hear the same.
     try world.run("document.body.append(Object.assign(document.createElement('iframe'), { src: 'https://other.example/', name: 'far' }))");
     const hidden = (try world.only("Page.frameAttached", "")).get("frameId").?.string;
-    try eql(hidden, try world.only("Network.requestWillBeSent", "other.example"), "frameId");
-    try testing.expectEqual(0, world.count("Page.frameNavigated"));
+    try eql(hidden, try world.only("Network.requestWillBeSent", "\"Document\""), "frameId");
+    const far = (try world.only("Page.frameNavigated", "")).get("frame").?.object;
+    try eql(hidden, far, "id");
+    try eql("https://other.example/", far, "url");
+    const own = try world.only("Network.requestWillBeSent", "of-other");
+    try eql(hidden, own, "frameId");
+    try eql(far.get("loaderId").?.string, own, "loaderId");
     const children = (try world.tree()).get("childFrames").?.array.items;
     try testing.expectEqual(2, children.len);
     try eql(hidden, children[1].object.get("frame").?.object, "id");
@@ -285,7 +292,8 @@ test "a client sends a frame to another address" {
 
     for ([_][2][]const u8{
         .{ site ++ "missing", "net::ERR_FAILED" },
-        .{ "https://other.example/", "net::ERR_BLOCKED_BY_RESPONSE" },
+        .{ site ++ "denied", "net::ERR_BLOCKED_BY_RESPONSE" },
+        .{ "https://other.example/denied", "net::ERR_BLOCKED_BY_RESPONSE" },
     }) |case| {
         try world.go(outer, case[0]);
         const failed = try world.answer();

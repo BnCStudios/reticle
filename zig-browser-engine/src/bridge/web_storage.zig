@@ -51,6 +51,7 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
+    if (self.isWithoutData()) return refuse(self);
     const storage_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, storage_proto, "getItem", self, jsStorageGetItem);
     try addHostMethod(vm, storage_proto, "setItem", self, jsStorageSetItem);
@@ -68,6 +69,17 @@ pub fn install(self: *Bridge) !void {
     try vm.realm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
 }
 
+fn refuse(self: *Bridge) !void {
+    const vm = &self.js.inner;
+    inline for (.{ "localStorage", "sessionStorage" }) |name| {
+        try addHostAccessor(vm, vm.realm.global_object, name, self, struct {
+            fn get(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+                return vmFromOpaque(vm_p).throwJsError("SecurityError", "Failed to read the '" ++ name ++ "' property from 'Window': The document has no origin that could have storage.");
+            }
+        }.get, null);
+    }
+}
+
 fn areaOf(vm: *js_mod.vm.Vm, this_val: Value) !storage_mod.StorageArea {
     return (try guard.receiver(vm, Areas, this_val)).area;
 }
@@ -76,7 +88,7 @@ fn jsStorageLength(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []con
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    const n = bridge.storage_manager.length(area, bridge.current_origin) catch |err| switch (err) {
+    const n = bridge.storage_manager.length(area, bridge.storageOrigin()) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
@@ -89,7 +101,7 @@ fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const area = try areaOf(vm, this_val);
     if (args.len == 0) return .null_val;
     const key_str = try vm.valueToString(args[0]);
-    const val = try bridge.storage_manager.getItem(area, bridge.current_origin, key_str.bytes);
+    const val = try bridge.storage_manager.getItem(area, bridge.storageOrigin(), key_str.bytes);
     if (val) |v| {
         return .{ .string = try strings_mod.newCharged(vm, v) };
     }
@@ -103,7 +115,7 @@ fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     if (args.len < 2) return .undefined;
     const key_str = try vm.valueToString(args[0]);
     const val_str = try vm.valueToString(args[1]);
-    try bridge.storage_manager.setItemInContext(area, bridge.current_origin, key_str.bytes, val_str.bytes, bridge.context_id, bridge.current_url.*);
+    try bridge.storage_manager.setItemInContext(area, bridge.storageOrigin(), key_str.bytes, val_str.bytes, bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
@@ -120,7 +132,7 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     const area = try areaOf(vm, this_val);
     if (args.len == 0) return .undefined;
     const key_str = try vm.valueToString(args[0]);
-    try bridge.storage_manager.removeItemInContext(area, bridge.current_origin, key_str.bytes, bridge.context_id, bridge.current_url.*);
+    try bridge.storage_manager.removeItemInContext(area, bridge.storageOrigin(), key_str.bytes, bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
@@ -135,7 +147,7 @@ fn jsStorageClear(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []cons
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    try bridge.storage_manager.clearInContext(area, bridge.current_origin, bridge.context_id, bridge.current_url.*);
+    try bridge.storage_manager.clearInContext(area, bridge.storageOrigin(), bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
@@ -156,7 +168,7 @@ fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
         return .null_val;
     }
     const idx: usize = @intFromFloat(idx_f);
-    if (try bridge.storage_manager.key(area, bridge.current_origin, idx)) |k| {
+    if (try bridge.storage_manager.key(area, bridge.storageOrigin(), idx)) |k| {
         return .{ .string = try strings_mod.newCharged(vm, k) };
     }
     return .null_val;

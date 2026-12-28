@@ -4,6 +4,7 @@
 const std = @import("std");
 const fetch = @import("fetch");
 const net = @import("net");
+const storage = @import("storage");
 const intercept = @import("intercept.zig");
 const net_errors = @import("net_errors.zig");
 const engine_mod = @import("engine");
@@ -29,6 +30,8 @@ pub const File = struct {
     /// What the page asked for.
     asked: []const u8,
     redirects: u8 = 0,
+    /// The document that asks.
+    from: loads.From,
     /// The farthest of the page's server and those that redirected.
     space: net.policy.AddressSpace,
     /// Another server than the page's redirected to a third one, which is not told who asks.
@@ -38,8 +41,7 @@ pub const File = struct {
 pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
     const page: *Page = @ptrCast(@alignCast(ctx.?));
     page.dropReply();
-    // Reading its fields is no call into the engine.
-    const from = page.engine.state.current_url;
+    const from = request.from.url;
     if (local_files.isFile(request.url)) return .{ .answer = try readFile(page, from, request.url) };
     if (!origins.isNetwork(request.url) or page.isLate()) return .failed;
     var job = try send(page, .{
@@ -48,8 +50,9 @@ pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
         .cors = request.cors,
         .place = request.place,
         .asked = request.url,
+        .from = request.from,
         .space = page.origins.spaceOf(from),
-    }, from, request.url);
+    }, request.url);
     if (!request.is_blocking) return .later;
     while (true) {
         const done = page.traffic.next(job, page.nextLook()) catch |err| {
@@ -111,9 +114,8 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
     defer if (!is_kept) page.traffic.release(job);
     const file = &job.request.purpose.file;
     const response = if (job.result) |*response| response else |err| return failed(err);
-    const from = page.engine.state.current_url;
     const arena = job.arena.allocator();
-    if (try sendsCredentials(arena, file, from, job.request.url)) try page.keepCookies(job.request.url, &response.headers);
+    if (try sendsCredentials(arena, file, job.request.url)) try page.keepCookies(job.request.url, &response.headers, try isSameSite(arena, file, job.request.url));
 
     if (redirectOf(response)) |location| {
         if (file.redirects >= max_redirects) return failed(error.TooManyRedirects);
@@ -122,14 +124,15 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
         var next = file.*;
         next.redirects += 1;
         next.space = job.farthest() orelse file.space;
-        const own = try headers_mod.originOf(arena, from);
+        const own = try originOf(arena, file);
         const here = try headers_mod.originOf(arena, job.request.url);
         const there = try headers_mod.originOf(arena, url);
         if (!own.isSameOrigin(&here) and !here.isSameOrigin(&there)) next.is_tainted = true;
         if (!job.held.is_moved) try page.engine.noteLoadRedirect(file.id, file.kind, file.place, try intercept.redirectFrom(arena, job.request.url, response), url);
-        return .{ .again = send(page, next, from, url) catch |err| return failed(err) };
+        return .{ .again = send(page, next, url) catch |err| return failed(err) };
     }
 
+    if (file.kind == .frame) try page.origins.note(page.host.gpa, job.request.url, job.farthest() orelse .public, .parse(response.headers.get("referrer-policy")));
     const headers = try arena.alloc(engine_mod.FetchHeader, response.headers.items.len);
     for (response.headers.items, headers) |given, *to| to.* = .{ .name = given.name, .value = given.value };
     is_kept = true;
@@ -141,7 +144,18 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
     } };
 }
 
-fn send(page: *Page, file: File, from: []const u8, url: []const u8) !*Job {
+/// The origin of the document that asks.
+fn originOf(arena: std.mem.Allocator, file: *const File) !storage.Origin {
+    return if (file.from.is_opaque) .initOpaque(arena) else headers_mod.originOf(arena, file.from.url);
+}
+
+/// Whether the server at `url` may know the user by cookies that are not for third parties.
+fn isSameSite(arena: std.mem.Allocator, file: *const File, url: []const u8) !bool {
+    return !file.from.is_cross_site and !file.from.is_opaque and try headers_mod.isSameSite(arena, file.from.url, url);
+}
+
+fn send(page: *Page, file: File, url: []const u8) !*Job {
+    const from = file.from.url;
     var arena_state: std.heap.ArenaAllocator = .init(page.host.gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -150,12 +164,12 @@ fn send(page: *Page, file: File, from: []const u8, url: []const u8) !*Job {
     var buf: [net.url.max_url_bytes]u8 = undefined;
     if (page.origins.referrerOf(from).referer(from, url, &buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
     if (file.cors != .none) {
-        const origin = if (file.is_tainted) "null" else try (try headers_mod.originOf(arena, from)).serialize(arena);
+        const origin = if (file.is_tainted) "null" else try (try originOf(arena, &file)).serialize(arena);
         try headers.append(arena, .{ .name = "Origin", .value = origin });
     }
-    const is_trusted = try sendsCredentials(arena, &file, from, url);
+    const is_trusted = try sendsCredentials(arena, &file, url);
     if (is_trusted) {
-        const cookies = try page.cookiesFor(arena, url, .{ .is_same_site = try headers_mod.isSameSite(arena, from, url) });
+        const cookies = try page.cookiesFor(arena, url, .{ .is_same_site = try isSameSite(arena, &file, url) });
         if (cookies.len > 0) try headers.append(arena, .{ .name = "Cookie", .value = cookies });
     }
     return page.traffic.send(.{
@@ -171,10 +185,10 @@ fn send(page: *Page, file: File, from: []const u8, url: []const u8) !*Job {
     });
 }
 
-fn sendsCredentials(arena: std.mem.Allocator, file: *const File, from: []const u8, url: []const u8) !bool {
+fn sendsCredentials(arena: std.mem.Allocator, file: *const File, url: []const u8) !bool {
     if (file.cors != .anonymous) return true;
     if (file.is_tainted) return false;
-    const own = try headers_mod.originOf(arena, from);
+    const own = try originOf(arena, file);
     const other = try headers_mod.originOf(arena, url);
     return own.isSameOrigin(&other);
 }
