@@ -13,6 +13,7 @@ const tree_mod = @import("tree.zig");
 
 const Cell = grid_placement.Cell;
 const Contribution = grid_tracks.Contribution;
+const Item = @import("grid_items.zig").Item;
 const LayoutError = box.LayoutError;
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
@@ -128,49 +129,81 @@ pub const Arrangement = struct {
         return tracks;
     }
 
-    /// What each item wants from the columns that it covers. An item whose columns do not depend on
-    /// it is not measured.
-    pub fn columnWants(self: *const Arrangement, a: std.mem.Allocator, tree: *const LayoutTree, items: []const NodeId, cols: []const Track, measurer: TextMeasurer, depth: usize) LayoutError![]Contribution {
+    /// What each item wants from the columns that it covers. The sizes of the rows are used where they
+    /// do not depend on the items.
+    pub fn columnWants(a: std.mem.Allocator, tree: *const LayoutTree, items: []const Item, cols: []const Track, rows: []const Track, row_gap: f32, measurer: TextMeasurer, depth: usize) LayoutError![]Contribution {
         const wants = try a.alloc(Contribution, items.len);
-        for (wants, items, self.cells) |*want, item, cell| {
-            want.* = .{ .start = cell.col, .span = cell.col_span, .automatic = 0, .min = 0, .max = 0 };
-            for (cols[cell.col..][0..cell.col_span]) |*t| {
-                if (!t.dependsOnItems()) continue;
-                const widths = try content_width.outerWidths(tree, item, measurer, depth);
-                want.automatic = widths.automatic;
-                want.min = widths.min_w;
-                want.max = widths.max_w;
-                break;
-            }
+        for (wants, items) |*want, *item| {
+            const heights = item.wantedHeightsIn(tree, knownExtent(rows[item.cell.row..][0..item.cell.row_span], row_gap));
+            want.* = try wantOf(tree, item.id, item.cell, heights, cols, measurer, depth);
         }
         return wants;
     }
+
+    /// The same without looking at rows, if no width in the tree follows from a height.
+    fn plainWants(self: *const Arrangement, a: std.mem.Allocator, tree: *const LayoutTree, ids: []const NodeId, cols: []const Track, measurer: TextMeasurer, depth: usize) LayoutError![]Contribution {
+        const wants = try a.alloc(Contribution, ids.len);
+        for (wants, ids, self.cells) |*want, id, cell| want.* = try wantOf(tree, id, cell, .{}, cols, measurer, depth);
+        return wants;
+    }
+
+    /// The same in a grid whose content box has this height, if any.
+    fn wantsInHeight(self: *const Arrangement, a: std.mem.Allocator, tree: *const LayoutTree, ids: []const NodeId, gs: *const style.LayoutStyle, cols: []const Track, height: ?f32, measurer: TextMeasurer, depth: usize) LayoutError![]Contribution {
+        const items = try a.alloc(Item, ids.len);
+        for (items, ids, self.cells) |*it, id, cell| it.* = .init(tree, id, cell, gs);
+        const basis = height orelse style.indefinite;
+        const rows = try self.rowTracks(a, basis);
+        const gap = gs.usedRowGap(basis);
+        // A lone row that stretches is as high as the grid, unless its items are higher.
+        if (height) |h| if (rows.len == 1 and rows[0].max == .auto and gs.align_content == .stretch) {
+            rows[0] = .init(.{ .px = h }, basis);
+        };
+        grid_tracks.sizeTracks(rows, &.{}, .{ .available = height, .gap = gap, .stretches = false });
+        return columnWants(a, tree, items, cols, rows, gap, measurer, depth);
+    }
+
+    /// An item whose columns do not depend on it is not measured.
+    fn wantOf(tree: *const LayoutTree, id: NodeId, cell: Cell, heights: content_width.Heights, cols: []const Track, measurer: TextMeasurer, depth: usize) LayoutError!Contribution {
+        const widths: content_width.OuterWidths = for (cols[cell.col..][0..cell.col_span]) |*t| {
+            if (t.dependsOnItems()) break try content_width.outerWidths(tree, id, heights, measurer, depth);
+        } else .{ .automatic = 0, .min_w = 0, .max_w = 0 };
+        return .{ .start = cell.col, .span = cell.col_span, .automatic = widths.automatic, .min = widths.min_w, .max = widths.max_w };
+    }
 };
+
+/// The size of an area, or an indefinite one if that depends on the items.
+pub fn knownExtent(tracks: []const Track, gap: f32) f32 {
+    for (tracks) |*t| if (t.dependsOnItems()) return style.indefinite;
+    return grid_tracks.extent(tracks, gap);
+}
 
 fn templateOf(a: std.mem.Allocator, tracks: []const TrackSize, spec: []const u8) LayoutError!grid_template.Template {
     return if (tracks.len > 0 or spec.len == 0) .{ .tracks = tracks } else grid_template.parseTemplate(a, spec, .{});
 }
 
-/// The widths of the content box of a grid between which it can shrink to fit.
-pub fn contentWidths(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) LayoutError!content_width.Widths {
+/// The widths of the content box of a grid between which it can shrink to fit. `height` is that of
+/// the content box, if it is known.
+pub fn contentWidths(tree: *const LayoutTree, id: NodeId, height: ?f32, measurer: TextMeasurer, depth: usize) LayoutError!content_width.Widths {
     var arena_state: std.heap.ArenaAllocator = .init(tree.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    var items: std.ArrayList(NodeId) = .empty;
+    const gs = &tree.nodes.items[id].style;
+    var ids: std.ArrayList(NodeId) = .empty;
     for (tree.nodes.items[id].children.items) |cid| {
         const s = &tree.nodes.items[cid].style;
         if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
-        try items.append(a, cid);
+        try ids.append(a, cid);
     }
-    const arrangement: Arrangement = try .init(a, tree, id, items.items, style.indefinite, style.indefinite);
+    const arrangement: Arrangement = try .init(a, tree, id, ids.items, style.indefinite, height orelse style.indefinite);
     const cols = try arrangement.columnTracks(a, style.indefinite);
-    const wants = try arrangement.columnWants(a, tree, items.items, cols, measurer, depth + 1);
+    const wants = if (tree.has_ratios)
+        try arrangement.wantsInHeight(a, tree, ids.items, gs, cols, height, measurer, depth + 1)
+    else
+        try arrangement.plainWants(a, tree, ids.items, cols, measurer, depth + 1);
     // An `auto` track is as wide as a word of its items if the grid shrinks to them.
     for (wants) |*want| want.automatic = @max(want.automatic, want.min);
 
-    const gap = tree.nodes.items[id].style.usedColumnGap(style.indefinite);
-    grid_tracks.sizeTracks(cols, wants, .{ .available = 0, .gap = gap, .stretches = false });
-    const least = grid_tracks.extent(cols, gap);
-    grid_tracks.sizeTracks(cols, wants, .{ .available = null, .gap = gap, .stretches = false });
-    return .{ .min_w = least, .max_w = @max(least, grid_tracks.extent(cols, gap)) };
+    const gap = gs.usedColumnGap(style.indefinite);
+    const least, const most = grid_tracks.leastAndMost(cols, wants, gap);
+    return .{ .min_w = least, .max_w = most };
 }

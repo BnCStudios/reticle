@@ -1,17 +1,13 @@
 const std = @import("std");
 
-pub const max_nodes: usize = 16384;
-pub const max_children_per_node: usize = 4096;
+/// What a page has beyond these is left out. The rest of it is laid out all the same.
+pub const max_nodes: usize = 1 << 18;
+pub const max_inline_items: usize = 1 << 19;
+pub const max_line_runs: usize = 1 << 18;
+pub const max_display_commands: usize = 1 << 18;
 pub const max_depth: usize = 128;
 /// Grid lines farther out count as the farthest one.
 pub const max_grid_tracks: usize = 1000;
-pub const max_grid_cells: usize = 1 << 18;
-pub const max_table_cols: usize = 64;
-pub const max_table_rows: usize = 2048;
-pub const max_floats_per_bfc: usize = 256;
-pub const max_inline_items: usize = 16384;
-pub const max_line_runs: usize = 65536;
-pub const max_display_commands: usize = 65536;
 pub const unbounded_clip_min: f32 = -1.0e6;
 pub const unbounded_clip_size: f32 = 2.0e6;
 
@@ -20,13 +16,9 @@ pub const invalid_node: NodeId = std.math.maxInt(u32);
 
 pub const LayoutError = error{
     TooManyNodes,
-    TooManyChildren,
     MaxDepthExceeded,
     InvalidNode,
     InvalidTrackSpec,
-    TooManyTracks,
-    TooManyCells,
-    TooManyCommands,
     OutOfMemory,
 };
 

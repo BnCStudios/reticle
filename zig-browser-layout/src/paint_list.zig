@@ -53,7 +53,7 @@ pub const DisplayList = struct {
     }
 
     pub fn push(self: *DisplayList, cmd: DisplayCommand) LayoutError!void {
-        if (self.commands.items.len >= box.max_display_commands) return error.TooManyCommands;
+        if (self.commands.items.len >= box.max_display_commands) return;
         try self.commands.append(self.allocator, cmd);
     }
 };

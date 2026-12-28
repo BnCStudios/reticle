@@ -37,10 +37,12 @@ pub const ua_stylesheet =
     \\center { text-align: center; }
     \\slot { display: contents; }
     \\iframe {
-    \\  width: 300px; height: 150px;
     \\  border-top-width: 2px; border-right-width: 2px; border-bottom-width: 2px; border-left-width: 2px;
     \\  border-top-style: inset; border-right-style: inset; border-bottom-style: inset; border-left-style: inset;
     \\}
+    \\progress, meter { display: inline-block; height: 1em; vertical-align: -0.2em; box-sizing: border-box; }
+    \\progress { width: 10em; }
+    \\meter { width: 5em; }
     \\hr {
     \\  color: gray; overflow-x: hidden; overflow-y: hidden;
     \\  margin-top: 0.5em; margin-right: auto; margin-bottom: 0.5em; margin-left: auto;

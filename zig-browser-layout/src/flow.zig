@@ -6,6 +6,7 @@ const table = @import("table.zig");
 const tree_mod = @import("tree.zig");
 const text_measure = @import("text_measure.zig");
 const float_context = @import("float_context.zig");
+const replaced_size = @import("replaced_size.zig");
 const sizing = @import("sizing.zig");
 const content_width = @import("content_width.zig");
 const scroll_extents = @import("scroll_extents.zig");
@@ -44,8 +45,9 @@ pub fn layoutNodeWithFloats(
     depth: usize,
     inherited_floats: ?*FloatContext,
 ) LayoutError!void {
-    if (depth > box.max_depth) return error.MaxDepthExceeded;
     if (id >= tree.nodes.items.len) return error.InvalidNode;
+    // Deeper boxes are left out.
+    if (depth > box.max_depth) return tree.syncBoxes(id, .{ .x = containing_x, .y = containing_y });
 
     tree.nodes.items[id].geom.sticky_dx = 0;
     tree.nodes.items[id].geom.sticky_dy = 0;
@@ -69,9 +71,9 @@ pub fn layoutNodeWithFloats(
     if (kind == .image) {
         const n = &tree.nodes.items[id];
         const img_size = if (given_width) |w|
-            sizing.resolveImageSizeAtWidth(style, n.intrinsic_width, n.intrinsic_height, w, given_height, containing_h)
+            replaced_size.resolveAtWidth(&style, n.natural, w, given_height, containing_h)
         else
-            sizing.resolveImageSize(style, n.intrinsic_width, n.intrinsic_height, containing_w, containing_h);
+            replaced_size.resolve(&style, n.natural, containing_w, containing_h);
         const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
         const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
         tree.syncBoxes(id, .{ .x = cx, .y = cy, .w = img_size.w, .h = img_size.h });
@@ -79,7 +81,7 @@ pub fn layoutNodeWithFloats(
         return;
     }
 
-    var cw = given_width orelse try resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
+    var cw = given_width orelse try resolveNodeContentWidth(tree, id, containing_w, .{ .basis = containing_h, .given = given_height }, measurer, depth);
     const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
     const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
 
@@ -89,7 +91,7 @@ pub fn layoutNodeWithFloats(
     const is_root = tree.root == id;
     const is_bfc = style.establishesBfc(is_root);
 
-    var local_floats: FloatContext = .{};
+    var local_floats: FloatContext = .{ .checks_left = &tree.float_checks_left };
     defer local_floats.deinit(tree.allocator);
     const active_floats: *FloatContext = if (is_bfc or inherited_floats == null) &local_floats else inherited_floats.?;
 
@@ -101,9 +103,14 @@ pub fn layoutNodeWithFloats(
     const definite_h = given_height orelse specified_h;
     const children_h = definite_h orelse if (is_root) tree.viewport_height else indefinite;
 
+    const ratio_h: ?f32 = if (sizing.resolveAspectRatioHeight(style, cw)) |h|
+        sizing.clampAxis(h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v)
+    else
+        null;
+
     var auto_h: f32 = switch (style.display) {
         .flex => try flex.layoutFlex(tree, id, cx, cy, cw, definite_h, containing_h, measurer, depth + 1),
-        .grid => try grid.layoutGrid(tree, id, cx, cy, cw, definite_h, containing_h, measurer, depth + 1),
+        .grid => try grid.layoutGrid(tree, id, cx, cy, cw, definite_h orelse ratio_h, definite_h == null and style.keepsContentHeight(), containing_h, measurer, depth + 1),
         .table => blk: {
             const laid_out = try table.layoutTable(tree, id, cx, cy, cw, given_width != null, containing_h, measurer, depth + 1);
             cw = laid_out.w;
@@ -130,22 +137,13 @@ pub fn layoutNodeWithFloats(
         }
     }
 
-    // A flex or grid container whose ratio makes it higher than its content has that height for its
-    // items too.
-    if ((style.display == .flex or style.display == .grid) and definite_h == null and style.container_type != .size and tree.relayouts_left > 0) {
-        if (sizing.resolveAspectRatioHeight(style, cw)) |ratio_h| {
-            const h = sizing.clampAxis(ratio_h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v);
-            if (h > auto_h) {
-                tree.relayouts_left -= 1;
-                const content_h = auto_h;
-                _ = if (style.display == .flex)
-                    try flex.layoutFlex(tree, id, cx, cy, cw, h, containing_h, measurer, depth + 1)
-                else
-                    try grid.layoutGrid(tree, id, cx, cy, cw, h, containing_h, measurer, depth + 1);
-                auto_h = content_h;
-            }
+    // A flex container whose ratio makes it higher than its content has that height for its items too.
+    if (style.display == .flex and definite_h == null and tree.relayouts_left > 0) if (ratio_h) |h| {
+        if (h > auto_h or !style.keepsContentHeight()) {
+            tree.relayouts_left -= 1;
+            _ = try flex.layoutFlex(tree, id, cx, cy, cw, h, containing_h, measurer, depth + 1);
         }
-    }
+    };
 
     tree.nodes.items[id].content_height = auto_h;
 
@@ -154,8 +152,8 @@ pub fn layoutNodeWithFloats(
     const effective_auto_h: f32 = if (style.container_type == .size) 0.0 else auto_h;
     var ch: f32 = if (specified_h) |sh|
         sh
-    else if (sizing.resolveAspectRatioHeight(style, cw)) |ratio_h|
-        (if (style.overflow_y.clips() or style.container_type == .size) ratio_h else @max(effective_auto_h, ratio_h))
+    else if (ratio_h) |h|
+        (if (style.keepsContentHeight()) @max(effective_auto_h, h) else h)
     else
         effective_auto_h;
 

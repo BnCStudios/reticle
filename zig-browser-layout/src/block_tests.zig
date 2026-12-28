@@ -154,8 +154,7 @@ test "aspect-ratio width-driven, height-driven, box-sizing, min/max clamping, in
         .width = .{ .px = 160 },
         .aspect_ratio = 4.0,
     });
-    tree.nodes.items[img].intrinsic_width = 100;
-    tree.nodes.items[img].intrinsic_height = 100;
+    tree.nodes.items[img].natural = .of(100, 100);
 
     // 7. Invalid aspect-ratio (0, negative, NaN) safely ignored.
     const invalid_ar = try tree.addNode(.element, .{
@@ -195,25 +194,25 @@ test "aspect-ratio width-driven, height-driven, box-sizing, min/max clamping, in
     try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[invalid_ar].geom.border.h, 0.01);
 }
 
-test "hardening: resolveImageSize clamps driving axis first and overflow-clipping aspect-ratio containers clip" {
+test "hardening: resolveReplacedSize clamps driving axis first and overflow-clipping aspect-ratio containers clip" {
     const allocator = std.testing.allocator;
     const fb = makeFallback();
 
     // Finding #4: width: 200; max_width: 100; aspect_ratio: 2.0 -> 100 x 50 (not 100 x 100).
-    const sz_w = layout.resolveImageSize(.{
+    const sz_w = layout.resolveReplacedSize(&.{
         .width = .{ .px = 200 },
         .max_width = .{ .px = 100 },
         .aspect_ratio = 2.0,
-    }, 400, 400, 500, 500);
+    }, .of(400, 400), 500, 500);
     try std.testing.expectApproxEqAbs(@as(f32, 100), sz_w.w, 0.01);
     try std.testing.expectApproxEqAbs(@as(f32, 50), sz_w.h, 0.01);
 
     // Height-driven: height: 200; max_height: 80; aspect_ratio: 2.0 -> 160 x 80.
-    const sz_h = layout.resolveImageSize(.{
+    const sz_h = layout.resolveReplacedSize(&.{
         .height = .{ .px = 200 },
         .max_height = .{ .px = 80 },
         .aspect_ratio = 2.0,
-    }, 400, 400, 500, 500);
+    }, .of(400, 400), 500, 500);
     try std.testing.expectApproxEqAbs(@as(f32, 160), sz_h.w, 0.01);
     try std.testing.expectApproxEqAbs(@as(f32, 80), sz_h.h, 0.01);
 

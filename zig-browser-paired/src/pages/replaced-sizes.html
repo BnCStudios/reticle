@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+section { display: flow-root; }
+[id$="a"] { background-color: rgb(200, 40, 40); }
+[id$="b"] { background-color: rgb(40, 160, 40); }
+[id$="c"] { background-color: rgb(40, 40, 200); }
+[id$="d"] { background-color: rgb(160, 120, 20); }
+[id$="e"] { background-color: rgb(20, 120, 120); }
+[id$="f"] { background-color: rgb(200, 40, 40); }
+[id$="g"] { background-color: rgb(40, 160, 40); }
+[id$="h"] { background-color: rgb(40, 40, 200); }
+[id$="i"] { background-color: rgb(160, 120, 20); }
+[id$="j"] { background-color: rgb(20, 120, 120); }
+[id$="k"] { background-color: rgb(200, 40, 40); }
+[id$="l"] { background-color: rgb(40, 160, 40); }
+[id$="m"] { background-color: rgb(40, 40, 200); }
+[id$="n"] { background-color: rgb(160, 120, 20); }
+</style></head>
+<body>
+<section>
+<div style="font-size:0"><video id="s1-a"></video></div>
+<video id="s1-b" style="display:block;width:200px;height:auto"></video>
+<iframe id="s1-c" style="display:block;border:0;width:100px"></iframe>
+<iframe id="s1-d" style="display:block;border:0;aspect-ratio:10"></iframe>
+<canvas id="s1-e" style="display:block;width:40px"></canvas>
+<canvas id="s1-g" width="60" height="20" style="display:block;aspect-ratio:2"></canvas>
+<canvas id="s1-h" width="60" height="20" style="display:block;aspect-ratio:auto 2"></canvas>
+<canvas id="s1-i" width="60" height="20" style="display:block;max-height:10px"></canvas>
+</section>
+<section>
+<iframe id="s2-a" width="90" height="40" style="display:block;border:0"></iframe>
+<iframe id="s2-b" width="50%" height="0" style="display:block;border:0"></iframe>
+<video id="s2-c" width="60" height="20" style="display:block;width:30px;height:auto"></video>
+<canvas id="s2-f" width="60" height="20" style="display:block;height:5px"></canvas>
+<canvas id="s2-g" width="x" height="-3" style="display:block;width:20px"></canvas>
+</section>
+<section>
+<div style="display:grid;width:300px;grid-template-columns:auto 220px"><div id="s3-a"><canvas id="s3-b" width="500" height="50" style="display:block;max-width:100%"></canvas></div><div id="s3-c"></div></div>
+<div id="s3-d" style="float:left"><canvas id="s3-e" width="90" height="30" style="display:block;width:50%"></canvas></div>
+<div id="s3-f" style="clear:left;width:min-content"><canvas id="s3-g" width="90" height="30" style="display:block;width:50%;min-width:10px"></canvas></div>
+<canvas id="s3-h" width="90" height="30" style="display:block;width:20px;min-width:max-content"></canvas>
+<div style="font-size:0;width:100px"><canvas id="s3-i" width="90" height="30" style="width:50%"></canvas></div>
+</section>
+<section>
+<div style="position:relative;height:40px;width:200px"><canvas id="s4-a" width="30" height="10" style="position:absolute;inset:0"></canvas></div>
+<div style="position:relative;height:40px;width:200px"><div id="s4-b" style="position:absolute;inset:0;display:table"><div style="width:20px;height:6px"></div></div></div>
+<div style="position:relative;height:40px;width:200px"><canvas id="s4-c" width="30" height="10" style="position:absolute;inset:0;margin:auto"></canvas></div>
+</section>
+<section>
+<iframe id="s5-a" width=" 90px" height="7." style="display:block;border:0"></iframe>
+<iframe id="s5-b" width="12.5%" height="-4" style="display:block;border:0"></iframe>
+<iframe id="s5-c" width="2.5" height="wide" style="display:block;border:0"></iframe>
+<canvas id="s5-d" width="+20.7" height="6px" style="display:block"></canvas>
+<canvas id="s5-e" width="99999999999" height="6" style="display:block"></canvas>
+<canvas id="s5-f" width="-1" height="0" style="display:block"></canvas>
+</section>
+<section>
+<svg id="s6-a" viewBox="0 0 4 1" style="display:block"></svg>
+<svg id="s6-b" style="display:block"></svg>
+<svg id="s6-c" viewBox="0 0 4 1" height="10" style="display:block"></svg>
+<svg id="s6-d" viewBox="0 0 4 1" width="2em" height="1em" style="display:block;font-size:10px"></svg>
+<svg id="s6-e" viewBox="0 0 4 1" width="50%" style="display:block"></svg>
+<svg id="s6-f" width="30" height="10" style="display:block;width:60px;height:auto"></svg>
+<svg id="s6-g" width="30" height="10" style="display:block;width:60px"></svg>
+<div id="s6-h" style="float:left;display:flex"><svg id="s6-i" viewBox="0 0 4 1" style="max-height:20px"></svg></div>
+<div style="clear:left;display:flex;width:50px"><svg id="s6-j" viewBox="0 0 4 1" style="flex:none"></svg></div>
+</section>
+<section>
+<div style="display:flex;width:200px"><canvas id="s7-a" width="1" height="1" style="min-width:100px;flex:1 0 auto"></canvas><div id="s7-b" style="flex:1 0 1px"></div></div>
+<div style="display:flex;flex-direction:column;height:60px;align-items:flex-start"><canvas id="s7-c" width="1" height="1" style="min-height:30px;flex:1 0 auto"></canvas><div id="s7-d" style="flex:1 0 1px;width:9px"></div></div>
+<div style="display:flex;width:10px"><canvas id="s7-e" width="50" height="50" style="max-height:5px"></canvas></div>
+<div style="display:flex;width:10px"><canvas id="s7-f" width="10" height="10" style="width:100px"></canvas></div>
+<div style="display:flex;width:10px"><canvas id="s7-g" width="50" height="50" style="width:40px;height:20px"></canvas></div>
+<div style="display:flex;width:50px"><canvas id="s7-h" width="40" height="20" style="width:100%;flex:0 0 10px"></canvas></div>
+<div style="display:flex;flex-direction:column;height:10px;width:50px;align-items:flex-start"><canvas id="s7-i" width="50" height="50" style="max-width:5px"></canvas></div>
+<div style="display:flex;flex-direction:column;height:0;width:50px"><video id="s7-j" style="height:200px"></video></div>
+</section>
+</body></html>

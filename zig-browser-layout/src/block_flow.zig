@@ -215,7 +215,7 @@ const BlockRun = struct {
                 x = span.left_x;
                 w = span.right_x - span.left_x;
             } else {
-                const est_w = content_width.resolveBlockContentWidthWithHeight(s, self.w, self.h) +
+                const est_w = content_width.guessBlockWidth(s, self.w, self.h) +
                     s.margin.horiz() + s.border.horiz() + s.padding.horiz();
                 const slot = self.floats.findSlot(probe_y, est_w, 1.0, self.x, self.w);
                 slot_y = slot.y;
@@ -263,7 +263,7 @@ const BlockRun = struct {
         const available: f32 = if (tree.nodes.items[id].kind == .image or s.width != .auto)
             self.w
         else
-            try content_width.resolveShrinkToFitWidth(tree, id, self.w, self.h, self.measurer, self.depth) +
+            try content_width.resolveShrinkToFitWidth(tree, id, self.w, .{ .basis = self.h }, self.measurer, self.depth) +
                 s.margin.horiz() + s.border.horiz() + s.padding.horiz();
 
         // A float is a formatting context of its own.

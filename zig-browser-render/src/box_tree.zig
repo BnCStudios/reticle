@@ -2,10 +2,10 @@ const std = @import("std");
 const css_mod = @import("css");
 const html_mod = @import("html");
 const layout_mod = @import("layout");
-const svg_mod = @import("svg");
 const page_mod = @import("page.zig");
 const style_map = @import("style_map.zig");
 const page_images = @import("page_images.zig");
+const replaced_elements = @import("replaced_elements.zig");
 const text_field = @import("text_field.zig");
 
 const PageContext = page_mod.PageContext;
@@ -39,7 +39,7 @@ pub const BuildCtx = struct {
         parent_extra: NodePaintExtra,
         depth: usize,
     ) RenderError!void {
-        if (depth >= layout_mod.box.max_depth) return;
+        if (depth >= layout_mod.box.max_depth or self.page.tree.isFull()) return;
         const dn = self.page.doc.get(dom_id);
 
         switch (dn.kind) {
@@ -74,14 +74,21 @@ pub const BuildCtx = struct {
 
         // Inline <svg>: serialize subtree and rasterize via svg_mod.
         if (std.mem.eql(u8, dn.tag, "svg")) {
-            try self.buildSvgElement(dom_id, parent_layout, style, extra);
+            try self.buildSvgElement(dom_id, parent_layout, style, extra, &shared.style);
             return;
         }
 
         // Replaced <img>: decode from data: URI or preloaded resource map.
         if (std.mem.eql(u8, dn.tag, "img")) {
-            try self.buildImgElement(dom_id, parent_layout, style, extra);
+            try self.buildImgElement(dom_id, parent_layout, style, extra, &shared.style);
             return;
+        }
+
+        if (replaced_elements.isEmptyEmbed(&self.page.doc, dom_id)) return;
+        if (replaced_elements.naturalSize(&self.page.doc, dom_id)) |natural| {
+            var replaced = replacedStyle(style);
+            replaced_elements.applySizeAttributes(&replaced, &shared.style, &self.page.doc, dom_id);
+            return self.addReplaced(dom_id, parent_layout, 0, natural, replaced, extra);
         }
 
         if (std.mem.eql(u8, dn.tag, "input")) {
@@ -112,6 +119,8 @@ pub const BuildCtx = struct {
             if (label.len > 0) try self.addText(dom_id, lid, label, textStyle(style), extra);
             return;
         }
+        // What is in these is for browsers that do not know them.
+        if (std.mem.eql(u8, dn.tag, "progress") or std.mem.eql(u8, dn.tag, "meter")) return;
         if (std.mem.eql(u8, dn.tag, "br") or std.mem.eql(u8, dn.tag, "wbr")) {
             // Chrome gives them the font and line height of the text around
             // them, and lets a line end at <wbr> whatever white-space says.
@@ -164,26 +173,28 @@ pub const BuildCtx = struct {
         }
     }
 
+    fn addReplaced(self: *BuildCtx, dom_id: html_mod.tree.NodeId, parent: layout_mod.NodeId, image_id: u32, natural: layout_mod.Natural, style: layout_mod.LayoutStyle, extra: NodePaintExtra) RenderError!void {
+        const id = try self.page.tree.addReplaced(image_id, natural, style);
+        try appendNodeMeta(self.page, dom_id, extra);
+        self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
+        try self.page.tree.appendChild(parent, id);
+    }
+
     fn buildImgElement(
         self: *BuildCtx,
         dom_id: html_mod.tree.NodeId,
         parent_layout: layout_mod.NodeId,
         in_style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
+        computed: *const css_mod.ComputedStyle,
     ) RenderError!void {
         var style = replacedStyle(in_style);
         const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
         const attr_h = parseAttrFloat(self.page.doc.getAttr(dom_id, "height"));
-        if (style.width == .auto) {
-            if (attr_w) |w| style.width = .{ .px = w };
-        }
-        if (style.height == .auto) {
-            if (attr_h) |h| style.height = .{ .px = h };
-        }
+        replaced_elements.applySizeAttributes(&style, computed, &self.page.doc, dom_id);
 
         var img_id: u32 = 0;
-        var iw: f32 = attr_w orelse 0;
-        var ih: f32 = attr_h orelse 0;
+        var natural: layout_mod.Natural = .of(attr_w orelse 0, attr_h orelse 0);
 
         const decoded = found: {
             if (self.options.pictures) |pictures| switch (pictures.of(&self.page.doc, dom_id)) {
@@ -196,14 +207,9 @@ pub const BuildCtx = struct {
         };
         if (decoded) |image| {
             img_id = image.id;
-            iw = @floatFromInt(image.width);
-            ih = @floatFromInt(image.height);
+            natural = image.natural orelse .of(@floatFromInt(image.width), @floatFromInt(image.height));
         }
-
-        const lid = try self.page.tree.addImage(img_id, iw, ih, style);
-        try appendNodeMeta(self.page, dom_id, extra);
-        self.page.tree.nodes.items[lid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
-        try self.page.tree.appendChild(parent_layout, lid);
+        return self.addReplaced(dom_id, parent_layout, img_id, natural, style, extra);
     }
 
     fn buildSvgElement(
@@ -212,39 +218,36 @@ pub const BuildCtx = struct {
         parent_layout: layout_mod.NodeId,
         in_style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
+        computed: *const css_mod.ComputedStyle,
     ) RenderError!void {
-        const style = replacedStyle(in_style);
-        const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
-        const attr_h = parseAttrFloat(self.page.doc.getAttr(dom_id, "height"));
-        const opt_w: ?u32 = resolveOptionalU32(style.width, attr_w);
-        const opt_h: ?u32 = resolveOptionalU32(style.height, attr_h);
+        var style = replacedStyle(in_style);
+        const w = replaced_elements.svgLength(self.page.doc.getAttr(dom_id, "width"), style.font_size);
+        const h = replaced_elements.svgLength(self.page.doc.getAttr(dom_id, "height"), style.font_size);
+        if (computed.get("width") == null) style.width = w orelse .auto;
+        if (computed.get("height") == null) style.height = h orelse .auto;
 
         var xml_buf: std.ArrayList(u8) = .empty;
         defer xml_buf.deinit(self.page.allocator);
         try serializeDomToXml(self.page.allocator, &self.page.doc, &self.options, dom_id, &xml_buf, 0);
 
+        var natural: layout_mod.Natural = .{};
         var img_id: u32 = 0;
-        var iw: f32 = attr_w orelse 32;
-        var ih: f32 = attr_h orelse 32;
-
-        if (xml_buf.items.len > 0 and self.page.mayDecode(&self.options)) {
-            const svg_img_opt = svg_mod.renderSvg(self.page.allocator, xml_buf.items, opt_w, opt_h, .{}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => null,
-            };
-            if (svg_img_opt) |svg_img| {
-                if (try self.page.addDecoded(&self.options, svg_img.width, svg_img.height, svg_img.pixels)) |image| img_id = image.id;
-                iw = @floatFromInt(svg_img.width);
-                ih = @floatFromInt(svg_img.height);
+        if (xml_buf.items.len > 0) {
+            if (try page_images.addSvg(self.page, &self.options, xml_buf.items, page_images.sizeHint(pixelsOf(style.width)), page_images.sizeHint(pixelsOf(style.height)))) |image| {
+                img_id = image.id;
+                natural = image.natural.?;
             }
         }
-
-        const lid = try self.page.tree.addImage(img_id, iw, ih, style);
-        try appendNodeMeta(self.page, dom_id, extra);
-        self.page.tree.nodes.items[lid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
-        try self.page.tree.appendChild(parent_layout, lid);
+        // A length in the attributes can depend on the font.
+        if (w) |v| natural.w = pixelsOf(v);
+        if (h) |v| natural.h = pixelsOf(v);
+        return self.addReplaced(dom_id, parent_layout, img_id, natural, style, extra);
     }
 };
+
+fn pixelsOf(length: layout_mod.Length) ?f32 {
+    return if (length == .px) length.px else null;
+}
 
 /// The style of text in a box with the given style.
 fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
@@ -271,6 +274,7 @@ fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
     out.overflow_y = .visible;
     out.relative_edges = null;
     out.aspect_ratio = null;
+    out.prefers_natural_ratio = false;
     out.flex_grow = 0;
     out.flex_shrink = 1;
     out.flex_basis = .auto;
@@ -345,15 +349,6 @@ fn parseAttrFloat(raw: ?[]const u8) ?f32 {
     const v = std.fmt.parseFloat(f32, stripped) catch return null;
     if (!std.math.isFinite(v) or v <= 0) return null;
     return v;
-}
-
-fn resolveOptionalU32(len: layout_mod.Length, attr_val: ?f32) ?u32 {
-    const v: f32 = switch (len) {
-        .px => |p| p,
-        else => attr_val orelse return null,
-    };
-    if (!std.math.isFinite(v) or v < 1 or v > 4096) return null;
-    return @intFromFloat(@round(v));
 }
 
 fn isAllWhitespace(s: []const u8) bool {

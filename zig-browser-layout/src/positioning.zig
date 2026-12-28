@@ -16,6 +16,7 @@ const Rect = box.Rect;
 const NodeId = box.NodeId;
 
 const max_relayouts: u32 = 4096;
+const max_float_checks: u64 = 1 << 28;
 
 /// Runs full layout on `tree`: normal flow / flex / grid / table, then positioning
 /// (`relative`, `absolute`, `fixed`, `sticky`), then independent clip rectangle propagation.
@@ -25,6 +26,10 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
 
     tree.clearUsedTracks();
     tree.relayouts_left = max_relayouts;
+    tree.float_checks_left = max_float_checks;
+    var span_steps = tree.max_span_steps;
+    tree.span_steps_left = &span_steps;
+    defer tree.span_steps_left = null;
     edges.resolveEdges(tree, tree.root, tree.viewport_width);
     try flow.layoutNode(tree, tree.root, 0, 0, tree.viewport_width, tree.viewport_height, measurer, 0);
 
@@ -90,6 +95,18 @@ fn applyPositioning(
         const between_x = left_opt != null and right_opt != null;
         const between_y = top_opt != null and bottom_opt != null;
 
+        // Between its insets a box is as wide and as high as the space there. With a ratio only one of
+        // the two follows from that.
+        const keeps_size = is_image or s.display == .table;
+        const fills_width = s.width == .auto and between_x and own.x == null and !keeps_size;
+        const ratio_gives_height = s.effectiveAspectRatio() != null and (fills_width or s.width != .auto);
+        const fills_height = s.height == .auto and between_y and own.y == null and !keeps_size and !ratio_gives_height;
+        const pad_border_v = s.padding.vert() + s.border.vert();
+        const between_h: ?f32 = if (fills_height)
+            sizing.clampAxis(cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - pad_border_v, s.min_height, s.max_height, cb.h, s.box_sizing, pad_border_v)
+        else
+            null;
+
         // The insets limit an auto width; without both of them it also shrinks to the content.
         const inner_w = if (left_opt == null and right_opt == null)
             @max(0, span_x[1])
@@ -97,32 +114,18 @@ fn applyPositioning(
             @max(0.0, cb.w - (left_opt orelse 0) - (right_opt orelse 0));
         const layout_w: f32 = if (s.width != .auto or is_image)
             cb.w
-        else if (between_x and own.x == null)
+        else if (fills_width)
             inner_w
         else
-            try content_width.resolveShrinkToFitWidth(tree, id, inner_w, cb.h, measurer, depth) +
+            try content_width.resolveShrinkToFitWidth(tree, id, inner_w, .{ .basis = cb.h, .given = between_h }, measurer, depth) +
                 s.margin.horiz() + s.border.horiz() + s.padding.horiz();
-        const fills_height = s.height == .auto and between_y and own.y == null and !is_image;
-        if (fills_height) {
-            tree.nodes.items[id].definite_height =
-                @max(0.0, cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - s.border.vert() - s.padding.vert());
-        }
+        tree.nodes.items[id].definite_height = between_h;
         try flow.layoutNode(tree, id, cb.x, cb.y, layout_w, cb.h, measurer, depth);
         if (between_x) edges.applyAutoInlineMarginsBetweenInsets(tree, id, cb.w - left_opt.? - right_opt.?, depth);
 
-        // When `height: auto` with both `top` and `bottom` specified, stretch border height cleanly.
-        if (fills_height) {
-            const avail_h = @max(0.0, cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - s.border.vert() - s.padding.vert());
-            const clamped_h = sizing.clampAxis(
-                avail_h,
-                s.min_height,
-                s.max_height,
-                cb.h,
-                s.box_sizing,
-                s.padding.vert() + s.border.vert(),
-            );
+        if (between_h) |h| {
             const cur_c = tree.nodes.items[id].geom.content;
-            tree.syncBoxes(id, .{ .x = cur_c.x, .y = cur_c.y, .w = cur_c.w, .h = clamped_h });
+            tree.syncBoxes(id, .{ .x = cur_c.x, .y = cur_c.y, .w = cur_c.w, .h = h });
         }
 
         if (between_y and !fills_height) edges.applyAutoBlockMargins(tree, id, cb.h - top_opt.? - bottom_opt.?, depth);

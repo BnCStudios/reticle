@@ -16,53 +16,18 @@ const tree_mod = @import("tree.zig");
 
 const Arrangement = grid_columns.Arrangement;
 const Contribution = grid_tracks.Contribution;
+const Item = @import("grid_items.zig").Item;
 const LayoutError = box.LayoutError;
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
-const Placement = @import("alignment.zig").Placement;
 const Spread = @import("alignment.zig").Spread;
 const TextMeasurer = text_measure.TextMeasurer;
 const Track = grid_tracks.Track;
 const TrackSize = style.TrackSize;
 const snap = style.snap;
 
-const Item = struct {
-    id: NodeId,
-    cell: grid_placement.Cell,
-    /// How the item lies in its area.
-    justify: Placement,
-    alignment: Placement,
-    safe_justify: bool,
-    safe_align: bool,
-    auto_margins: [4]bool,
-    /// From the top margin edge to the baseline.
-    ascent: f32 = 0,
-    scroll_x: f32,
-    scroll_y: f32,
-
-    fn init(tree: *const LayoutTree, id: NodeId, cell: grid_placement.Cell, gs: *const style.LayoutStyle) Item {
-        const n = &tree.nodes.items[id];
-        const s = &n.style;
-        // Boxes with a ratio of their own keep it unless told otherwise.
-        const keeps_ratio = n.kind == .image or s.effectiveAspectRatio() != null;
-        const justify = s.effectiveJustify(gs.justify_items);
-        const alignment = s.effectiveAlign(gs.align_items);
-        return .{
-            .id = id,
-            .cell = cell,
-            .justify = if (keeps_ratio and justify == .stretch and s.justify_self != .stretch) .flex_start else .of(justify, false),
-            .alignment = if (keeps_ratio and alignment == .stretch and s.align_self != .stretch) .flex_start else .of(alignment, false),
-            .safe_justify = s.hasSafeJustify(gs),
-            .safe_align = s.hasSafeAlign(gs),
-            .auto_margins = edges.autoMargins(s.*),
-            .scroll_x = n.scroll_x,
-            .scroll_y = n.scroll_y,
-        };
-    }
-};
-
 /// Lays out the items and returns the height of the content. `definite_h` is the height of the
-/// content box if it does not depend on the items.
+/// content box if it does not depend on the items. If the box `grows`, it is at least as high as they are.
 pub fn layoutGrid(
     tree: *LayoutTree,
     container_id: NodeId,
@@ -70,11 +35,11 @@ pub fn layoutGrid(
     content_y: f32,
     content_w: f32,
     definite_h: ?f32,
+    grows: bool,
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!f32 {
-    if (depth > box.max_depth) return error.MaxDepthExceeded;
     var arena_state: std.heap.ArenaAllocator = .init(tree.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -109,14 +74,8 @@ pub fn layoutGrid(
     // The columns, from what the items ask for.
     const cols = try arrangement.columnTracks(a, content_w);
     const rows = try arrangement.rowTracks(a, rows_basis);
-    const wants = try arrangement.columnWants(a, tree, ids.items, cols, measurer, depth);
-    const col_spread = gs.justify_content;
-    grid_tracks.sizeTracks(cols, wants, .{ .available = content_w, .gap = col_gap, .stretches = col_spread == .normal });
-    const col_free = content_w - grid_tracks.extent(cols, col_gap);
-    const col_offsets: Spread = if (gs.safe.justify_content and col_free < 0) .{} else .of(col_spread, col_free, countUsed(cols));
-    moveTracks(cols, col_offsets);
-
-    // The rows, from the heights that the items have in these columns.
+    grid_tracks.sizeTracks(rows, &.{}, .{ .available = definite_h, .gap = row_gap, .stretches = false });
+    var wants = try Arrangement.columnWants(a, tree, items, cols, rows, row_gap, measurer, depth);
     var self: Grid = .{
         .tree = tree,
         .x = content_x,
@@ -126,21 +85,26 @@ pub fn layoutGrid(
         .measurer = measurer,
         .depth = depth,
     };
-    grid_tracks.sizeTracks(rows, &.{}, .{ .available = definite_h, .gap = row_gap, .stretches = false });
-    for (wants, items) |*want, *it| {
-        const height = try self.measure(it, row_gap);
-        const s = &tree.nodes.items[it.id].style;
-        const edge = s.border.vert() + s.padding.vert();
-        const gives_up = (s.overflow_y.isScrollContainer() or s.min_height != .auto) and s.height.resolve(style.indefinite) == null;
-        const least = s.margin.vert() + edge + sizing.clampAxis(0, s.min_height, s.max_height, style.indefinite, s.box_sizing, edge);
-        want.* = .{ .start = it.cell.row, .span = it.cell.row_span, .automatic = if (gives_up) @min(least, height) else height, .min = height, .max = height };
-    }
-    const row_ascents = try self.shareBaselines(a, items, wants);
+    self.sizeColumns(&gs, wants, content_w, col_gap);
 
+    // The rows, from the heights that the items have in these columns.
     const stretches = gs.align_content == .stretch;
-    grid_tracks.sizeTracks(rows, wants, .{ .available = definite_h, .gap = row_gap, .stretches = stretches });
+    const row_space: grid_tracks.Space = .{ .available = definite_h, .gap = row_gap, .stretches = stretches };
+    const known_rows = try a.alloc(bool, items.len);
+    for (known_rows, items) |*known, *it| known.* = grid_columns.knownExtent(self.rowsOf(it), row_gap) != style.indefinite;
+    var row_ascents = try self.measureRows(a, items, wants, row_gap);
+    grid_tracks.sizeTracks(rows, wants, row_space);
+    // Those heights can mean other widths for items with a ratio, but only once (CSS Grid 12.1).
+    if (tree.relayouts_left > 0) if (try self.columnWantsInRows(a, items, known_rows, row_gap)) |others| {
+        tree.relayouts_left -= 1;
+        wants = others;
+        self.sizeColumns(&gs, wants, content_w, col_gap);
+        grid_tracks.sizeTracks(rows, &.{}, .{ .available = definite_h, .gap = row_gap, .stretches = false });
+        row_ascents = try self.measureRows(a, items, wants, row_gap);
+        grid_tracks.sizeTracks(rows, wants, row_space);
+    };
     var height = grid_tracks.extent(rows, row_gap);
-    const box_h = definite_h orelse sizing.clampAxis(height, gs.min_height, gs.max_height, containing_h, gs.box_sizing, own_v);
+    const box_h = if (definite_h) |h| (if (grows) @max(h, height) else h) else sizing.clampAxis(height, gs.min_height, gs.max_height, containing_h, gs.box_sizing, own_v);
     if (definite_h == null and box_h > height) {
         // The minimum height of the grid leaves space for flexible and `auto` tracks.
         grid_tracks.sizeTracks(rows, wants, .{ .available = box_h, .gap = row_gap, .stretches = stretches });
@@ -158,7 +122,8 @@ pub fn layoutGrid(
 
     for (items) |*it| try self.placeItem(it, row_ascents);
     if (firstItem(items)) |it| tree.nodes.items[container_id].geom.baseline = self.baselineOf(it);
-    for (outside.items) |id| try self.noteArea(id, &arrangement);
+    try tree.outer_areas.ensureUnusedCapacity(tree.allocator, @intCast(outside.items.len));
+    for (outside.items) |id| self.noteArea(id, &arrangement);
 
     if (items.len == 0 and extent.cols == 0 and extent.rows == 0) return 0;
     const col_widths = try a.alloc(f32, cols.len);
@@ -215,10 +180,51 @@ const Grid = struct {
     tree: *LayoutTree,
     x: f32,
     y: f32,
-    cols: []const Track,
+    cols: []Track,
     rows: []const Track,
     measurer: TextMeasurer,
     depth: usize,
+
+    fn sizeColumns(self: *const Grid, gs: *const style.LayoutStyle, wants: []Contribution, content_w: f32, gap: f32) void {
+        const mode = gs.justify_content;
+        grid_tracks.sizeTracks(self.cols, wants, .{ .available = content_w, .gap = gap, .stretches = mode == .normal });
+        const free = content_w - grid_tracks.extent(self.cols, gap);
+        moveTracks(self.cols, if (gs.safe.justify_content and free < 0) .{} else .of(mode, free, countUsed(self.cols)));
+    }
+
+    /// What the items want from the columns now that the rows have a size, if that is something else
+    /// than before. `known` tells for which items the height of the area was known before.
+    fn columnWantsInRows(self: *const Grid, a: std.mem.Allocator, items: []const Item, known: []const bool, row_gap: f32) LayoutError!?[]Contribution {
+        if (!self.tree.has_ratios) return null;
+        const changes = for (items, known) |*it, was_known| {
+            if (was_known or !it.widthNeedsHeight(self.tree)) continue;
+            if (!for (self.colsOf(it)) |*t| {
+                if (t.dependsOnItems()) break true;
+            } else false) continue;
+            const auto = style.indefinite;
+            const height = grid_tracks.extent(self.rowsOf(it), row_gap);
+            const before = try content_width.outerWidths(self.tree, it.id, it.wantedHeightsIn(self.tree, auto), self.measurer, self.depth);
+            const after = try content_width.outerWidths(self.tree, it.id, it.wantedHeightsIn(self.tree, height), self.measurer, self.depth);
+            if (!std.meta.eql(before, after)) break true;
+        } else false;
+        if (!changes) return null;
+        const heights = try a.dupe(Track, self.rows);
+        for (heights) |*t| t.* = .{ .min = .{ .px = t.size }, .max = .{ .px = t.size }, .size = t.size, .start = t.start, .collapsed = t.collapsed };
+        return try Arrangement.columnWants(a, self.tree, items, self.cols, heights, row_gap, self.measurer, self.depth);
+    }
+
+    /// Fills `wants` with what the items want from the rows. Returns what `shareBaselines` does.
+    fn measureRows(self: *const Grid, a: std.mem.Allocator, items: []Item, wants: []Contribution, row_gap: f32) LayoutError![]const f32 {
+        for (wants, items) |*want, *it| {
+            const height = try self.measure(it, row_gap);
+            const s = &self.tree.nodes.items[it.id].style;
+            const edge = s.border.vert() + s.padding.vert();
+            const gives_up = (s.overflow_y.isScrollContainer() or s.min_height != .auto) and s.height.resolve(style.indefinite) == null;
+            const least = s.margin.vert() + edge + sizing.clampAxis(0, s.min_height, s.max_height, style.indefinite, s.box_sizing, edge);
+            want.* = .{ .start = it.cell.row, .span = it.cell.row_span, .automatic = if (gives_up) @min(least, height) else height, .min = height, .max = height };
+        }
+        return self.shareBaselines(a, items, wants);
+    }
 
     /// The size of the area of some tracks, with the gaps in it.
     fn areaOf(tracks: []const Track) f32 {
@@ -234,42 +240,14 @@ const Grid = struct {
         return self.rows[it.cell.row..][0..it.cell.row_span];
     }
 
-    /// The width of the content box in an area, if the item's own style does not say it.
-    fn widthIn(self: *const Grid, it: *const Item, area_w: f32) LayoutError!?f32 {
-        const n = &self.tree.nodes.items[it.id];
-        const s = &n.style;
-        if (s.width != .auto) return null;
-        const extra = s.padding.horiz() + s.border.horiz();
-        if (it.justify == .stretch and !it.auto_margins[1] and !it.auto_margins[3]) {
-            return sizing.clampAxis(area_w - s.margin.horiz() - extra, s.min_width, s.max_width, area_w, s.box_sizing, extra);
-        }
-        if (n.kind == .image) return null;
-        return try content_width.resolveShrinkToFitWidth(self.tree, it.id, area_w, style.indefinite, self.measurer, self.depth);
-    }
-
-    fn heightIn(self: *const Grid, it: *const Item, area_h: f32) f32 {
-        const s = &self.tree.nodes.items[it.id].style;
-        const extra = s.padding.vert() + s.border.vert();
-        return sizing.clampAxis(area_h - s.margin.vert() - extra, s.min_height, s.max_height, area_h, s.box_sizing, extra);
-    }
-
-    fn fillsHeight(self: *const Grid, it: *const Item) bool {
-        const s = &self.tree.nodes.items[it.id].style;
-        return it.alignment == .stretch and s.height == .auto and !it.auto_margins[0] and !it.auto_margins[2];
-    }
-
     /// Lays out an item in its columns and returns the height that it takes with its margins.
     fn measure(self: *const Grid, it: *Item, row_gap: f32) LayoutError!f32 {
         const area_w = areaOf(self.colsOf(it));
         edges.resolveEdges(self.tree, it.id, area_w);
-        // A height that does not depend on the items is known already.
-        const known = for (self.rowsOf(it)) |*t| {
-            if (t.dependsOnItems()) break false;
-        } else true;
-        const area_h = if (known) grid_tracks.extent(self.rowsOf(it), row_gap) else style.indefinite;
+        const area_h = grid_columns.knownExtent(self.rowsOf(it), row_gap);
         const n = &self.tree.nodes.items[it.id];
-        n.definite_width = try self.widthIn(it, area_w);
-        if (known and self.fillsHeight(it)) n.definite_height = self.heightIn(it, area_h);
+        n.definite_width = try it.widthIn(self.tree, area_w, area_h, self.measurer, self.depth);
+        n.definite_height = it.heightsIn(self.tree, area_h).given;
         try flow.layoutNode(self.tree, it.id, self.x, self.y, area_w, area_h, self.measurer, self.depth);
         const g = &n.geom;
         it.ascent = @min(g.margin.h, g.content.y - g.margin.y + if (g.baseline > 0) g.baseline else g.content.h);
@@ -302,7 +280,7 @@ const Grid = struct {
 
     /// Remembers the area of an absolutely positioned child, which is its containing block if the
     /// grid is one.
-    fn noteArea(self: *const Grid, id: NodeId, arrangement: *const Arrangement) LayoutError!void {
+    fn noteArea(self: *const Grid, id: NodeId, arrangement: *const Arrangement) void {
         const s = &self.tree.nodes.items[id].style;
         const names: grid_placement.LineNames = if (s.grid_line_names) |names| names.* else .{};
         const extent = arrangement.extent;
@@ -316,7 +294,7 @@ const Grid = struct {
         };
         if (std.meta.eql(area, .{})) {
             _ = self.tree.outer_areas.remove(id);
-        } else try self.tree.outer_areas.put(self.tree.allocator, id, area);
+        } else self.tree.outer_areas.putAssumeCapacity(id, area);
     }
 
     /// Where an area starts that starts at a line.
@@ -338,12 +316,15 @@ const Grid = struct {
         const area_w = areaOf(self.colsOf(it));
         const area_h = areaOf(self.rowsOf(it));
 
-        const fills = self.fillsHeight(it);
+        const fills = it.fillsHeight(tree);
         const relative = s.height.isRelative() or s.min_height.isRelative() or s.max_height.isRelative();
-        const height = if (fills) self.heightIn(it, area_h) else n.geom.content.h;
-        if ((relative or fills and tree.dependsOnHeight(it.id, height, true)) and tree.relayouts_left > 0) {
+        const height = if (fills) it.heightIn(tree, area_h) else n.geom.content.h;
+        // With a ratio the width may follow from the height.
+        const width = if (relative or fills and !it.must_fill_width) try it.widthIn(tree, area_w, area_h, self.measurer, self.depth) else null;
+        const widens = if (width) |w| @abs(w - n.geom.content.w) > 1.0 / 128.0 else false;
+        if ((relative or widens or fills and tree.dependsOnHeight(it.id, height, true)) and tree.relayouts_left > 0) {
             tree.relayouts_left -= 1;
-            n.definite_width = try self.widthIn(it, area_w);
+            n.definite_width = width orelse n.geom.content.w;
             if (fills) n.definite_height = height;
             try flow.layoutNode(tree, it.id, self.x, self.y, area_w, area_h, self.measurer, self.depth);
         }

@@ -2,6 +2,7 @@ const std = @import("std");
 const box = @import("box.zig");
 const style_mod = @import("style.zig");
 const sizing = @import("sizing.zig");
+const Natural = @import("replaced_size.zig").Natural;
 const MarginStrut = @import("margin_strut.zig").MarginStrut;
 
 const Rect = box.Rect;
@@ -14,7 +15,6 @@ const invalid_node = box.invalid_node;
 const sanitizeNonNeg = sizing.sanitizeNonNeg;
 const LayoutError = box.LayoutError;
 const max_nodes = box.max_nodes;
-const max_children_per_node = box.max_children_per_node;
 const max_depth = box.max_depth;
 const max_line_runs = box.max_line_runs;
 
@@ -81,8 +81,8 @@ pub const LayoutNode = struct {
     style: LayoutStyle = .{},
     text: []const u8 = "",
     image_id: u32 = 0,
-    intrinsic_width: f32 = 0,
-    intrinsic_height: f32 = 0,
+    /// Of an image, or other content that is not laid out here.
+    natural: Natural = .{},
     interactive: bool = false,
     parent: NodeId = invalid_node,
     children: std.ArrayList(NodeId) = .empty,
@@ -141,6 +141,15 @@ pub const LayoutTree = struct {
     /// How often layout may still repeat a box because its height became definite late. Nested
     /// boxes multiply the repeats.
     relayouts_left: u32 = 0,
+    /// How many floats layout may still look at to find places beside them.
+    float_checks_left: u64 = 0,
+    /// How many rows and columns under cells of several of them a layout may look at. After that
+    /// such cells no longer change the sizes of rows and columns.
+    max_span_steps: u64 = 1 << 29,
+    /// What is left of these, during a layout. Tables in each other are measured many times.
+    span_steps_left: ?*u64 = null,
+    /// Whether some box has a ratio or is an image.
+    has_ratios: bool = false,
     root: NodeId = invalid_node,
     viewport_width: f32 = 800,
     viewport_height: f32 = 600,
@@ -184,7 +193,7 @@ pub const LayoutTree = struct {
 
     /// Whether some height below `id` is a share of the height of `id`. In flex and grid containers
     /// the heights of items follow from that of the container.
-    fn hasRelativeHeights(self: *const LayoutTree, id: NodeId, depth: usize) bool {
+    pub fn hasRelativeHeights(self: *const LayoutTree, id: NodeId, depth: usize) bool {
         if (depth > box.max_depth) return false;
         const container = &self.nodes.items[id].style;
         const sizes_items = container.display == .flex or container.display == .grid;
@@ -207,6 +216,19 @@ pub const LayoutTree = struct {
         return lays_out_by_height and @abs(height - n.geom.content.h) > 1.0 / 128.0;
     }
 
+    /// Whether so many steps are left. They are gone after that.
+    pub fn takeSpanSteps(self: *const LayoutTree, count: u64) bool {
+        const left = self.span_steps_left orelse return true;
+        const has_enough = left.* >= count;
+        left.* -|= count;
+        return has_enough;
+    }
+
+    /// Whether an element with the boxes that it needs may have no room any more.
+    pub fn isFull(self: *const LayoutTree) bool {
+        return self.nodes.items.len + 4 > max_nodes;
+    }
+
     pub fn addNode(self: *LayoutTree, kind: NodeKind, style: LayoutStyle) LayoutError!NodeId {
         if (self.nodes.items.len >= max_nodes) return error.TooManyNodes;
         const id: NodeId = @intCast(self.nodes.items.len);
@@ -216,6 +238,7 @@ pub const LayoutTree = struct {
             .style = style,
         });
         if (self.root == invalid_node) self.root = id;
+        if (kind == .image or style.aspect_ratio != null) self.has_ratios = true;
         return id;
     }
 
@@ -227,6 +250,14 @@ pub const LayoutTree = struct {
         return id;
     }
 
+    /// A box whose content is not laid out here. `image_id` is 0 if nothing is painted for it.
+    pub fn addReplaced(self: *LayoutTree, image_id: u32, natural: Natural, style: LayoutStyle) LayoutError!NodeId {
+        const id = try self.addNode(.image, style);
+        self.nodes.items[id].image_id = image_id;
+        self.nodes.items[id].natural = natural;
+        return id;
+    }
+
     pub fn addImage(
         self: *LayoutTree,
         image_id: u32,
@@ -234,17 +265,13 @@ pub const LayoutTree = struct {
         intrinsic_height: f32,
         style: LayoutStyle,
     ) LayoutError!NodeId {
-        const id = try self.addNode(.image, style);
-        self.nodes.items[id].image_id = image_id;
-        self.nodes.items[id].intrinsic_width = sanitizeNonNeg(intrinsic_width);
-        self.nodes.items[id].intrinsic_height = sanitizeNonNeg(intrinsic_height);
-        return id;
+        return self.addReplaced(image_id, .of(intrinsic_width, intrinsic_height), style);
     }
 
     /// Makes room for as many children as are about to come.
     pub fn reserveChildren(self: *LayoutTree, id: NodeId, count: usize) LayoutError!void {
         const children = &self.nodes.items[id].children;
-        try children.ensureTotalCapacityPrecise(self.child_lists.allocator(), children.items.len + @min(count, max_children_per_node));
+        try children.ensureTotalCapacityPrecise(self.child_lists.allocator(), children.items.len + count);
     }
 
     pub fn appendChild(self: *LayoutTree, parent_id: NodeId, child_id: NodeId) LayoutError!void {
@@ -252,9 +279,6 @@ pub const LayoutTree = struct {
             return error.InvalidNode;
         }
         if (parent_id == child_id) return error.InvalidNode;
-        if (self.nodes.items[parent_id].children.items.len >= max_children_per_node) {
-            return error.TooManyChildren;
-        }
         // Prevent trivial ancestor cycles.
         var cur: NodeId = parent_id;
         var steps: usize = 0;
@@ -278,7 +302,7 @@ pub const LayoutTree = struct {
 
     pub fn addLineRun(self: *LayoutTree, run: LineRun) LayoutError!void {
         const at: u32 = if (self.free_run) |free| free else blk: {
-            if (self.line_runs.items.len >= max_line_runs) return error.TooManyCommands;
+            if (self.line_runs.items.len >= max_line_runs) return;
             try self.line_runs.append(self.allocator, run);
             break :blk @intCast(self.line_runs.items.len - 1);
         };

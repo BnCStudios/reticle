@@ -265,3 +265,37 @@ test "a circle larger than any picture covers it" {
     defer image.deinit();
     try std.testing.expectEqual(@as(u8, 255), image.getPixel(4, 4).a);
 }
+
+test "percentages of shapes refer to the picture" {
+    const a = std.testing.allocator;
+    // The rectangle takes the right half and the lower three quarters; the radius of the circle is a
+    // tenth of the 100 that lie between the width and the height.
+    const source = "<svg viewBox='0 0 140 20'><rect x='50%' y='25%' width='50%' height='100%' fill='#f00'/><circle cx='25%' cy='50%' r='5%' fill='#0f0'/></svg>";
+    var image = try root.renderSvg(a, source, 140, 20, .{});
+    defer image.deinit();
+    for ([_]struct { u32, u32, [2]u8 }{
+        .{ 71, 6, .{ 255, 0 } },  .{ 139, 19, .{ 255, 0 } }, .{ 68, 10, .{ 0, 0 } }, .{ 71, 3, .{ 0, 0 } },
+        .{ 35, 10, .{ 0, 255 } }, .{ 31, 10, .{ 0, 255 } },  .{ 28, 10, .{ 0, 0 } }, .{ 35, 16, .{ 0, 0 } },
+    }) |case| {
+        const p = image.getPixel(case[0], case[1]);
+        try std.testing.expectEqual(case[2], [2]u8{ p.r, p.g });
+    }
+}
+
+test "a document says which of its sizes it has" {
+    const a = std.testing.allocator;
+    const cases = [_]struct { []const u8, ?f32, ?f32, f32, f32 }{
+        .{ "<svg/>", null, null, 100, 100 },
+        .{ "<svg viewBox='0 0 40 10'/>", null, null, 40, 10 },
+        .{ "<svg viewBox='0 0 40 10' width='80'/>", 80, null, 80, 20 },
+        .{ "<svg viewBox='0 0 40 10' width='100%' height='5'/>", null, 5, 20, 5 },
+        .{ "<svg viewBox='0 0 40 10' width='7' height='5'/>", 7, 5, 7, 5 },
+    };
+    for (cases) |case| {
+        var doc = try root.svg.parseDocument(a, case[0], .{});
+        defer doc.deinit();
+        try std.testing.expectEqual(case[1], doc.natural_width);
+        try std.testing.expectEqual(case[2], doc.natural_height);
+        try std.testing.expectEqual([2]f32{ case[3], case[4] }, .{ doc.width, doc.height });
+    }
+}

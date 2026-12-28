@@ -10,10 +10,11 @@
 //! - inline_items: the words and boxes of a paragraph. inline_flow: its lines. bidi_order: lines that run in both directions.
 //! - static_position: where an absolutely positioned box lies by its alignment.
 //! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
+//!   replaced_size: boxes whose content has a size of its own.
 //! - flex: flexbox.
 //! - grid: grid layout. grid_template: track lists. grid_tracks: track sizes. grid_placement: cells.
 //!   grid_columns: the cells and columns that layout and the widths of the content share.
-//! - table: table layout. table_rows: row groups. table_columns: column widths.
+//! - table: table layout. table_rows: its rows. table_cells: where the cells are. table_columns: column widths.
 //! - scroll_extents: scrollable size. container: container queries.
 //! - geometry: DOM rectangles and intersection. hit: hit tests and scrolling.
 //! - paint_list: the display list in paint order.
@@ -23,6 +24,7 @@ const style = @import("style.zig");
 const scroll_extents = @import("scroll_extents.zig");
 const tree = @import("tree.zig");
 const text_measure = @import("text_measure.zig");
+const replaced_size = @import("replaced_size.zig");
 const sizing = @import("sizing.zig");
 const grid_template = @import("grid_template.zig");
 const paint_list = @import("paint_list.zig");
@@ -77,7 +79,8 @@ pub const tabWidth = text_measure.tabWidth;
 pub const ClusterQuery = text_measure.ClusterQuery;
 pub const ClusterPosition = text_measure.ClusterPosition;
 pub const collapseVerticalMargins = sizing.collapseVerticalMargins;
-pub const resolveImageSize = sizing.resolveImageSize;
+pub const Natural = replaced_size.Natural;
+pub const resolveReplacedSize = replaced_size.resolve;
 pub const parseTrackList = grid_template.parseTrackList;
 pub const parseTemplate = grid_template.parseTemplate;
 pub const parseAreas = grid_template.parseAreas;

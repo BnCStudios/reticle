@@ -48,7 +48,7 @@ pub fn collectInlineItem(
     depth: usize,
     items: *std.ArrayList(InlineItem),
 ) LayoutError!void {
-    if (depth > box.max_depth) return error.MaxDepthExceeded;
+    if (depth > box.max_depth) return;
     edges.resolveEdges(tree, cid, content_w);
     const cn = tree.nodes.items[cid];
     if (cn.style.position == .absolute or cn.style.position == .fixed) return;
@@ -65,13 +65,10 @@ pub fn collectInlineItem(
     }
 
     if (cn.style.isInlineAtomic() or cn.kind == .image) {
-        const avail_w: f32 = if (cn.kind == .image)
-            sizing.resolveImageSize(cn.style, cn.intrinsic_width, cn.intrinsic_height, content_w, containing_h).w +
-                cn.style.margin.horiz() + cn.style.border.horiz() + cn.style.padding.horiz()
-        else if (cn.style.width != .auto)
+        const avail_w: f32 = if (cn.kind == .image or cn.style.width != .auto)
             content_w
         else blk: {
-            const stf_cw = try resolveShrinkToFitWidth(tree, cid, content_w, containing_h, measurer, depth);
+            const stf_cw = try resolveShrinkToFitWidth(tree, cid, content_w, .{ .basis = containing_h }, measurer, depth);
             break :blk stf_cw + cn.style.margin.horiz() + cn.style.border.horiz() + cn.style.padding.horiz();
         };
 
@@ -234,8 +231,7 @@ pub fn flushInlineLine(
     var line_items: std.ArrayList(InlineItem) = .empty;
     defer line_items.deinit(tree.allocator);
 
-    var safety_lines: usize = 0;
-    while (idx < items.items.len and safety_lines < box.max_line_runs) : (safety_lines += 1) {
+    while (idx < items.items.len) {
         // Trim leading collapsible spaces at the start of a line.
         while (idx < items.items.len and items.items[idx].collapsible_ws) : (idx += 1) {}
         if (idx >= items.items.len) break;
@@ -257,8 +253,7 @@ pub fn flushInlineLine(
         var line_avail_w = span.right_x - span.left_x;
 
         // If the first item won't fit alongside intruding floats, drop below the nearest float.
-        var drop_iters: usize = 0;
-        while (span.next_y != null and drop_iters < box.max_floats_per_bfc) : (drop_iters += 1) {
+        while (span.next_y != null) {
             const first_it = items.items[idx];
             const first_width = indent + first_it.width + bidi_order.gluedWidth(items.items[idx..]);
             const first_fits = (first_width <= line_avail_w + 0.001) or (first_it.break_word and line_avail_w > 0);

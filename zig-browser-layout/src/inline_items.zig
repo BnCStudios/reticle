@@ -71,7 +71,7 @@ pub const InlineItem = struct {
 };
 
 pub fn append(allocator: std.mem.Allocator, items: *std.ArrayList(InlineItem), item: InlineItem) box.LayoutError!void {
-    if (items.items.len >= box.max_inline_items) return error.TooManyCommands;
+    if (items.items.len >= box.max_inline_items) return;
     var it = item;
     it.glued = items.items.len > 0 and !items.items[items.items.len - 1].mayPart(&it);
     try items.append(allocator, it);

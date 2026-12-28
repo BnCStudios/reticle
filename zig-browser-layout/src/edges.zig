@@ -42,7 +42,7 @@ pub fn resolveEdges(tree: *LayoutTree, id: NodeId, basis: f32) void {
 }
 
 /// Whether the top, right, bottom and left margins are `auto`.
-pub fn autoMargins(s: style_mod.LayoutStyle) [4]bool {
+pub fn autoMargins(s: *const style_mod.LayoutStyle) [4]bool {
     const relative = s.relative_edges orelse return @splat(false);
     var out: [4]bool = undefined;
     for (&out, relative.margin) |*o, l| o.* = l == .auto;
@@ -52,7 +52,7 @@ pub fn autoMargins(s: style_mod.LayoutStyle) [4]bool {
 /// Hands the free horizontal space of a block to its `auto` margins and moves it there.
 pub fn applyAutoInlineMargins(tree: *LayoutTree, id: NodeId, available: f32, depth: usize) void {
     const n = &tree.nodes.items[id];
-    const auto = autoMargins(n.style);
+    const auto = autoMargins(&n.style);
     if (!auto[1] and !auto[3]) return;
     const free = available - n.geom.border.w - n.style.margin.horiz();
     if (free > 0) setInlineMargins(tree, id, auto, free, depth);
@@ -62,7 +62,7 @@ pub fn applyAutoInlineMargins(tree: *LayoutTree, id: NodeId, available: f32, dep
 /// is too wide, the left one only where the right one is not `auto`.
 pub fn applyAutoInlineMarginsBetweenInsets(tree: *LayoutTree, id: NodeId, available: f32, depth: usize) void {
     const n = &tree.nodes.items[id];
-    const auto = autoMargins(n.style);
+    const auto = autoMargins(&n.style);
     if (auto[1] or auto[3]) setInlineMargins(tree, id, auto, available - n.geom.border.w - n.style.margin.horiz(), depth);
 }
 
@@ -79,7 +79,7 @@ fn setInlineMargins(tree: *LayoutTree, id: NodeId, auto: [4]bool, free: f32, dep
 /// equal even where the box does not fit.
 pub fn applyAutoBlockMargins(tree: *LayoutTree, id: NodeId, available: f32, depth: usize) void {
     const n = &tree.nodes.items[id];
-    const auto = autoMargins(n.style);
+    const auto = autoMargins(&n.style);
     if (!auto[0] and !auto[2]) return;
     const free = available - n.geom.border.h - n.style.margin.vert();
     const top = if (!auto[0]) 0 else if (auto[2]) style_mod.snap(free / 2) else free;

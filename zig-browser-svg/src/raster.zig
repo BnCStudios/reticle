@@ -190,14 +190,14 @@ fn renderNode(
         try ctx.use_stack.append(ctx.allocator, target_idx);
         defer _ = ctx.use_stack.pop();
 
-        const tx = attrLength(node, "x", 0.0);
-        const ty = attrLength(node, "y", 0.0);
+        const tx = attrLength(ctx.doc, node, "x");
+        const ty = attrLength(ctx.doc, node, "y");
         const use_mat = mat.multiply(transform.Matrix.translate(tx, ty));
         try renderNode(ctx, target_idx, use_mat, pres, opacity, active_clip, depth + 1, use_depth + 1);
         return;
     }
 
-    const subpaths = (try buildShapeSubpaths(ctx.allocator, node, ctx.limits.pathLimits())) orelse return;
+    const subpaths = (try buildShapeSubpaths(ctx.allocator, ctx.doc, node, ctx.limits.pathLimits())) orelse return;
     defer path.freeSubpaths(ctx.allocator, subpaths);
     if (subpaths.len == 0) return;
 
@@ -244,6 +244,7 @@ fn renderNode(
 
 fn buildShapeSubpaths(
     allocator: std.mem.Allocator,
+    doc: *const svg.Document,
     node: xml.Node,
     plimits: path.PathLimits,
 ) !?[]path.Subpath {
@@ -256,41 +257,41 @@ fn buildShapeSubpaths(
         };
     }
     if (std.ascii.eqlIgnoreCase(tag, "rect")) {
-        const x = attrLength(node, "x", 0.0);
-        const y = attrLength(node, "y", 0.0);
-        const w = attrLength(node, "width", 0.0);
-        const h = attrLength(node, "height", 0.0);
-        const rx = attrLength(node, "rx", 0.0);
-        const ry = attrLength(node, "ry", 0.0);
+        const x = attrLength(doc, node, "x");
+        const y = attrLength(doc, node, "y");
+        const w = attrLength(doc, node, "width");
+        const h = attrLength(doc, node, "height");
+        const rx = attrLength(doc, node, "rx");
+        const ry = attrLength(doc, node, "ry");
         return path.buildRect(allocator, x, y, w, h, rx, ry, plimits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return null,
         };
     }
     if (std.ascii.eqlIgnoreCase(tag, "circle")) {
-        const cx = attrLength(node, "cx", 0.0);
-        const cy = attrLength(node, "cy", 0.0);
-        const r = attrLength(node, "r", 0.0);
+        const cx = attrLength(doc, node, "cx");
+        const cy = attrLength(doc, node, "cy");
+        const r = attrLength(doc, node, "r");
         return path.buildEllipse(allocator, cx, cy, r, r, plimits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return null,
         };
     }
     if (std.ascii.eqlIgnoreCase(tag, "ellipse")) {
-        const cx = attrLength(node, "cx", 0.0);
-        const cy = attrLength(node, "cy", 0.0);
-        const rx = attrLength(node, "rx", 0.0);
-        const ry = attrLength(node, "ry", 0.0);
+        const cx = attrLength(doc, node, "cx");
+        const cy = attrLength(doc, node, "cy");
+        const rx = attrLength(doc, node, "rx");
+        const ry = attrLength(doc, node, "ry");
         return path.buildEllipse(allocator, cx, cy, rx, ry, plimits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return null,
         };
     }
     if (std.ascii.eqlIgnoreCase(tag, "line")) {
-        const x1 = attrLength(node, "x1", 0.0);
-        const y1 = attrLength(node, "y1", 0.0);
-        const x2 = attrLength(node, "x2", 0.0);
-        const y2 = attrLength(node, "y2", 0.0);
+        const x1 = attrLength(doc, node, "x1");
+        const y1 = attrLength(doc, node, "y1");
+        const x2 = attrLength(doc, node, "x2");
+        const y2 = attrLength(doc, node, "y2");
         return path.buildLine(allocator, x1, y1, x2, y2, plimits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return null,
@@ -351,7 +352,7 @@ fn buildClipMask(ctx: *RenderContext, clip_id: []const u8, mat: transform.Matrix
             clip_mat.multiply(transform.Matrix.parseList(t))
         else
             clip_mat;
-        const sp = (try buildShapeSubpaths(ctx.allocator, cnode, ctx.limits.pathLimits())) orelse continue;
+        const sp = (try buildShapeSubpaths(ctx.allocator, ctx.doc, cnode, ctx.limits.pathLimits())) orelse continue;
         defer path.freeSubpaths(ctx.allocator, sp);
         if (sp.len == 0) continue;
         const bbox = computeLocalBBox(sp);
@@ -566,7 +567,14 @@ fn computeLocalBBox(subpaths: []const path.Subpath) ?BBox {
     return if (found) bb else null;
 }
 
-fn attrLength(node: xml.Node, name: []const u8, default: f32) f32 {
-    const raw = node.getAttr(name) orelse return default;
-    return svg.parseLength(raw) orelse default;
+/// The length in an attribute of a shape. A percentage refers to the picture: to its width, its height
+/// or, for a radius, something between them (SVG 2, 8.9).
+fn attrLength(doc: *const svg.Document, node: xml.Node, name: []const u8) f32 {
+    const raw = node.getAttr(name) orelse return 0;
+    const v = svg.parseLength(raw) orelse return 0;
+    if (!std.mem.endsWith(u8, std.mem.trim(u8, raw, " \t\r\n"), "%")) return v;
+    const w = if (doc.view_box) |vb| vb.width else doc.width;
+    const h = if (doc.view_box) |vb| vb.height else doc.height;
+    const basis = if (std.mem.eql(u8, name, "r")) @sqrt((w * w + h * h) / 2) else if (std.mem.eql(u8, name, "height") or std.mem.findScalar(u8, name, 'y') != null) h else w;
+    return if (std.math.isFinite(v * basis)) v * basis else 0;
 }

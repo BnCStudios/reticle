@@ -21,14 +21,14 @@ pub fn split(allocator: std.mem.Allocator, items: *std.ArrayList(InlineItem), me
     var parts: std.ArrayList(InlineItem) = .empty;
     errdefer parts.deinit(allocator);
     var at: usize = 0;
-    for (items.items) |*it| {
+    all: for (items.items) |*it| {
         const own = levels[at..][0..written(it).len];
         at += own.len;
         var start: usize = 0;
         while (start < own.len) {
             var end = start + 1;
             while (end < own.len and own[end] == own[start]) end += 1;
-            if (parts.items.len >= box.max_inline_items) return error.TooManyCommands;
+            if (parts.items.len >= box.max_inline_items) break :all;
             var part = it.*;
             part.level = own[start];
             if (it.is_text and !it.is_hard_break) {

@@ -333,19 +333,29 @@ test "table: cell vertical-align top, middle, and bottom" {
     try expectApprox(tree.getNode(child_bot).?.geom.border.y, 80, 0.01);
 }
 
-test "table: hostile colspan exceeds max_table_cols fails closed" {
-    const allocator = std.testing.allocator;
-    var tree = LayoutTree.init(allocator, 400, 400);
-    defer tree.deinit();
-
-    const root = try tree.addNode(.document, .{ .width = .{ .px = 400 } });
-    const tbl = try tree.addNode(.element, .{ .display = .table, .width = .{ .px = 400 } });
-    const row = try tree.addNode(.element, .{ .display = .table_row });
-    const cell = try tree.addNode(.element, .{ .display = .table_cell, .colspan = 128 });
-    try tree.appendChild(row, cell);
-    try tree.appendChild(tbl, row);
-    try tree.appendChild(root, tbl);
-
-    const fm = FallbackMeasurer{};
-    try std.testing.expectError(error.TooManyTracks, layout.layoutTree(&tree, fm.measurer()));
+test "cells of several rows or columns no longer count once that took too long" {
+    for ([_]struct { u64, f32, f32 }{ .{ 90, 90, 70 }, .{ 89, 90, 20 }, .{ 40, 50, 20 }, .{ 0, 5, 20 } }) |case| {
+        const steps, const width, const height = case;
+        var tree = LayoutTree.init(std.testing.allocator, 400, 400);
+        defer tree.deinit();
+        tree.max_span_steps = steps;
+        const root = try tree.addNode(.document, .{ .width = .{ .px = 400 } });
+        const table = try tree.addNode(.element, .{ .display = .table });
+        try tree.appendChild(root, table);
+        for (0..2) |r| {
+            const row = try tree.addNode(.element, .{ .display = .table_row });
+            try tree.appendChild(table, row);
+            for (0..5) |_| try tree.appendChild(row, try tree.addNode(.element, .{ .display = .table_cell, .width = .{ .px = 1 }, .height = .{ .px = 10 } }));
+            if (r == 0) try tree.appendChild(row, try tree.addNode(.element, .{ .display = .table_cell, .rowspan = 2, .height = .{ .px = 70 } }));
+        }
+        for ([_]struct { u16, f32 }{ .{ 5, 50 }, .{ 6, 90 } }) |span| {
+            const row = try tree.addNode(.element, .{ .display = .table_row });
+            try tree.appendChild(table, row);
+            try tree.appendChild(row, try tree.addNode(.element, .{ .display = .table_cell, .colspan = span[0], .width = .{ .px = span[1] } }));
+        }
+        try layout.layoutTree(&tree, (FallbackMeasurer{}).measurer());
+        const b = tree.getNode(table).?.geom.border;
+        try std.testing.expectEqual([2]f32{ width, height }, [2]f32{ b.w, b.h });
+        try std.testing.expectEqual(null, tree.span_steps_left);
+    }
 }

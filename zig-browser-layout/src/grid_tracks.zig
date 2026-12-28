@@ -98,6 +98,21 @@ pub const Space = struct {
 
 /// Finds the size and the start of each track. Sorts `items` by span.
 pub fn sizeTracks(tracks: []Track, items: []Contribution, space: Space) void {
+    sizeByItems(tracks, items, space.gap);
+    handOut(tracks, items, space);
+}
+
+/// The size of all tracks if they get no more than their items need, and if they get all that these
+/// ask for. Sorts `items` by span.
+pub fn leastAndMost(tracks: []Track, items: []Contribution, gap: f32) [2]f32 {
+    sizeByItems(tracks, items, gap);
+    const least = extent(tracks, gap);
+    handOut(tracks, items, .{ .available = null, .gap = gap, .stretches = false });
+    return .{ least, @max(least, extent(tracks, gap)) };
+}
+
+/// The sizes that the tracks have for the sake of their items, and how far they may grow.
+fn sizeByItems(tracks: []Track, items: []Contribution, gap: f32) void {
     for (tracks) |*t| {
         t.size = if (t.min == .px and !t.collapsed) sizing.sanitizeNonNeg(t.min.px) else 0;
         t.limit = if (t.collapsed) 0 else if (t.max == .px) @max(t.size, sizing.sanitizeNonNeg(t.max.px)) else inf;
@@ -115,15 +130,18 @@ pub fn sizeTracks(tracks: []Track, items: []Contribution, space: Space) void {
             const count = for (rest, 0..) |it, i| {
                 if (it.span != rest[0].span) break i;
             } else rest.len;
-            for ([_]Step{ .automatic, .min, .max }) |step| growSizes(tracks, rest[0..count], space.gap, flexible, step);
-            if (!flexible) for ([_]Step{ .min, .max }) |step| growLimits(tracks, rest[0..count], space.gap, step);
+            for ([_]Step{ .automatic, .min, .max }) |step| growSizes(tracks, rest[0..count], gap, flexible, step);
+            if (!flexible) for ([_]Step{ .min, .max }) |step| growLimits(tracks, rest[0..count], gap, step);
             rest = rest[count..];
         }
     }
     for (tracks) |*t| if (t.limit == inf) {
         t.limit = t.size;
     };
+}
 
+/// Hands out the space that is left over, and finds the start of each track.
+fn handOut(tracks: []Track, items: []const Contribution, space: Space) void {
     const free = if (space.available) |a| a - extent(tracks, space.gap) else inf;
     if (free == inf) {
         for (tracks) |*t| t.size = t.limit;

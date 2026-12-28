@@ -25,7 +25,6 @@ pub const max_svg_xml_bytes: usize = 512 * 1024;
 
 pub const RenderError = error{
     InvalidViewport,
-    TooManyImages,
     OutOfMemory,
 } || html_mod.tree.Error || layout_mod.LayoutError;
 
@@ -39,6 +38,8 @@ pub const DecodedImage = struct {
     width: u32,
     height: u32,
     pixels: []const u8,
+    /// The size that the image says it has, if that is not the number of its pixels.
+    natural: ?layout_mod.Natural = null,
     /// Whether the caller of `buildPage` keeps the pixels.
     is_borrowed: bool = false,
     /// The pixels come from the caller once they are painted.

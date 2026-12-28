@@ -9,6 +9,7 @@ const NodeId = layout_mod.NodeId;
 const Rect = layout_mod.Rect;
 const Color = layout_mod.Color;
 
+/// What would be painted after these is left out.
 pub const max_render_commands: usize = layout_mod.box.max_display_commands * 2;
 
 pub const RenderCommandKind = enum {
@@ -65,7 +66,11 @@ pub const RenderDisplayList = struct {
     }
 
     pub fn push(self: *RenderDisplayList, cmd: RenderCommand) layout_mod.LayoutError!void {
-        if (self.commands.items.len >= max_render_commands) return error.TooManyCommands;
+        if (self.commands.items.len >= max_render_commands) switch (cmd.kind) {
+            // Each of these has another one that belongs to it.
+            .push_clip, .pop_clip, .push_transform, .pop_transform, .push_layer, .pop_layer => {},
+            else => return,
+        };
         try self.commands.append(self.allocator, cmd);
     }
 };
@@ -87,10 +92,7 @@ pub fn createsStackingContext(
     if (s.position != .static and s.z_index != null) return true;
     if (s.opacity < 1.0) return true;
 
-    if (n.parent != layout_mod.box.invalid_node and n.parent < tree.nodes.items.len) {
-        const pd = tree.nodes.items[n.parent].style.display;
-        if ((pd == .flex or pd == .grid) and s.z_index != null) return true;
-    }
+    if (s.z_index != null and isFlexOrGrid(tree, n.parent)) return true;
 
     if (node_id < node_extras.len) {
         const ex = node_extras[node_id];
@@ -327,7 +329,9 @@ fn collectPositionedAndStacking(
     depth: usize,
 ) layout_mod.LayoutError!void {
     if (depth > layout_mod.box.max_depth or parent_id >= tree.nodes.items.len) return;
-    for (tree.nodes.items[parent_id].children.items) |cid| {
+    const children = try paintOrder(tree, parent_id, allocator);
+    defer children.deinit(allocator);
+    for (children.ids) |cid| {
         const cn = &tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
 
@@ -421,6 +425,44 @@ fn collectPositionedAndStacking(
     }
 }
 
+fn isFlexOrGrid(tree: *const layout_mod.LayoutTree, id: NodeId) bool {
+    if (id == layout_mod.box.invalid_node or id >= tree.nodes.items.len) return false;
+    const display = tree.nodes.items[id].style.display;
+    return display == .flex or display == .grid;
+}
+
+const Children = struct {
+    ids: []const NodeId,
+    /// Null when `ids` are those of the tree.
+    owned: ?[]NodeId = null,
+
+    fn deinit(self: Children, allocator: std.mem.Allocator) void {
+        if (self.owned) |ids| allocator.free(ids);
+    }
+};
+
+/// The children in the order in which they are painted, which `order` changes for items.
+fn paintOrder(tree: *const layout_mod.LayoutTree, parent_id: NodeId, allocator: std.mem.Allocator) error{OutOfMemory}!Children {
+    const ids = tree.nodes.items[parent_id].children.items;
+    if (!isFlexOrGrid(tree, parent_id)) return .{ .ids = ids };
+    for (ids) |id| {
+        if (orderOf(tree, id) != 0) break;
+    } else return .{ .ids = ids };
+    const sorted = try allocator.dupe(NodeId, ids);
+    std.mem.sort(NodeId, sorted, tree, struct {
+        fn less(of: *const layout_mod.LayoutTree, a: NodeId, b: NodeId) bool {
+            return orderOf(of, a) < orderOf(of, b);
+        }
+    }.less);
+    return .{ .ids = sorted, .owned = sorted };
+}
+
+/// A box out of flow is no item, and counts as one of `order: 0`.
+fn orderOf(tree: *const layout_mod.LayoutTree, id: NodeId) i32 {
+    const s = &tree.nodes.items[id].style;
+    return if (s.position == .absolute or s.position == .fixed) 0 else s.order;
+}
+
 const FlowPhase = enum {
     blocks,
     floats,
@@ -439,14 +481,18 @@ fn emitFlowPhase(
 ) layout_mod.LayoutError!void {
     if (depth > layout_mod.box.max_depth or parent_id >= tree.nodes.items.len) return;
 
-    for (tree.nodes.items[parent_id].children.items) |cid| {
+    const has_items = isFlexOrGrid(tree, parent_id);
+    if (has_items and phase != .inlines) return;
+    const children = try paintOrder(tree, parent_id, list.allocator);
+    defer children.deinit(list.allocator);
+    for (children.ids) |cid| {
         const cn = &tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
         if (createsStackingContext(tree, node_extras, cid, false)) continue;
         if (cn.style.position != .static) continue;
 
-        const is_float = cn.style.float != .none;
-        const is_inline_atomic = cn.style.isInlineAtomic() or cn.kind == .image;
+        const is_float = cn.style.float != .none and !has_items;
+        const is_inline_atomic = cn.style.isInlineAtomic() or cn.kind == .image or (has_items and cn.kind != .text);
         const is_inline_flow = cn.style.display == .inline_flow or cn.kind == .text;
         const is_clip = cn.style.overflow_x.clips() or cn.style.overflow_y.clips();
 

@@ -190,29 +190,20 @@ const Flex = struct {
         return sizing.clampAxis(line_w - s.margin.horiz() - extra, s.min_width, s.max_width, self.w, s.box_sizing, extra);
     }
 
-    /// The only line of a row is as high as the container, so its items are that high.
-    fn heightInRow(self: *const Flex, it: *const Item) ?f32 {
-        const s = self.styleOf(it);
-        if (self.cs.flex_wrap == .nowrap and it.stretches(s.height)) if (self.h) |h| return self.stretchedHeight(it, h);
-        const extra = s.padding.vert() + s.border.vert();
-        const specified = sizing.contentSizeFromSpecified(s.*, null, s.height.resolve(self.h orelse style.indefinite)).h orelse return null;
-        return sizing.clampAxis(specified, s.min_height, s.max_height, self.h orelse style.indefinite, s.box_sizing, extra);
-    }
-
     /// Finds the size of an item before the free space is known.
     fn measure(self: *const Flex, it: *Item) LayoutError!void {
-        if (self.is_row) return it.sizeInRow(self.tree, self.w, self.heightInRow(it), self.measurer, self.depth);
+        if (self.is_row) return it.sizeInRow(self.tree, self.w, .{ .basis = self.h orelse style.indefinite, .given = flex_sizes.filledHeight(self.tree, it.id, &self.cs, self.h) }, self.measurer, self.depth);
         const s = self.styleOf(it);
         const n = &self.tree.nodes.items[it.id];
         if (s.width == .auto) {
             if (self.cs.flex_wrap == .nowrap and it.stretches(s.width)) {
                 n.definite_width = self.stretchedWidth(it, self.w);
             } else if (n.kind != .image) {
-                n.definite_width = try content_width.resolveShrinkToFitWidth(self.tree, it.id, self.w, self.h orelse style.indefinite, self.measurer, self.depth);
+                n.definite_width = try content_width.resolveShrinkToFitWidth(self.tree, it.id, self.w, .{ .basis = self.h orelse style.indefinite }, self.measurer, self.depth);
             }
         }
         try self.layout(it);
-        it.sizeInColumn(self.tree, self.h orelse style.indefinite);
+        it.sizeInColumn(self.tree, self.w, self.h orelse style.indefinite);
     }
 
     fn layout(self: *const Flex, it: *const Item) LayoutError!void {
@@ -234,7 +225,7 @@ const Flex = struct {
         const n = &self.tree.nodes.items[it.id];
         const s = &n.style;
         if (s.width != .auto or it.stretches(s.width) or n.kind != .image and s.effectiveAspectRatio() == null) return null;
-        const width = (try content_width.contentWidths(self.tree, it.id, it.main, self.measurer, self.depth)).max_w;
+        const width = (try content_width.contentWidths(self.tree, it.id, .{ .basis = self.h orelse style.indefinite, .given = it.main }, self.measurer, self.depth)).max_w;
         return sizing.clampAxis(width, s.min_width, s.max_width, self.w, s.box_sizing, s.padding.horiz() + s.border.horiz());
     }
 
@@ -242,9 +233,7 @@ const Flex = struct {
         const n = &self.tree.nodes.items[it.id];
         if (self.is_row) {
             n.definite_width = it.main;
-            if (self.cs.flex_wrap == .nowrap and it.stretches(n.style.height)) {
-                if (self.h) |h| n.definite_height = self.stretchedHeight(it, h);
-            }
+            n.definite_height = flex_sizes.filledHeight(self.tree, it.id, &self.cs, self.h);
             try self.layout(it);
         } else {
             const width = try self.widthFromHeight(it) orelse n.geom.content.w;

@@ -1,58 +1,64 @@
 const std = @import("std");
+const replaced_size = @import("replaced_size.zig");
 const content_width = @import("content_width.zig");
 const grid_columns = @import("grid_columns.zig");
 const tree_mod = @import("tree.zig");
 const box = @import("box.zig");
 const text_measure = @import("text_measure.zig");
 const table_columns = @import("table_columns.zig");
+const flex_sizes = @import("flex_sizes.zig");
 const sizing = @import("sizing.zig");
 const style_mod = @import("style.zig");
 
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
 const TextMeasurer = text_measure.TextMeasurer;
-const IntrinsicWidths = table_columns.IntrinsicWidths;
+const Widths = content_width.Widths;
+const Heights = content_width.Heights;
 
-/// The narrowest and the widest that the content of a box can be, as cells of tables and boxes that
-/// shrink to fit want to know.
-pub fn measureNodeIntrinsicWidths(
-    tree: *const LayoutTree,
-    id: NodeId,
-    measurer: TextMeasurer,
-    depth: usize,
-) box.LayoutError!IntrinsicWidths {
+/// The narrowest and the widest that a box can be if its content decides, or its height by a ratio.
+/// Cells of tables and boxes that shrink to fit want to know.
+pub fn measure(tree: *const LayoutTree, id: NodeId, heights: Heights, measurer: TextMeasurer, depth: usize) box.LayoutError!Widths {
     if (depth > box.max_depth or id >= tree.nodes.items.len) return .{};
     const n = &tree.nodes.items[id];
-    const s = n.style;
+    const s = &n.style;
     if (s.display == .none) return .{};
-
     if (n.kind == .image) {
-        const sz = sizing.resolveImageSize(s, n.intrinsic_width, n.intrinsic_height, style_mod.indefinite, style_mod.indefinite);
-        return .{ .min_w = if (s.width.isRelative()) 0 else sz.w, .max_w = sz.w };
+        const w = replaced_size.automaticWidth(s, n.natural, heights.own(s), if (s.width.isRelative()) style_mod.indefinite else 0, heights.basis);
+        return .{ .min_w = w, .max_w = w };
     }
+    if (s.effectiveAspectRatio() == null) return ofContent(tree, id, heights, measurer, depth);
 
+    if (heights.own(s)) |h| {
+        const w = sizing.resolveAspectRatioWidth(s.*, h).?;
+        const least = if (s.keepsContentWidth()) (try ofContent(tree, id, heights, measurer, depth)).min_w else 0;
+        return .{ .min_w = @max(w, least), .max_w = @max(w, least) };
+    }
+    const inner = try ofContent(tree, id, heights, measurer, depth);
+    const least, const most = sizing.widthLimitsFromHeights(s.*, heights.basis);
+    return .{ .min_w = @max(least, @min(most, inner.min_w)), .max_w = @max(least, @min(most, inner.max_w)) };
+}
+
+/// The same for a box that is not replaced, without its ratio.
+pub fn ofContent(tree: *const LayoutTree, id: NodeId, heights: Heights, measurer: TextMeasurer, depth: usize) box.LayoutError!Widths {
+    if (depth > box.max_depth) return .{};
+    const n = &tree.nodes.items[id];
+    const s = &n.style;
+    if (s.container_type != .normal) return .{};
     if (s.display == .table) return table_columns.measureTable(tree, id, measurer, depth);
-    if (s.width == .auto) if (sizing.widthFromSpecifiedHeight(s)) |w| return .{ .min_w = w, .max_w = w };
-
-    const least, const most = sizing.widthLimitsFromHeights(s);
-    if (s.display == .grid) {
-        const inner = try grid_columns.contentWidths(tree, id, measurer, depth);
-        return .{ .min_w = @max(least, @min(most, inner.min_w)), .max_w = @max(least, @min(most, inner.max_w)) };
-    }
+    const own_h = heights.own(s);
+    if (s.display == .grid) return grid_columns.contentWidths(tree, id, own_h, measurer, depth);
 
     const indent = s.text_indent.resolveSigned(style_mod.indefinite) orelse 0;
-    var lines: Lines = .{ .measurer = measurer, .block_font = s.textFont(), .done = indent, .word = indent };
+    var lines: Lines = .{ .measurer = measurer, .block_font = s.textFont(), .height = own_h, .done = indent, .word = indent };
     if (n.kind == .text)
-        lines.addText(n.text, &s)
+        lines.addText(n.text, s)
     else if (s.display == .flex)
         try lines.addFlexItems(tree, id, depth)
     else
         try lines.addChildren(tree, id, depth);
     lines.end();
-    return .{
-        .min_w = @max(least, @min(most, lines.widest_word)),
-        .max_w = @max(least, @min(most, @max(lines.widest_word, lines.widest_line))),
-    };
+    return .{ .min_w = lines.widest_word, .max_w = @max(lines.widest_word, lines.widest_line) };
 }
 
 /// Adds up the text and the boxes of lines that end only where they must, and
@@ -61,6 +67,8 @@ const Lines = struct {
     measurer: TextMeasurer,
     /// Tab stops depend on it.
     block_font: text_measure.TextFont,
+    /// Of the content box, if it is known.
+    height: ?f32 = null,
     widest_line: f32 = 0,
     widest_word: f32 = 0,
     /// The width of the line but for the text in `open`.
@@ -98,7 +106,7 @@ const Lines = struct {
                 continue;
             }
 
-            const widths = try self.outerWidths(tree, cid, depth);
+            const widths = try self.outerWidths(tree, cid, null, depth);
             if (cs.isInlineAtomic() or cs.display == .inline_flow) {
                 self.addBox(widths, tree.nodes.items[id].style.white_space.wraps());
             } else {
@@ -117,7 +125,7 @@ const Lines = struct {
         for (tree.nodes.items[id].children.items) |cid| {
             const cs = &tree.nodes.items[cid].style;
             if (cs.display == .none or cs.position == .absolute or cs.position == .fixed) continue;
-            const widths = try self.outerWidths(tree, cid, depth);
+            const widths = try self.outerWidths(tree, cid, flex_sizes.filledHeight(tree, cid, container, self.height), depth);
             if (!container.flex_direction.isRow()) {
                 self.widest_word = @max(self.widest_word, widths.min_w);
                 self.widest_line = @max(self.widest_line, widths.max_w);
@@ -132,8 +140,9 @@ const Lines = struct {
         }
     }
 
-    fn outerWidths(self: *Lines, tree: *const LayoutTree, id: NodeId, depth: usize) box.LayoutError!IntrinsicWidths {
-        const outer = try content_width.outerWidths(tree, id, self.measurer, depth + 1);
+    fn outerWidths(self: *Lines, tree: *const LayoutTree, id: NodeId, given_h: ?f32, depth: usize) box.LayoutError!Widths {
+        const heights: Heights = .{ .basis = self.height orelse style_mod.indefinite, .given = given_h };
+        const outer = try content_width.outerWidths(tree, id, heights, self.measurer, depth + 1);
         return .{ .min_w = outer.min_w, .max_w = outer.max_w };
     }
 
@@ -203,7 +212,7 @@ const Lines = struct {
         if (!space.wraps) self.word += width;
     }
 
-    fn addBox(self: *Lines, widths: IntrinsicWidths, wraps: bool) void {
+    fn addBox(self: *Lines, widths: Widths, wraps: bool) void {
         self.addSpace();
         self.close();
         self.is_empty = false;

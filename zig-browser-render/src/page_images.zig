@@ -2,6 +2,7 @@ const std = @import("std");
 const media_mod = @import("media");
 const svg_mod = @import("svg");
 const html_mod = @import("html");
+const layout_mod = @import("layout");
 const page_mod = @import("page.zig");
 
 const PageContext = page_mod.PageContext;
@@ -58,17 +59,42 @@ pub fn addPicture(page: *PageContext, options: RenderOptions, picture: page_mod.
     };
 }
 
-fn sizeHint(hint: ?f32) ?u32 {
+/// Whole pixels for the size of a picture, if that is a sensible one.
+pub fn sizeHint(hint: ?f32) ?u32 {
     const px = hint orelse return null;
     return if (px >= 1 and px <= 4096) @intFromFloat(@round(px)) else null;
 }
 
-fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
-    const image = svg_mod.renderSvg(page.allocator, text, width, height, .{}) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return null,
-    };
-    return try page.addDecoded(options, image.width, image.height, image.pixels);
+/// Adds a picture of an SVG image for a box of this size, as far as that is known.
+pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
+    var doc = svg_mod.svg.parseDocument(page.allocator, text, .{}) catch |err| return orNull(err);
+    defer doc.deinit();
+    const ratio: ?f32 = if (doc.view_box) |vb| vb.width / vb.height else if (doc.natural_width) |w| (if (doc.natural_height) |h| w / h else null) else null;
+    const natural: layout_mod.Natural = .{ .w = doc.natural_width, .h = doc.natural_height, .ratio = ratio };
+    // Without room for its pixels it still takes its place.
+    var out: DecodedImage = .{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .natural = natural };
+    if (!page.mayDecode(options)) return out;
+    // An image without a size of its own is often stretched, so it gets enough pixels for that.
+    const fallback: [2]f32 = if (natural.w == null and natural.h == null) .{ 300, if (ratio) |r| 300 / r else 150 } else .{ doc.width, doc.height };
+    var size: [2]f32 = fallback;
+    if (width) |w| size = .{ @floatFromInt(w), if (ratio) |r| @as(f32, @floatFromInt(w)) / r else fallback[1] };
+    if (height) |h| {
+        size[1] = @floatFromInt(h);
+        if (width == null) if (ratio) |r| {
+            size[0] = size[1] * r;
+        };
+    }
+    const image = svg_mod.raster.render(page.allocator, &doc, pixels(size[0]), pixels(size[1]), .{}) catch |err| return orNull(err);
+    if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;
+    return out;
+}
+
+fn pixels(size: f32) u32 {
+    return @max(1, @min(2048, std.math.lossyCast(u32, @ceil(size))));
+}
+
+fn orNull(err: anyerror) RenderError!?DecodedImage {
+    return if (err == error.OutOfMemory) error.OutOfMemory else null;
 }
 
 pub fn isSvg(bytes: []const u8) bool {

@@ -395,6 +395,8 @@ pub const LayoutStyle = struct {
     /// Optional preferred aspect ratio (`width / height`, e.g. `16.0 / 9.0`).
     /// `null`, non-positive, or non-finite values are treated as `auto`.
     aspect_ratio: ?f32 = null,
+    /// `aspect-ratio: auto <ratio>`, which is for content without a ratio of its own.
+    prefers_natural_ratio: bool = false,
 
     margin: Edges = .{},
     padding: Edges = .{},
@@ -514,6 +516,16 @@ pub const LayoutStyle = struct {
 
     pub fn isQueryContainer(self: LayoutStyle) bool {
         return self.container_type != .normal;
+    }
+
+    /// Whether a box with a ratio grows to the height of its content (css-sizing-4, 5.1.2).
+    pub fn keepsContentHeight(self: *const LayoutStyle) bool {
+        return self.min_height == .auto and !self.overflow_y.clips() and self.container_type != .size;
+    }
+
+    /// The same for its width, if that comes from the height.
+    pub fn keepsContentWidth(self: *const LayoutStyle) bool {
+        return self.min_width == .auto and !self.overflow_x.clips() and self.container_type == .normal;
     }
 
     pub fn establishesFixedContainingBlock(self: LayoutStyle) bool {

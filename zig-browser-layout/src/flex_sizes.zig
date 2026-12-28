@@ -4,6 +4,7 @@ const std = @import("std");
 const box = @import("box.zig");
 const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
+const replaced_size = @import("replaced_size.zig");
 const sizing = @import("sizing.zig");
 const style_mod = @import("style.zig");
 const text_measure = @import("text_measure.zig");
@@ -52,7 +53,7 @@ pub const Item = struct {
         const n = &tree.nodes.items[id];
         const s = &n.style;
         const all: [4]f32 = .{ s.margin.top, s.margin.right, s.margin.bottom, s.margin.left };
-        const auto = edges.autoMargins(s.*);
+        const auto = edges.autoMargins(s);
         const horiz = s.padding.horiz() + s.border.horiz();
         const vert = s.padding.vert() + s.border.vert();
         const is_row = container.flex_direction.isRow();
@@ -104,12 +105,16 @@ pub const Item = struct {
         return @max(self.min, @min(self.max, size));
     }
 
-    /// Sets the size to start from and its limits in a row. `cross` is the height of the content
-    /// box if it is known already.
-    pub fn sizeInRow(self: *Item, tree: *const LayoutTree, content_w: f32, cross: ?f32, measurer: TextMeasurer, depth: usize) box.LayoutError!void {
+    /// Sets the size to start from and its limits in a row. `heights` is what
+    /// is known of its height already.
+    pub fn sizeInRow(self: *Item, tree: *const LayoutTree, content_w: f32, heights: content_width.Heights, measurer: TextMeasurer, depth: usize) box.LayoutError!void {
         const s = &tree.nodes.items[self.id].style;
-        const widths = try content_width.contentWidths(tree, self.id, cross, measurer, depth);
+        const n = &tree.nodes.items[self.id];
         const available = @max(0, content_w - self.mainExtra());
+        const widths: content_width.Widths = if (n.kind == .image) blk: {
+            const w = replaced_size.automaticWidth(s, n.natural, heights.own(s), available, heights.basis);
+            break :blk .{ .min_w = w, .max_w = w };
+        } else try content_width.contentWidths(tree, self.id, heights, measurer, depth);
         const specified = inner(s, s.width, content_w, available, widths, self.main_edges);
         const content = @max(widths.min_w, widths.max_w);
         self.base = if (s.flex_basis == .auto)
@@ -124,11 +129,15 @@ pub const Item = struct {
     }
 
     /// The same in a column, once the item was laid out with its width.
-    pub fn sizeInColumn(self: *Item, tree: *const LayoutTree, content_h: f32) void {
+    pub fn sizeInColumn(self: *Item, tree: *const LayoutTree, content_w: f32, content_h: f32) void {
         const n = &tree.nodes.items[self.id];
         const s = &n.style;
-        const from_width = n.kind == .image or s.effectiveAspectRatio() != null;
-        const content = if (from_width) n.geom.content.h else n.content_height;
+        const content = if (n.kind != .image)
+            (if (s.effectiveAspectRatio() != null) n.geom.content.h else n.content_height)
+        else if (self.stretches(s.width))
+            n.natural.heightAt(s, n.geom.content.w)
+        else
+            replaced_size.automaticHeight(s, n.natural, content_w);
         const widths: content_width.Widths = .{ .min_w = content, .max_w = content };
         const specified = inner(s, s.height, content_h, content, widths, self.main_edges);
         self.base = (if (s.flex_basis == .auto) specified else inner(s, s.flex_basis, content_h, content, widths, self.main_edges)) orelse content;
@@ -139,6 +148,18 @@ pub const Item = struct {
             if (s.min_height == .auto and !s.overflow_y.isScrollContainer()) @min(@min(specified orelse least, least), self.max) else 0;
     }
 };
+
+/// The height of the content box of an item that fills the only line of a row, which is as high as
+/// the container.
+pub fn filledHeight(tree: *const LayoutTree, id: NodeId, container: *const LayoutStyle, container_h: ?f32) ?f32 {
+    const h = container_h orelse return null;
+    const s = &tree.nodes.items[id].style;
+    const auto = edges.autoMargins(s);
+    if (!container.flex_direction.isRow() or container.flex_wrap != .nowrap) return null;
+    if (s.effectiveAlign(container.align_items) != .stretch or s.height != .auto or auto[0] or auto[2]) return null;
+    const extra = s.padding.vert() + s.border.vert();
+    return sizing.clampAxis(h - s.margin.vert() - extra, s.min_height, s.max_height, h, s.box_sizing, extra);
+}
 
 /// Which side each entry of `Item.margins` is on: top, right, bottom or left, counted from 0.
 fn sides(container: *const LayoutStyle) [4]u2 {

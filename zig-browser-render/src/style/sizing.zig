@@ -23,7 +23,7 @@ pub fn map(m: *StyleMap) Allocator.Error!void {
     out.max_width = try lengthOf(m, "max-width");
     out.min_height = try lengthOf(m, "min-height");
     out.max_height = try lengthOf(m, "max-height");
-    if (cs.get("aspect-ratio")) |raw| out.aspect_ratio = parseRatio(raw);
+    if (cs.get("aspect-ratio")) |raw| parseRatio(raw, out);
 
     var edges: layout_mod.RelativeEdges = .{};
     var relative = false;
@@ -41,12 +41,18 @@ pub fn map(m: *StyleMap) Allocator.Error!void {
     }
 }
 
-fn parseRatio(raw: []const u8) ?f32 {
+fn parseRatio(raw: []const u8, out: *layout_mod.LayoutStyle) void {
     var s = css_mod.parser.trimCss(raw);
-    if (std.ascii.startsWithIgnoreCase(s, "auto")) s = css_mod.parser.trimCss(s["auto".len..]);
+    if (std.ascii.startsWithIgnoreCase(s, "auto")) {
+        out.prefers_natural_ratio = true;
+        s = css_mod.parser.trimCss(s["auto".len..]);
+    } else if (std.ascii.endsWithIgnoreCase(s, "auto")) {
+        out.prefers_natural_ratio = true;
+        s = css_mod.parser.trimCss(s[0 .. s.len - "auto".len]);
+    }
     const slash = std.mem.findScalar(u8, s, '/') orelse s.len;
-    const w = std.fmt.parseFloat(f32, css_mod.parser.trimCss(s[0..slash])) catch return null;
-    const h = if (slash == s.len) 1 else std.fmt.parseFloat(f32, css_mod.parser.trimCss(s[slash + 1 ..])) catch return null;
+    const w = std.fmt.parseFloat(f32, css_mod.parser.trimCss(s[0..slash])) catch return;
+    const h = if (slash == s.len) 1 else std.fmt.parseFloat(f32, css_mod.parser.trimCss(s[slash + 1 ..])) catch return;
     const ratio = w / h;
-    return if (std.math.isFinite(ratio) and ratio > 0) ratio else null;
+    if (std.math.isFinite(ratio) and ratio > 0) out.aspect_ratio = ratio;
 }

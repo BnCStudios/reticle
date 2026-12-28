@@ -328,6 +328,9 @@ pub const Document = struct {
     gradients: std.StringHashMapUnmanaged(Gradient) = .{},
     width: f32,
     height: f32,
+    /// What the root says of its size, if that does not depend on where the image is shown.
+    natural_width: ?f32,
+    natural_height: ?f32,
     view_box: ?ViewBox,
     preserve_aspect_ratio: PreserveAspectRatio,
     limits: Limits,
@@ -389,17 +392,17 @@ pub fn parseDocument(allocator: std.mem.Allocator, source: []const u8, limits: L
 
     var width: f32 = if (view_box) |vb| vb.width else 100.0;
     var height: f32 = if (view_box) |vb| vb.height else 100.0;
-    if (root_node.getAttr("width")) |ws| {
-        if (parseLength(ws)) |w| {
-            if (!std.math.isFinite(w) or w <= 0) return error.DimensionLimitExceeded;
-            width = w;
-        }
+    const natural_width = try rootLength(root_node.getAttr("width"));
+    const natural_height = try rootLength(root_node.getAttr("height"));
+    if (natural_width) |w| {
+        width = w;
+        if (view_box) |vb| height = w * (vb.height / vb.width);
     }
-    if (root_node.getAttr("height")) |hs| {
-        if (parseLength(hs)) |h| {
-            if (!std.math.isFinite(h) or h <= 0) return error.DimensionLimitExceeded;
-            height = h;
-        }
+    if (natural_height) |h| {
+        height = h;
+        if (natural_width == null) if (view_box) |vb| {
+            width = h * (vb.width / vb.height);
+        };
     }
     if (width > @as(f32, @floatFromInt(limits.max_width)) or
         height > @as(f32, @floatFromInt(limits.max_height)))
@@ -432,6 +435,8 @@ pub fn parseDocument(allocator: std.mem.Allocator, source: []const u8, limits: L
         .gradients = gradients,
         .width = width,
         .height = height,
+        .natural_width = natural_width,
+        .natural_height = natural_height,
         .view_box = view_box,
         .preserve_aspect_ratio = par,
         .limits = limits,
@@ -601,6 +606,13 @@ pub fn parseViewBox(raw: []const u8) ?ViewBox {
     const w = path.readFloat(raw, &i) orelse return null;
     const h = path.readFloat(raw, &i) orelse return null;
     return .{ .x = x, .y = y, .width = w, .height = h };
+}
+
+fn rootLength(raw: ?[]const u8) SvgError!?f32 {
+    const s = trimWs(raw orelse return null);
+    if (std.mem.endsWith(u8, s, "%")) return null;
+    const v = parseLength(s) orelse return null;
+    return if (std.math.isFinite(v) and v > 0) v else error.DimensionLimitExceeded;
 }
 
 pub fn parseLength(raw: []const u8) ?f32 {

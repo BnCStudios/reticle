@@ -1,311 +1,211 @@
+//! The widths of the columns of a table.
+
 const std = @import("std");
 const box = @import("box.zig");
-const style_mod = @import("style.zig");
-const tree_mod = @import("tree.zig");
-const text_measure = @import("text_measure.zig");
+const content_width = @import("content_width.zig");
 const intrinsic_width = @import("intrinsic_width.zig");
+const sizing = @import("sizing.zig");
+const style_mod = @import("style.zig");
+const table_cells = @import("table_cells.zig");
+const table_rows = @import("table_rows.zig");
+const text_measure = @import("text_measure.zig");
+const tree_mod = @import("tree.zig");
 
-const NodeId = box.NodeId;
-const LayoutTree = tree_mod.LayoutTree;
-const TextMeasurer = text_measure.TextMeasurer;
+const Allocator = std.mem.Allocator;
+const Cells = table_cells.Cells;
 const LayoutError = box.LayoutError;
-const measureNodeIntrinsicWidths = intrinsic_width.measureNodeIntrinsicWidths;
+const LayoutTree = tree_mod.LayoutTree;
+const NodeId = box.NodeId;
+const TextMeasurer = text_measure.TextMeasurer;
+const Widths = content_width.Widths;
 
-pub const ActiveSpan = struct {
-    col_start: usize,
-    col_end: usize,
-    row_end: usize,
-};
-
-pub const PlacedCell = struct {
-    node_id: NodeId,
-    row: usize,
-    col: usize,
-    row_span: usize,
-    col_span: usize,
-    natural_border_h: f32 = 0,
-};
-
-pub const IntrinsicWidths = struct {
-    min_w: f32 = 0,
-    max_w: f32 = 0,
-};
-
-fn cellSpecifiedBorderWidth(style: style_mod.LayoutStyle, basis: f32) ?f32 {
+fn cellSpecifiedBorderWidth(style: *const style_mod.LayoutStyle, basis: f32) ?f32 {
     const raw = style.width.resolve(basis) orelse return null;
     if (style.box_sizing == .border_box) return raw;
     return raw + style.padding.horiz() + style.border.horiz();
 }
 
-pub fn computeFixedColumnWidths(
-    tree: *const LayoutTree,
-    placed: []const PlacedCell,
-    num_cols: usize,
-    avail_cols_w: f32,
-    h_space: f32,
-    col_widths: []f32,
-) void {
-    // CSS 2.1 §17.5.2.1: Only the first row determines column widths in fixed layout.
-    for (placed) |cell| {
-        if (cell.row != 0) continue;
-        const cs = tree.nodes.items[cell.node_id].style;
-        if (cellSpecifiedBorderWidth(cs, avail_cols_w)) |bw| {
-            if (cell.col_span == 1) {
-                col_widths[cell.col] = bw;
-            } else {
-                const span_space = h_space * @as(f32, @floatFromInt(cell.col_span - 1));
-                const per = @max(0.0, bw - span_space) / @as(f32, @floatFromInt(cell.col_span));
-                for (cell.col..cell.col + cell.col_span) |c| {
-                    if (col_widths[c] == 0) col_widths[c] = per;
-                }
-            }
-        }
+/// The columns of a table with `table-layout: fixed`, which only the first row decides (CSS 2.1
+/// 17.5.2.1). `widths` starts as zeros.
+pub fn computeFixedColumnWidths(tree: *const LayoutTree, cells: *const Cells, avail_cols_w: f32, h_space: f32, widths: []f32) void {
+    for (cells.cells) |*cell| {
+        if (cell.row != 0) break;
+        const width = cellSpecifiedBorderWidth(&tree.nodes.items[cell.node_id].style, avail_cols_w) orelse continue;
+        const span = widths[cell.col..][0..cell.col_span];
+        const each = @max(0.0, width - h_space * table_cells.gaps(cell.col_span)) / @as(f32, @floatFromInt(span.len));
+        for (span) |*w| if (w.* == 0) {
+            w.* = each;
+        };
     }
 
     var fixed_sum: f32 = 0;
     var auto_count: usize = 0;
-    for (0..num_cols) |c| {
-        if (col_widths[c] > 0) {
-            fixed_sum += col_widths[c];
-        } else {
-            auto_count += 1;
-        }
+    for (widths) |w| {
+        fixed_sum += w;
+        if (w == 0) auto_count += 1;
     }
-
-    if (auto_count > 0) {
-        const rem = @max(0.0, avail_cols_w - fixed_sum);
-        const share = rem / @as(f32, @floatFromInt(auto_count));
-        for (0..num_cols) |c| {
-            if (col_widths[c] == 0) col_widths[c] = share;
-        }
-    } else if (fixed_sum < avail_cols_w and num_cols > 0) {
-        const extra = (avail_cols_w - fixed_sum) / @as(f32, @floatFromInt(num_cols));
-        for (0..num_cols) |c| {
-            col_widths[c] += extra;
-        }
-    }
+    const rest = @max(0.0, avail_cols_w - fixed_sum);
+    const share = rest / @as(f32, @floatFromInt(if (auto_count > 0) auto_count else @max(1, widths.len)));
+    for (widths) |*w| if (auto_count == 0 or w.* == 0) {
+        w.* += share;
+    };
+    wholeUnits(widths, @max(fixed_sum, avail_cols_w));
 }
 
-/// The columns of a table with `table-layout: auto`.
+/// The columns of a table with `table-layout: auto` (CSS Tables 3, 3.8 and 3.9).
 pub const AutoColumns = struct {
-    /// Three lists of one number for each column, in one allocation.
-    numbers: []f32,
+    /// By column.
+    min: []f32,
+    max: []f32,
+    /// Whether some cell of only this column has a width in its style.
+    is_fixed: []bool,
     min_sum: f32 = 0,
     max_sum: f32 = 0,
 
     /// Measures the columns. Percentages of the cells refer to `avail_cols_w`.
-    pub fn init(
-        tree: *const LayoutTree,
-        placed: []const PlacedCell,
-        num_cols: usize,
-        avail_cols_w: f32,
-        h_space: f32,
-        measurer: TextMeasurer,
-        depth: usize,
-    ) LayoutError!AutoColumns {
-        var self: AutoColumns = .{ .numbers = try tree.allocator.alloc(f32, num_cols * 3) };
-        @memset(self.numbers, 0);
-        const col_min = self.numbers[0..num_cols];
-        const col_max = self.numbers[num_cols..][0..num_cols];
-        const col_explicit = self.numbers[num_cols * 2 ..];
+    pub fn init(arena: Allocator, tree: *const LayoutTree, cells: *const Cells, avail_cols_w: f32, h_space: f32, measurer: TextMeasurer, depth: usize) LayoutError!AutoColumns {
+        const self: AutoColumns = .{
+            .min = try arena.alloc(f32, cells.columns),
+            .max = try arena.alloc(f32, cells.columns),
+            .is_fixed = try arena.alloc(bool, cells.columns),
+        };
+        @memset(self.min, 0);
+        @memset(self.max, 0);
+        @memset(self.is_fixed, false);
 
-        // Pass 1: single-column cells.
-        var max_cspan: usize = 1;
-        for (placed) |cell| {
-            max_cspan = @max(max_cspan, cell.col_span);
+        for (cells.cells) |*cell| {
             if (cell.col_span != 1) continue;
-            const cs = tree.nodes.items[cell.node_id].style;
-            const iw = try measureNodeIntrinsicWidths(tree, cell.node_id, measurer, depth);
-            const pb_h = cs.padding.horiz() + cs.border.horiz();
-            const cell_min = iw.min_w + pb_h;
-            var cell_max = iw.max_w + pb_h;
-
-            if (cellSpecifiedBorderWidth(cs, avail_cols_w)) |spec_w| {
-                col_explicit[cell.col] = @max(col_explicit[cell.col], spec_w);
-                cell_max = @max(cell_max, spec_w);
-            }
-            col_min[cell.col] = @max(col_min[cell.col], cell_min);
-            col_max[cell.col] = @max(col_max[cell.col], @max(cell_min, cell_max));
+            const needed = try widthsOf(tree, cell.node_id, avail_cols_w, measurer, depth);
+            if (needed.is_fixed) self.is_fixed[cell.col] = true;
+            self.min[cell.col] = @max(self.min[cell.col], needed.min);
+            self.max[cell.col] = @max(self.max[cell.col], needed.max);
         }
 
-        // Pass 2: multi-column cells in ascending span order.
-        if (max_cspan > 1) {
-            var span_len: usize = 2;
-            while (span_len <= max_cspan) : (span_len += 1) {
-                for (placed) |cell| {
-                    if (cell.col_span != span_len) continue;
-                    const cs = tree.nodes.items[cell.node_id].style;
-                    const iw = try measureNodeIntrinsicWidths(tree, cell.node_id, measurer, depth);
-                    const pb_h = cs.padding.horiz() + cs.border.horiz();
-                    const span_space = h_space * @as(f32, @floatFromInt(cell.col_span - 1));
-                    const req_min = @max(0.0, iw.min_w + pb_h - span_space);
-                    var req_max = @max(0.0, iw.max_w + pb_h - span_space);
-                    if (cellSpecifiedBorderWidth(cs, avail_cols_w)) |spec_w| {
-                        req_max = @max(req_max, @max(0.0, spec_w - span_space));
-                    }
-
-                    var sum_min: f32 = 0;
-                    var sum_max: f32 = 0;
-                    for (cell.col..cell.col + cell.col_span) |c| {
-                        sum_min += col_min[c];
-                        sum_max += col_max[c];
-                    }
-                    if (req_min > sum_min) {
-                        const add = (req_min - sum_min) / @as(f32, @floatFromInt(cell.col_span));
-                        for (cell.col..cell.col + cell.col_span) |c| {
-                            col_min[c] += add;
-                            col_max[c] = @max(col_max[c], col_min[c]);
-                        }
-                    }
-                    if (req_max > sum_max) {
-                        const add = (req_max - sum_max) / @as(f32, @floatFromInt(cell.col_span));
-                        for (cell.col..cell.col + cell.col_span) |c| {
-                            col_max[c] += add;
-                        }
-                    }
-                }
+        const new_min = try arena.alloc(f32, cells.columns);
+        const new_max = try arena.alloc(f32, cells.columns);
+        for (try table_cells.spanning(arena, cells.cells, "col_span")) |i| {
+            const cell = &cells.cells[i];
+            // Each column is looked at several times.
+            if (!tree.takeSpanSteps(8 * @as(u64, cell.col_span))) break;
+            const needed = try widthsOf(tree, cell.node_id, avail_cols_w, measurer, depth);
+            const space = h_space * table_cells.gaps(cell.col_span);
+            self.share(needed.min - space, cell.col, new_min[cell.col..][0..cell.col_span]);
+            self.share(needed.max - space, cell.col, new_max[cell.col..][0..cell.col_span]);
+            for (cell.col..cell.col + cell.col_span) |c| {
+                self.min[c] = @max(self.min[c], new_min[c]);
+                self.max[c] = @max(self.max[c], self.min[c], new_max[c]);
             }
         }
 
-        for (col_min, col_max) |min, *max| {
-            max.* = @max(max.*, min);
-            self.min_sum += min;
-            self.max_sum += max.*;
+        var out = self;
+        for (self.min, self.max) |min, max| {
+            out.min_sum += min;
+            out.max_sum += max;
         }
-        return self;
+        return out;
     }
 
-    pub fn deinit(self: *AutoColumns, allocator: std.mem.Allocator) void {
-        allocator.free(self.numbers);
-        self.* = undefined;
+    /// Shares `width` between all columns.
+    pub fn distribute(self: *const AutoColumns, width: f32, out: []f32) void {
+        self.share(width, 0, out);
     }
 
-    /// Shares `avail_cols_w` between the columns.
-    pub fn distribute(self: *const AutoColumns, avail_cols_w: f32, col_widths: []f32) void {
-        const num_cols = col_widths.len;
-        const col_min = self.numbers[0..num_cols];
-        const col_max = self.numbers[num_cols..][0..num_cols];
-        const col_explicit = self.numbers[num_cols * 2 ..];
-        const sum_min = self.min_sum;
-        const sum_max = self.max_sum;
-
-        if (sum_max <= avail_cols_w) {
-            for (0..num_cols) |c| {
-                col_widths[c] = col_max[c];
-            }
-            const extra = avail_cols_w - sum_max;
-            if (extra > 0) {
-                var auto_cols: usize = 0;
-                var auto_max_sum: f32 = 0;
-                for (0..num_cols) |c| {
-                    if (col_explicit[c] == 0) {
-                        auto_cols += 1;
-                        auto_max_sum += col_max[c];
-                    }
-                }
-                if (auto_cols > 0) {
-                    if (auto_max_sum > 0) {
-                        for (0..num_cols) |c| {
-                            if (col_explicit[c] == 0) {
-                                col_widths[c] += extra * (col_max[c] / auto_max_sum);
-                            }
-                        }
-                    } else {
-                        const share = extra / @as(f32, @floatFromInt(auto_cols));
-                        for (0..num_cols) |c| {
-                            if (col_explicit[c] == 0) col_widths[c] += share;
-                        }
-                    }
-                } else {
-                    const share = extra / @as(f32, @floatFromInt(num_cols));
-                    for (0..num_cols) |c| {
-                        col_widths[c] += share;
-                    }
-                }
-            }
-        } else if (sum_min >= avail_cols_w) {
-            for (0..num_cols) |c| {
-                col_widths[c] = col_min[c];
-            }
-        } else {
-            const denom = sum_max - sum_min;
-            const t = if (denom > 0) (avail_cols_w - sum_min) / denom else 0.0;
-            for (0..num_cols) |c| {
-                col_widths[c] = col_min[c] + (col_max[c] - col_min[c]) * t;
-            }
+    /// Shares `width` between the columns from `first` on that `out` is for. None gets less than it needs.
+    fn share(self: *const AutoColumns, width: f32, first: usize, out: []f32) void {
+        const min = self.min[first..][0..out.len];
+        const max = self.max[first..][0..out.len];
+        const is_fixed = self.is_fixed[first..][0..out.len];
+        var min_sum: f32 = 0;
+        var max_sum: f32 = 0;
+        for (min, max) |least, most| {
+            min_sum += least;
+            max_sum += most;
         }
+        if (width <= min_sum) return @memcpy(out, min);
+        if (width < max_sum) {
+            const part = (width - min_sum) / (max_sum - min_sum);
+            for (out, min, max) |*w, least, most| w.* = least + (most - least) * part;
+            return wholeUnits(out, width);
+        }
+
+        // The columns without a width of their own share the rest by the width that they have.
+        var auto_count: usize = 0;
+        var auto_sum: f32 = 0;
+        for (max, is_fixed) |most, fixed| {
+            if (fixed) continue;
+            auto_count += 1;
+            auto_sum += most;
+        }
+        const all = auto_count == 0;
+        const sum = if (all) max_sum else auto_sum;
+        const sharers: f32 = @floatFromInt(@max(1, if (all) out.len else auto_count));
+        const rest = width - max_sum;
+        for (out, max, is_fixed) |*w, most, fixed| {
+            w.* = most;
+            if (fixed and !all) continue;
+            w.* += if (sum > 0) rest * (most / sum) else rest / sharers;
+        }
+        wholeUnits(out, width);
     }
 };
 
-/// The widths that the content box of a table can have, without its captions. Cells that span rows
-/// count as cells of their first one.
-pub fn measureTable(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) LayoutError!IntrinsicWidths {
-    var columns: SpannedColumns = .{};
-    try columns.addRows(tree, id, measurer, depth);
-    var out: IntrinsicWidths = .{};
-    for (columns.min[0..columns.count], columns.max[0..columns.count]) |min, max| {
-        out.min_w += min;
-        out.max_w += @max(min, max);
+/// Leaves out what is less than a 64th of a pixel. The last column that got such a part has all of these.
+fn wholeUnits(widths: []f32, sum: f32) void {
+    var last: ?usize = null;
+    var before: f32 = 0;
+    for (widths, 0..) |*w, i| {
+        const whole = style_mod.snap(w.*);
+        if (whole != w.*) last = i;
+        w.* = whole;
+        before += whole;
     }
-    const s = tree.nodes.items[id].style;
-    if (columns.count > 0 and s.border_collapse == .separate) {
-        const space = @max(0, s.border_spacing_x) * @as(f32, @floatFromInt(columns.count + 1));
-        out.min_w += space;
-        out.max_w += space;
-    }
+    if (last) |i| widths[i] += style_mod.snap(@max(0, sum - before));
+}
+
+fn widthsOf(tree: *const LayoutTree, id: NodeId, basis: f32, measurer: TextMeasurer, depth: usize) LayoutError!struct { min: f32, max: f32, is_fixed: bool } {
+    const s = &tree.nodes.items[id].style;
+    const inner = try intrinsic_width.measure(tree, id, .{}, measurer, depth + 1);
+    const own = s.padding.horiz() + s.border.horiz();
+    const specified = cellSpecifiedBorderWidth(s, basis);
+    const min = inner.min_w + own;
+    return .{ .min = min, .max = @max(min, specified orelse inner.max_w + own), .is_fixed = specified != null };
+}
+
+/// The least width of a table that its captions leave it.
+pub fn captionsWidth(tree: *const LayoutTree, rows: *const table_rows.Rows, measurer: TextMeasurer, depth: usize) LayoutError!f32 {
+    var out: f32 = 0;
+    for ([2][]const NodeId{ rows.top_captions, rows.bottom_captions }) |captions| for (captions) |id| {
+        out = @max(out, (try content_width.outerWidths(tree, id, .{}, measurer, depth + 1)).min_w);
+    };
     return out;
 }
 
-const SpannedColumns = struct {
-    min: [box.max_table_cols]f32 = @splat(0),
-    max: [box.max_table_cols]f32 = @splat(0),
-    count: usize = 0,
+/// The widths that the content box of a table can have.
+pub fn measureTable(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) LayoutError!Widths {
+    var arena: std.heap.ArenaAllocator = .init(tree.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rows = try table_rows.collect(a, tree, id);
+    const cells = try table_cells.place(a, tree, &rows, false);
+    const least = try captionsWidth(tree, &rows, measurer, depth);
+    if (cells.columns == 0) return .{ .min_w = least, .max_w = least };
+    const space = Space.of(&tree.nodes.items[id].style);
+    const columns = try AutoColumns.init(a, tree, &cells, style_mod.indefinite, space.between_x, measurer, depth + 1);
+    const gaps = 2 * space.around_x + space.between_x * table_cells.gaps(cells.columns);
+    return .{ .min_w = @max(least, columns.min_sum + gaps), .max_w = @max(least, columns.max_sum + gaps) };
+}
 
-    fn addRows(self: *SpannedColumns, tree: *const LayoutTree, parent: NodeId, measurer: TextMeasurer, depth: usize) LayoutError!void {
-        const children = tree.nodes.items[parent].children.items;
-        const in_table = tree.nodes.items[parent].style.display == .table;
-        // Where a row without an element of its own starts.
-        var loose: ?usize = null;
-        for (children, 0..) |id, i| {
-            const display = tree.nodes.items[id].style.display;
-            switch (display) {
-                .table_header_group, .table_row_group, .table_footer_group, .table_row, .table_caption => {
-                    if (loose) |start| try self.addRow(tree, children[start..i], measurer, depth);
-                    loose = null;
-                    if (display == .table_row)
-                        try self.addRow(tree, tree.nodes.items[id].children.items, measurer, depth)
-                    else if (in_table and display != .table_caption)
-                        try self.addRows(tree, id, measurer, depth);
-                },
-                else => if (in_table and loose == null) {
-                    loose = i;
-                },
-            }
-        }
-        if (loose) |start| try self.addRow(tree, children[start..], measurer, depth);
-    }
+/// The space between the cells of a table and around all of them.
+pub const Space = struct {
+    between_x: f32 = 0,
+    between_y: f32 = 0,
+    around_x: f32 = 0,
+    around_y: f32 = 0,
 
-    fn addRow(self: *SpannedColumns, tree: *const LayoutTree, cells: []const NodeId, measurer: TextMeasurer, depth: usize) LayoutError!void {
-        var col: usize = 0;
-        for (cells) |id| {
-            const s = tree.nodes.items[id].style;
-            if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
-            const span: usize = @max(1, s.colspan);
-            if (col + span > box.max_table_cols) return;
-            const inner = try measureNodeIntrinsicWidths(tree, id, measurer, depth + 1);
-            const extra = s.padding.horiz() + s.border.horiz();
-            raise(self.min[col..][0..span], inner.min_w + extra);
-            raise(self.max[col..][0..span], @max(inner.min_w + extra, cellSpecifiedBorderWidth(s, style_mod.indefinite) orelse inner.max_w + extra));
-            col += span;
-            self.count = @max(self.count, col);
-        }
-    }
-
-    fn raise(columns: []f32, needed: f32) void {
-        var sum: f32 = 0;
-        for (columns) |c| sum += c;
-        if (needed <= sum) return;
-        const share = (needed - sum) / @as(f32, @floatFromInt(columns.len));
-        for (columns) |*c| c.* += share;
+    pub fn of(s: *const style_mod.LayoutStyle) Space {
+        if (s.border_collapse != .separate) return .{};
+        const x = sizing.sanitizeNonNeg(s.border_spacing_x);
+        const y = sizing.sanitizeNonNeg(s.border_spacing_y);
+        return .{ .between_x = x, .between_y = y, .around_x = x, .around_y = y };
     }
 };
