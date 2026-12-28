@@ -142,7 +142,7 @@ fn scrollingElement(it: *Call) !Value {
     if (it.id != doc.root) return .null_val;
     if (!isQuirky(doc)) return try it.wrap(doc.html_id);
     const body = doc.body_id;
-    if (body == none) return .null_val;
+    if (body == none or !std.mem.eql(u8, doc.get(body).?.tag, "body")) return .null_val;
     // A body that scrolls by itself is not what scrolls the document.
     const page = try box_metrics.pageOf(it.bridge) orelse return try it.wrap(body);
     const box = page.boxes.get(body) orelse return try it.wrap(body);

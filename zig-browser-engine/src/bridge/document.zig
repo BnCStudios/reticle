@@ -118,7 +118,7 @@ fn characterSet(it: *Call) !Value {
 }
 
 fn contentType(it: *Call) !Value {
-    return try it.shared(it.dom().typeOf(it.id).mime());
+    return try it.shared(dom_runtime_mod.documents.mimeOf(it.dom(), it.id));
 }
 
 fn doctypeId(it: *Call) NodeId {

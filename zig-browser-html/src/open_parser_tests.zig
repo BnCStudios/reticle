@@ -9,6 +9,7 @@ const pages = [_][]const u8{
     "<table>stray<tr><td>1<td>2</table><b>1<p>2</b>3</p><select><option>a<option>b</select>",
     "<style>a > b { content: '</sty' }</style><textarea>\n&lt;</text</textarea><svg><g/><title>t</title></svg>",
     "<template><i>in</i></template><div><template shadowrootmode=open><slot></slot></template>light</div><plaintext>a<b>c",
+    "<title>a</title><frameset cols=1,1><frame><frameset><frame></frameset></frameset><noframes>b</noframes><p>c",
 };
 
 fn expectSame(expected: *const html.Document, actual: *const html.Document) !void {

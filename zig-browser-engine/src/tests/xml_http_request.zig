@@ -126,6 +126,100 @@ test "an answer becomes what the page asked for" {
     }
 }
 
+test "an answer of XML becomes a document, or nothing when it is not well-formed" {
+    var network: Network = .{};
+    defer network.deinit();
+    var engine = try open(&network);
+    defer engine.deinit();
+    _ = try engine.evalJs("const told = (d) => d ? [d.constructor.name, d.contentType, d.URL, d.readyState, d.compatMode, d.defaultView, d.baseURI === d.URL, d.documentElement.textContent].join() : String(d); 1");
+    const start = "XMLDocument,";
+    const end = ",https://site.example/a,complete,CSS1Compat,,true,";
+    // The answers of Chrome 158: Content-Type, `overrideMimeType`, the text and what comes of it.
+    for ([_]struct { []const u8, []const u8, []const u8, []const u8 }{
+        .{ "application/xml", "", "<a>\xc3\xa4</a>", start ++ "application/xml" ++ end ++ "ä" },
+        .{ "text/xml", "", "<a>1</a>", start ++ "text/xml" ++ end ++ "1" },
+        .{ "application/xhtml+xml", "", "<a>1</a>", start ++ "application/xhtml+xml" ++ end ++ "1" },
+        .{ "image/svg+xml", "", "<a>1</a>", start ++ "image/svg+xml" ++ end ++ "1" },
+        .{ "application/foo+xml;charset=utf-8", "", "<a>1</a>", start ++ "application/foo+xml" ++ end ++ "1" },
+        .{ "", "", "<a>1</a>", start ++ "text/xml" ++ end ++ "1" },
+        .{ "bogus", "", "<a>1</a>", start ++ "text/xml" ++ end ++ "1" },
+        .{ "text/xsl", "", "<a>1</a>", "null" },
+        .{ "text/plain", "", "<a>1</a>", "null" },
+        .{ "text/plain", "text/xml", "<a>1</a>", start ++ "text/xml" ++ end ++ "1" },
+        .{ "text/html", "application/xhtml+xml", "<a>1</a>", start ++ "application/xhtml+xml" ++ end ++ "1" },
+        .{ "application/xml", "text/plain", "<a>1</a>", "null" },
+        .{ "application/xml", "nonsense", "<a>1</a>", "null" },
+        .{ "application/xml", "", "", "null" },
+        .{ "application/xml", "", "<a>", "null" },
+        .{ "application/xml", "", "<a>&undefined;</a>", "null" },
+        .{ "application/xml", "", " <?xml version=\"1.0\"?><a/>", "null" },
+        .{ "application/xml", "", "\xef\xbb\xbf<a>1</a>", start ++ "application/xml" ++ end ++ "1" },
+        .{ "application/xml", "", "<a>\xff\xfe</a>", start ++ "application/xml" ++ end ++ "\u{fffd}\u{fffd}" },
+        .{ "application/xml", "", "\xff\xfe<\x00a\x00>\x00\xe9\x00<\x00/\x00a\x00>\x00", start ++ "application/xml" ++ end ++ "é" },
+        .{ "application/xml", "", "<?xml version=\"1.0\" encoding=\"windows-1252\"?><a>\xe4</a>", start ++ "application/xml" ++ end ++ "ä" },
+        .{ "application/xml", "", "<?xml version=\"1.0\" encoding=\"nonsense\"?><a>1</a>", start ++ "application/xml" ++ end ++ "1" },
+        .{ "application/xml;charset=windows-1252", "", "<?xml version=\"1.0\" encoding=\"utf-8\"?><a>\xc3\xa4</a>", start ++ "application/xml" ++ end ++ "Ã¤" },
+        .{ "text/plain", "text/xml;charset=windows-1252", "<a>\xe4</a>", start ++ "text/xml" ++ end ++ "ä" },
+    }) |case| for ([_][]const u8{ "", "document" }) |kind| {
+        errdefer std.debug.print("'{s}' {s} {s} {s}\n", .{ kind, case[0], case[1], case[2] });
+        const script = try std.fmt.allocPrint(testing.allocator, "var x = ask('GET', '/a', null, (x) => {{ x.responseType = '{s}'; if ('{s}') x.overrideMimeType('{s}') }})", .{ kind, case[1], case[1] });
+        defer testing.allocator.free(script);
+        _ = try engine.evalJs(script);
+        const headers = [_]H{.{ .name = "Content-Type", .value = case[0] }};
+        try network.answer(&engine, .{ .status = 200, .headers = if (case[0].len == 0) &.{} else &headers, .body = case[2] });
+        try expectJs(&engine, "told(x.responseXML)", case[3]);
+        try expectJs(&engine, "String(x.responseXML === x.responseXML && (x.responseType === '' || x.response === x.responseXML))", "true");
+    };
+}
+
+test "the document in an answer has the address with its fragment" {
+    var network: Network = .{};
+    defer network.deinit();
+    var engine = try open(&network);
+    defer engine.deinit();
+    for ([_][]const u8{ "text/html", "text/xml" }) |kind| {
+        _ = try engine.evalJs("var x = ask('GET', '/a#b', null, (x) => { x.responseType = 'document' })");
+        try network.answer(&engine, .{ .status = 200, .headers = &[_]H{.{ .name = "Content-Type", .value = kind }}, .body = "<a>1</a>" });
+        try expectJs(&engine, "[x.responseURL, x.response.URL].join()", "https://site.example/a,https://site.example/a#b");
+    }
+}
+
+test "nothing in an answer of XML runs or is loaded, and script pays for it" {
+    var limits: engine_mod.EngineLimits = .{};
+    limits.js.max_instructions = 300_000;
+    var network: Network = .{};
+    defer network.deinit();
+    var engine = try network.openWith(testing.allocator, limits);
+    defer engine.deinit();
+    _ = try engine.evalJs(helpers);
+    const Answer = struct {
+        fn give(net: *Network, to: *BrowserEngine, text: []const u8) !void {
+            _ = try to.evalJs("out = ''; var x = ask('GET', '/a', null, (x) => { x.responseType = 'document' })");
+            try net.answer(to, .{ .status = 200, .headers = &[_]H{.{ .name = "Content-Type", .value = "application/xhtml+xml" }}, .body = text });
+        }
+    };
+    try Answer.give(&network, &engine, "<html xmlns='http://www.w3.org/1999/xhtml'><head><title>T</title><script>out += 'ran'</script></head><body id='named'><img src='x' onerror='out += 1'/></body></html>");
+    try expectJs(&engine, "[x.response.title, x.response.body.id, x.response.scripts.length, typeof named, out.includes('ran')].join()", "T,named,1,undefined,false");
+    try testing.expectEqual(0, engine.openFetches());
+
+    // It pays for what entities stand for, also when nothing comes of it.
+    const start = comptime "<!DOCTYPE a [<!ENTITY b '" ++ times("x", 2000) ++ "'><!ENTITY c '" ++ times("&b;", 20) ++ "'>]><a>" ++ times("&c;", 20);
+    for ([_][2][]const u8{ .{ start ++ "</a>", "800000" }, .{ start ++ "</b>", "null" } }) |case| {
+        try Answer.give(&network, &engine, case[0]);
+        try expectJs(&engine, "var y = x; String(x.response && x.response.documentElement.firstChild.length)", case[1]);
+        try expectJs(&engine, "String(x.response && x.response.documentElement.firstChild.length)", case[1]);
+        try Answer.give(&network, &engine, case[0]);
+        _ = try engine.evalJs("y = x; 1");
+        try Answer.give(&network, &engine, case[0]);
+        try testing.expectError(error.InstructionLimitExceeded, engine.evalJs("y.response, x.response"));
+    }
+}
+
+fn times(comptime text: []const u8, comptime count: usize) []const u8 {
+    const all: [count][text.len]u8 = @splat(text[0..text.len].*);
+    return @ptrCast(&all);
+}
+
 test "a request ends when its time is over, when the page aborts it or opens it again" {
     var network: Network = .{};
     defer network.deinit();

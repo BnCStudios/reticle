@@ -15,11 +15,11 @@ const eql = std.ascii.eqlIgnoreCase;
 /// The size of `font-family: monospace` text for each pixel of other text at the default size.
 const monospace_scale: f32 = 13.0 / 16.0;
 
-/// What else than its declarations and its parent decides the style of an element.
 pub fn isRoot(element: selector.Element) bool {
     return element.is_document_element or (element.parent == null and std.ascii.eqlIgnoreCase(element.tag, "html"));
 }
 
+/// What else than its declarations and its parent decides the style of an element.
 pub const Role = enum(u8) {
     ordinary,
     root,
@@ -30,7 +30,7 @@ pub const Role = enum(u8) {
     pub fn of(elements: []const selector.Element, index: usize) Role {
         const element = elements[index];
         if (isRoot(element)) return .root;
-        return if (source_text.matchesAnyIgnoreCase(element.tag, &.{
+        return if (element.isHtml() and source_text.matchesAnyIgnoreCase(element.tag, &.{
             "br",  "wbr",   "meter", "progress", "canvas", "embed",    "object", "audio", "iframe",
             "img", "video", "frame", "frameset", "input",  "textarea", "select",
         })) .not_only_a_box else .ordinary;

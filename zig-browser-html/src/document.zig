@@ -95,6 +95,7 @@ pub const Document = struct {
     root: NodeId = 0,
     html_id: NodeId = none,
     head_id: NodeId = none,
+    /// The `<body>`, or the `<frameset>` that a page has instead of one.
     body_id: NodeId = none,
     /// Whether letter case counts in the names of its elements and attributes, as in XML.
     has_exact_names: bool = false,

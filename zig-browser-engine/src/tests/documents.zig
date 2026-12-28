@@ -70,6 +70,22 @@ test "a page of HTML is a document of HTML" {
     try testing.expectEqualStrings("BackCompat", (try engine.evalJs("document.compatMode")).string.bytes);
 }
 
+test "a frameset is the body of its page, as in Chrome" {
+    const said = "const d = document; String([d.compatMode, d.body.tagName, d.scrollingElement && d.scrollingElement.tagName, typeof onresize, d.body.offsetWidth > 0, [...d.documentElement.children].map((e) => e.nodeName).join('+')])";
+    for ([_][2][]const u8{
+        .{ "<frameset onresize='1' cols='50,*'><frame><frame></frameset>", "BackCompat,FRAMESET,,function,true,HEAD+FRAMESET" },
+        .{ "<frameset><frame></frameset><body><p>x", "BackCompat,FRAMESET,,object,true,HEAD+FRAMESET" },
+        .{ "x<frameset><frame></frameset>", "BackCompat,BODY,BODY,object,true,HEAD+BODY" },
+        .{ "<body><frameset><frame></frameset>", "BackCompat,BODY,BODY,object,true,HEAD+BODY" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var engine = try BrowserEngine.init(testing.allocator, .{});
+        defer engine.deinit();
+        try engine.navigateHtml("https://site.example/", case[0]);
+        try testing.expectEqualStrings(case[1], (try engine.evalJs(said)).string.bytes);
+    }
+}
+
 test "createDocument makes a document of XML" {
     try expectAll(&.{
         .{ "const d = xml('urn:x', 'a:B'); out = [d instanceof XMLDocument, d.contentType, d.compatMode, d.documentElement.localName, d.documentElement.prefix, d.documentElement.namespaceURI, d.documentElement.ownerDocument === d, d.body, d.head, d.title === ''].join()", "true,application/xml,CSS1Compat,B,a,urn:x,true,,,true" },

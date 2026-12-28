@@ -58,6 +58,18 @@ test "the document of a frame is painted into its box, over what is behind it" {
     try expectSpots(&engine, &filled);
 }
 
+test "a page of XML shows its frames and pictures, and only where the names are those of HTML" {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = width, .viewport_height = height });
+    defer engine.deinit();
+    try engine.navigateHtmlWithHeaders("https://site.example/", "<h:html xmlns:h='http://www.w3.org/1999/xhtml'><h:head><h:style>* { margin: 0 } body { background: rgb(0, 255, 0) } iframe, img { display: block; border: 0; width: 40px; height: 20px }</h:style></h:head>" ++
+        "<h:body><h:iframe srcdoc=\"&lt;body style='margin:0;background:blue'>&lt;div style='width:10px;height:10px;background:red'>\"/>" ++
+        "<h:img src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='2'%3E%3Crect width='4' height='2' fill='red'/%3E%3C/svg%3E\"/>" ++
+        "<iframe srcdoc=\"&lt;body style='background:blue'>\"/></h:body></h:html>", .{ .content_type = "application/xhtml+xml" });
+    for (0..4) |_| _ = try engine.tickTimers(20);
+    try expectSpots(&engine, &.{ .{ 5, 5, red }, .{ 30, 15, blue }, .{ 50, 5, green }, .{ 20, 30, red }, .{ 50, 30, green }, .{ 5, 50, green } });
+    try expectScript(&engine, "String(frames.length)", "1");
+}
+
 test "a frame is painted again when its document changes, also one deeper" {
     var engine = try open(testing.allocator, .{}, "<iframe srcdoc=\"<body style='margin:0'><iframe style='border:0;display:block;width:20px;height:20px' srcdoc='<body>'></iframe>\"></iframe>");
     defer engine.deinit();

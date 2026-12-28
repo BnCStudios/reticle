@@ -271,7 +271,7 @@ pub fn modeAfterHead(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Toke
                 return .done;
             }
             if (std.mem.eql(u8, tag, "frameset")) {
-                _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
+                self.doc.body_id = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 self.mode = .in_frameset;
                 return .done;
             }

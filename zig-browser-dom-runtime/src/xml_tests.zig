@@ -184,3 +184,37 @@ test "without memory nothing of a document of XML is left" {
         }
     }.run, .{});
 }
+
+test "a new document of XML and its copies keep what the server said" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<p>", .{});
+    defer doc.deinit();
+    const made = (try rt.xml_documents.parseNew(&doc, .{ .type = .xml, .mime = "application/a+xml", .url = "https://site.example/a#b" }, "<a>1</a>")).?;
+    for ([_]rt.NodeId{ made, try doc.cloneNode(made, true) }) |id| {
+        try testing.expectEqualStrings("application/a+xml", rt.documents.mimeOf(&doc, id));
+        try testing.expectEqualStrings("https://site.example/a#b", doc.factsOf(id).?.url);
+        try expectXml(&doc, id, false, "<a>1</a>");
+    }
+    try testing.expectEqualStrings("text/html", rt.documents.mimeOf(&doc, doc.root));
+}
+
+test "text that is not well-formed makes no new document" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<p>", .{});
+    defer doc.deinit();
+    for ([_][]const u8{ "", " ", "<a>", "a", "<a/><b/>", "<a>&u;</a>", " <?xml version='1.0'?><a/>" }) |text| {
+        const before = doc.nodes.made;
+        try testing.expectEqual(null, try rt.xml_documents.parseNew(&doc, .{ .type = .xml }, text));
+        try testing.expectEqual(before, doc.nodes.made);
+    }
+}
+
+test "the names and addresses of documents are within the limit of texts" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<p>", .{ .max_text_bytes = 5000 });
+    defer doc.deinit();
+    const long: [1000]u8 = @splat('x');
+    for (0..5) |_| {
+        _ = doc.createDocument(.{ .type = .xml, .mime = &long, .url = &long }) catch |err| {
+            try testing.expectEqual(error.TextLimitExceeded, err);
+            break;
+        };
+    } else return error.TestUnexpectedResult;
+}

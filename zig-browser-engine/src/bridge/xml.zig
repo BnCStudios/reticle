@@ -96,6 +96,15 @@ pub fn parseDocument(it: *Call, text: []const u8, kind: dom_runtime_mod.document
     return try it.wrap(document);
 }
 
+/// The document in the answer to a request, or null when it is not well-formed.
+pub fn parseAnswer(it: *Call, text: []const u8, new: dom_runtime_mod.documents.New) !Value {
+    try it.vm.chargeElements(content.parse_cost *| text.len);
+    const before = it.dom().expanded_bytes;
+    const made = xml_documents.parseNew(it.dom(), new, text);
+    try chargeExpansion(it.bridge, before);
+    return if (try made) |document| try it.wrap(document) else .null_val;
+}
+
 fn serializeToString(it: *Call) !Value {
     if (attribute_nodes.isAttribute(it.arg(0))) return try it.string("");
     const node = it.optionalNode(0) orelse return it.wrongType(0, "Node");

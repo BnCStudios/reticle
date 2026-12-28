@@ -161,6 +161,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
         cloned.facts = facts;
         if (documents.factsOf(self, src_id)) |own| {
             facts.is_plain = own.is_plain;
+            if (own.mime.len > 0) facts.mime = try self.allocator.dupe(u8, own.mime);
             if (own.url.len > 0) facts.url = try self.allocator.dupe(u8, own.url);
             if (own.base.len > 0) facts.base = try self.allocator.dupe(u8, own.base);
         }

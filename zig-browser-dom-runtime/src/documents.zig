@@ -60,6 +60,8 @@ pub const Facts = struct {
     type: Type = .html,
     /// `new Document()` made it, so it is nothing more special.
     is_plain: bool = false,
+    /// What the server called it, where `type` says less. Else empty.
+    mime: []u8 = &.{},
     /// Empty for `about:blank`.
     url: []u8 = &.{},
     /// Where addresses start in it without a `<base>`, when that is not `url`.
@@ -75,19 +77,21 @@ pub const Facts = struct {
     is_due: bool = false,
 
     pub fn destroy(self: *Facts, allocator: std.mem.Allocator) void {
+        if (self.mime.len > 0) allocator.free(self.mime);
         if (self.url.len > 0) allocator.free(self.url);
         if (self.base.len > 0) allocator.free(self.base);
         allocator.destroy(self);
     }
 };
 
-pub const New = struct { type: Type = .html, is_plain: bool = false, url: []const u8 = "", base: []const u8 = "" };
+pub const New = struct { type: Type = .html, is_plain: bool = false, mime: []const u8 = "", url: []const u8 = "", base: []const u8 = "" };
 
 /// A document without nodes and without a window.
 pub fn createDocument(self: *Dom, new: New) DomError!NodeId {
     const facts = try self.allocator.create(Facts);
     facts.* = .{ .type = new.type, .is_plain = new.is_plain };
     errdefer facts.destroy(self.allocator);
+    if (new.mime.len > 0 and !std.mem.eql(u8, new.mime, new.type.mime())) facts.mime = try self.allocator.dupe(u8, new.mime);
     if (new.url.len > 0) facts.url = try self.allocator.dupe(u8, new.url);
     if (new.base.len > 0) facts.base = try self.allocator.dupe(u8, new.base);
     return try node_store.allocNode(self, .{ .kind = .document, .facts = facts });
@@ -97,6 +101,12 @@ pub fn createDocument(self: *Dom, new: New) DomError!NodeId {
 pub fn typeOf(self: *const Dom, document: NodeId) Type {
     if (self.viewOf(document)) |view| return view.page_type;
     return if (factsOf(self, document)) |facts| facts.type else self.page_type;
+}
+
+/// `document.contentType`.
+pub fn mimeOf(self: *const Dom, document: NodeId) []const u8 {
+    if (factsOf(self, document)) |facts| if (facts.mime.len > 0) return facts.mime;
+    return typeOf(self, document).mime();
 }
 
 /// Null for a document with a window.

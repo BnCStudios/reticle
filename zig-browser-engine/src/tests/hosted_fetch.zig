@@ -43,6 +43,10 @@ pub const Network = struct {
     pub fn open(self: *Network, gpa: std.mem.Allocator) !BrowserEngine {
         var limits: engine_mod.EngineLimits = .{};
         limits.js.heap.stress = true;
+        return self.openWith(gpa, limits);
+    }
+
+    pub fn openWith(self: *Network, gpa: std.mem.Allocator, limits: engine_mod.EngineLimits) !BrowserEngine {
         var engine = try BrowserEngine.init(gpa, .{ .limits = limits, .fetcher = .{ .ctx = self, .start = start, .cancel = cancel } });
         errdefer engine.deinit();
         try engine.navigateHtml(page_url, "<!doctype html><script>var out = ''; const show = async (p) => { try { const r = await p;" ++

@@ -774,3 +774,19 @@ test "a line feed right after pre, listing and textarea starts is dropped" {
         try std.testing.expectEqualStrings(case[2], doc.nodes.items[doc.nodes.items[id].first_child].text);
     }
 }
+
+test "a page with a frameset has no body" {
+    const a = std.testing.allocator;
+    for ([_][2][]const u8{
+        .{ "<frameset><frame></frameset>", "<html><head></head><frameset><frame></frameset></html>" },
+        .{ "<head></head><frameset><frameset></frameset></frameset><body><p>x", "<html><head></head><frameset><frameset></frameset></frameset></html>" },
+        .{ "<frameset>", "<html><head></head><frameset></frameset></html>" },
+    }) |case| {
+        var doc = try html.parse(a, case[0], .{});
+        defer doc.deinit();
+        const out = try html.serializeInnerHtml(a, &doc, doc.root, .{});
+        defer a.free(out);
+        try std.testing.expectEqualStrings(case[1], out);
+        try std.testing.expect(doc.isElement(doc.body_id, "frameset"));
+    }
+}

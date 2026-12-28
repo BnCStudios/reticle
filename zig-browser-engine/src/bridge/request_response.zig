@@ -1,6 +1,7 @@
 //! What an `XMLHttpRequest` shows of its answer.
 
 const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const net_mod = @import("net");
 const bridge_mod = @import("../bridge.zig");
@@ -8,11 +9,13 @@ const body_mod = @import("../fetch/body.zig");
 const documents = @import("documents.zig");
 const hosted = @import("../fetch/hosted.zig");
 const members = @import("members.zig");
+const xml = @import("xml.zig");
 const xml_http_request = @import("xml_http_request.zig");
 
 const Allocator = std.mem.Allocator;
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
+const DocumentType = dom_runtime_mod.documents.Type;
 const Encoding = net_mod.charset.Encoding;
 const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
@@ -212,20 +215,33 @@ fn parseJson(it: *Call, bytes: []const u8) !Value {
     };
 }
 
-/// XML becomes no document yet.
 fn parseDocument(it: *Call, state: *xml_http_request.State) !Value {
     var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
     defer arena.deinit();
     const answer = &state.response;
     const kind = try finalType(it, arena.allocator(), state);
-    if (state.response_type == .default or answer.bytes().len == 0 or !kind.is("text/html")) return .null_val;
+    if (answer.bytes().len == 0) return .null_val;
+    // Documents have the fragment that was asked for.
+    const asked = state.url.?.bytes;
+    const fragment = asked[std.mem.indexOfScalar(u8, asked, '#') orelse asked.len ..];
+    try it.vm.chargeBytes(answer.url.?.bytes.len +| asked.len);
+    const address = try std.mem.concat(arena.allocator(), u8, &.{ answer.url.?.bytes, fragment });
+    const of_document: DocumentType = .ofContentType(kind.essence);
+    if (of_document != .html) {
+        const text = try decode(it, state, net_mod.charset.ofXmlDeclaration(answer.bytes()) orelse .utf8);
+        return try xml.parseAnswer(it, text.bytes, .{ .type = of_document, .mime = kind.essence, .url = address });
+    }
+    if (state.response_type == .default or !kind.is("text/html")) return .null_val;
     const text = try decode(it, state, net_mod.charset.detect(answer.bytes(), kind.get("charset")));
-    return try documents.parse(it, text.bytes, answer.url.?.bytes, false);
+    return try documents.parse(it, text.bytes, address, false);
 }
 
 /// The page can say something else than the server. Without either it is XML.
 fn finalType(it: *Call, arena: Allocator, state: *const xml_http_request.State) !MimeType {
-    if (state.mime_type) |said| return try net_mod.mime_type.parse(arena, said.bytes) orelse .{ .essence = "application/octet-stream" };
+    if (state.mime_type) |said| {
+        try it.vm.chargeText(said.bytes.len);
+        return try net_mod.mime_type.parse(arena, said.bytes) orelse .{ .essence = "application/octet-stream" };
+    }
     const said = state.response.header("content-type") orelse return .{ .essence = "text/xml" };
     try it.vm.chargeText(said.len);
     return try net_mod.mime_type.parse(arena, said) orelse .{ .essence = "text/xml" };

@@ -64,6 +64,28 @@ fn inMeta(html: []const u8) ?[]const u8 {
     return null;
 }
 
+/// The encoding that the declaration at the start of XML names, if it is one that is known here.
+pub fn ofXmlDeclaration(bytes: []const u8) ?Encoding {
+    const start = "<?xml";
+    if (!std.mem.startsWith(u8, bytes, start)) return null;
+    const near = bytes[start.len..@min(bytes.len, max_prescan)];
+    var rest = near[0 .. std.mem.indexOf(u8, near, "?>") orelse return null];
+    while (true) {
+        const trimmed = std.mem.trimStart(u8, rest, " \t\r\n");
+        if (trimmed.len == rest.len) return null;
+        const equals = std.mem.indexOfScalar(u8, trimmed, '=') orelse return null;
+        const value = std.mem.trimStart(u8, trimmed[equals + 1 ..], " \t\r\n");
+        if (value.len == 0 or (value[0] != '"' and value[0] != '\'')) return null;
+        const end = std.mem.indexOfScalarPos(u8, value, 1, value[0]) orelse return null;
+        if (std.mem.eql(u8, std.mem.trimEnd(u8, trimmed[0..equals], " \t\r\n"), "encoding")) return switch (named(value[1..end]) orelse return null) {
+            // It was read as ASCII, so it cannot be that.
+            .utf16le, .utf16be => .utf8,
+            else => |found| found,
+        };
+        rest = value[end + 1 ..];
+    }
+}
+
 /// `bytes` as UTF-8 without a byte order mark. What cannot be read becomes U+FFFD. The caller frees it.
 pub fn toUtf8(gpa: std.mem.Allocator, bytes: []const u8, encoding: Encoding) ![]u8 {
     switch (encoding) {
@@ -131,5 +153,26 @@ test "the first of mark, header, meta and content says how to read a document" {
         const text = try toUtf8(std.testing.allocator, case[0], case[2]);
         defer std.testing.allocator.free(text);
         try std.testing.expectEqualStrings(case[3], text);
+    }
+}
+
+test "XML says in its declaration how to read it" {
+    for ([_]struct { []const u8, ?Encoding }{
+        .{ "<?xml version=\"1.0\" encoding=\"windows-1252\"?><a/>", .windows1252 },
+        .{ "<?xml version = '1.0'\n\tencoding = 'UTF-8' standalone='yes'?>", .utf8 },
+        .{ "<?xml version='1.0' encoding='utf-16'?>", .utf8 },
+        .{ "<?xml version='1.0' encoding='x-unknown'?>", null },
+        .{ "<?xml version=' encoding=\"latin1\"'?>", null },
+        .{ "<?xml version='1.0'?><a encoding='latin1'/>", null },
+        .{ "<?xml version='1.0'encoding='latin1'?>", null },
+        .{ "<?xml-stylesheet encoding='latin1'?>", null },
+        .{ " <?xml version='1.0' encoding='latin1'?>", null },
+        .{ "<?xml encoding='latin1", null },
+        .{ "<?xml encoding=?>", null },
+        .{ "<?xml ?>", null },
+        .{ "", null },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        try std.testing.expectEqual(case[1], ofXmlDeclaration(case[0]));
     }
 }

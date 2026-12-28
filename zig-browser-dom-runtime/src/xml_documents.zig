@@ -74,6 +74,16 @@ pub fn parseInto(self: *Dom, document: NodeId, text: []const u8) Error!void {
     try read(self, document, text, .script);
 }
 
+/// A new document whose scripts never run, or null when `text` is not well-formed.
+pub fn parseNew(self: *Dom, new: documents.New, text: []const u8) Error!?NodeId {
+    var parsed = xml.parse(self.allocator, text, limitsOf(self)) catch |err| return asDomError(err);
+    defer parsed.deinit();
+    if (parsed.failures.items.len > 0) return null;
+    const document = try self.createDocument(new);
+    try build(self, &parsed, document, .script);
+    return document;
+}
+
 const Maker = enum { parser, script };
 
 fn read(self: *Dom, document: NodeId, text: []const u8, maker: Maker) Error!void {
