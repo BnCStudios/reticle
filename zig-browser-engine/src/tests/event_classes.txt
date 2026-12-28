@@ -1,0 +1,162 @@
+# Making events
+> let r = []; for (let n of ['UIEvent', 'MouseEvent', 'KeyboardEvent', 'FocusEvent', 'InputEvent', 'PointerEvent', 'WheelEvent', 'CompositionEvent', 'ProgressEvent', 'AnimationEvent', 'TransitionEvent', 'HashChangeEvent', 'PageTransitionEvent', 'PopStateEvent', 'MessageEvent', 'SubmitEvent', 'ToggleEvent', 'TrackEvent', 'StorageEvent', 'CustomEvent', 'ErrorEvent', 'CloseEvent', 'ClipboardEvent', 'DragEvent', 'BeforeUnloadEvent', 'TextEvent', 'PromiseRejectionEvent', 'FormDataEvent', 'CommandEvent', 'DeviceMotionEvent', 'DeviceOrientationEvent', 'Event']) { let c = window[n]; r.push(n + ' ' + c.length + ' ' + Object.getPrototypeOf(c.prototype).constructor.name + ' ' + run2(() => new c('x'))) } r
+["UIEvent 1 Event [object UIEvent]", "MouseEvent 1 UIEvent [object MouseEvent]", "KeyboardEvent 1 UIEvent [object KeyboardEvent]", "FocusEvent 1 UIEvent [object FocusEvent]", "InputEvent 1 UIEvent [object InputEvent]", "PointerEvent 1 MouseEvent [object PointerEvent]", "WheelEvent 1 MouseEvent [object WheelEvent]", "CompositionEvent 1 UIEvent [object CompositionEvent]", "ProgressEvent 1 Event [object ProgressEvent]", "AnimationEvent 1 Event [object AnimationEvent]", "TransitionEvent 1 Event [object TransitionEvent]", "HashChangeEvent 1 Event [object HashChangeEvent]", "PageTransitionEvent 1 Event [object PageTransitionEvent]", "PopStateEvent 1 Event [object PopStateEvent]", "MessageEvent 1 Event [object MessageEvent]", "SubmitEvent 1 Event [object SubmitEvent]", "ToggleEvent 1 Event [object ToggleEvent]", "TrackEvent 1 Event [object TrackEvent]", "StorageEvent 1 Event [object StorageEvent]", "CustomEvent 1 Event [object CustomEvent]", "ErrorEvent 1 Event [object ErrorEvent]", "CloseEvent 1 Event [object CloseEvent]", "ClipboardEvent 1 Event [object ClipboardEvent]", "DragEvent 1 MouseEvent [object DragEvent]", "BeforeUnloadEvent 0 Event throws TypeError: Failed to construct 'BeforeUnloadEvent': Illegal constructor", "TextEvent 0 UIEvent throws TypeError: Failed to construct 'TextEvent': Illegal constructor", "PromiseRejectionEvent 2 Event throws TypeError: Failed to construct 'PromiseRejectionEvent': 2 arguments required, but only 1 present.", "FormDataEvent 2 Event throws TypeError: Failed to construct 'FormDataEvent': 2 arguments required, but only 1 present.", "CommandEvent 1 Event [object CommandEvent]", "DeviceMotionEvent 1 Event [object DeviceMotionEvent]", "DeviceOrientationEvent 1 Event [object DeviceOrientationEvent]", "Event 1 Object [object Event]"]
+> [new UIEvent('x', { view: window, detail: 7.9 })].map(e => [e.view === window, e.detail, e.which, e.type, e.bubbles, e.isTrusted])
+[[true, 7, 0, "x", false, false]]
+> [new MouseEvent('x')].map(e => [e.view, e.detail, e.screenX, e.clientX, e.x, e.pageY, e.offsetX, e.layerY, e.movementX, e.ctrlKey, e.button, e.buttons, e.which, e.relatedTarget, e.bubbles, e.composed])
+[[null, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 1, null, false, false]]
+> [new MouseEvent('x', { screenX: 1.5, clientX: 2.5, clientY: -3, ctrlKey: 1, altKey: 'a', button: 2, buttons: 65537, relatedTarget: el('box'), movementX: 4, composed: true })].map(e => [e.screenX, e.clientX, e.x, e.y, e.pageX, e.ctrlKey, e.altKey, e.shiftKey, e.button, e.buttons, e.which, e.relatedTarget, e.movementX, e.composed])
+[[1, 2, 2, -3, 2, true, true, false, 2, 1, 3, <div#box>, 4, true]]
+> [new KeyboardEvent('x', { key: 'a', code: 'KeyA', location: 1, repeat: true, isComposing: true, keyCode: 65, charCode: 97, modifierCapsLock: true, shiftKey: true })].map(e => [e.key, e.code, e.location, e.repeat, e.isComposing, e.keyCode, e.charCode, e.which, e.getModifierState('CapsLock'), e.getModifierState('Shift'), e.getModifierState('Alt'), e.getModifierState('nope')])
+[["a", "KeyA", 1, true, true, 65, 97, 65, true, true, false, false]]
+> [new KeyboardEvent('x')].map(e => [e.key, e.code, e.location, e.repeat, e.isComposing, e.keyCode, e.charCode, e.which])
+[["", "", 0, false, false, 0, 0, 0]]
+> [new WheelEvent('x', { deltaX: 1, deltaY: 2.5, deltaMode: 1 }), new WheelEvent('x')].map(e => [e.deltaX, e.deltaY, e.deltaZ, e.deltaMode, e.clientX])
+[[1, 2.5, 0, 1, 0], [0, 0, 0, 0, 0]]
+> [new PointerEvent('x', { pointerId: 3, width: 4, pressure: 0.5, tiltX: 5, pointerType: 'pen', isPrimary: true }), new PointerEvent('x')].map(e => [e.pointerId, e.width, e.height, e.pressure, e.tangentialPressure, e.tiltX, e.tiltY, e.twist, e.pointerType, e.isPrimary])
+[[3, 4, 1, 0.5, 0, 5, 0, 0, "pen", true], [0, 1, 1, 0, 0, 0, 0, 0, "", false]]
+> [new InputEvent('x', { data: 'a', inputType: 'insertText', isComposing: true }), new InputEvent('x'), new InputEvent('x', { data: null })].map(e => [e.data, e.inputType, e.isComposing, e.dataTransfer, e.detail])
+[["a", "insertText", true, null, 0], [null, "", false, null, 0], [null, "", false, null, 0]]
+> [new CompositionEvent('x').data, new CompositionEvent('x', { data: 5 }).data, new FocusEvent('x').relatedTarget, new FocusEvent('x', { relatedTarget: document }).relatedTarget]
+["", "5", null, #document]
+> [new ProgressEvent('x', { lengthComputable: true, loaded: 5, total: 10 })].map(e => [e.lengthComputable, e.loaded, e.total])
+[[true, 5, 10]]
+> [new AnimationEvent('x', { animationName: 'a', elapsedTime: 0.5, pseudoElement: '::before' }), new TransitionEvent('x', { propertyName: 'p', elapsedTime: 2 })].map(e => [e.animationName, e.propertyName, e.elapsedTime, e.pseudoElement])
+[["a", undefined, 0.5, "::before"], [undefined, "p", 2, ""]]
+> [new HashChangeEvent('x', { oldURL: 'a', newURL: 'b' }), new HashChangeEvent('x')].map(e => [e.oldURL, e.newURL])
+[["a", "b"], ["", ""]]
+> [new PageTransitionEvent('x', { persisted: 1 }).persisted, new PageTransitionEvent('x').persisted, new PopStateEvent('x').state, new PopStateEvent('x', { state: 5 }).state]
+[true, false, null, 5]
+> [new MessageEvent('x', { data: 5, origin: 'o', lastEventId: 'l' }), new MessageEvent('x')].map(e => [e.data, e.origin, e.lastEventId, e.source, e.ports.length])
+[[5, "o", "l", null, 0], [null, "", "", null, 0]]
+> [new StorageEvent('x', { key: 'k', oldValue: null, newValue: 5, url: 'u' }), new StorageEvent('x')].map(e => [e.key, e.oldValue, e.newValue, e.url, e.storageArea])
+[["k", null, "5", "u", null], [null, null, null, "", null]]
+> [new CustomEvent('x', { detail: [1] }).detail, new CustomEvent('x').detail, new CustomEvent('x', { detail: undefined }).detail]
+[[1], null, null]
+> [new ErrorEvent('x', { message: 'm', filename: 'f', lineno: 1, colno: 2, error: 'e' }), new ErrorEvent('x')].map(e => [e.message, e.filename, e.lineno, e.colno, e.error])
+[["m", "f", 1, 2, "e"], ["", "", 0, 0, undefined]]
+> [new SubmitEvent('x').submitter, new SubmitEvent('x', { submitter: el('box') }).submitter, new ToggleEvent('x', { oldState: 'a', newState: 'b' }).newState, new CloseEvent('x', { code: 4, reason: 'r', wasClean: 1 }).code]
+[null, <div#box>, "b", 4]
+> let p = Promise.resolve(); [new PromiseRejectionEvent('x', { promise: p, reason: 4 })].map(e => [e.promise === p, e.reason])
+[[true, 4]]
+> new PromiseRejectionEvent('x', {})
+throws TypeError: Failed to construct 'PromiseRejectionEvent': Failed to read the 'promise' property from 'PromiseRejectionEventInit': Required member is undefined.
+> new MouseEvent('x', { view: 5 })
+throws TypeError: Failed to construct 'MouseEvent': Failed to read the 'view' property from 'UIEventInit': Failed to convert value to 'Window'.
+> new MouseEvent('x', { relatedTarget: {} })
+throws TypeError: Failed to construct 'MouseEvent': Failed to read the 'relatedTarget' property from 'MouseEventInit': Failed to convert value to 'EventTarget'.
+> new MouseEvent('x', { clientX: NaN })
+throws TypeError: Failed to construct 'MouseEvent': Failed to read the 'clientX' property from 'MouseEventInit': The provided double value is non-finite.
+> new UIEvent('x', 5)
+throws TypeError: Failed to construct 'UIEvent': The provided value is not of type 'UIEventInit'.
+> UIEvent('x')
+throws TypeError: Failed to construct 'UIEvent': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> new MouseEvent()
+throws TypeError: Failed to construct 'MouseEvent': 1 argument required, but only 0 present.
+> new BeforeUnloadEvent('x')
+throws TypeError: Failed to construct 'BeforeUnloadEvent': Illegal constructor
+> new (class extends MouseEvent { get more() { return this.clientX + 1 } })('x', { clientX: 3 }).more
+4
+> [MouseEvent.prototype.hasOwnProperty('clientX'), new MouseEvent('x', { clientX: 1 }).hasOwnProperty('clientX'), Object.keys(new MouseEvent('x', { clientX: 1 })), new Event('x').hasOwnProperty('type')]
+[true, false, ["isTrusted"], false]
+> Object.getOwnPropertyDescriptor(MouseEvent.prototype, 'clientX').get.call(new Event('x'))
+throws TypeError: Illegal invocation
+> let a = new Event('x'), b = new Event('y'), d = Object.getOwnPropertyDescriptor(a, 'isTrusted'); [typeof d.get, d.set, d.configurable, d.enumerable, d.get === Object.getOwnPropertyDescriptor(b, 'isTrusted').get]
+["function", undefined, false, true, true]
+> [Event.AT_TARGET, Event.prototype.BUBBLING_PHASE, new Event('x').NONE, WheelEvent.DOM_DELTA_PAGE, KeyboardEvent.DOM_KEY_LOCATION_NUMPAD, new KeyboardEvent('x').DOM_KEY_LOCATION_LEFT, Object.keys(Event)]
+[2, 3, 0, 2, 3, 1, ["NONE", "CAPTURING_PHASE", "AT_TARGET", "BUBBLING_PHASE"]]
+> let e = new Event('x'); e.target = 5; e.type = 'y'; [e.target, e.type, typeof e.timeStamp, e.timeStamp >= 0]
+[null, "x", "number", true]
+# createEvent
+> let r = []; for (let n of ['Event', 'events', 'HTMLEvents', 'svgEVENTS', 'MouseEvent', 'mouseevents', 'UIEvents', 'KeyboardEvent', 'CustomEvent', 'FocusEvent', 'MessageEvent', 'StorageEvent', 'TextEvent', 'DragEvent', 'BeforeUnloadEvent', 'CompositionEvent', 'HashChangeEvent', 'DeviceMotionEvent', 'DeviceOrientationEvent', 'TouchEvent', 'WheelEvent', 'PointerEvent', 'InputEvent', 'ProgressEvent', 'KeyEvents', 'foo', '']) r.push(n + ' ' + run2(() => document.createEvent(n).constructor.name)); r
+["Event \"Event\"", "events \"Event\"", "HTMLEvents \"Event\"", "svgEVENTS \"Event\"", "MouseEvent \"MouseEvent\"", "mouseevents \"MouseEvent\"", "UIEvents \"UIEvent\"", "KeyboardEvent \"KeyboardEvent\"", "CustomEvent \"CustomEvent\"", "FocusEvent \"FocusEvent\"", "MessageEvent \"MessageEvent\"", "StorageEvent \"StorageEvent\"", "TextEvent \"TextEvent\"", "DragEvent \"DragEvent\"", "BeforeUnloadEvent \"BeforeUnloadEvent\"", "CompositionEvent \"CompositionEvent\"", "HashChangeEvent \"HashChangeEvent\"", "DeviceMotionEvent \"DeviceMotionEvent\"", "DeviceOrientationEvent \"DeviceOrientationEvent\"", "TouchEvent throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('TouchEvent') is invalid.", "WheelEvent throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('WheelEvent') is invalid.", "PointerEvent throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('PointerEvent') is invalid.", "InputEvent throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('InputEvent') is invalid.", "ProgressEvent throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('ProgressEvent') is invalid.", "KeyEvents throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('KeyEvents') is invalid.", "foo throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('foo') is invalid.", " throws DOMException 9 NotSupportedError: Failed to execute 'createEvent' on 'Document': The provided event type ('') is invalid."]
+> let e = document.createEvent('Event'); [e.type, e.bubbles, e.cancelable, e.target, e.defaultPrevented, e.isTrusted, run2(() => el('box').dispatchEvent(e))]
+["", false, false, null, false, false, "throws DOMException 11 InvalidStateError: Failed to execute 'dispatchEvent' on 'EventTarget': The event provided is uninitialized."]
+> let e = document.createEvent('Event'); e.initEvent('x', true, true); let log = []; el('box').onclick = null; el('box').addEventListener('x', v => { log.push(v === e, v.type); v.preventDefault(); e.initEvent('changed'); log.push(e.type) }); log.push(el('one').dispatchEvent(e), e.defaultPrevented, e.target); e.initEvent('y'); log.push(e.type, e.bubbles, e.target, e.defaultPrevented); log
+[true, "x", "x", false, true, <p#one>, "y", false, <p#one>, false]
+> let e = document.createEvent('MouseEvents'); e.initMouseEvent('click', true, false, window, 1, 2, 3, 4, 5, true, false, true, false, 1, el('box')); [e.type, e.bubbles, e.cancelable, e.view === window, e.detail, e.screenX, e.screenY, e.clientX, e.clientY, e.ctrlKey, e.altKey, e.shiftKey, e.metaKey, e.button, e.relatedTarget]
+["click", true, false, true, 1, 2, 3, 4, 5, true, false, true, false, 1, <div#box>]
+> let e = document.createEvent('CustomEvent'); e.initCustomEvent('c', true, false, { a: 1 }); let u = document.createEvent('UIEvent'); u.initUIEvent('u', false, true, null, 9); [e.type, e.detail.a, e.bubbles, u.type, u.detail, u.view, u.cancelable]
+["c", 1, true, "u", 9, null, true]
+> let e = document.createEvent('KeyboardEvent'); e.initKeyboardEvent('k', true, true, null, 'a', 2, true, false, true, false); [e.key, e.location, e.ctrlKey, e.altKey, e.shiftKey, e.metaKey]
+["", 2, true, false, true, false]
+> let e = document.createEvent('CompositionEvent'); e.initCompositionEvent('k', true, true, null, 'a'); let t = document.createEvent('TextEvent'); t.initTextEvent('t', true, true, null, 'b'); let s = document.createEvent('StorageEvent'); s.initStorageEvent('s', true, true, 'k', 'o', null, 'u', null); let m = document.createEvent('MessageEvent'); m.initMessageEvent('m', true, true, 'data', 'or', 'id', null, []); [e.data, t.data, s.key, s.oldValue, s.newValue, s.url, m.data, m.origin, m.lastEventId]
+["a", "b", "k", "o", null, "u", "data", "or", "id"]
+> document.createEvent()
+throws TypeError: Failed to execute 'createEvent' on 'Document': 1 argument required, but only 0 present.
+> new Event('x').initEvent()
+throws TypeError: Failed to execute 'initEvent' on 'Event': 1 argument required, but only 0 present.
+> [Event.prototype.initEvent.length, UIEvent.prototype.initUIEvent.length, MouseEvent.prototype.initMouseEvent.length, CustomEvent.prototype.initCustomEvent.length, KeyboardEvent.prototype.initKeyboardEvent.length, MessageEvent.prototype.initMessageEvent.length, document.createEvent.length]
+[1, 1, 1, 1, 1, 1, 1]
+> [new UIEvent('x', { detail: 2 ** 32 + 5 }).detail, new CloseEvent('x', { code: 65537 }).code, new ProgressEvent('x', { loaded: 1.5 }).loaded, new KeyboardEvent('x', { location: -1 }).location, new MouseEvent('x', { button: 32768 }).button, new PointerEvent('x', { pressure: 0.1 }).pressure]
+[5, 1, 1.5, 4294967295, -32768, 0.10000000149011612]
+> new PointerEvent('x', { pressure: Infinity })
+throws TypeError: Failed to construct 'PointerEvent': Failed to read the 'pressure' property from 'PointerEventInit': The provided float value is non-finite.
+> new UIEvent('x', null).type + new UIEvent('x', undefined).type + new UIEvent('x', () => 1).type
+"xxx"
+> new SubmitEvent('x', { submitter: document })
+throws TypeError: Failed to construct 'SubmitEvent': Failed to read the 'submitter' property from 'SubmitEventInit': Failed to convert value to 'HTMLElement'.
+> new MessageEvent('x', { source: {} })
+throws TypeError: Failed to construct 'MessageEvent': Failed to read the 'source' property from 'MessageEventInit': Failed to convert value to 'EventTarget'.
+> new MessageEvent('x', { ports: 5 })
+throws TypeError: Failed to construct 'MessageEvent': Failed to read the 'ports' property from 'MessageEventInit': The provided value cannot be converted to a sequence.
+> new MessageEvent('x', { ports: [{}] })
+throws TypeError: Failed to construct 'MessageEvent': Failed to read the 'ports' property from 'MessageEventInit': Failed to convert value to 'MessagePort'.
+> new InputEvent('x', { dataTransfer: {} })
+throws TypeError: Failed to construct 'InputEvent': Failed to read the 'dataTransfer' property from 'InputEventInit': Failed to convert value to 'DataTransfer'.
+> new FormDataEvent('x', { formData: {} })
+throws TypeError: Failed to construct 'FormDataEvent': Failed to read the 'formData' property from 'FormDataEventInit': Failed to convert value to 'FormData'.
+> [new FormDataEvent('x', { formData: new FormData() }).formData instanceof FormData]
+[true]
+> new FormDataEvent('x', {})
+throws TypeError: Failed to construct 'FormDataEvent': Failed to read the 'formData' property from 'FormDataEventInit': Required member is undefined.
+> new StorageEvent('x', { storageArea: {} })
+throws TypeError: Failed to construct 'StorageEvent': Failed to read the 'storageArea' property from 'StorageEventInit': Failed to convert value to 'Storage'.
+> [new StorageEvent('x', { storageArea: localStorage }).storageArea === localStorage, new MessageEvent('x').ports === new MessageEvent('x').ports, Object.isFrozen(new MessageEvent('x').ports)]
+[true, false, true]
+> let e = new MessageEvent('x'); [e.ports === e.ports, new InputEvent('x').getTargetRanges(), new PointerEvent('x').getCoalescedEvents(), new PointerEvent('x').getPredictedEvents()]
+[true, [], [], []]
+> [new DeviceOrientationEvent('x'), new DeviceOrientationEvent('x', { alpha: 1, absolute: true })].map(e => [e.alpha, e.beta, e.gamma, e.absolute])
+[[null, null, null, false], [1, null, null, true]]
+> [new DeviceMotionEvent('x')].map(e => [e.acceleration, e.accelerationIncludingGravity, e.rotationRate, e.interval])
+[[null, null, null, 0]]
+> [new CommandEvent('x', { command: '--a', source: el('box') }), new CommandEvent('x')].map(e => [e.command, e.source])
+[["--a", <div#box>], ["", null]]
+> new PromiseRejectionEvent('x', { promise: 5 })
+[object PromiseRejectionEvent]
+> let u = document.createEvent('UIEvent'); u.initUIEvent('u', false, true, 5)
+throws TypeError: Failed to execute 'initUIEvent' on 'UIEvent': parameter 4 is not of type 'Window'.
+> let u = document.createEvent('MouseEvent'); u.initMouseEvent('u', false, true, null, 0, 1.5, 2.5, NaN, 0, 0, 0, 0, 0, 0, {})
+throws TypeError: Failed to execute 'initMouseEvent' on 'MouseEvent': parameter 15 is not of type 'EventTarget'.
+> let u = document.createEvent('MouseEvent'); u.initMouseEvent('u', false, true, null, 0, 1.5, -2.5, NaN, 7); [u.screenX, u.screenY, u.clientX, u.clientY, u.button, u.which]
+[1, -2, 0, 7, 0, 1]
+> let e = new MouseEvent('x', { clientX: 5, bubbles: true }); e.initMouseEvent('y'); let k = new CustomEvent('x', { detail: 5 }); k.initEvent('z'); let q = new CustomEvent('x', { detail: 5 }); q.initCustomEvent('z'); [e.clientX, e.bubbles, k.detail, q.detail, e.isTrusted]
+[0, false, 5, null, false]
+> let e = new Event('x', { composed: true }); e.initEvent('y'); [e.composed, e.type]
+[true, "y"]
+> [new Event('x', { bubbles: 1 }), new Event(null), new Event(undefined)].map(e => [e.type, e.bubbles, e.returnValue, e.cancelBubble, e.eventPhase, e.currentTarget, e.srcElement])
+[["x", true, true, false, 0, null, null], ["null", false, true, false, 0, null, null], ["undefined", false, true, false, 0, null, null]]
+> let e = document.createEvent('Event'); e.initEvent('', true, true); el('box').dispatchEvent(e)
+true
+> let d = []; new MouseEvent('x', new Proxy({}, { get(t, k) { d.push(k) } })); d.filter(k => k !== 'sourceCapabilities' && k !== 'region')
+["bubbles", "cancelable", "composed", "detail", "view", "altKey", "ctrlKey", "metaKey", "modifierAltGraph", "modifierCapsLock", "modifierFn", "modifierNumLock", "modifierScrollLock", "modifierSymbol", "shiftKey", "button", "buttons", "clientX", "clientY", "movementX", "movementY", "relatedTarget", "screenX", "screenY"]
+> let e = document.createEvent('BeforeUnloadEvent'); let r = [e.returnValue]; e.returnValue = 'a'; r.push(e.returnValue, e.defaultPrevented); r
+["", "a", false]
+> let log = []; el('box').addEventListener('x', e => { log.push(e.eventPhase, e.currentTarget, e.target); e.initEvent('y', true, true); log.push(e.type, e.bubbles) }); let e = new Event('x', { cancelable: true }); log.push(el('box').dispatchEvent(e), e.eventPhase, e.currentTarget, e.target, e.composedPath().length); log
+[2, <div#box>, <div#box>, "x", false, true, 0, null, <div#box>, 0]
+> let e = new Event('x', { cancelable: true }), r = []; e.preventDefault(); r.push(e.defaultPrevented, e.returnValue, el('box').dispatchEvent(e)); e.stopPropagation(); r.push(e.cancelBubble); e.initEvent('x'); r.push(e.cancelBubble, e.defaultPrevented); r
+[true, false, false, true, false, false]
+> [KeyboardEvent, WheelEvent, MouseEvent, Event].map(c => Object.keys(c).join())
+["DOM_KEY_LOCATION_STANDARD,DOM_KEY_LOCATION_LEFT,DOM_KEY_LOCATION_RIGHT,DOM_KEY_LOCATION_NUMPAD", "DOM_DELTA_PIXEL,DOM_DELTA_LINE,DOM_DELTA_PAGE", "", "NONE,CAPTURING_PHASE,AT_TARGET,BUBBLING_PHASE"]
+> let e = new KeyboardEvent('keypress', { keyCode: 65 }), f = new KeyboardEvent('keypress', { charCode: 66 }), g = new KeyboardEvent('keydown', { key: 'a' }); [e.keyCode, e.charCode, e.which, f.keyCode, f.charCode, f.which, g.keyCode, g.which]
+[65, 0, 65, 0, 66, 0, 0, 0]
+> [new MouseEvent('x', { clientX: -2.5, screenY: 2.9, movementX: -1.5 }), new PointerEvent('x', { clientX: -2.5, screenY: 2.9, movementX: -1.5 }), new PointerEvent('click', { clientX: -2.5 })].map(e => [e.clientX, e.x, e.pageX, e.offsetX, e.screenY, e.movementX, e.which])
+[[-3, -3, -3, -3, 2, -1, 1], [-2.5, -2.5, -2.5, -2.5, 2.9, -1, 1], [-3, -3, -3, -3, 0, 0, 1]]
+> let log = []; el('box').addEventListener('x', e => { e.preventDefault(); log.push(e.defaultPrevented) }, { passive: true }); el('box').dispatchEvent(new Event('x', { cancelable: true })); log
+[false]
+> let s = document.createElement('div'); s.style.cssText = 'position:absolute;left:10px;top:20px;border:3px solid;width:50px;height:50px'; document.body.append(s); let log = []; s.addEventListener('x', e => log.push(e.offsetX, e.offsetY, e.pageX)); s.dispatchEvent(new MouseEvent('x', { clientX: 30, clientY: 40 })); log
+[17, 17, 30]
+> [new Event('x') instanceof Event, new MouseEvent('x') instanceof UIEvent, String(new WheelEvent('x')), UIEvent.name, Object.getPrototypeOf(WheelEvent) === MouseEvent]
+[true, true, "[object WheelEvent]", "UIEvent", true]
+> let n = 1, junk = () => { for (let i = 0; i < 50; i++) ('j' + i) + n }; let e = new KeyboardEvent({ toString() { return 'ke' + n++ } }, { get key() { junk(); return 'k' + n++ }, get code() { junk(); return 'c' + n++ }, get location() { junk(); return n++ }, get repeat() { junk(); return n++ } }); [e.type, e.key, e.code, e.location, e.repeat, n]
+["ke1", "k3", "c2", 4, true, 6]

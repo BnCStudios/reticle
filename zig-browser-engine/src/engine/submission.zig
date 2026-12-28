@@ -58,6 +58,7 @@ pub fn prepareFormSubmission(
             .bubbles = true,
             .cancelable = true,
             .is_trusted = true,
+            .detail = if (submitter_id) |id| .{ .integer = id } else .none,
         };
         const not_prevented = try st.events.dispatch(&st.dom, form_id, &ev);
         if (!not_prevented or !st.dom.isConnected(form_id)) return null;

@@ -8,6 +8,7 @@ const Dom = @import("dom.zig").Dom;
 const node_mod = @import("node.zig");
 const text_limit = @import("text_limit.zig");
 const unused_nodes = @import("unused_nodes.zig");
+const UsedNames = @import("used_names.zig").UsedNames;
 
 const Allocator = std.mem.Allocator;
 const Node = node_mod.Node;
@@ -33,6 +34,8 @@ pub const NodeTable = struct {
     count: usize = 0,
     growth: unused_nodes.Growth = .{},
     texts: text_limit.Texts = .{},
+    /// Of elements in any document, as they can move.
+    used_names: UsedNames = .{},
     /// No node with a smaller number is freed.
     held_below: NodeId = 0,
     /// The document that `Node.document` leaves out: the page's, or the only one there is.

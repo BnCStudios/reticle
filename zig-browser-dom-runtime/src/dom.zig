@@ -185,6 +185,7 @@ pub const Dom = struct {
             }
             if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
             for (src.attrs) |sa| {
+                self.nodes.used_names.note(sa.name, sa.value);
                 const namespace = if (src.namespace == .html) null else names.ofForeignAttribute(sa.name);
                 const own = try node_mod.Attr.init(allocator, sa.name, sa.value, namespace);
                 errdefer own.deinit(allocator);

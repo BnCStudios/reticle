@@ -1,0 +1,45 @@
+# Elements as global variables
+> [box, window.box === box, typeof box, 'box' in window, window.hasOwnProperty('box'), f === ff, typeof q, typeof n, typeof i]
+[<div#box>, true, "object", true, false, true, "undefined", "undefined", "object"]
+> box.remove(); [typeof box, 'box' in window, window.box, typeof one]
+["undefined", false, undefined, "undefined"]
+> box.id = 'moved'; [typeof box, moved]
+["undefined", <div#moved>]
+> let r = []; try { nothingHere } catch (e) { r.push(e.name, e.message) } r.push(typeof nothingHere, window.nothingHere); r
+["ReferenceError", "nothingHere is not defined", "undefined", undefined]
+> let p = document.createElement('p'); p.id = 'box'; document.body.append(p); let all = box; [all, all === box, all.length, all[1] === p, (p.remove(), all.length), box]
+[HTMLCollection(<div#box>), true, 2, true, 1, <div#box>]
+> let p = document.createElement('p'); p.id = 'loose'; let r = [typeof loose]; document.body.append(p); r.push(typeof loose, loose === p); r
+["undefined", "object", true]
+> box = 5; let r = [box, window.hasOwnProperty('box'), typeof el('box')]; delete window.box; r.push(box); r
+[5, true, "object", <div#box>]
+> eval('var two; typeof two') + typeof window.two + (delete window.two)
+"undefinedundefinedtrue"
+> let d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Window.prototype), 'box'); [d.value, d.writable, d.enumerable, d.configurable]
+[<div#box>, true, false, true]
+> let w = Object.getPrototypeOf(Window.prototype); [Object.prototype.toString.call(w), Object.keys(w), Object.getOwnPropertyNames(w), Object.getPrototypeOf(w) === EventTarget.prototype, delete w.box, typeof box]
+["[object WindowProperties]", [], [], true, false, "object"]
+> let r = []; for (let id of ['toString', 'addEventListener', 'name', 'document', 'el', 'Array', 'constructor']) { let p = document.createElement('p'); p.id = id; document.body.append(p); r.push(window[id] === p) } r
+[false, false, false, false, false, false, false]
+> let r = []; for (let t of ['img', 'embed', 'object', 'form', 'a', 'input', 'p', 'button', 'map', 'meta']) { let e = document.createElement(t); e.name = 'x' + t; e.setAttribute('name', 'x' + t); document.body.append(e); r.push(t + ' ' + typeof window['x' + t]) } r
+["img object", "embed object", "object object", "form object", "a undefined", "input undefined", "p undefined", "button undefined", "map undefined", "meta undefined"]
+> let s = document.createElementNS('http://www.w3.org/2000/svg', 'g'); s.id = 'drawn'; document.body.append(s); [drawn === s]
+[true]
+> let d = document.implementation.createHTMLDocument(''); d.body.innerHTML = '<p id=elsewhere></p><img name=elsewhere>'; let t = document.createElement('template'); t.innerHTML = '<p id=elsewhere></p>'; document.body.append(t); let r = [typeof elsewhere]; document.body.append(d.getElementById('elsewhere')); r.push(typeof elsewhere); r
+["undefined", "object"]
+> let h = document.createElement('div'); document.body.append(h); h.attachShadow({ mode: 'open' }).innerHTML = '<p id=shaded></p>'; [typeof shaded]
+["undefined"]
+> let p = document.createElement('p'); p.id = ''; document.body.append(p); [typeof window['']]
+["undefined"]
+> let c = el('one').cloneNode(true); el('one').remove(); let r = [typeof one]; document.body.append(c); r.push(one === c); r
+["undefined", true]
+> let n = 0; for (let k in window) if (k === 'box') n++; n
+0
+> { let box = 1; box } + typeof box
+NaN
+> with ({ box: 7 }) { [box, one] }
+[7, <p#one>]
+> with ({}) { box = 3 } let r = [window.hasOwnProperty('box'), box]; delete window.box; r
+[true, 3]
+> let w = Object.getPrototypeOf(Window.prototype), at = k => { let d = Object.getOwnPropertyDescriptor(w, k); return d && d.value }; let r = [at('one')]; window.one = 5; r.push(at('one'), w.one, w.hasOwnProperty('one'), 'one' in w); delete window.one; r.push(at('one')); let p = document.createElement('p'); p.id = 'history'; document.body.append(p); r.push(at('history'), w.history, window.history === history, typeof history.go); r
+[<p#one>, <p#one>, <p#one>, true, true, <p#one>, <p#history>, <p#history>, true, "function"]

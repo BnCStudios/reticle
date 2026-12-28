@@ -16,6 +16,10 @@ const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 const Areas = js_mod.internal.Slot(struct { area: storage_mod.StorageArea }, "Storage");
 
+pub fn isArea(val: Value) bool {
+    return Areas.of(val) != null;
+}
+
 pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) !void {
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();

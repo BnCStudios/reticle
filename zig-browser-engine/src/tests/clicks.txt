@@ -1,0 +1,21 @@
+# Clicks of scripts
+> let log = [], b = el('box'); b.onclick = e => log.push(e.constructor.name, e.isTrusted, e.bubbles, e.cancelable, e.composed, e.target, e.detail, e.pointerId, e.pointerType, e.view === window, e.button, e.screenX); el('one').click(); log
+["PointerEvent", false, true, true, true, <p#one>, 0, -1, "", true, 0, 0]
+> let log = [], i = el('i'); i.type = 'checkbox'; for (let t of ['click', 'input', 'change']) i.addEventListener(t, e => log.push(t, i.checked, e.isTrusted)); i.click(); log.push(i.checked); i.addEventListener('click', e => e.preventDefault()); i.click(); log.push(i.checked); log
+["click", true, false, "input", true, true, "change", true, true, true, "click", false, false, true]
+> let log = [], i = document.createElement('input'); i.type = 'checkbox'; i.onchange = i.oninput = () => log.push('heard'); i.click(); log.push(i.checked); i.dispatchEvent(new MouseEvent('click')); log.push(i.checked); i.dispatchEvent(new Event('click')); log.push(i.checked); i.disabled = true; i.click(); log.push(i.checked); i.dispatchEvent(new MouseEvent('click')); log.push(i.checked); log
+[true, false, false, false, true]
+> let log = [], f = el('f'); f.innerHTML = '<button id=b1><b id=in>x</b></button><button type=reset id=b2></button><button type=button id=b3></button><input type=radio name=r id=r1><input type=radio name=r id=r2 checked>'; f.onsubmit = e => { log.push('submit', e.submitter, e.constructor.name); e.preventDefault() }; f.onreset = e => { log.push('reset'); e.preventDefault() }; el('b1').click(); el('in').click(); el('b2').click(); el('b3').click(); el('r1').click(); log.push(el('r1').checked, el('r2').checked); el('b1').dispatchEvent(new MouseEvent('click', { bubbles: true })); el('in').dispatchEvent(new MouseEvent('click')); el('in').dispatchEvent(new MouseEvent('click', { bubbles: true })); log
+["submit", <button#b1>, "SubmitEvent", "submit", <button#b1>, "SubmitEvent", "reset", true, false, "submit", <button#b1>, "SubmitEvent", "submit", <button#b1>, "SubmitEvent"]
+> let log = [], l = document.createElement('label'); l.innerHTML = '<input type=checkbox><b>x</b>'; document.body.append(l); l.onclick = e => log.push(e.target.localName, e.isTrusted); l.lastChild.click(); log.push(l.firstChild.checked, document.activeElement === l.firstChild); log
+["b", false, "input", false, true, true]
+> let log = [], b = el('box'); b.onclick = () => { log.push('in'); b.click(); b.dispatchEvent(new MouseEvent('click')) }; b.onclick = () => { log.push('in'); b.click() }; b.click(); log
+["in"]
+> let a = document.createElement('a'); a.href = '#there'; a.click(); let r = [location.hash]; a.onclick = () => false; a.href = '#else'; a.click(); r.push(location.hash); r
+["#there", "#there"]
+> let log = [], s = document.createElement('div'); s.attachShadow({ mode: 'open' }).innerHTML = '<p></p>'; document.body.append(s); s.onclick = e => log.push(e.target === s, e.composedPath().length > 3); s.shadowRoot.firstChild.click(); log
+[true, true]
+> [HTMLElement.prototype.hasOwnProperty('click'), HTMLElement.prototype.click.length, 'click' in SVGElement.prototype, run2(() => HTMLElement.prototype.click.call(document))]
+[true, 0, false, "throws TypeError: Illegal invocation"]
+> let log = []; el('box').addEventListener('x', e => log.push(e.relatedTarget)); el('box').dispatchEvent(new MouseEvent('x', { relatedTarget: el('one') })); log
+[<p#one>]

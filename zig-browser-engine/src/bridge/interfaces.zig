@@ -18,6 +18,8 @@ const dom_exception = @import("dom_exception.zig");
 const document_facts = @import("document_facts.zig");
 const font_set = @import("font_set.zig");
 const dom_rect = @import("dom_rect.zig");
+const event_classes = @import("event_classes.zig");
+const event_target = @import("event_target.zig");
 const file_elements = @import("file_elements.zig");
 const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
@@ -25,6 +27,7 @@ const hyperlinks = @import("hyperlinks.zig");
 const image_element = @import("image_element.zig");
 const interface_names = @import("interface_names.zig");
 const markup = @import("markup.zig");
+const named_globals = @import("named_globals.zig");
 const media_list = @import("media_list.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
@@ -32,6 +35,7 @@ const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
 const script_element = @import("script_element.zig");
+const select_element = @import("select_element.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
@@ -124,19 +128,21 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
         .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element,
-        .HTMLElement => box_metrics.html_element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
+        .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
         .ProcessingInstruction => character_data.processing_instruction,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,
-        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
+        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document,
         .DOMImplementation => document.implementation,
         .DOMParser => documents.parser,
         .HTMLTemplateElement => documents.template ++ file_elements.template,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
+        .HTMLOptionsCollection => select_element.collection,
+        .HTMLSelectElement => select_element.element,
         .NamedNodeMap => attribute_nodes.map,
         .Attr => attribute_nodes.attribute,
         .DOMTokenList => class_list.token_list,
@@ -177,12 +183,13 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DOMRect => dom_rect.rect_members,
         .DOMRectList => dom_rect.list_members,
         .HTMLImageElement => image_element.members,
-        .HTMLAnchorElement => hyperlinks.anchor,
-        .HTMLAreaElement => hyperlinks.area,
+        .HTMLAnchorElement => hyperlinks.anchor ++ class_list.with_rel,
+        .HTMLFormElement, .SVGAElement => class_list.with_rel,
+        .HTMLAreaElement => hyperlinks.area ++ class_list.with_rel,
         .HTMLBaseElement => hyperlinks.base,
-        .HTMLLinkElement => file_elements.link ++ style_sheets.linking_element,
+        .HTMLLinkElement => class_list.with_rel ++ file_elements.link ++ style_sheets.linking_element,
         .HTMLIFrameElement => file_elements.iframe,
-        else => &.{},
+        else => if (comptime interface.is(.Event)) comptime event_classes.membersOf(interface) else &.{},
     };
 }
 
@@ -222,7 +229,8 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     const vm = &self.js.inner;
     const alloc = vm.heap.alloc();
     const parent = interface.parent();
-    const above = if (parent) |p| try prototype(self, p) else if (interface == .DOMException) vm.realm.error_proto else vm.realm.object_proto;
+    const inherited = if (parent) |p| try prototype(self, p) else if (interface == .DOMException) vm.realm.error_proto else vm.realm.object_proto;
+    const above = if (interface == .Window) try named_globals.create(self, inherited) else inherited;
     const proto = try vm.heap.newObject(above);
 
     if (self.element_proto) |families| for (families.props.items) |member| {
@@ -253,7 +261,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     try js_mod.install.toStringTag(vm, proto, @tagName(interface));
 
     const constructor = switch (interface) {
-        inline else => |known| try js_mod.install.hiddenConstructor(vm, @tagName(known), 0, Constructor(known).call, self, proto),
+        inline else => |known| try js_mod.install.hiddenConstructor(vm, @tagName(known), if (comptime isEvent(known)) event_classes.lengthOf(known) else 0, Constructor(known).call, self, proto),
     };
     const statics = try js_mod.install.statics(vm, constructor);
     if (parent) |p| statics.proto = try js_mod.install.statics(vm, self.interfaces.constructors.get(p).?);
@@ -263,12 +271,18 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         .Document => try members.add(self, statics, .Document, documents.statics),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),
+        inline .Event, .WheelEvent, .KeyboardEvent => |known| try members.add(self, statics, known, event_classes.constantsOf(known)),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
         else => {},
     }
     self.interfaces.constructors.set(interface, constructor);
     self.interfaces.prototypes.set(interface, proto);
     return proto;
+}
+
+fn isEvent(comptime interface: Interface) bool {
+    @setEvalBranchQuota(10_000);
+    return interface.is(.Event);
 }
 
 fn Constructor(comptime interface: Interface) type {
@@ -285,7 +299,8 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
         .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect => true,
-        else => false,
+        .BeforeUnloadEvent, .TextEvent => false,
+        else => interface.is(.Event),
     };
     if (new_target == .undefined) {
         if (!has_own and !interface.is(.HTMLElement)) return vm.throwJsError("TypeError", "Illegal constructor");
@@ -295,6 +310,9 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
 
     // Conversions run script, so the prototype is found first.
     const proto = try instances.ownProto(vm, new_target) orelse try prototype(self, interface);
+    if (interface.is(.Event)) switch (interface) {
+        inline else => |known| if (comptime isEvent(known)) return try event_classes.construct(self, known, proto, args),
+    };
     if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
     if (interface == .CSSStyleSheet) return try style_sheets.construct(self, proto, args);
     if (interface.is(.DOMRectReadOnly)) return try dom_rect.construct(vm, proto, args);

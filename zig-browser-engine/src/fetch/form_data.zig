@@ -38,7 +38,7 @@ pub fn install(host: *FetchHost) !void {
 /// Pairs of a name and a value. Script never gets these arrays.
 const Slot = js_mod.Slot(struct { entries: *js_mod.value.JsArray }, "FormData");
 
-fn getFormDataArray(val: Value) ?*js_mod.value.JsArray {
+pub fn getFormDataArray(val: Value) ?*js_mod.value.JsArray {
     return if (Slot.of(val)) |state| state.entries else null;
 }
 

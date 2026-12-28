@@ -180,14 +180,21 @@ pub fn clickNode(
     origin: Origin,
     out: *Outcome,
 ) anyerror!void {
+    var event = Event{ .type_name = "click", .composed = true, .payload = .{ .pointer = data }, .is_trusted = true, .origin = origin };
+    try sendClick(host, target, &event, out);
+}
+
+/// Sends a click, which can be one that a script makes, and does what elements do when clicked.
+pub fn sendClick(host: anytype, target: NodeId, event: *Event, out: *Outcome) anyerror!void {
     const doc = host.inputDom();
-    const action = findActivation(doc, target);
+    const origin = event.origin;
+    const action = findActivation(doc, target, event);
     // Checkboxes and radio buttons already show their new state to click listeners.
     const toggle: ?dom_rt.forms.Toggle = if (action.kind == .toggle) dom_rt.forms.Toggle.apply(doc, action.node) else null;
     if (toggle != null) try host.inputMutated();
 
     out.clicked = true;
-    if (!try firePointer(host, target, "click", data, origin)) {
+    if (!try fire(host, target, event)) {
         out.default_prevented = true;
         if (toggle) |t| {
             t.revert(doc);
@@ -201,7 +208,7 @@ pub fn clickNode(
         try fireValueEvent(host, t.node, "change", origin);
         return;
     }
-    try activate(host, action, data, origin, out);
+    try activate(host, action, event, out);
 }
 
 /// Runs the default action of a click after its listeners, which may have removed or disabled
@@ -209,13 +216,14 @@ pub fn clickNode(
 fn activate(
     host: anytype,
     action: Activation,
-    data: dom_rt.PointerData,
-    origin: Origin,
+    click: *const Event,
     out: *Outcome,
 ) anyerror!void {
     const doc = host.inputDom();
     const epoch = host.inputEpoch();
-    if (action.kind == .none or !doc.isConnected(action.node) or isDisabledControl(doc, action.node)) return;
+    if (action.kind == .none or isDisabledControl(doc, action.node)) return;
+    // Script can click what is not in the document, and only a form has to be there to be sent.
+    if (!doc.isConnected(action.node) and (click.is_trusted or action.kind == .submit)) return;
     switch (action.kind) {
         .none, .toggle => {},
         .submit => {
@@ -224,7 +232,7 @@ fn activate(
         },
         .reset => {
             const form = dom_rt.forms.findAncestorForm(doc, action.node) orelse return;
-            var ev = Event{ .type_name = "reset", .is_trusted = true, .origin = origin };
+            var ev = Event{ .type_name = "reset", .is_trusted = true, .origin = click.origin };
             if (!try fire(host, form, &ev)) return;
             dom_rt.forms.resetForm(doc, form);
             try host.inputMutated();
@@ -237,13 +245,15 @@ fn activate(
             const control = dom_rt.forms.labeledControl(doc, action.node) orelse return;
             if (isDisabledControl(doc, control)) return;
             _ = try moveFocus(host, control);
-            if (!doc.isConnected(control) or isDisabledControl(doc, control)) return;
+            if (doc.get(control) == null or isDisabledControl(doc, control)) return;
+            if (click.is_trusted and !doc.isConnected(control)) return;
             // The control's own click bubbles through the label but finds the control first.
-            var forwarded = data;
+            var forwarded = if (click.payload == .pointer) click.payload.pointer else dom_rt.PointerData{};
             forwarded.pointer_id = -1;
             forwarded.pointer_type = "";
             forwarded.click_count = 0;
-            try clickNode(host, control, forwarded, origin, out);
+            var event = Event{ .type_name = "click", .composed = true, .payload = .{ .pointer = forwarded }, .is_trusted = click.is_trusted, .origin = click.origin };
+            try sendClick(host, control, &event, out);
         },
     }
     if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;

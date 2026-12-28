@@ -23,7 +23,8 @@ pub const Kept = struct {
     child_nodes: ?*JsObject = null,
     children: ?*JsObject = null,
     attributes: ?*JsObject = null,
-    class_list: ?*JsObject = null,
+    /// `classList` and `relList`.
+    token_lists: [2]?*JsObject = @splat(null),
     dataset: ?*JsObject = null,
     style: ?*JsObject = null,
     /// Its style sheet, which it can have had before another one.
@@ -36,6 +37,8 @@ pub const Kept = struct {
     /// The latest lists that `getElementsByTagName` and the like gave.
     lists: [12]?*JsObject = @splat(null),
     next_list: u8 = 0,
+    /// Its `click()` runs, and does nothing until it is over.
+    is_clicking: bool = false,
     /// Only for a document.
     of_document: ?*@import("documents.zig").Kept = null,
 };

@@ -186,6 +186,7 @@ pub const BrowserEngine = struct {
     pub const typeTextAs = input_glue_mod.typeTextAs;
     pub const typeTextInto = input_glue_mod.typeTextInto;
     pub const dispatchMouseInput = input_glue_mod.dispatchMouseInput;
+    pub const clickFromScript = input_glue_mod.clickFromScript;
     pub const dispatchKeyInput = input_glue_mod.dispatchKeyInput;
     pub const insertText = input_glue_mod.insertText;
     pub const fireTextEvents = input_glue_mod.fireTextEvents;

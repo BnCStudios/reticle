@@ -1,32 +1,72 @@
+//! Event objects: what every event says of itself, and how those of the browser are made.
+//! `event_classes.zig` has what the subclasses add.
+
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
-const guard = @import("../guard.zig");
+const data_transfer = @import("data_transfer.zig");
+const event_classes = @import("event_classes.zig");
 const host_fn_mod = @import("host_fn.zig");
+const legacy_keys = @import("legacy_keys.zig");
+const members = @import("members.zig");
+const performance = @import("performance.zig");
 
+const Bridge = bridge_mod.Bridge;
+const Call = members.Call;
 const DomEvent = dom_runtime_mod.Event;
-const Value = js_mod.Value;
-const Vm = js_mod.vm.Vm;
+const Interface = @import("interface_names.zig").Interface;
 const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
-const Bridge = bridge_mod.Bridge;
-const addHostAccessor = host_fn_mod.addHostAccessor;
-const addHostMethod = host_fn_mod.addHostMethod;
-const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const instances = js_mod.instances;
-const vmFromOpaque = host_fn_mod.vmFromOpaque;
+const Value = js_mod.Value;
+const Vm = js_mod.vm.Vm;
+const accessor = members.accessor;
+const boolean = members.boolean;
+const getter = members.getter;
+const method = members.method;
+const none = dom_runtime_mod.none;
 
-/// Marks the objects that a constructor here or a dispatch made, whatever their prototype is now.
-const EventObject = js_mod.value.internal.Slot(struct {
+/// What an event object is, whatever its prototype and its properties are now.
+pub const State = struct {
+    /// Its interface when it was made, which says what its prototype can ask it.
+    class: Interface = .Event,
+    /// Null until an event of `createEvent` is initialized.
+    type_name: ?*JsString = null,
+    bubbles: bool = false,
+    cancelable: bool = false,
     composed: bool = false,
+    is_prevented: bool = false,
+    is_trusted: bool = false,
     /// Script stopped it before it was dispatched.
-    stopped: bool = false,
-    /// What an `ErrorEvent` tells.
-    report: ?Report = null,
+    is_stopped: bool = false,
+    /// The browser made it, and no listener has seen it.
+    is_new: bool = false,
+    /// When it was made, in milliseconds since the document began.
+    time: f64 = 0,
+    target: Value = .null_val,
+    /// Its `relatedTarget` as it was made. During a dispatch that depends on who asks.
+    related: Value = .null_val,
+    /// The members of its class that have another value than usual.
+    fields: ?*JsObject = null,
     /// Its `clipboardData`, whatever script makes of that property.
     transfer: ?*JsObject = null,
-}, "Event");
+
+    pub fn field(self: *const State, name: []const u8) ?Value {
+        return (self.fields orelse return null).getOwn(name);
+    }
+
+    pub fn setField(self: *State, vm: *Vm, name: []const u8, val: Value) !void {
+        if (self.fields == null) self.fields = try vm.heap.newObject(null);
+        try self.fields.?.set(vm.heap.alloc(), name, val);
+    }
+
+    pub fn forget(self: *State, names: []const []const u8) void {
+        const fields = self.fields orelse return;
+        for (names) |name| _ = fields.delete(name);
+    }
+};
+
+const Events = js_mod.internal.Slot(State, "Event");
 
 /// An error as `window.onerror` hears of it.
 pub const Report = struct {
@@ -35,29 +75,7 @@ pub const Report = struct {
     line: f64 = 0,
     column: f64 = 0,
     @"error": Value = .null_val,
-
-    fn show(self: Report, vm: *Vm, obj: *JsObject) !void {
-        const alloc = vm.heap.alloc();
-        try obj.set(alloc, "message", .{ .string = self.message });
-        try obj.set(alloc, "filename", .{ .string = self.filename });
-        try obj.set(alloc, "lineno", .{ .number = self.line });
-        try obj.set(alloc, "colno", .{ .number = self.column });
-        try obj.set(alloc, "error", self.@"error");
-    }
 };
-
-/// What a `PromiseRejectionEvent` tells.
-pub const Rejection = struct {
-    promise: Value,
-    reason: Value = .undefined,
-
-    fn show(self: Rejection, vm: *Vm, obj: *JsObject) !void {
-        try obj.set(vm.heap.alloc(), "promise", self.promise);
-        try obj.set(vm.heap.alloc(), "reason", self.reason);
-    }
-};
-
-const Transfers = js_mod.value.internal.Slot(struct {}, "DataTransfer");
 
 /// The event a running listener was called for. Listeners can nest, so these form a chain.
 pub const ActiveEvent = struct {
@@ -68,170 +86,41 @@ pub const ActiveEvent = struct {
     outer: ?*const ActiveEvent,
 };
 
+pub const event: []const members.Member = &.{
+    getter("type", typeName),
+    getter("target", target),
+    getter("srcElement", target),
+    getter("currentTarget", currentTarget),
+    getter("eventPhase", phase),
+    getter("bubbles", flag("bubbles")),
+    getter("cancelable", flag("cancelable")),
+    getter("composed", flag("composed")),
+    getter("defaultPrevented", flag("is_prevented")),
+    getter("timeStamp", timeStamp),
+    accessor("returnValue", returnValue, setReturnValue),
+    accessor("cancelBubble", isStopped, cancelBubble),
+    method("composedPath", 0, composedPath),
+    method("preventDefault", 0, preventDefault),
+    method("stopPropagation", 0, stopPropagation),
+    method("stopImmediatePropagation", 0, stopImmediatePropagation),
+    method("initEvent", 1, event_classes.initializer(.Event, &.{})),
+};
+
+pub const constants: []const members.Member = &.{
+    members.constant("NONE", 0),
+    members.constant("CAPTURING_PHASE", 1),
+    members.constant("AT_TARGET", 2),
+    members.constant("BUBBLING_PHASE", 3),
+};
+
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const event_proto = try vm.heap.newObject(vm.realm.object_proto);
-    try addHostMethod(vm, event_proto, "preventDefault", self, jsEventPreventDefault);
-    try addHostMethod(vm, event_proto, "stopPropagation", self, jsEventStopPropagation);
-    try addHostMethod(vm, event_proto, "stopImmediatePropagation", self, jsEventStopImmediatePropagation);
-    try addHostMethod(vm, event_proto, "composedPath", self, jsEventComposedPath);
-    // What only a few listeners read is no field, which every event would have to pay for.
-    try addHostAccessor(vm, event_proto, "currentTarget", self, jsEventCurrentTarget, null);
-    try addHostAccessor(vm, event_proto, "eventPhase", self, jsEventPhase, null);
-    try addHostAccessor(vm, event_proto, "composed", self, jsEventComposed, null);
-    try addHostAccessor(vm, event_proto, "srcElement", self, jsEventSource, null);
-    try addHostAccessor(vm, event_proto, "cancelBubble", self, jsEventIsStopped, jsEventCancelBubble);
-    try addHostAccessor(vm, event_proto, "returnValue", self, jsEventReturnValue, jsEventSetReturnValue);
-    try addHostAccessor(vm, event_proto, "relatedTarget", self, jsEventRelatedTarget, null);
-    self.event_proto = event_proto;
-    try addConstructor(self, "Event", jsEventCtor, event_proto);
-    try addConstructor(self, "CustomEvent", jsCustomEventCtor, try vm.heap.newObject(event_proto));
-    try addConstructor(self, "StorageEvent", jsStorageEventCtor, try vm.heap.newObject(event_proto));
-    self.error_event_proto = try vm.heap.newObject(event_proto);
-    try addConstructor(self, "ErrorEvent", jsErrorEventCtor, self.error_event_proto.?);
-    self.rejection_event_proto = try vm.heap.newObject(event_proto);
-    try addConstructor(self, "PromiseRejectionEvent", jsPromiseRejectionEventCtor, self.rejection_event_proto.?);
-
-    const transfer_proto = try vm.heap.newObject(vm.realm.object_proto);
-    try addHostMethod(vm, transfer_proto, "getData", self, jsTransferGetData);
-    try addHostMethod(vm, transfer_proto, "setData", self, jsTransferSetData);
-    try addHostMethod(vm, transfer_proto, "clearData", self, jsTransferClearData);
-    try host_fn_mod.addHostAccessor(vm, transfer_proto, "types", self, transferTypes, null);
-    self.data_transfer_proto = transfer_proto;
-}
-
-fn addConstructor(self: *Bridge, comptime name: []const u8, comptime func: js_mod.NativeFnPtr, proto: *JsObject) !void {
-    const vm = &self.js.inner;
-    try js_mod.install.toStringTag(vm, proto, name);
-    _ = try js_mod.install.constructorCtx(vm, name, 1, host_fn_mod.guarded(func), self, proto);
-}
-
-fn jsStorageEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const ha = vm.heap.alloc();
-    const obj = try newConstructed(vm, bridgeFromCtx(ctx), "StorageEvent");
-    const type_str = if (args.len > 0) try vm.valueToString(args[0]) else try vm.heap.newString("storage");
-    try obj.set(ha, "type", .{ .string = type_str });
-    try obj.set(ha, "key", .null_val);
-    try obj.set(ha, "oldValue", .null_val);
-    try obj.set(ha, "newValue", .null_val);
-    try obj.set(ha, "url", .{ .string = try vm.heap.newString("") });
-    try obj.set(ha, "storageArea", .null_val);
-    if (args.len > 1 and args[1] == .object) {
-        const init_obj = args[1].object;
-        if (init_obj.get("key")) |v| try obj.set(ha, "key", v);
-        if (init_obj.get("oldValue")) |v| try obj.set(ha, "oldValue", v);
-        if (init_obj.get("newValue")) |v| try obj.set(ha, "newValue", v);
-        if (init_obj.get("url")) |v| try obj.set(ha, "url", v);
-        if (init_obj.get("storageArea")) |v| try obj.set(ha, "storageArea", v);
-    }
-    return .{ .object = obj };
-}
-
-fn jsEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    return .{ .object = try constructEvent(vmFromOpaque(vm_p), bridgeFromCtx(ctx), "Event", args) };
-}
-
-fn jsCustomEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const obj = try constructEvent(vm, bridgeFromCtx(ctx), "CustomEvent", args);
-    const detail = if (args.len > 1 and !args[1].isNullish()) try vm.getNamed(args[1], "detail") else .undefined;
-    try obj.set(vm.heap.alloc(), "detail", if (detail == .undefined) .null_val else detail);
-    return .{ .object = obj };
-}
-
-fn jsErrorEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const obj = try constructEvent(vm, bridgeFromCtx(ctx), "ErrorEvent", args);
-    var report: Report = .{ .message = try vm.heap.newString(""), .filename = try vm.heap.newString(""), .@"error" = .undefined };
-    if (args.len > 1 and !args[1].isNullish()) {
-        const options = args[1];
-        const cause = try vm.getNamed(options, "error");
-        const column = try vm.getNamed(options, "colno");
-        const filename = try vm.getNamed(options, "filename");
-        const line = try vm.getNamed(options, "lineno");
-        const message = try vm.getNamed(options, "message");
-        report.@"error" = cause;
-        if (column != .undefined) report.column = try unsignedLong(vm, column);
-        if (filename != .undefined) report.filename = try vm.valueToString(filename);
-        if (line != .undefined) report.line = try unsignedLong(vm, line);
-        if (message != .undefined) report.message = try vm.valueToString(message);
-    }
-    try setReport(vm, obj, report);
-    return .{ .object = obj };
-}
-
-fn jsPromiseRejectionEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const obj = try constructEvent(vm, bridgeFromCtx(ctx), "PromiseRejectionEvent", args);
-    const options: Value = if (args.len > 1) args[1] else .undefined;
-    const promise: Value = if (options.isNullish()) .undefined else try vm.getNamed(options, "promise");
-    if (!isObject(promise)) {
-        return vm.throwJsError("TypeError", "Failed to construct 'PromiseRejectionEvent': The member 'promise' is required and must be an object.");
-    }
-    try (Rejection{ .promise = promise, .reason = try vm.getNamed(options, "reason") }).show(vm, obj);
-    return .{ .object = obj };
-}
-
-/// The `PromiseRejectionEvent` that the browser sends.
-pub fn newRejectionEvent(bridge: *Bridge, rejection: Rejection) !*JsObject {
-    const obj = try newEventObject(bridge, .none);
-    obj.proto = bridge.rejection_event_proto;
-    try rejection.show(&bridge.js.inner, obj);
-    return obj;
-}
-
-fn unsignedLong(vm: *Vm, val: Value) !f64 {
-    return @floatFromInt(@as(u32, @bitCast((Value{ .number = try vm.toNumber(val) }).toInt32())));
-}
-
-/// The `ErrorEvent` that the browser sends.
-pub fn newErrorEvent(bridge: *Bridge, report: Report) !*JsObject {
-    const obj = try newEventObject(bridge, .none);
-    obj.proto = bridge.error_event_proto;
-    try setReport(&bridge.js.inner, obj, report);
-    return obj;
-}
-
-fn setReport(vm: *Vm, obj: *JsObject, report: Report) !void {
-    EventObject.of(.{ .object = obj }).?.report = report;
-    try report.show(vm, obj);
-}
-
-pub fn reportOf(obj: *JsObject) ?Report {
-    return (EventObject.of(.{ .object = obj }) orelse return null).report;
-}
-
-/// What `new` gives. To be called once, at the start of a constructor.
-fn newConstructed(vm: *Vm, bridge: *Bridge, comptime name: []const u8) !*JsObject {
-    const new_target = instances.takeNewTarget(vm);
-    if (new_target == .undefined) {
-        return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
-    }
-    const proto = try instances.ownProto(vm, new_target) orelse bridge.event_proto.?;
-    return (try EventObject.create(vm, proto, .{})).object;
-}
-
-fn constructEvent(vm: *Vm, bridge: *Bridge, comptime name: []const u8, args: []const Value) !*JsObject {
-    const obj = try newConstructed(vm, bridge, name);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': 1 argument required, but only 0 present.");
-    const type_str = try vm.valueToString(args[0]);
-    const options: Value = if (args.len > 1) args[1] else .undefined;
-    if (!options.isNullish() and !isObject(options)) {
-        return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': The provided value is not of type '" ++ name ++ "Init'.");
-    }
-    const ha = vm.heap.alloc();
-    try obj.set(ha, "type", .{ .string = type_str });
-    inline for (.{ "bubbles", "cancelable", "composed" }) |flag| {
-        const val: Value = if (options.isNullish()) .undefined else try vm.getNamed(options, flag);
-        if (comptime std.mem.eql(u8, flag, "composed")) {
-            EventObject.of(.{ .object = obj }).?.composed = val.isTruthy();
-        } else try obj.set(ha, flag, .{ .bool_val = val.isTruthy() });
-    }
-    try obj.set(ha, "defaultPrevented", .{ .bool_val = false });
-    try obj.set(ha, "isTrusted", .{ .bool_val = false });
-    try obj.set(ha, "target", .null_val);
-    return obj;
+    // Each event has the same `isTrusted` as a property of its own.
+    const model = try vm.heap.newObject(null);
+    const read = try vm.heap.newBuiltin("get isTrusted", host_fn_mod.guarded(isTrusted), self, 0);
+    _ = try model.defineProperty(vm.heap.alloc(), "isTrusted", .{ .has_get = true, .getter = .{ .native_fn = read }, .has_enumerable = true, .enumerable = true });
+    self.event_model = model;
+    try data_transfer.install(self);
 }
 
 pub fn isObject(val: Value) bool {
@@ -242,254 +131,175 @@ pub fn isObject(val: Value) bool {
 }
 
 pub fn isEvent(val: Value) bool {
-    return EventObject.of(val) != null;
+    return Events.of(val) != null;
 }
 
-pub fn isComposed(event: Value) bool {
-    return if (EventObject.of(event)) |state| state.composed else false;
+/// Whether `val` is an event of this class or of one that inherits from it.
+pub fn isOf(val: Value, class: Interface) bool {
+    return (Events.of(val) orelse return false).class.is(class);
 }
 
-fn needEvent(vm: *Vm, this_val: Value) !void {
-    if (!isEvent(this_val)) return vm.throwJsError("TypeError", "Illegal invocation");
+/// `obj` is an event.
+pub fn stateOf(obj: *JsObject) *State {
+    return Events.of(.{ .object = obj }).?;
 }
 
-/// The event behind `this_val` while one of its listeners runs. An event object the page kept
+pub fn create(bridge: *Bridge, proto: *JsObject, state: State) !*JsObject {
+    const vm = &bridge.js.inner;
+    const obj = (try Events.create(vm, proto, state)).object;
+    stateOf(obj).time = performance.current(bridge);
+    try obj.props.ensureTotalCapacityPrecise(vm.heap.alloc(), 1);
+    obj.props.appendAssumeCapacity(bridge.event_model.?.props.items[0]);
+    return obj;
+}
+
+/// The event behind `obj` while one of its listeners runs. An event object the page kept
 /// after its dispatch no longer refers to anything.
-fn activeEvent(ctx: ?*anyopaque, this_val: Value) ?*DomEvent {
-    return (activeOf(ctx, this_val) orelse return null).event;
-}
-
-fn activeOf(ctx: ?*anyopaque, this_val: Value) ?*const ActiveEvent {
-    if (this_val != .object) return null;
-    var cur = bridgeFromCtx(ctx).shared.active_event;
-    while (cur) |active| : (cur = active.outer) {
-        if (active.obj == this_val.object) return active;
-    }
+fn activeOf(bridge: *Bridge, obj: *JsObject) ?*const ActiveEvent {
+    var cur = bridge.shared.active_event;
+    while (cur) |active| : (cur = active.outer) if (active.obj == obj) return active;
     return null;
 }
 
-fn jsEventPreventDefault(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    const prevented = if (activeEvent(ctx, this_val)) |ev| blk: {
-        ev.preventDefault();
-        break :blk ev.default_prevented;
-    } else blk: {
-        // A script may also cancel an event of its own before it dispatches it.
-        if (flagOf(this_val.object, "isTrusted")) return .undefined;
-        break :blk flagOf(this_val.object, "defaultPrevented") or flagOf(this_val.object, "cancelable");
-    };
-    try this_val.object.set(vmFromOpaque(vm_p).heap.alloc(), "defaultPrevented", .{ .bool_val = prevented });
-    return .undefined;
+pub fn isActive(bridge: *Bridge, obj: *JsObject) bool {
+    return activeOf(bridge, obj) != null;
 }
 
-pub fn flagOf(obj: *const JsObject, name: []const u8) bool {
-    return if (obj.getOwn(name)) |val| val.isTruthy() else false;
+fn typeName(it: *Call) !Value {
+    return if (stateOf(it.object()).type_name) |known| .{ .string = known } else try it.shared("");
 }
 
-fn jsEventComposedPath(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    try needEvent(vm, this_val);
-    const out = try vm.heap.newArray();
-    const active = activeOf(ctx, this_val) orelse return .{ .array = out };
-    if (active.plain) |target| {
-        try out.items.append(vm.heap.alloc(), target);
-        return .{ .array = out };
-    }
-    const ev = active.event;
-    const path = ev.composedPath();
-    try vm.chargeElements(path.len);
-    for (path) |node| try out.items.append(vm.heap.alloc(), try targetValue(bridge, node));
-    return .{ .array = out };
+fn target(it: *Call) !Value {
+    return stateOf(it.object()).target;
 }
 
-fn jsEventCurrentTarget(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    const active = activeOf(ctx, this_val) orelse return .null_val;
-    return active.plain orelse targetValue(bridgeFromCtx(ctx), active.event.current_target);
+fn flag(comptime name: []const u8) members.Fn {
+    return struct {
+        fn get(it: *Call) anyerror!Value {
+            return boolean(@field(stateOf(it.object()), name));
+        }
+    }.get;
 }
 
-fn jsEventPhase(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    const ev = activeEvent(ctx, this_val) orelse return .{ .number = 0 };
-    return .{ .number = @floatFromInt(@as(u8, switch (ev.phase) {
+fn isTrusted(vm: *anyopaque, _: ?*anyopaque, this: Value, _: []const Value) anyerror!Value {
+    const state = Events.of(this) orelse return host_fn_mod.vmFromOpaque(vm).throwJsError("TypeError", "Illegal invocation");
+    return boolean(state.is_trusted);
+}
+
+fn currentTarget(it: *Call) !Value {
+    const active = activeOf(it.bridge, it.object()) orelse return .null_val;
+    return active.plain orelse try targetValue(it.bridge, active.event.current_target);
+}
+
+pub fn relatedTarget(it: *Call) !Value {
+    if (activeOf(it.bridge, it.object())) |active| if (active.event.related_target != none) return try targetValue(it.bridge, active.event.related_target);
+    return stateOf(it.object()).related;
+}
+
+fn phase(it: *Call) !Value {
+    const active = activeOf(it.bridge, it.object()) orelse return .{ .number = 0 };
+    return members.number(@as(u8, switch (active.event.phase) {
         .none => 0,
         .capturing => 1,
         .at_target => 2,
         .bubbling => 3,
-    })) };
+    }));
 }
 
-fn jsEventComposed(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    return .{ .bool_val = isComposed(this_val) };
+fn timeStamp(it: *Call) !Value {
+    return .{ .number = stateOf(it.object()).time };
 }
 
-/// Only events of the mouse and of the focus have a `relatedTarget`.
-fn jsEventRelatedTarget(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    const ev = activeEvent(ctx, this_val) orelse return .undefined;
-    const has = ev.payload == .pointer or for ([_][]const u8{ "focus", "blur", "focusin", "focusout" }) |name| {
-        if (std.mem.eql(u8, ev.type_name, name)) break true;
-    } else false;
-    if (!has or !ev.is_trusted) return .undefined;
-    return if (ev.related_target == dom_runtime_mod.none) .null_val else targetValue(bridgeFromCtx(ctx), ev.related_target);
-}
-
-fn jsEventStopPropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    if (activeEvent(ctx, this_val)) |ev| ev.stopPropagation() else EventObject.of(this_val).?.stopped = true;
+fn preventDefault(it: *Call) !Value {
+    const state = stateOf(it.object());
+    if (activeOf(it.bridge, it.object())) |active| {
+        active.event.preventDefault();
+        state.is_prevented = active.event.default_prevented;
+        // A script may also cancel an event of its own before it dispatches it.
+    } else if (!state.is_trusted and state.cancelable) state.is_prevented = true;
     return .undefined;
 }
 
-fn jsEventStopImmediatePropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    if (activeEvent(ctx, this_val)) |ev| ev.stopImmediatePropagation() else EventObject.of(this_val).?.stopped = true;
+fn composedPath(it: *Call) !Value {
+    const vm = it.vm;
+    const out = try vm.heap.newArray();
+    const active = activeOf(it.bridge, it.object()) orelse return .{ .array = out };
+    if (active.plain) |plain| {
+        try out.items.append(vm.heap.alloc(), plain);
+        return .{ .array = out };
+    }
+    const path = active.event.composedPath();
+    try vm.chargeElements(path.len);
+    for (path) |node| try out.items.append(vm.heap.alloc(), try targetValue(it.bridge, node));
+    return .{ .array = out };
+}
+
+fn stopPropagation(it: *Call) !Value {
+    if (activeOf(it.bridge, it.object())) |active| active.event.stopPropagation() else stateOf(it.object()).is_stopped = true;
+    return .undefined;
+}
+
+fn stopImmediatePropagation(it: *Call) !Value {
+    if (activeOf(it.bridge, it.object())) |active| active.event.stopImmediatePropagation() else stateOf(it.object()).is_stopped = true;
     return .undefined;
 }
 
 /// Whether nobody hears `obj`, because it was stopped before. That counts for one dispatch.
 pub fn takeStopped(obj: *JsObject) bool {
-    const state = EventObject.of(.{ .object = obj }).?;
-    defer state.stopped = false;
-    return state.stopped;
+    const state = stateOf(obj);
+    defer state.is_stopped = false;
+    return state.is_stopped;
 }
 
-fn jsEventIsStopped(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    return .{ .bool_val = if (activeEvent(ctx, this_val)) |ev| ev.propagation_stopped else EventObject.of(this_val).?.stopped };
+fn isStopped(it: *Call) !Value {
+    return boolean(if (activeOf(it.bridge, it.object())) |active| active.event.propagation_stopped else stateOf(it.object()).is_stopped);
 }
 
-fn jsEventCancelBubble(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm), this_val);
-    return if (host_fn_mod.assigned(args).isTruthy()) jsEventStopPropagation(vm, ctx, this_val, &.{}) else .undefined;
+fn cancelBubble(it: *Call) !Value {
+    return if (it.arg(0).isTruthy()) try stopPropagation(it) else .undefined;
 }
 
-fn jsEventReturnValue(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    return .{ .bool_val = !flagOf(this_val.object, "defaultPrevented") };
+fn returnValue(it: *Call) !Value {
+    return boolean(!stateOf(it.object()).is_prevented);
 }
 
-fn jsEventSetReturnValue(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm), this_val);
-    return if (host_fn_mod.assigned(args).isTruthy()) .undefined else jsEventPreventDefault(vm, ctx, this_val, &.{});
+fn setReturnValue(it: *Call) !Value {
+    return if (it.arg(0).isTruthy()) .undefined else try preventDefault(it);
 }
 
-fn jsEventSource(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    try needEvent(vmFromOpaque(vm_p), this_val);
-    return this_val.object.getOwn("target") orelse .null_val;
-}
-
-/// The clipboard text behind a `clipboardData` object while its event is dispatched.
-fn activeTransfer(vm: *Vm, ctx: ?*anyopaque, this_val: Value) !?*dom_runtime_mod.ClipboardData {
-    _ = try guard.receiver(vm, Transfers, this_val);
-    const transfer = this_val.object;
-    var cur = bridgeFromCtx(ctx).shared.active_event;
-    while (cur) |active| : (cur = active.outer) {
-        if (active.event.payload != .clipboard) continue;
-        const state = EventObject.of(.{ .object = active.obj }).?;
-        if (state.transfer == transfer) return active.event.payload.clipboard;
-    }
-    return null;
-}
-
-/// Only plain text is kept.
-fn isPlainText(vm: *Vm, args: []const Value) !bool {
-    if (args.len == 0) return false;
-    const format = (try vm.valueToString(args[0])).bytes;
-    return std.ascii.eqlIgnoreCase(format, "text") or std.ascii.eqlIgnoreCase(format, "text/plain") or
-        std.ascii.startsWithIgnoreCase(format, "text/plain;");
-}
-
-fn transferTypes(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const types = try vm.heap.newArray();
-    if (try activeTransfer(vm, ctx, this_val)) |data| if (data.has_text) {
-        try types.items.append(vm.heap.alloc(), .{ .string = try bridgeFromCtx(ctx).internString("text/plain") });
+pub fn reportOf(bridge: *Bridge, obj: *JsObject) !?Report {
+    const state = Events.of(.{ .object = obj }) orelse return null;
+    if (state.class != .ErrorEvent) return null;
+    const none_said = try bridge.internString("");
+    return .{
+        .message = if (state.field("message")) |known| known.string else none_said,
+        .filename = if (state.field("filename")) |known| known.string else none_said,
+        .line = if (state.field("lineno")) |known| known.number else 0,
+        .column = if (state.field("colno")) |known| known.number else 0,
+        .@"error" = state.field("error") orelse .undefined,
     };
-    return .{ .array = types };
 }
 
-fn jsTransferGetData(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    _ = try guard.receiver(vm, Transfers, this_val);
-    const plain = try isPlainText(vm, args);
-    const data = try activeTransfer(vm, ctx, this_val);
-    return .{ .string = try vm.heap.newString(if (plain and data != null) data.?.text.items else "") };
-}
-
-fn jsTransferSetData(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    _ = try guard.receiver(vm, Transfers, this_val);
-    if (args.len < 2 or !try isPlainText(vm, args)) return .undefined;
-    const text = (try vm.valueToString(args[1])).bytes;
-    const data = try activeTransfer(vm, ctx, this_val) orelse return .undefined;
-    if (data.writable) try data.set(text);
-    return .undefined;
-}
-
-fn jsTransferClearData(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    _ = try guard.receiver(vm, Transfers, this_val);
-    if (args.len > 0 and !try isPlainText(vm, args)) return .undefined;
-    const data = try activeTransfer(vm, ctx, this_val) orelse return .undefined;
-    if (data.writable) data.clear();
-    return .undefined;
-}
-
-fn setEventPayload(bridge: *Bridge, ev_obj: *JsObject, payload: dom_runtime_mod.EventPayload) !void {
+/// The `ErrorEvent` that the browser sends.
+pub fn newErrorEvent(bridge: *Bridge, report: Report) !*JsObject {
+    const obj = try newOf(bridge, .ErrorEvent);
     const vm = &bridge.js.inner;
-    const ha = vm.heap.alloc();
-    switch (payload) {
-        .none => {},
-        .pointer => |p| {
-            const numbers = [_]struct { []const u8, f64 }{
-                .{ "clientX", p.client_x },
-                .{ "clientY", p.client_y },
-                .{ "x", p.client_x },
-                .{ "y", p.client_y },
-                .{ "pageX", p.page_x },
-                .{ "pageY", p.page_y },
-                .{ "screenX", p.client_x },
-                .{ "screenY", p.client_y },
-                .{ "deltaX", p.delta_x },
-                .{ "deltaY", p.delta_y },
-                .{ "button", @floatFromInt(p.button) },
-                .{ "buttons", @floatFromInt(p.buttons) },
-                .{ "detail", @floatFromInt(p.click_count) },
-                .{ "pointerId", @floatFromInt(p.pointer_id) },
-            };
-            for (numbers) |entry| try ev_obj.set(ha, entry[0], .{ .number = entry[1] });
-            try ev_obj.set(ha, "pointerType", .{ .string = try bridge.internString(p.pointer_type) });
-            try setEventModifiers(vm, ev_obj, p.modifiers);
-        },
-        .key => |k| {
-            try ev_obj.set(ha, "key", .{ .string = try bridge.internString(k.key) });
-            try ev_obj.set(ha, "code", .{ .string = try bridge.internString(k.code) });
-            try ev_obj.set(ha, "location", .{ .number = @floatFromInt(k.location) });
-            try ev_obj.set(ha, "repeat", .{ .bool_val = k.repeat });
-            try setEventModifiers(vm, ev_obj, k.modifiers);
-        },
-        .text_input => |t| {
-            try ev_obj.set(ha, "data", if (t.data) |d| .{ .string = try bridge.internString(d) } else .null_val);
-            try ev_obj.set(ha, "inputType", .{ .string = try bridge.internString(t.input_type) });
-        },
-        .clipboard => {
-            const state = EventObject.of(.{ .object = ev_obj }).?;
-            if (state.transfer == null) {
-                state.transfer = (try Transfers.create(vm, bridge.data_transfer_proto.?, .{})).object;
-                try ev_obj.set(ha, "clipboardData", .{ .object = state.transfer.? });
-            }
-        },
-    }
+    const state = stateOf(obj);
+    try state.setField(vm, "message", .{ .string = report.message });
+    try state.setField(vm, "filename", .{ .string = report.filename });
+    try state.setField(vm, "error", report.@"error");
+    if (report.line != 0) try state.setField(vm, "lineno", .{ .number = report.line });
+    if (report.column != 0) try state.setField(vm, "colno", .{ .number = report.column });
+    return obj;
 }
 
-fn setEventModifiers(vm: *Vm, ev_obj: *JsObject, modifiers: dom_runtime_mod.Modifiers) !void {
-    const ha = vm.heap.alloc();
-    try ev_obj.set(ha, "altKey", .{ .bool_val = modifiers.alt });
-    try ev_obj.set(ha, "ctrlKey", .{ .bool_val = modifiers.ctrl });
-    try ev_obj.set(ha, "metaKey", .{ .bool_val = modifiers.meta });
-    try ev_obj.set(ha, "shiftKey", .{ .bool_val = modifiers.shift });
+/// The `PromiseRejectionEvent` that the browser sends.
+pub fn newRejectionEvent(bridge: *Bridge, promise: *js_mod.value.JsPromise) !*JsObject {
+    const obj = try newOf(bridge, .PromiseRejectionEvent);
+    const state = stateOf(obj);
+    try state.setField(&bridge.js.inner, "promise", .{ .promise = promise });
+    try state.setField(&bridge.js.inner, "reason", promise.result);
+    return obj;
 }
 
 /// What scripts see as the target of an event at `node`, which can be the window.
@@ -497,30 +307,95 @@ pub fn targetValue(bridge: *Bridge, node: dom_runtime_mod.NodeId) !Value {
     return if (dom_runtime_mod.isWindow(node)) .{ .object = bridge.at(node).window_obj.? } else bridge.wrapNode(node);
 }
 
-pub fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent) !void {
-    const ha = bridge.js.inner.heap.alloc();
-    if (EventObject.of(.{ .object = ev_obj })) |state| state.composed = event.composed;
-    try ev_obj.set(ha, "type", .{ .string = try bridge.internString(event.type_name) });
-    try ev_obj.set(ha, "bubbles", .{ .bool_val = event.bubbles });
-    try ev_obj.set(ha, "cancelable", .{ .bool_val = event.cancelable });
-    try ev_obj.set(ha, "defaultPrevented", .{ .bool_val = event.default_prevented });
-    try ev_obj.set(ha, "isTrusted", .{ .bool_val = event.is_trusted });
-    try setEventPayload(bridge, ev_obj, event.payload);
-    try ev_obj.set(ha, "target", try targetValue(bridge, event.target));
+/// Shows the event as the listener that runs next sees it.
+pub fn setEventFields(bridge: *Bridge, obj: *JsObject, from: *const DomEvent) !void {
+    const state = stateOf(obj);
+    state.is_prevented = from.default_prevented;
+    if (state.is_new) {
+        state.is_new = false;
+        state.is_trusted = from.is_trusted;
+        state.type_name = try bridge.internString(from.type_name);
+        state.bubbles = from.bubbles;
+        state.cancelable = from.cancelable;
+        state.composed = from.composed;
+        const class = if (from.payload == .pointer) event_classes.ofPointer(from.type_name) else event_classes.ofType(from.type_name);
+        if (class) |known| if (state.class == .Event or state.class == .PointerEvent) {
+            state.class = known;
+            obj.proto = try bridge.at(from.target).interfacePrototype(known);
+        };
+        try setPayload(bridge, state, from);
+    }
+    state.target = try targetValue(bridge, from.target);
 }
 
-/// Reserves room for the fields that `setEventFields` writes: an array that grows leaves garbage,
-/// so adding them one by one costs several times their size.
+fn setPayload(bridge: *Bridge, state: *State, from: *const DomEvent) !void {
+    const vm = &bridge.js.inner;
+    if (from.payload != .none) {
+        // An array that grows leaves garbage, which every event would add to.
+        if (state.fields == null) state.fields = try vm.heap.newObject(null);
+        try state.fields.?.props.ensureTotalCapacityPrecise(vm.heap.alloc(), if (from.payload == .pointer) 20 else 12);
+        try state.setField(vm, "view", .{ .object = bridge.at(from.target).window_obj.? });
+    }
+    switch (from.payload) {
+        .none => if (state.class == .SubmitEvent and from.detail == .integer) {
+            try state.setField(vm, "submitter", try bridge.wrapNode(@intCast(from.detail.integer)));
+        },
+        .pointer => |p| {
+            for ([_]struct { []const u8, f64 }{
+                .{ "clientX", p.client_x },                    .{ "clientY", p.client_y },               .{ "screenX", p.client_x },
+                .{ "screenY", p.client_y },                    .{ "deltaX", p.delta_x },                 .{ "deltaY", p.delta_y },
+                .{ "button", @floatFromInt(p.button) },        .{ "buttons", @floatFromInt(p.buttons) }, .{ "detail", @floatFromInt(p.click_count) },
+                .{ "pointerId", @floatFromInt(p.pointer_id) },
+            }) |entry| if (entry[1] != 0) try state.setField(vm, entry[0], .{ .number = entry[1] });
+            try state.setField(vm, "scrollX", .{ .number = p.page_x - p.client_x });
+            try state.setField(vm, "scrollY", .{ .number = p.page_y - p.client_y });
+            if (state.class == .PointerEvent) {
+                try state.setField(vm, "isPrimary", boolean(true));
+                if (p.buttons != 0) try state.setField(vm, "pressure", .{ .number = 0.5 });
+            }
+            try state.setField(vm, "pointerType", .{ .string = try bridge.internString(p.pointer_type) });
+            try setModifiers(vm, state, p.modifiers);
+        },
+        .key => |k| {
+            try state.setField(vm, "key", .{ .string = try bridge.internString(k.key) });
+            try state.setField(vm, "code", .{ .string = try bridge.internString(k.code) });
+            try state.setField(vm, "location", members.number(k.location));
+            try state.setField(vm, "repeat", boolean(k.repeat));
+            const is_character = std.mem.eql(u8, from.type_name, "keypress");
+            const code = members.number(if (is_character) legacy_keys.characterOf(k.key) else legacy_keys.codeOf(k.key, k.code));
+            try state.setField(vm, "keyCode", code);
+            if (is_character) try state.setField(vm, "charCode", code);
+            try setModifiers(vm, state, k.modifiers);
+        },
+        .text_input => |t| {
+            if (t.data) |data| try state.setField(vm, "data", .{ .string = try bridge.internString(data) });
+            try state.setField(vm, "inputType", .{ .string = try bridge.internString(t.input_type) });
+        },
+        .clipboard => {
+            state.transfer = try data_transfer.create(bridge.at(from.target));
+            try state.setField(vm, "clipboardData", .{ .object = state.transfer.? });
+        },
+    }
+}
+
+fn setModifiers(vm: *Vm, state: *State, modifiers: dom_runtime_mod.Modifiers) !void {
+    if (modifiers.alt) try state.setField(vm, "altKey", boolean(true));
+    if (modifiers.ctrl) try state.setField(vm, "ctrlKey", boolean(true));
+    if (modifiers.meta) try state.setField(vm, "metaKey", boolean(true));
+    if (modifiers.shift) try state.setField(vm, "shiftKey", boolean(true));
+}
+
+fn newOf(bridge: *Bridge, interface: Interface) !*JsObject {
+    return try create(bridge, try bridge.interfacePrototype(interface), .{ .class = interface, .is_trusted = true, .is_new = true });
+}
+
+/// The object of an event of the browser.
 pub fn newEventObject(bridge: *Bridge, payload: dom_runtime_mod.EventPayload) !*JsObject {
-    const heap = &bridge.js.inner.heap;
-    const ev_obj = (try EventObject.create(&bridge.js.inner, bridge.event_proto.?, .{})).object;
-    const field_count: usize = switch (payload) {
-        .none => 6,
-        .pointer => 25,
-        .key => 14,
-        .text_input => 8,
-        .clipboard => 7,
-    };
-    try ev_obj.props.ensureTotalCapacityPrecise(heap.alloc(), field_count);
-    return ev_obj;
+    return try newOf(bridge, switch (payload) {
+        .none => .Event,
+        .pointer => .PointerEvent,
+        .key => .KeyboardEvent,
+        .text_input => .InputEvent,
+        .clipboard => .ClipboardEvent,
+    });
 }

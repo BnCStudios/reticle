@@ -137,7 +137,7 @@ test "script makes a PromiseRejectionEvent" {
     for ([_][2][]const u8{
         .{ "const e = make('x', { promise: p, reason: 7, bubbles: true, cancelable: true }); [e.type, e.promise === p, e.reason, e.bubbles, e.cancelable, e.isTrusted, e instanceof Event].join()", "x,true,7,true,true,false,true" },
         .{ "const f = make('x', { promise: p }); [f.reason, f.bubbles, f.cancelable, Object.prototype.toString.call(f)].join()", ",false,false,[object PromiseRejectionEvent]" },
-        .{ "[make('x'), make('x', {}), make('x', { promise: 1 }), make('x', null), make()].join()", "TypeError,TypeError,TypeError,TypeError,TypeError" },
+        .{ "[make('x'), make('x', {}), make('x', { promise: 1 }), make('x', null), make()].join()", "TypeError,TypeError,[object PromiseRejectionEvent],TypeError,TypeError" },
         .{ "var kind; try { PromiseRejectionEvent('x', { promise: p }); } catch (e) { kind = e.name; } kind", "TypeError" },
         .{ "var seen; addEventListener('x', (e) => { seen = e.reason; }, { once: true }); dispatchEvent(make('x', { promise: p, reason: 'sent' })); seen", "sent" },
     }) |case| {

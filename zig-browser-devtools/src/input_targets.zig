@@ -61,22 +61,29 @@ pub const Activation = struct {
     node: NodeId = none,
 };
 
-/// The default action of a click at `target`: that of the nearest activatable element around it.
-pub fn findActivation(doc: *const Dom, target: NodeId) Activation {
+/// The default action of a click at `target`: that of the nearest activatable element on its way.
+pub fn findActivation(doc: *const Dom, target: NodeId, event: *const dom_rt.Event) Activation {
     var cur = target;
     var steps: usize = 0;
-    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
+    while (cur != none and steps < dom_rt.max_event_path) : (steps += 1) {
+        if (steps > 0 and !event.bubbles) return .{};
         const n = doc.get(cur) orelse return .{};
         if (isFormControl(doc, cur)) {
-            if (isDisabledControl(doc, cur)) return .{};
+            const toggles = inputTypeIs(doc, cur, &.{ .checkbox, .radio });
+            // The user cannot click a disabled one, but an event of a script reaches it.
+            if (isDisabledControl(doc, cur) and (event.is_trusted or !toggles)) return .{};
             if (isSubmitButton(doc, cur)) return .{ .kind = .submit, .node = cur };
             if (isResetButton(doc, cur)) return .{ .kind = .reset, .node = cur };
-            if (inputTypeIs(doc, cur, &.{ .checkbox, .radio })) return .{ .kind = .toggle, .node = cur };
+            if (toggles) return .{ .kind = .toggle, .node = cur };
             return .{};
         }
         if (isLink(doc, cur)) return .{ .kind = .link, .node = cur };
         if (isTag(doc, cur, "label")) return .{ .kind = .label, .node = cur };
-        cur = n.parent;
+        cur = if (dom_rt.shadow.assignedSlot(doc, cur, false)) |slot|
+            slot
+        else if (!n.isShadowRoot())
+            n.parent
+        else if (event.composed) n.shadow_host else none;
     }
     return .{};
 }

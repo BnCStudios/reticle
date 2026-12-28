@@ -119,7 +119,17 @@ pub inline fn find(self: *Vm, obj: *const value.JsObject, key: []const u8) Error
     const found = obj.search(key, &compared);
     try self.chargeCompared(compared);
     if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
-    return found;
+    return found orelse try findNamed(self, obj, key);
+}
+
+/// Among the `Names` of an object and of those that it inherits from.
+fn findNamed(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
+    var cur: ?*const value.JsObject = obj;
+    while (cur) |o| : (cur = o.proto) if (internal.namesOf(o)) |names| {
+        @branchHint(.unlikely);
+        if (try names.get(self, o, key)) |found| return found;
+    };
+    return null;
 }
 
 pub inline fn findOwn(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {

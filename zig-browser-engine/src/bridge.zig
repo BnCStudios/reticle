@@ -61,6 +61,8 @@ pub const HostCallbacks = struct {
     shown_url: ?*const fn (?*anyopaque) []const u8 = null,
     location_reload: ?*const fn (?*anyopaque) anyerror!void = null,
     submit_form: ?*const fn (?*anyopaque, NodeId, ?NodeId, bool) anyerror!bool = null,
+    /// Sends a click of a script and does what the element does when clicked. Whether nothing canceled it.
+    send_click: ?*const fn (?*anyopaque, NodeId, *dom_runtime_mod.Event) anyerror!bool = null,
     /// Focuses the first of these elements that can take focus.
     focus_first: ?*const fn (?*anyopaque, []const NodeId) anyerror!void = null,
     /// Tells the user what is wrong with the first of these invalid controls that can take focus.
@@ -126,9 +128,8 @@ pub const Bridge = struct {
     location_obj: ?*JsObject = null,
     history_obj: ?*JsObject = null,
     element_proto: ?*JsObject = null,
-    event_proto: ?*JsObject = null,
-    error_event_proto: ?*JsObject = null,
-    rejection_event_proto: ?*JsObject = null,
+    /// Has the property that each event gets as its own.
+    event_model: ?*JsObject = null,
     data_transfer_proto: ?*JsObject = null,
     /// `window.event`.
     window_event: ?*JsObject = null,
@@ -234,9 +235,7 @@ pub const Bridge = struct {
         self.location_obj = null;
         self.history_obj = null;
         self.element_proto = null;
-        self.event_proto = null;
-        self.error_event_proto = null;
-        self.rejection_event_proto = null;
+        self.event_model = null;
         self.rejections.clear();
         self.data_transfer_proto = null;
         self.interfaces = .{};

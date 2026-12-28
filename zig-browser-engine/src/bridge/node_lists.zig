@@ -7,6 +7,7 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const documents = @import("documents.zig");
 const members = @import("members.zig");
+const named_globals = @import("named_globals.zig");
 const node_state = @import("node_state.zig");
 const owners = @import("owners.zig");
 const tree_reading = @import("tree_reading.zig");
@@ -76,19 +77,25 @@ pub const What = union(enum) {
     /// Elements with all of these classes.
     classes: []const u8,
     name: []const u8,
+    /// What a global variable of this name shows.
+    global: []const u8,
     of_document: OfDocument,
+    /// Those of the `select` that the list belongs to.
+    options,
 
     fn isSame(self: What, other: What) bool {
         return switch (self) {
             .tag => |tag| other == .tag and eql(u8, tag.name, other.tag.name),
             .classes => |classes| other == .classes and eql(u8, classes, other.classes),
             .name => |own| other == .name and eql(u8, own, other.name),
+            .global => |own| other == .global and eql(u8, own, other.global),
+            .options => other == .options,
             else => false,
         };
     }
 
     fn dependsOnAttributes(self: What) bool {
-        return self == .classes or self == .name or (self == .of_document and (self.of_document == .anchors or self.of_document == .links));
+        return self == .classes or self == .name or self == .global or (self == .of_document and (self.of_document == .anchors or self.of_document == .links));
     }
 
     /// Its text in memory of the script heap, where the list keeps it.
@@ -98,6 +105,7 @@ pub const What = union(enum) {
             .tag_ns => |tag| .{ .tag_ns = .{ .namespace = if (tag.namespace) |uri| try alloc.dupe(u8, uri) else null, .local = try alloc.dupe(u8, tag.local) } },
             .classes => |classes| .{ .classes = try alloc.dupe(u8, classes) },
             .name => |own| .{ .name = try alloc.dupe(u8, own) },
+            .global => |own| .{ .global = try alloc.dupe(u8, own) },
             else => self,
         };
     }
@@ -121,7 +129,14 @@ pub const What = union(enum) {
                 return true;
             },
             .name => |own| return dom_names.isHtml(n) and eql(u8, doc.getAttribute(id, "name") orelse return false, own),
+            .global => |own| return named_globals.isNamed(doc, id, own),
             .of_document => |which| return which.has(doc, id),
+            .options => {
+                if (!dom_names.isHtml(n) or !eql(u8, n.tag, "option")) return false;
+                const parent = doc.get(n.parent) orelse return false;
+                const above = if (eql(u8, parent.tag, "optgroup")) doc.get(parent.parent) orelse return false else parent;
+                return dom_names.isHtml(above) and eql(u8, above.tag, "select");
+            },
             else => return true,
         }
     }
@@ -159,6 +174,12 @@ pub fn isNodeList(val: Value) bool {
 
 pub fn isCollection(val: Value) bool {
     return Collections.of(val) != null;
+}
+
+/// The `select` whose options `val` lists.
+pub fn optionsOwner(val: Value) ?NodeId {
+    const list = Collections.of(val) orelse return null;
+    return if (list.what == .options) list.root_id else null;
 }
 
 fn stateOfThis(it: *const Call) !*List {
@@ -335,13 +356,27 @@ pub fn ofDocument(comptime which: OfDocument) members.Fn {
 /// The live list of what is below `this`. Asking again gives the same one, as long as it is
 /// among the latest.
 pub fn below(it: *Call, what: What) !Value {
-    const state = try node_state.stateOf(it.bridge, it.object());
+    return try belowNode(it.bridge, it.object(), it.id, what);
+}
+
+/// The elements of the page that are a global variable of this name together.
+pub fn globalsNamed(bridge: *Bridge, name: []const u8) !Value {
+    const page = try bridge.wrapNode(bridge.dom.root);
+    return try belowNode(bridge, page.object, bridge.dom.root, .{ .global = name });
+}
+
+fn belowNode(bridge: *Bridge, node: *JsObject, id: NodeId, what: What) !Value {
+    const state = try node_state.stateOf(bridge, node);
     for (state.lists) |slot| {
         const obj = slot orelse continue;
         if (listOf(.{ .object = obj }).?.what.isSame(what)) return .{ .object = obj };
     }
-    const kept = try what.kept(it.vm.heap.alloc());
-    const made = try newList(it.bridge, if (what == .name) .NodeList else .HTMLCollection, .{ .what = kept, .root = it.object(), .root_id = it.id });
+    const kept = try what.kept(bridge.js.inner.heap.alloc());
+    const made = try newList(bridge, switch (what) {
+        .name => .NodeList,
+        .options => .HTMLOptionsCollection,
+        else => .HTMLCollection,
+    }, .{ .what = kept, .root = node, .root_id = id });
     state.lists[state.next_list] = made;
     state.next_list = (state.next_list + 1) % @as(u8, @intCast(state.lists.len));
     return .{ .object = made };

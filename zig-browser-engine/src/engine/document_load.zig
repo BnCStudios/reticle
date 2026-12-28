@@ -59,7 +59,7 @@ pub fn loadDocumentFromDom(
 
     // Fire beforeunload on the outgoing document before tearing down its JS context.
     // A document that ran out of memory before its first script has no events.
-    if (st.has_loaded_document and st.bridge.event_proto != null) {
+    if (st.has_loaded_document) {
         st.bridge.dispatchWindowEvent("beforeunload", null) catch |err| try self.noteScriptFailure("beforeunload", err);
     }
 

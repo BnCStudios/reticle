@@ -86,7 +86,7 @@ test "scripts see coordinates, buttons, modifiers, key, code, and isTrusted" {
     try testing.expectEqual(@as(i64, 100), x);
     try testing.expectEqual(@as(i64, 51), y);
     try cdpOk(&engine, press, .{ "mousePressed", x, y });
-    try expectJs(&engine, "seen", "mousedown 100 51 100 51 0 1 1 true true false false mouse true");
+    try expectJs(&engine, "seen", "mousedown 100 51 100 51 0 1 1 true true false false  true");
     try cdpOk(&engine, press, .{ "mouseReleased", x, y });
     try expectJs(&engine, "seen", "click 100 51 100 51 0 0 1 true true false false mouse true");
 

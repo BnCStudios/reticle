@@ -206,6 +206,14 @@ test "a window has the name of its frame, or the one that script gives it" {
     try testing.expectEqualStrings("", (try engine.evalJs("name")).string.bytes);
 }
 
+test "the names and the events of a frame are those of its own window" {
+    try expectAll(&.{
+        .{ "const f = add({ name: 'inside' }), w = f.contentWindow, d = f.contentDocument; d.body.innerHTML = '<p id=one></p>'; note(w.one === d.body.firstChild, typeof one, window.inside === w); const p = document.createElement('p'); p.id = 'two'; document.body.append(p); note(window.two === p, typeof w.two); d.body.append(p); note(typeof two, w.two === p); w.name = 'other'; note(typeof inside, window.other === w); f.remove(); note(typeof window.other)", "true,undefined,true,true,undefined,undefined,true,undefined,true,undefined" },
+        .{ "const w = add({}).contentWindow, d = w.document, e = d.createEvent('MouseEvent'); note(e instanceof w.MouseEvent, e instanceof MouseEvent, Object.getPrototypeOf(new w.KeyboardEvent('x')) === w.KeyboardEvent.prototype, new MouseEvent('x', { view: w }).view === w, new FocusEvent('x', { relatedTarget: d.body }).relatedTarget === d.body, new w.FocusEvent('x', { relatedTarget: w }).relatedTarget === w); e.initMouseEvent('go', true, true, window, 1, 2, 3, 4, 5); d.body.addEventListener('go', got => note(got === e, got.view === window, got.target === d.body, w.event === e, window.event)); d.body.dispatchEvent(e)", "true,false,true,true,true,true,true,true,true,true,undefined" },
+        .{ "const w = add({}).contentWindow, d = w.document; d.body.innerHTML = '<input type=checkbox><select><option>a<option>b</select>'; const [b, s] = d.body.children; b.addEventListener('click', e => note(e.constructor === w.PointerEvent, e.view === w, e.isTrusted, b.checked)); HTMLElement.prototype.click.call(b); note(b.checked, s.options.length, s.options instanceof w.HTMLOptionsCollection); s.selectedIndex = 1; note(s.options.selectedIndex, s.value, b.relList === undefined)", "true,true,false,true,true,2,true,1,b,true" },
+    });
+}
+
 test "lists, styles and sheets go with their node to another window" {
     try expectAll(&.{
         .{ "const d = add({}).contentDocument, p = d.createElement('p'); d.body.append(p); const kids = p.childNodes, all = p.getElementsByTagName('i'), names = p.attributes, list = p.classList, data = p.dataset; note(kids.length, all.length); document.body.append(p); p.append(document.createElement('i'), 'x'); p.className = 'a b'; p.dataset.at = 1; note(kids.length, kids[1].data, all[0].localName, names.length, names[0].value, list[1], data.at, list.contains('a')); p.textContent = ''; note(kids.length, kids[0], all[0], NodeList.prototype.item.call(kids, 0))", "0,0,2,x,i,2,a b,b,1,true,0,undefined,undefined,null" },

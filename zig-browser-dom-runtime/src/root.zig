@@ -4,6 +4,7 @@
 //! - node_store.zig: creating, cloning and rolling back nodes
 //! - node_table.zig: where the nodes are, by number
 //! - unused_nodes.zig: freeing the nodes that nothing leads to
+//! - used_names.zig: which texts were an `id` or a `name`
 //! - documents.zig: the documents of a page and the contents of templates
 //! - frame_documents.zig: the documents of frames
 //! - node_position.zig: ancestors, roots, depth and nesting limits

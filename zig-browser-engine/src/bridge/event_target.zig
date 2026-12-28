@@ -4,8 +4,12 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const abort = @import("../fetch/abort.zig");
 const collection_mod = @import("collection.zig");
+const dom_exception = @import("dom_exception.zig");
 const event_object_mod = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
+const input = @import("devtools").input;
+const members = @import("members.zig");
+const node_state = @import("node_state.zig");
 const plain_target = @import("plain_target.zig");
 const shared = @import("shared.zig");
 
@@ -145,6 +149,22 @@ pub fn install(self: *Bridge) !void {
     }
 }
 
+pub const clicking: []const members.Member = &.{members.method("click", 0, click)};
+
+fn click(it: *members.Call) !Value {
+    const bridge = it.bridge;
+    if (input.isDisabledControl(bridge.dom, it.id)) return .undefined;
+    const kept = try node_state.stateOf(bridge, it.object());
+    if (kept.is_clicking) return .undefined;
+    kept.is_clicking = true;
+    defer kept.is_clicking = false;
+    try it.vm.chargeElements(8 * bridge.shared.listener_count);
+    var event: DomEvent = .{ .type_name = "click", .composed = true, .payload = .{ .pointer = .{ .pointer_id = -1, .pointer_type = "" } } };
+    const sent = if (bridge.host.send_click) |sender| sender(bridge.host.ctx, it.id, &event) else bridge.events.dispatch(bridge.dom, it.id, &event);
+    _ = sent catch |err| return bridge.failDispatch(err);
+    return .undefined;
+}
+
 const Target = union(enum) {
     /// A node or the window.
     node: NodeId,
@@ -268,23 +288,34 @@ fn jsDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []
     vm.holds = &record;
     defer vm.holds = record.outer;
     const obj = in.held[0].object;
+    const state = event_object_mod.stateOf(obj);
     if (event_object_mod.takeStopped(obj)) return .{ .bool_val = !in.event.default_prevented };
     switch (target) {
         .node => |node| {
             // Each node of the path looks through them all.
             try vm.chargeElements(8 * bridge.shared.listener_count);
-            try obj.set(vm.heap.alloc(), "target", try event_object_mod.targetValue(bridge, node));
-            return .{ .bool_val = bridge.events.dispatch(bridge.dom, node, &in.event) catch |err| switch (err) {
+            state.target = try event_object_mod.targetValue(bridge, node);
+            defer state.is_prevented = in.event.default_prevented;
+            return .{ .bool_val = send(bridge, node, state, &in.event) catch |err| switch (err) {
                 error.InvalidTarget => return .{ .bool_val = false },
                 else => return bridge.failDispatch(err),
             } };
         },
         .plain => |list| {
-            try obj.set(vm.heap.alloc(), "target", this_val);
+            state.target = this_val;
+            defer state.is_prevented = in.event.default_prevented;
             plain_target.dispatch(bridge, list, this_val, obj, &in.event) catch |err| return bridge.failDispatch(err);
             return .{ .bool_val = !in.event.default_prevented };
         },
     }
+}
+
+/// A click does what the element does when the user clicks it.
+fn send(bridge: *Bridge, node: NodeId, state: *const event_object_mod.State, event: *DomEvent) !bool {
+    if (state.class.is(.MouseEvent) and std.mem.eql(u8, event.type_name, "click")) {
+        if (bridge.host.send_click) |sender| return sender(bridge.host.ctx, node, event);
+    }
+    return bridge.events.dispatch(bridge.dom, node, event);
 }
 
 /// An event that a script dispatches.
@@ -300,16 +331,18 @@ const ScriptEvent = struct {
         const obj = args[0].object;
         var active = bridge.shared.active_event;
         while (active) |outer| : (active = outer.outer) {
-            if (outer.obj == obj) return vm.throwJsError("InvalidStateError", failed ++ "The event is already being dispatched.");
+            if (outer.obj == obj) return dom_exception.throw(bridge, "InvalidStateError", failed ++ "The event is already being dispatched.");
         }
-        try obj.set(vm.heap.alloc(), "isTrusted", .{ .bool_val = false });
-        const type_str = try vm.valueToString(obj.getOwn("type") orelse .undefined);
+        const state = event_object_mod.stateOf(obj);
+        const type_str = state.type_name orelse return dom_exception.throw(bridge, "InvalidStateError", failed ++ "The event provided is uninitialized.");
+        state.is_trusted = false;
         return .{ .held = .{ args[0], .{ .string = type_str } }, .event = .{
             .type_name = type_str.bytes,
-            .bubbles = event_object_mod.flagOf(obj, "bubbles"),
-            .cancelable = event_object_mod.flagOf(obj, "cancelable"),
-            .composed = event_object_mod.isComposed(args[0]),
-            .default_prevented = event_object_mod.flagOf(obj, "defaultPrevented"),
+            .bubbles = state.bubbles,
+            .cancelable = state.cancelable,
+            .composed = state.composed,
+            .default_prevented = state.is_prevented,
+            .related_target = host_fn_mod.extractNodeId(state.related) orelse dom_runtime_mod.none,
             .script_object = obj,
         } };
     }

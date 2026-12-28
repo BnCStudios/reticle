@@ -1297,3 +1297,33 @@ true
 [[true, true]]
 > const h = document.documentElement, d = document.doctype; document.replaceChildren(d, document.createComment('c'), h); [document.childNodes, document.documentElement === h]
 [NodeList(html, <!--c-->, <html>), true]
+# The options of a select
+> let s = document.createElement('select'); s.innerHTML = '<option>a<option>b<option selected>c'; [s.selectedIndex, s.options.selectedIndex, s.options.length, s.value, s.options === s.options, s.options.constructor.name, s.options[1].textContent]
+[2, 2, 3, "c", true, "HTMLOptionsCollection", "b"]
+> let s = document.createElement('select'); let r = [s.selectedIndex]; s.innerHTML = '<option>a<option>b'; r.push(s.selectedIndex); s.selectedIndex = 1; r.push(s.value, s.selectedIndex); s.selectedIndex = -1; r.push(s.selectedIndex, s.value); s.options.selectedIndex = 0; r.push(s.value); s.selectedIndex = 9; r.push(s.selectedIndex); s.selectedIndex = '1'; r.push(s.value); s.value = 'none'; r.push(s.selectedIndex); s.selectedIndex = NaN; r.push(s.selectedIndex); r
+[-1, 0, "b", 1, -1, "", "a", -1, "b", -1, 0]
+> let s = document.createElement('select'); s.innerHTML = '<optgroup><option id=x>a</optgroup><option name=y>b<option>c'; [s.options.length, s.options.x === s.options[0], s.options.namedItem('y') === s.options.item(1), 'selectedIndex' in s, HTMLSelectElement.prototype.hasOwnProperty('selectedIndex'), Array.from(s.options, o => o.value)]
+[3, true, true, true, true, ["a", "b", "c"]]
+> HTMLOptionsCollection.prototype.__lookupGetter__('selectedIndex').call(document.links)
+throws TypeError: Illegal invocation
+> [s = document.createElement('div')].map(d => [d.selectedIndex, d.options])
+[[undefined, undefined]]
+# relList
+> let a = document.createElement('a'); a.rel = ' x  y x '; let r = [a.relList.length, a.relList.value, a.relList === a.relList, a.relList.constructor.name, String(a.relList)]; a.relList.add('z'); r.push(a.rel, a.getAttribute('rel')); a.relList.remove('x', 'y'); r.push(a.rel, a.className); a.relList = 'p q'; r.push(a.rel, a.relList[1]); a.relList.remove('p', 'q'); r.push(a.getAttribute('rel')); r
+[2, " x  y x ", true, "DOMTokenList", " x  y x ", "x y z", "x y z", "z", "", "p q", "q", ""]
+> let a = document.createElement('a'); a.relList.remove('x'); let r = [a.hasAttribute('rel')]; a.className = 'c d'; a.classList.add('e'); r.push(a.className, a.hasAttribute('rel'), a.relList === a.classList); r
+[false, "c d e", false, false]
+> ['a', 'area', 'link', 'form', 'div'].map(t => 'relList' in document.createElement(t))
+[true, true, true, true, false]
+> let w = ['alternate', 'noopener', 'noreferrer', 'opener', 'nofollow', 'prefetch', 'preload', 'search', 'stylesheet', 'pingback', 'STYLESHEET', 'NoOpener', 'x y', '']; ['a', 'area', 'link'].map(t => w.filter(x => document.createElement(t).relList.supports(x)))
+[["noopener", "noreferrer", "opener", "NoOpener"], ["noopener", "noreferrer", "opener", "NoOpener"], ["alternate", "prefetch", "preload", "stylesheet", "STYLESHEET"]]
+> document.createElement('a').relList.supports()
+throws TypeError: Failed to execute 'supports' on 'DOMTokenList': 1 argument required, but only 0 present.
+> document.createElement('a').classList.supports('x')
+throws TypeError: Failed to execute 'supports' on 'DOMTokenList': DOMTokenList has no supported tokens.
+> [HTMLAnchorElement, HTMLAreaElement, HTMLLinkElement].map(c => c.prototype.hasOwnProperty('relList'))
+[true, true, true]
+> let s = document.createElementNS('http://www.w3.org/2000/svg', 'a'); [typeof s.relList, typeof s.classList]
+["object", "object"]
+> document.createElement('link').relList.add('')
+throws DOMException 12 SyntaxError: Failed to execute 'add' on 'DOMTokenList': The token provided must not be empty.

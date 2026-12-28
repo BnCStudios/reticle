@@ -118,6 +118,16 @@ pub fn focusNode(self: *BrowserEngine, node: NodeId) !bool {
     return moved;
 }
 
+/// Sends a click that a script makes and does what follows from it. Returns whether nothing canceled it.
+pub fn clickFromScript(self: *BrowserEngine, target: NodeId, event: *dom_runtime_mod.Event) !bool {
+    const st = self.state;
+    // Groups of radio buttons and labels are looked for in the whole document.
+    if (input.findActivation(&st.dom, target, event).kind != .none) try st.js.inner.chargeElements(st.dom.nodes.count);
+    var out: input.Outcome = .{};
+    try input.sendClick(InputHost{ .engine = self, .is_script = true }, target, event, &out);
+    return !event.default_prevented;
+}
+
 /// Finishes one input action: runs any navigation its listeners requested.
 fn settleInput(self: *BrowserEngine, doc_id: u64, result: anyerror!input.Outcome) !input.Outcome {
     var outcome = result catch |err| {
@@ -208,6 +218,8 @@ pub fn scrollField(self: *BrowserEngine, node: NodeId, to: [2]?f32) ![2]f32 {
 /// Adapts the engine to the shared input translator in the devtools package.
 pub const InputHost = struct {
     engine: *BrowserEngine,
+    /// A script is running, so the document stays until it ends.
+    is_script: bool = false,
 
     pub fn inputDom(self: InputHost) *Dom {
         return &self.engine.state.dom;
@@ -280,12 +292,28 @@ pub const InputHost = struct {
     }
 
     pub fn inputSubmit(self: InputHost, form: NodeId, submitter: ?NodeId) anyerror!bool {
-        return self.engine.submitFormNode(form, submitter);
+        if (!self.is_script) return self.engine.submitFormNode(form, submitter);
+        const st = self.engine.state;
+        if (st.dom.isInert(form)) return false;
+        const nav = self.engine.prepareFormSubmission(form, submitter, false) catch |err| return self.refused(err);
+        self.engine.queueNavigation(nav orelse return false);
+        return true;
     }
 
     pub fn inputFollowLink(self: InputHost, href: []const u8) anyerror!bool {
         // A navigation that a listener asked for stays queued unless the link replaces the document.
-        return self.engine.followHref(href, false);
+        if (!self.is_script) return self.engine.followHref(href, false);
+        const st = self.engine.state;
+        const url = try self.engine.resolveUrl(href) orelse return false;
+        defer st.allocator.free(url);
+        st.bridge.host.location_assign.?(st.bridge.host.ctx, url, false) catch |err| return self.refused(err);
+        return true;
+    }
+
+    /// A page does not hear why it may not go somewhere.
+    fn refused(self: InputHost, err: anyerror) anyerror!bool {
+        _ = try self.engine.state.bridge.refused(err, .undefined);
+        return false;
     }
 
     pub fn inputFollowPending(self: InputHost) anyerror!void {

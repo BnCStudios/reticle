@@ -325,7 +325,8 @@ test "the clipboard data of an event is not what its property holds" {
         \\el('f').addEventListener('copy', function (e) { e.clipboardData.setData('text/plain', 'mine'); e.preventDefault(); });
         \\el('f').addEventListener('paste', function (e) {
         \\  var kept = e.clipboardData, forged = Object.create(kept);
-        \\  e.clipboardData = forged;
+        \\  e.clipboardData = null;
+        \\  Object.defineProperty(e, 'clipboardData', { value: forged });
         \\  try { seen.push(forged.getData('text')) } catch (error) { seen.push(error.name) }
         \\  try { seen.push(forged.types.length) } catch (error) { seen.push(error.name) }
         \\  seen.push(kept.getData('text'));

@@ -164,6 +164,17 @@ fn nameAttribute(frame: *const Frame, parent: *const Bridge) []const u8 {
     return parent.dom.getAttribute(frame.element, "name") orelse "";
 }
 
+/// The frame that a window calls like this. The attribute counts until script says something else.
+pub fn named(self: *Bridge, wanted: []const u8) ?*const Frame {
+    if (wanted.len == 0) return null;
+    for (self.frames.items) |*frame| {
+        const attribute = nameAttribute(frame, self);
+        const own = if (frame.name) |known| if (std.mem.eql(u8, known.attribute.bytes, attribute)) known.text.bytes else attribute else attribute;
+        if (std.mem.eql(u8, own, wanted)) return frame;
+    }
+    return null;
+}
+
 fn name(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self = bridgeFromCtx(ctx);
     const heap = &host_fn_mod.vmFromOpaque(vm_p).heap;

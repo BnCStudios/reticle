@@ -90,6 +90,16 @@ fn getBoundingClientRect(it: *Call) !Value {
     return try dom_rect.new(it.bridge, toRect(client_rects.around(rects, .not_empty)));
 }
 
+/// Where the padding of an element begins in the viewport.
+pub fn paddingCorner(bridge: *Bridge, node: NodeId) !?[2]f64 {
+    const box = try Box.of(bridge, node) orelse return null;
+    const rects = try client_rects.ofBox(bridge.allocator, box.page, box.id, .viewport);
+    defer bridge.allocator.free(rects);
+    const around = client_rects.around(rects, .not_empty);
+    const border = box.layout().style.border;
+    return .{ around.x + border.left, around.y + border.top };
+}
+
 fn getClientRects(it: *Call) !Value {
     const a = it.bridge.allocator;
     const box = try Box.of(it.bridge, it.id) orelse return try dom_rect.newList(it.bridge, &.{});

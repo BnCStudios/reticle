@@ -299,6 +299,13 @@ pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool
     return true;
 }
 
+/// Leaves a `select` without a chosen option.
+pub fn chooseNothing(doc: *dom.Dom, select_id: dom.NodeId) void {
+    const n = doc.getMut(select_id) orelse return;
+    n.form_state.selected_index = std.math.maxInt(usize);
+    doc.markDirty();
+}
+
 /// Whether a form sends the `select`.
 pub fn hasChosenOption(doc: *const dom.Dom, select_id: dom.NodeId) bool {
     return getOptionAt(doc, select_id, getSelectedIndex(doc, select_id) orelse return false) != null;
@@ -335,7 +342,8 @@ pub fn toggleControl(doc: *dom.Dom, id: dom.NodeId) bool {
     return false;
 }
 
-/// A checkbox or radio change that can be taken back when its click event is cancelled.
+/// A checkbox or radio change that can be taken back when its click event is cancelled. It does not
+/// ask whether the control is disabled, which script can click all the same.
 pub const Toggle = struct {
     node: dom.NodeId,
     was_checked: bool,
@@ -344,10 +352,9 @@ pub const Toggle = struct {
 
     pub fn apply(doc: *dom.Dom, id: dom.NodeId) Toggle {
         var self = Toggle{ .node = id, .was_checked = isChecked(doc, id) };
-        if (std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "", "radio")) {
-            self.group_checked = uncheckRadioGroup(doc, id);
-        }
-        _ = toggleControl(doc, id);
+        const is_radio = std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "", "radio");
+        if (is_radio) self.group_checked = uncheckRadioGroup(doc, id);
+        setChecked(doc, id, is_radio or !self.was_checked);
         return self;
     }
 

@@ -19,6 +19,9 @@ function show(v) {
 }
 function run(code) {
   document.body.innerHTML = fixture;
-  try { return show((0, eval)(code)); }
+  return run2(() => (0, eval)(code));
+}
+function run2(f) {
+  try { return show(f()); }
   catch (e) { return 'throws ' + (e instanceof DOMException ? 'DOMException ' + e.code + ' ' : '') + e.name + ': ' + e.message; }
 }

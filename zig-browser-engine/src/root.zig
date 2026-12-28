@@ -48,6 +48,7 @@
 //! bridge/tree_reading.zig             where a node is and what kind it is
 //! bridge/nodes.zig                    tree changes
 //! bridge/node_lists.zig               NodeList, HTMLCollection
+//! bridge/named_globals.zig            elements as global variables
 //! bridge/node_state.zig               what the object of a node keeps, such as its lists
 //! bridge/character_data.zig           Text, Comment
 //! bridge/attributes.zig               attribute methods
@@ -67,7 +68,12 @@
 //! bridge/sheet_lists.zig              StyleSheetList
 //! bridge/css_rules.zig                CSSRule and its kinds, CSSRuleList
 //! bridge/media_list.zig               MediaList
-//! bridge/event_object.zig             event constructors, event objects and their methods
+//! bridge/select_element.zig           the options of a select
+//! bridge/event_object.zig             event objects, and what every event has
+//! bridge/event_classes.zig            the classes of events with their members, createEvent
+//! bridge/event_values.zig             the kinds of values that members of events have
+//! bridge/legacy_keys.zig              keyCode and charCode
+//! bridge/data_transfer.zig            clipboardData
 //! bridge/event_target.zig             listeners and dispatch on nodes
 //! bridge/box_metrics.zig              sizes and positions of elements, scrolling them
 //! bridge/viewport_api.zig             size and scrolling of the window, elements at a point

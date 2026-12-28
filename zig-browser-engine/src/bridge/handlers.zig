@@ -318,7 +318,7 @@ fn call(self: *Bridge, callback: Value, this: Value, obj: *JsObject, event: *Dom
     // An object that cannot be called is a handler that does nothing.
     if (!callback.isCallable() or !shared.isActive(self, callback)) return;
     const vm = &self.js.inner;
-    const report = if (at_window and std.mem.eql(u8, event.type_name, "error")) event_object.reportOf(obj) else null;
+    const report = if (at_window and std.mem.eql(u8, event.type_name, "error")) try event_object.reportOf(self, obj) else null;
     const result = (if (report) |of|
         vm.callVisible(callback, this, &.{ .{ .string = of.message }, .{ .string = of.filename }, .{ .number = of.line }, .{ .number = of.column }, of.@"error" })
     else
@@ -330,5 +330,5 @@ fn call(self: *Bridge, callback: Value, this: Value, obj: *JsObject, event: *Dom
         result == .bool_val and result.bool_val == (report != null);
     if (!cancels) return;
     event.preventDefault();
-    try obj.set(vm.heap.alloc(), "defaultPrevented", .{ .bool_val = event.default_prevented });
+    event_object.stateOf(obj).is_prevented = event.default_prevented;
 }

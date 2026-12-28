@@ -282,6 +282,7 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
     if (src.namespace != .html) n.namespace = try self.allocator.dupe(u8, if (src.namespace == .svg) names.svg else names.mathml);
     if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
     for (src.attrs) |sa| {
+        self.nodes.used_names.note(sa.name, sa.value);
         const own = try node_mod.Attr.init(self.allocator, sa.name, sa.value, if (src.namespace == .html) null else names.ofForeignAttribute(sa.name));
         errdefer own.deinit(self.allocator);
         try n.attrs.append(self.allocator, own);

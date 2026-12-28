@@ -1,4 +1,4 @@
-//! `classList`, a `DOMTokenList` over the `class` attribute.
+//! `DOMTokenList`: the `class` or `rel` attribute as a list of words.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -27,7 +27,10 @@ const number = members.number;
 const spaces = " \t\n\r\x0c";
 
 /// Of elements.
-pub const element: []const members.Member = &.{accessor("classList", classList, setClassList)};
+pub const element: []const members.Member = &.{accessor("classList", Shown(.class).get, Shown(.class).set)};
+
+/// Of links.
+pub const with_rel: []const members.Member = &.{accessor("relList", Shown(.rel).get, Shown(.rel).set)};
 
 pub const token_list: []const members.Member = &.{
     getter("length", length),
@@ -46,18 +49,44 @@ const TokenList = struct {
     pub const names: internal.Names = .{ .get = getListed, .list = listNames };
 
     element: *JsObject,
+    attribute: Attribute,
+};
+
+const Attribute = enum { class, rel };
+
+/// An attribute of an element.
+const Place = struct {
+    id: NodeId,
+    attribute: Attribute,
+
+    fn of(list: *const TokenList) Place {
+        return .{ .id = host_fn_mod.extractNodeId(.{ .object = list.element }).?, .attribute = list.attribute };
+    }
+
+    fn ofThis(it: *Call) !Place {
+        return of(Lists.of(it.this) orelse return it.illegal());
+    }
+
+    fn text(self: Place, bridge: *Bridge) ?[]const u8 {
+        return bridge.dom.getAttribute(self.id, @tagName(self.attribute));
+    }
+
+    fn store(self: Place, it: *Call, new: []const u8) !void {
+        try it.vm.chargeBytes(new.len);
+        try it.dom().setAttribute(self.id, @tagName(self.attribute), new);
+    }
 };
 
 const Lists = internal.Slot(TokenList, "DOMTokenList");
 
-/// The classes of an element, each once. They lie in the attribute, which must not change meanwhile.
+/// The words of an attribute, each once. They lie in it, so it must not change meanwhile.
 const Tokens = struct {
     all: std.ArrayList([]const u8) = .empty,
 
-    fn read(bridge: *Bridge, id: NodeId) !Tokens {
+    fn read(bridge: *Bridge, place: Place) !Tokens {
         var self: Tokens = .{};
         errdefer self.deinit(bridge);
-        const text = bridge.dom.getAttribute(id, "class") orelse "";
+        const text = place.text(bridge) orelse "";
         const vm = &bridge.js.inner;
         try vm.chargeText(text.len);
         var it = std.mem.tokenizeAny(u8, text, spaces);
@@ -77,33 +106,33 @@ const Tokens = struct {
         return null;
     }
 
-    fn write(self: *const Tokens, it: *Call, id: NodeId) !void {
-        const now = it.dom().getAttribute(id, "class");
+    fn write(self: *const Tokens, it: *Call, place: Place) !void {
+        const now = place.text(it.bridge);
         if (now == null and self.all.items.len == 0) return;
         const joined = try std.mem.join(it.bridge.allocator, " ", self.all.items);
         defer it.bridge.allocator.free(joined);
         if (now) |same| if (std.mem.eql(u8, same, joined)) return;
-        try store(it, id, joined);
+        try place.store(it, joined);
     }
 };
 
-fn store(it: *Call, id: NodeId, text: []const u8) !void {
-    try it.vm.chargeBytes(text.len);
-    try it.dom().setAttribute(id, "class", text);
-}
+fn Shown(comptime attribute: Attribute) type {
+    return struct {
+        fn get(it: *Call) anyerror!Value {
+            const lists = &(try node_state.stateOf(it.bridge, it.object())).token_lists;
+            const kept = &lists[@backingInt(attribute)];
+            if (kept.* == null) {
+                kept.* = (try Lists.create(it.vm, try it.bridge.interfacePrototype(.DOMTokenList), .{ .element = it.object(), .attribute = attribute })).object;
+            }
+            return .{ .object = kept.*.? };
+        }
 
-fn classList(it: *Call) !Value {
-    const state = try node_state.stateOf(it.bridge, it.object());
-    if (state.class_list == null) {
-        state.class_list = (try Lists.create(it.vm, try it.bridge.interfacePrototype(.DOMTokenList), .{ .element = it.object() })).object;
-    }
-    return .{ .object = state.class_list.? };
-}
-
-fn setClassList(it: *Call) !Value {
-    const text = try it.text(0);
-    try store(it, it.id, text);
-    return .undefined;
+        fn set(it: *Call) anyerror!Value {
+            const text = try it.text(0);
+            try (Place{ .id = it.id, .attribute = attribute }).store(it, text);
+            return .undefined;
+        }
+    };
 }
 
 pub fn nodeOf(val: Value) ?NodeId {
@@ -112,11 +141,6 @@ pub fn nodeOf(val: Value) ?NodeId {
 
 pub fn isList(val: Value) bool {
     return Lists.of(val) != null;
-}
-
-fn elementOf(it: *Call) !NodeId {
-    const list = Lists.of(it.this) orelse return it.illegal();
-    return host_fn_mod.extractNodeId(.{ .object = list.element }).?;
 }
 
 fn checkToken(it: *Call, token: []const u8) !void {
@@ -139,28 +163,28 @@ fn given(it: *Call) ![]const []const u8 {
 fn add(it: *Call) !Value {
     const new = try given(it);
     defer it.bridge.allocator.free(new);
-    const id = try elementOf(it);
-    var tokens = try Tokens.read(it.bridge, id);
+    const place = try Place.ofThis(it);
+    var tokens = try Tokens.read(it.bridge, place);
     defer tokens.deinit(it.bridge);
     for (new) |token| {
         try it.vm.chargeSearch(tokens.all.items.len, token.len);
         if (tokens.find(token) == null) try tokens.all.append(it.bridge.allocator, token);
     }
-    try tokens.write(it, id);
+    try tokens.write(it, place);
     return .undefined;
 }
 
 fn remove(it: *Call) !Value {
     const old = try given(it);
     defer it.bridge.allocator.free(old);
-    const id = try elementOf(it);
-    var tokens = try Tokens.read(it.bridge, id);
+    const place = try Place.ofThis(it);
+    var tokens = try Tokens.read(it.bridge, place);
     defer tokens.deinit(it.bridge);
     for (old) |token| {
         try it.vm.chargeSearch(tokens.all.items.len, token.len);
         if (tokens.find(token)) |i| _ = tokens.all.orderedRemove(i);
     }
-    try tokens.write(it, id);
+    try tokens.write(it, place);
     return .undefined;
 }
 
@@ -168,14 +192,14 @@ fn toggle(it: *Call) !Value {
     const token = try it.text(0);
     const force: ?bool = if (it.args.len > 1 and it.args[1] != .undefined) it.args[1].isTruthy() else null;
     try checkToken(it, token);
-    const id = try elementOf(it);
-    var tokens = try Tokens.read(it.bridge, id);
+    const place = try Place.ofThis(it);
+    var tokens = try Tokens.read(it.bridge, place);
     defer tokens.deinit(it.bridge);
-    const place = tokens.find(token);
-    const wanted = force orelse (place == null);
-    if (wanted == (place != null)) return boolean(wanted);
-    if (place) |i| _ = tokens.all.orderedRemove(i) else try tokens.all.append(it.bridge.allocator, token);
-    try tokens.write(it, id);
+    const known = tokens.find(token);
+    const wanted = force orelse (known == null);
+    if (wanted == (known != null)) return boolean(wanted);
+    if (known) |i| _ = tokens.all.orderedRemove(i) else try tokens.all.append(it.bridge.allocator, token);
+    try tokens.write(it, place);
     return boolean(wanted);
 }
 
@@ -184,57 +208,70 @@ fn replace(it: *Call) !Value {
     const new = try it.text(1);
     for ([_][]const u8{ old, new }) |token| if (token.len == 0) try checkToken(it, token);
     for ([_][]const u8{ old, new }) |token| try checkToken(it, token);
-    const id = try elementOf(it);
-    var tokens = try Tokens.read(it.bridge, id);
+    const place = try Place.ofThis(it);
+    var tokens = try Tokens.read(it.bridge, place);
     defer tokens.deinit(it.bridge);
-    const place = tokens.find(old) orelse return boolean(false);
+    const first = tokens.find(old) orelse return boolean(false);
     if (tokens.find(new)) |other| {
         // The first of both places is the one that stays.
-        tokens.all.items[@min(place, other)] = new;
-        if (place != other) _ = tokens.all.orderedRemove(@max(place, other));
-    } else tokens.all.items[place] = new;
-    try tokens.write(it, id);
+        tokens.all.items[@min(first, other)] = new;
+        if (first != other) _ = tokens.all.orderedRemove(@max(first, other));
+    } else tokens.all.items[first] = new;
+    try tokens.write(it, place);
     return boolean(true);
 }
 
 fn contains(it: *Call) !Value {
     const token = try it.text(0);
-    const id = try elementOf(it);
-    return boolean(it.dom().classListContains(id, token));
+    const place = try Place.ofThis(it);
+    const all = place.text(it.bridge) orelse "";
+    try it.vm.chargeScan(all.len);
+    var words = std.mem.tokenizeAny(u8, all, spaces);
+    while (words.next()) |word| if (std.mem.eql(u8, word, token)) return boolean(true);
+    return boolean(false);
 }
 
 fn supports(it: *Call) !Value {
-    if (Lists.of(it.this) == null) return it.illegal();
-    return it.fail("TypeError", "DOMTokenList has no supported tokens.", .{});
+    const place = try Place.ofThis(it);
+    if (place.attribute == .class) return it.fail("TypeError", "DOMTokenList has no supported tokens.", .{});
+    const token = try it.text(0);
+    const is_link = std.mem.eql(u8, it.dom().get(place.id).?.tag, "link");
+    const known: []const []const u8 = if (is_link) &link_types else &.{ "noopener", "noreferrer", "opener" };
+    return boolean(for (known) |word| {
+        if (std.ascii.eqlIgnoreCase(word, token)) break true;
+    } else false);
 }
 
+/// Those that the engine does something for. A page brings its own code for others.
+const link_types = [_][]const u8{ "alternate", "prefetch", "preload", "stylesheet" };
+
 fn length(it: *Call) !Value {
-    var tokens = try Tokens.read(it.bridge, try elementOf(it));
+    var tokens = try Tokens.read(it.bridge, try Place.ofThis(it));
     defer tokens.deinit(it.bridge);
     return number(tokens.all.items.len);
 }
 
 fn item(it: *Call) !Value {
     const i = try it.index(0);
-    var tokens = try Tokens.read(it.bridge, try elementOf(it));
+    var tokens = try Tokens.read(it.bridge, try Place.ofThis(it));
     defer tokens.deinit(it.bridge);
     return if (i < tokens.all.items.len) try it.string(tokens.all.items[i]) else .null_val;
 }
 
 fn value(it: *Call) !Value {
-    return try it.string(it.dom().getAttribute(try elementOf(it), "class") orelse "");
+    return try it.string((try Place.ofThis(it)).text(it.bridge) orelse "");
 }
 
 fn setValue(it: *Call) !Value {
     const text = try it.text(0);
-    try store(it, try elementOf(it), text);
+    try (try Place.ofThis(it)).store(it, text);
     return .undefined;
 }
 
 fn tokensOf(vm: *Vm, obj: *const JsObject) !Tokens {
     const bridge = owners.bridgeOf(vm, obj);
     const list = Lists.of(.{ .object = @constCast(obj) }).?;
-    return Tokens.read(bridge, host_fn_mod.extractNodeId(.{ .object = list.element }).?) catch |err| return vm.mapNativeError(err);
+    return Tokens.read(bridge, .of(list)) catch |err| return vm.mapNativeError(err);
 }
 
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {

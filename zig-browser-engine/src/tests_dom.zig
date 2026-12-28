@@ -12,6 +12,9 @@ const page_url = input_support_mod.page_url;
 
 test {
     _ = @import("tests/links.zig");
+    _ = @import("tests/named_globals.zig");
+    _ = @import("tests/event_classes.zig");
+    _ = @import("tests/clicks.zig");
 }
 
 const recorded = @embedFile("tests/dom_api.txt");

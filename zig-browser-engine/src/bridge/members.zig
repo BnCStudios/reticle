@@ -12,6 +12,7 @@ const css_rules = @import("css_rules.zig");
 const documents = @import("documents.zig");
 const dom_exception = @import("dom_exception.zig");
 const dom_rect = @import("dom_rect.zig");
+const event_object = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const media_list = @import("media_list.zig");
@@ -246,14 +247,14 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .DOMTokenList => class_list.isList(this),
         .DOMRectReadOnly, .DOMRect => dom_rect.isRect(this),
         .DOMRectList => dom_rect.isList(this),
-        .HTMLCollection => node_lists.isCollection(this),
+        .HTMLCollection, .HTMLOptionsCollection => node_lists.isCollection(this),
         .NamedNodeMap => attribute_nodes.isMap(this),
         .NodeList => node_lists.isNodeList(this),
         .StyleSheet, .CSSStyleSheet => style_sheets.isSheet(this),
         .StyleSheetList => sheet_lists.isList(this),
         .MediaList => media_list.isList(this),
         .CSSRuleList => css_rules.isList(this),
-        else => if (interface.is(.CSSRule)) css_rules.isRule(this, interface) else true,
+        else => if (comptime interface.is(.Event)) event_object.isOf(this, interface) else if (interface.is(.CSSRule)) css_rules.isRule(this, interface) else true,
     };
 }
 

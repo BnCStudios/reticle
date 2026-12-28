@@ -84,7 +84,7 @@ fn illegalConstructor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Val
 }
 
 /// Milliseconds since the document began.
-fn current(self: *const Bridge) f64 {
+pub fn current(self: *const Bridge) f64 {
     return @as(f64, @floatFromInt(self.timers.nowUs() / resolution_us)) / (std.time.us_per_ms / resolution_us);
 }
 

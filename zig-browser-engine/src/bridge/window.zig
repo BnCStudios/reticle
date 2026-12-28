@@ -23,6 +23,8 @@ pub fn beginEvent(self: *Bridge) !*JsObject {
 }
 
 pub fn dispatchWindowEvent(self: *Bridge, event_type: []const u8, state_json: ?[]const u8) !void {
+    // A page for which there was no memory has no window.
+    if (self.event_model == null) return;
     const obj = try beginEvent(self);
     if (std.mem.eql(u8, event_type, "popstate")) {
         try obj.set(self.js.inner.heap.alloc(), "state", try self.parseJsonToJsValue(state_json));
@@ -92,7 +94,7 @@ pub fn dispatchError(self: *Bridge, shown: ?Shown) !bool {
 /// Tells the window of a rejected promise. Returns whether the page says that it dealt with it.
 pub fn dispatchRejection(self: *Bridge, kind: enum { unhandledrejection, rejectionhandled }, promise: *js_mod.value.JsPromise) !bool {
     if (self.window_obj == null) return false;
-    const obj = try event_object_mod.newRejectionEvent(self, .{ .promise = .{ .promise = promise }, .reason = promise.result });
+    const obj = try event_object_mod.newRejectionEvent(self, promise);
     var event: DomEvent = .{
         .type_name = @tagName(kind),
         .bubbles = false,

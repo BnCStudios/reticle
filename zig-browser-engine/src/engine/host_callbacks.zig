@@ -125,6 +125,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .shown_url = hostShownUrl,
         .location_reload = hostLocationReload,
         .submit_form = hostSubmitForm,
+        .send_click = hostSendClick,
         .focus_first = hostFocusFirst,
         .report_invalid = hostReportInvalid,
         .blur_element = hostBlurElement,
@@ -289,6 +290,11 @@ fn hostSubmitForm(ctx: ?*anyopaque, form_id: NodeId, submitter_id: ?NodeId, bypa
     const nav = try eng.prepareFormSubmission(form_id, submitter_id, bypass) orelse return false;
     eng.queueNavigation(nav);
     return true;
+}
+
+fn hostSendClick(ctx: ?*anyopaque, node: NodeId, event: *dom_runtime_mod.Event) anyerror!bool {
+    var eng = engineFromCtx(ctx);
+    return eng.clickFromScript(node, event);
 }
 
 fn hostFocusFirst(ctx: ?*anyopaque, nodes: []const NodeId) anyerror!void {
