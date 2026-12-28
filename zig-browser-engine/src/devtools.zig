@@ -5,6 +5,7 @@ const dispatch_mod = @import("devtools/dispatch.zig");
 const dom_mod = @import("devtools/dom.zig");
 const emulation_mod = @import("devtools/emulation.zig");
 const intercept_mod = @import("devtools/intercept.zig");
+const known_nodes_mod = @import("devtools/known_nodes.zig");
 const lifecycle_mod = @import("devtools/lifecycle.zig");
 const navigation_mod = @import("devtools/navigation.zig");
 const new_document_mod = @import("devtools/new_document.zig");
@@ -30,6 +31,8 @@ pub const document_request = notes_mod.document_request;
 pub const dispatchCdp = dispatch_mod.dispatchCdp;
 pub const methods = dispatch_mod.methods;
 pub const awaited = awaited_mod;
+pub const known_nodes = known_nodes_mod;
+pub const Next = json_rpc.EventQueue.Next;
 pub const findLayoutNodeForDom = dom_mod.findLayoutNodeForDom;
 
 pub const DevToolsBridge = struct {
@@ -40,6 +43,9 @@ pub const DevToolsBridge = struct {
     max_message_bytes: usize,
     /// The server around a page may name its target like this, and has to keep the text.
     frame_id: []const u8 = "main-frame",
+    /// The client that is asking. The server around a page numbers its clients, if there are more.
+    client: u64 = 0,
+    known_nodes: known_nodes_mod.KnownNodes = .{},
     loader_seq: u64 = 1,
     /// Of the document that a host is getting, once clients know of its request.
     loader_next: ?u64 = null,
@@ -95,6 +101,7 @@ pub const DevToolsBridge = struct {
         self.new_document_scripts.deinit(self.allocator);
         self.remote_objects.deinit(self.allocator);
         self.searches.deinit(self.allocator);
+        self.known_nodes.deinit(self.allocator);
         self.bindings.deinit(self.allocator);
         self.awaited.deinit(self.allocator);
         self.navigation.deinit(self.allocator);

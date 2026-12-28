@@ -8,6 +8,12 @@ const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
 const DomError = node_mod.DomError;
 
+pub const Watcher = struct {
+    ctx: *anyopaque,
+    /// It can come before the change, and more than once for one.
+    childrenChanged: *const fn (ctx: *anyopaque, parent: NodeId) void,
+};
+
 pub fn attachObserver(self: *Dom, obs: *observer.MutationObserver) observer.MutationError!void {
     for (self.nodes.observers.items) |existing| {
         if (existing == obs) return;
@@ -60,6 +66,7 @@ pub fn notifyChildList(
     next_sibling: NodeId,
 ) DomError!void {
     if (added.len == 0 and removed.len == 0) return;
+    if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, target);
     try notify(self, .{
         .kind = .childList,
         .target = target,
@@ -83,6 +90,7 @@ pub fn notifyCharacterData(self: *Dom, target: NodeId, old_value: []const u8) Do
 /// To be called before `child` is taken out from under `parent`. What fails is known later, from
 /// `takeLateError`, as taking a node out cannot fail.
 pub fn noteRemoval(self: *Dom, parent: NodeId, child: NodeId) void {
+    if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, parent);
     for (self.nodes.iterators.items) |iterator| iterator.noteRemoval(self, child);
     for (self.nodes.observers.items) |obs| obs.noteRemoval(self, parent, child) catch |err| noteLateError(self, err);
 }

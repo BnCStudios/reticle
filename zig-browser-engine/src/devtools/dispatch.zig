@@ -15,6 +15,7 @@ const dom = @import("dom.zig");
 const emulation = @import("emulation.zig");
 const input_agent = @import("input_agent.zig");
 const intercept = @import("intercept.zig");
+const known_nodes = @import("known_nodes.zig");
 const lifecycle = @import("lifecycle.zig");
 const navigation = @import("navigation.zig");
 const new_document = @import("new_document.zig");
@@ -59,6 +60,9 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "DOM.describeNode", nodes.describe },
     .{ "DOM.resolveNode", nodes.resolve },
     .{ "DOM.getFrameOwner", nodes.getFrameOwner },
+    .{ "DOM.requestChildNodes", known_nodes.requestChildren },
+    .{ "DOM.requestNode", known_nodes.requestNode },
+    .{ "DOM.pushNodesByBackendIdsToFrontend", known_nodes.pushNodes },
     .{ "DOM.getBoxModel", nodes.getBoxModel },
     .{ "DOM.getContentQuads", nodes.getContentQuads },
     .{ "DOM.scrollIntoViewIfNeeded", nodes.scrollIntoView },

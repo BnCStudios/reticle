@@ -86,6 +86,8 @@ pub fn isForFrame(passed: *const Passed, page: *const Id) bool {
 pub const Attached = struct {
     client: *Client,
     session: ?Id,
+    /// What the engine knows it by.
+    number: u64,
     hears: Hears = .{},
     /// What it has the engine run in new documents.
     scripts: std.ArrayList(u64) = .empty,
@@ -111,6 +113,7 @@ pub const ServedPage = struct {
     owed: std.ArrayList(Owed) = .empty,
     /// The engine gets numbers of ours, because two sessions may use the same ones.
     next_number: i64 = 1,
+    next_attached: u64 = 1,
     /// What the browser knows of the page.
     url: []u8 = &.{},
     title: []u8 = &.{},
@@ -166,10 +169,11 @@ pub const ServedPage = struct {
 
     /// Takes over the reference.
     pub fn attach(self: *ServedPage, client: *Client, session: ?Id) !void {
-        self.attached.append(self.worker.gpa, .{ .client = client, .session = session }) catch |err| {
+        self.attached.append(self.worker.gpa, .{ .client = client, .session = session, .number = self.next_attached }) catch |err| {
             client.release();
             return err;
         };
+        self.next_attached += 1;
     }
 
     /// The page is again as if the session had never been there.
@@ -188,6 +192,7 @@ pub const ServedPage = struct {
             left += 1;
         }
         self.owed.items.len = left;
+        self.forgetNodes(&gone);
         if (gone.hears.fetch) try self.command("Fetch.disable", "{}");
         for (gone.scripts.items) |number| {
             var params: [48]u8 = undefined;
@@ -202,6 +207,11 @@ pub const ServedPage = struct {
             try self.command("Network.setExtraHTTPHeaders", "{\"headers\":{}}");
             try self.command("Network.setUserAgentOverride", "{\"userAgent\":\"\"}");
         }
+    }
+
+    fn forgetNodes(self: *ServedPage, attached: *const Attached) void {
+        const devtools = self.page.engine.state.devtools;
+        devtools.known_nodes.drop(devtools.allocator, attached.number);
     }
 
     pub fn isHeard(self: *const ServedPage, comptime domain: []const u8) bool {
@@ -246,6 +256,8 @@ pub const ServedPage = struct {
             }
             return self.flush(null);
         }
+        // As in Chrome, this turns the domain on.
+        if (std.mem.eql(u8, passed.message.method, "DOM.getDocument")) attached.hears.dom = true;
         const before = self.page.beforeInput();
         try self.ask(attached, passed, null);
         if (std.mem.startsWith(u8, passed.message.method, "Input.")) self.page.afterInput(before);
@@ -258,6 +270,7 @@ pub const ServedPage = struct {
         const number = self.next_number;
         self.next_number += 1;
         const text = try passed.message.renumbered(gpa, number);
+        self.page.engine.state.devtools.client = attached.number;
         const given = given: {
             defer gpa.free(text);
             // The script of another message can be waiting for this one.
@@ -300,6 +313,7 @@ pub const ServedPage = struct {
                 @field(attached.hears, name) = false;
                 const others = self.isHeard(name);
                 @field(attached.hears, name) = change.is_on;
+                if (domain == .dom and !change.is_on) self.forgetNodes(attached);
                 if (domain == .dom or (others and !change.is_on)) return self.done(passed);
                 // So that the engine tells once more what there is.
                 if (others and domain == .runtime) try self.command("Runtime.disable", "{}");
@@ -335,7 +349,8 @@ pub const ServedPage = struct {
     /// Sends what the engine has for the clients.
     pub fn flush(self: *ServedPage, only: ?*const Attached) !void {
         const gpa = self.worker.gpa;
-        while (self.page.engine.popDevToolsEvent()) |text| {
+        while (self.page.engine.nextDevToolsEvent()) |next| {
+            const text = next.text;
             defer gpa.free(text);
             if (message_mod.numberOf(text)) |number| {
                 const i = for (self.owed.items, 0..) |owed, i| {
@@ -346,7 +361,7 @@ pub const ServedPage = struct {
                 continue;
             }
             for (self.attached.items) |*attached| {
-                if (only != null and only != attached) continue;
+                if (if (next.client) |number| number != attached.number else only != null and only != attached) continue;
                 if (attached.hears.event(text)) attached.client.sendMade(message_mod.relay(gpa, attached.name(), null, text));
             }
         }

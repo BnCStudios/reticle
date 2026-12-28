@@ -371,3 +371,37 @@ test "observing a node does not keep it, and too many records are an error" {
     try doc.takeLateError();
     try testing.expectEqual(3, obs.pendingCount());
 }
+
+test "a watcher hears of each parent whose children change" {
+    const Heard = struct {
+        parents: [8]rt.NodeId = undefined,
+        len: usize = 0,
+
+        fn note(ctx: *anyopaque, parent: rt.NodeId) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (std.mem.indexOfScalar(rt.NodeId, self.parents[0..self.len], parent) != null) return;
+            self.parents[self.len] = parent;
+            self.len += 1;
+        }
+    };
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<p id=a><b id=x></b></p><p id=b>t</p><p id=c></p>", .{});
+    defer doc.deinit();
+    const a = doc.getElementById("a").?;
+    const b = doc.getElementById("b").?;
+    const c = doc.getElementById("c").?;
+    const x = doc.getElementById("x").?;
+    var heard: Heard = .{};
+    doc.nodes.watcher = .{ .ctx = &heard, .childrenChanged = Heard.note };
+    try doc.setAttribute(a, "class", "k");
+    try std.testing.expectEqual(0, heard.len);
+    try doc.appendChild(c, x);
+    try std.testing.expectEqualSlices(rt.NodeId, &.{ a, c }, heard.parents[0..heard.len]);
+    heard.len = 0;
+    try doc.setTextContent(b, "");
+    try std.testing.expectEqualSlices(rt.NodeId, &.{b}, heard.parents[0..heard.len]);
+    try doc.setTextContent(a, "new");
+    try std.testing.expectEqualSlices(rt.NodeId, &.{ b, a }, heard.parents[0..heard.len]);
+    heard.len = 0;
+    try doc.setInnerHTML(a, "<i></i>");
+    try std.testing.expectEqualSlices(rt.NodeId, &.{a}, heard.parents[0..heard.len]);
+}

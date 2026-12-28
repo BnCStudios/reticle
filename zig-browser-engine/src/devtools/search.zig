@@ -4,6 +4,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const nextInTree = @import("../bridge/node_lists.zig").nextInTree;
+const known_nodes = @import("known_nodes.zig");
 const Request = @import("request.zig").Request;
 
 const Dom = dom_runtime_mod.Dom;
@@ -130,7 +131,7 @@ pub fn getResults(it: Request) ![]u8 {
     // Those that are gone have no number any more.
     for (out) |*id| if (st.dom.get(id.*) == null) {
         id.* = 0;
-    };
+    } else try known_nodes.introduce(st, id.*);
     return it.answer(.{ .nodeIds = out });
 }
 

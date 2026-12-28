@@ -6,6 +6,7 @@
 const std = @import("std");
 const Dom = @import("dom.zig").Dom;
 const MutationObserver = @import("observer.zig").MutationObserver;
+const mutation_notify = @import("mutation_notify.zig");
 const node_mod = @import("node.zig");
 const text_limit = @import("text_limit.zig");
 const NodeIterator = @import("traversal.zig").NodeIterator;
@@ -59,6 +60,8 @@ pub const NodeTable = struct {
     observer_steps: usize = 0,
     /// See `Dom.takeLateError`.
     late_error: ?node_mod.DomError = null,
+    /// The host's own, for each parent whose children change.
+    watcher: ?mutation_notify.Watcher = null,
     /// Those that move on when nodes are taken out.
     iterators: std.ArrayList(*NodeIterator) = .empty,
 

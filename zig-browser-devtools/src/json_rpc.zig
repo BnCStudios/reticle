@@ -216,8 +216,13 @@ pub const EventQueue = struct {
     allocator: std.mem.Allocator,
     max_events: usize = max_queued_events,
     items: std.ArrayList(Item) = .empty,
+    /// How many of `items` are gone from the front.
+    taken: usize = 0,
 
-    const Item = struct { text: []u8, kind: Kind };
+    const Item = struct { text: []u8, kind: Kind, client: ?u64 = null };
+
+    /// With `client`, no other client may hear of it.
+    pub const Next = struct { text: []u8, client: ?u64 };
 
     const Kind = enum {
         event,
@@ -240,8 +245,9 @@ pub const EventQueue = struct {
     }
 
     pub fn clear(self: *EventQueue) void {
-        for (self.items.items) |item| self.allocator.free(item.text);
+        for (self.items.items[self.taken..]) |item| self.allocator.free(item.text);
         self.items.clearRetainingCapacity();
+        self.taken = 0;
     }
 
     pub fn push(self: *EventQueue, method: []const u8, params_json: []const u8) !void {
@@ -258,14 +264,14 @@ pub const EventQueue = struct {
         if (self.max_events == 0) return;
         const encoded = try formatEvent(self.allocator, method, params_json);
         errdefer self.allocator.free(encoded);
-        if (self.items.items.len >= self.max_events) if (self.oldest(.spare) orelse self.oldest(.event)) |i| {
+        if (self.len() >= self.max_events) if (self.oldest(.spare) orelse self.oldest(.event)) |i| {
             self.allocator.free(self.items.orderedRemove(i).text);
         };
         try self.items.append(self.allocator, .{ .text = encoded, .kind = kind });
     }
 
     fn oldest(self: *const EventQueue, kind: Kind) ?usize {
-        for (self.items.items, 0..) |item, i| if (item.kind == kind) return i;
+        for (self.items.items[self.taken..], self.taken..) |item, i| if (item.kind == kind) return i;
         return null;
     }
 
@@ -274,6 +280,13 @@ pub const EventQueue = struct {
         const encoded = try formatEvent(self.allocator, method, params_json);
         errdefer self.allocator.free(encoded);
         try self.pushAnswer(encoded);
+    }
+
+    /// An event for one client, which could not make sense of the later ones without it. It stays.
+    pub fn pushFor(self: *EventQueue, client: u64, method: []const u8, params_json: []const u8) !void {
+        const encoded = try formatEvent(self.allocator, method, params_json);
+        errdefer self.allocator.free(encoded);
+        try self.items.append(self.allocator, .{ .text = encoded, .kind = .answer, .client = client });
     }
 
     /// Takes over the text of an answer.
@@ -289,12 +302,23 @@ pub const EventQueue = struct {
     }
 
     pub fn popFront(self: *EventQueue) ?[]u8 {
-        if (self.items.items.len == 0) return null;
-        return self.items.orderedRemove(0).text;
+        return (self.next() orelse return null).text;
+    }
+
+    pub fn next(self: *EventQueue) ?Next {
+        if (self.len() == 0) return null;
+        const item = self.items.items[self.taken];
+        self.taken += 1;
+        // Moving what is left takes no more steps than there were calls.
+        if (self.taken * 2 >= self.items.items.len) {
+            self.items.replaceRangeAssumeCapacity(0, self.taken, &.{});
+            self.taken = 0;
+        }
+        return .{ .text = item.text, .client = item.client };
     }
 
     pub fn len(self: *const EventQueue) usize {
-        return self.items.items.len;
+        return self.items.items.len - self.taken;
     }
 };
 

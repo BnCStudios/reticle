@@ -26,6 +26,7 @@ pub const Lookup = union(enum) { value: js_mod.Value, missing: []const u8 };
 pub fn clearRemoteObjects(self: *DevToolsBridge) void {
     self.remote_objects.values.clearRetainingCapacity();
     self.searches.clear(self.allocator);
+    self.known_nodes.clear(self.allocator);
     self.remote_objects.first_of_document = self.remote_objects.next_id;
 }
 

@@ -11,6 +11,7 @@ comptime {
     _ = @import("tests/cdp_worlds.zig");
     _ = @import("tests/cdp_accessibility.zig");
     _ = @import("tests/cdp_new_page.zig");
+    _ = @import("tests/cdp_known_nodes.zig");
     _ = @import("tests/cdp_nodes.zig");
     _ = @import("tests/cdp_page_events.zig");
     _ = @import("tests/cdp_scripts.zig");

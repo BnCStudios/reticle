@@ -181,3 +181,48 @@ test "messages that nobody can answer" {
     try client.sendText(&longer);
     try testing.expectError(error.ClosedForSize, client.answer(-1));
 }
+
+test "each session hears where the nodes are that it gets the numbers of" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    var clients: [3]*Client = undefined;
+    for (&clients) |*client| client.* = try world.client();
+    defer for (clients) |client| client.close();
+    const target = (try clients[0].call(null, "Target.createTarget", "{\"url\":\"data:text/html,<main></main>\"}")).object.get("targetId").?.string;
+    const params = try std.fmt.allocPrint(clients[0].arena.allocator(), "{{\"targetId\":\"{s}\",\"flatten\":true}}", .{target});
+    var sessions: [3][]const u8 = undefined;
+    for (clients, &sessions) |client, *session| session.* = (try client.call(null, "Target.attachToTarget", params)).object.get("sessionId").?.string;
+    const wait = "{\"awaitPromise\":true,\"expression\":\"new Promise(done => { const at = () => document.querySelector('main') ? done() : setTimeout(at, 5); at() })\"}";
+    _ = try clients[2].call(sessions[2], "Runtime.evaluate", wait);
+    for (clients[0..2], sessions[0..2]) |client, session| _ = try client.call(session, "DOM.getDocument", "{}");
+
+    const search = "{\"query\":\".new\"}";
+    _ = try clients[2].call(sessions[2], "Runtime.evaluate", "{\"expression\":\"document.querySelector('main').innerHTML = '<div><a class=new></a></div>'\"}");
+    for (clients, sessions, [_]bool{ true, true, false }, 0..) |client, session, hears, i| {
+        const found = (try client.call(session, "DOM.performSearch", search)).object.get("searchId").?.string;
+        const range = try std.fmt.allocPrint(client.arena.allocator(), "{{\"searchId\":\"{s}\",\"fromIndex\":0,\"toIndex\":1}}", .{found});
+        const id = (try client.call(session, "DOM.getSearchResults", range)).object.get("nodeIds").?.array.items[0].integer;
+        // The one after it has heard nothing of that.
+        for (clients[i + 1 ..], sessions[i + 1 ..]) |other, name| {
+            _ = try other.call(name, "Runtime.evaluate", "{\"expression\":\"0\"}");
+            try testing.expectEqual(null, other.seen(name, "DOM.setChildNodes"));
+        }
+        var last: i64 = 0;
+        while (client.seen(session, "DOM.setChildNodes")) |event| last = event.params.object.get("nodes").?.array.items[0].object.get("nodeId").?.integer;
+        try testing.expectEqual(if (hears) id else 0, last);
+    }
+
+    // One that turns the events off, and one that leaves its session.
+    const adds = "{\"expression\":\"document.querySelector('.new').append(document.createElement('i')); document.querySelector('main').append('x')\"}";
+    _ = try clients[0].call(sessions[0], "DOM.disable", "{}");
+    _ = try clients[2].call(sessions[2], "Runtime.evaluate", adds);
+    _ = try clients[1].event(sessions[1], "DOM.childNodeCountUpdated");
+    _ = try clients[0].call(sessions[0], "Runtime.evaluate", "{\"expression\":\"0\"}");
+    const leave = try std.fmt.allocPrint(clients[1].arena.allocator(), "{{\"sessionId\":\"{s}\"}}", .{sessions[1]});
+    _ = try clients[1].call(null, "Target.detachFromTarget", leave);
+    clients[1].events.clearRetainingCapacity();
+    _ = try clients[2].call(sessions[2], "Runtime.evaluate", adds);
+    _ = try clients[1].call(null, "Browser.getVersion", "{}");
+    for (clients) |client| for (client.events.items) |event| try testing.expect(!std.mem.startsWith(u8, event.method, "DOM.childNode"));
+}

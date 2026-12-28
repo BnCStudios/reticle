@@ -9,6 +9,7 @@ const json_rpc = devtools_mod.json_rpc;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
+const known_nodes = @import("known_nodes.zig");
 
 pub fn handleDomGetDocument(
     engine: anytype,
@@ -17,7 +18,7 @@ pub fn handleDomGetDocument(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    const depth_param = json_rpc.getIntParam(params, "depth") orelse -1;
+    const depth_param = json_rpc.getIntParam(params, "depth") orelse 2;
     const max_depth: usize = if (depth_param < 0)
         st.dom.limits.max_depth
     else
@@ -32,7 +33,10 @@ pub fn handleDomGetDocument(
         try w.nullVal();
     }
     try w.byte('}');
-    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+    const answer = try json_rpc.formatResponse(allocator, req_id, w.buf.items);
+    errdefer allocator.free(answer);
+    try known_nodes.begin(st, max_depth);
+    return answer;
 }
 
 pub const Numbers = enum { known, unknown };
@@ -139,6 +143,7 @@ pub fn handleDomQuerySelector(
             break;
         }
     }
+    if (found != 0) try known_nodes.introduce(st, found);
 
     var w = json_rpc.JsonWriter.init(allocator);
     defer w.deinit();
@@ -176,6 +181,7 @@ pub fn handleDomQuerySelectorAll(
         if (scope == st.dom.root or (cand != scope and st.dom.isAncestor(scope, cand))) {
             if (!first) try w.byte(',');
             first = false;
+            try known_nodes.introduce(st, cand);
             try w.int(cand);
         }
     }
@@ -258,6 +264,7 @@ pub fn handleDomSetAttributeValue(
     };
     st.layout_dirty = true;
     try st.bridge.documentChanged(.undefined);
+    st.devtools.known_nodes.clear(st.devtools.allocator);
     try st.devtools.events.push("DOM.documentUpdated", "{}");
     return json_rpc.formatResponse(allocator, req_id, "{}");
 }

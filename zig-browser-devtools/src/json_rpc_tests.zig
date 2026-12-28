@@ -79,3 +79,31 @@ test "numbers are written as script writes them" {
     }
     try std.testing.expectEqualStrings("0.1 81.875 5 1e+21 5e-324 ", w.buf.items);
 }
+
+test "an event for one client stays, says for whom it is, and keeps its place" {
+    var queue = json_rpc.EventQueue.init(std.testing.allocator, 4);
+    defer queue.deinit();
+    var expected: usize = 0;
+    var pushed: usize = 0;
+    for (0..40) |round| {
+        for (0..3) |_| {
+            var name: [8]u8 = undefined;
+            try queue.pushFor(pushed % 5, try std.fmt.bufPrint(&name, "N.{d}", .{pushed}), "{}");
+            pushed += 1;
+        }
+        for (0..if (round < 20) 2 else 4) |_| {
+            const event = queue.next().?;
+            defer std.testing.allocator.free(event.text);
+            try std.testing.expectEqual(expected % 5, event.client.?);
+            var text: [40]u8 = undefined;
+            try std.testing.expectEqualStrings(try std.fmt.bufPrint(&text, "{{\"method\":\"N.{d}\",\"params\":{{}}}}", .{expected}), std.mem.trimEnd(u8, event.text, "\n"));
+            expected += 1;
+        }
+        try std.testing.expectEqual(pushed - expected, queue.len());
+    }
+    try std.testing.expectEqual(null, queue.next());
+    try queue.push("N.all", "{}");
+    const last = queue.next().?;
+    defer std.testing.allocator.free(last.text);
+    try std.testing.expectEqual(null, last.client);
+}

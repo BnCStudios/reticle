@@ -115,8 +115,15 @@ pub const BrowserEngine = struct {
     /// The next event or late answer for the client. The allocator of the engine frees it. No script
     /// may be running.
     pub fn popDevToolsEvent(self: *BrowserEngine) ?[]u8 {
+        return (self.nextDevToolsEvent() orelse return null).text;
+    }
+
+    /// As `popDevToolsEvent`, with the client that it is for if it is not for all. See `DevToolsBridge.client`.
+    pub fn nextDevToolsEvent(self: *BrowserEngine) ?devtools_mod.Next {
         devtools_mod.awaited.settle(self) catch return null;
-        return self.state.devtools.events.popFront();
+        const events = &self.state.devtools.events;
+        while (events.len() == 0 and (devtools_mod.known_nodes.settleOne(self.state) catch false)) {}
+        return events.next();
     }
 
     pub fn devtoolsEventCount(self: *const BrowserEngine) usize {

@@ -13,6 +13,7 @@ const contexts = @import("contexts.zig");
 const dom = @import("dom.zig");
 const EngineState = @import("../engine/state.zig").EngineState;
 const frames = @import("frames.zig");
+const known_nodes = @import("known_nodes.zig");
 const mirror = @import("mirror.zig");
 const Request = @import("request.zig").Request;
 const runtime = @import("runtime.zig");
@@ -92,7 +93,10 @@ pub fn getFrameOwner(it: Request) ![]u8 {
     const number = frames.numberIn(st, name) orelse return it.refuse("Frame with the given id was not found.");
     for (st.page.bridge.shared.bridges.items) |bridge| {
         if (bridge.dom.is_closed) continue;
-        for (bridge.frames.items) |*frame| if (frame.number == number) return it.answer(.{ .backendNodeId = frame.element, .nodeId = frame.element });
+        for (bridge.frames.items) |*frame| if (frame.number == number) {
+            try known_nodes.introduce(st, frame.element);
+            return it.answer(.{ .backendNodeId = frame.element, .nodeId = frame.element });
+        };
     }
     return it.refuse("Frame with the given id was not found.");
 }

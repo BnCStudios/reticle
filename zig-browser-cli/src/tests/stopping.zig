@@ -152,8 +152,10 @@ test "a server stops while the script of a page does not end" {
     var guard: Guard = .{};
     try guard.start();
     defer guard.stop();
-    // The limits end a script some day. The server must not wait for that.
-    var limit: ?Io.Duration = null;
+    // The limits end a script some day. The server must not wait for that. It takes some thirty times as
+    // long as this many turns, which only stand for the speed of the computer.
+    const turns = "{\"expression\":\"for (let i = 0; i < 100000; i++) Math.abs(i)\"}";
+    var measured: ?Io.Duration = null;
     for ([_]Allocator{ testing.allocator, Deaf.allocator }) |gpa| {
         var world: World = undefined;
         try world.startWith(gpa, &.{}, .{});
@@ -166,10 +168,11 @@ test "a server stops while the script of a page does not end" {
         _ = try client.call(null, "Target.createTarget", "{\"url\":\"about:blank\"}");
         const session = (try client.event(null, "Target.attachedToTarget")).string("sessionId");
         const endless = "{\"expression\":\"for (let i = 0; ; i++) Math.abs(i)\"}";
-        if (limit == null) {
+        if (measured == null) {
             const before = Io.Clock.awake.now(io);
-            _ = try client.call(session, "Runtime.evaluate", endless);
-            limit = before.untilNow(io, .awake);
+            const result = try client.call(session, "Runtime.evaluate", turns);
+            measured = before.untilNow(io, .awake);
+            try testing.expect(!result.object.contains("exceptionDetails"));
         }
         for (0..4) |_| _ = try client.send(session, "Runtime.evaluate", endless);
         // The page has them after this, and has begun with the first one.
@@ -178,7 +181,7 @@ test "a server stops while the script of a page does not end" {
         const stopped = Io.Clock.awake.now(io);
         is_running = false;
         world.stop();
-        try testing.expect(stopped.untilNow(io, .awake).nanoseconds < @divTrunc(limit.?.nanoseconds, 4));
+        try testing.expect(stopped.untilNow(io, .awake).nanoseconds < 6 * measured.?.nanoseconds);
     }
 }
 
