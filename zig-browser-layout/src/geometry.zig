@@ -171,7 +171,7 @@ fn findOffsetParent(tree: *const LayoutTree, node_id: NodeId) NodeId {
             if (anc.style.establishesFixedContainingBlock()) return cur;
         } else {
             if (anc.style.position != .static or
-                anc.style.has_transform or
+                anc.style.establishesFixedContainingBlock() or
                 anc.style.display == .table or
                 anc.style.display == .table_cell or
                 cur == tree.root)
@@ -408,6 +408,11 @@ fn findFixedContainingAncestor(tree: *const LayoutTree, node_id: NodeId) NodeId 
         cur = tree.nodes.items[cur].parent;
     }
     return box.invalid_node;
+}
+
+/// Whether nothing above a fixed box holds it, so that it does not scroll.
+pub fn isFixedToViewport(tree: *const LayoutTree, node_id: NodeId) bool {
+    return findFixedContainingAncestor(tree, node_id) == box.invalid_node;
 }
 
 fn isStrictDescendant(tree: *const LayoutTree, candidate: NodeId, ancestor: NodeId) bool {

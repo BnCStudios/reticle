@@ -73,7 +73,7 @@ pub fn scrollToElement(self: *BrowserEngine, node: NodeId) !void {
     var cur = id;
     while (cur != layout_mod.invalid_node) : (cur = tree.nodes.items[cur].parent) {
         // What is fixed to the viewport is in view already.
-        if (tree.nodes.items[cur].style.position == .fixed) return;
+        if (tree.nodes.items[cur].style.position == .fixed and layout_mod.isFixedToViewport(tree, cur)) return;
     }
     if (id == tree.root) return self.scrollTo(.{ self.state.scroll_x, 0 });
     const rect = layout_mod.getBoundingClientRect(tree, id) orelse return;

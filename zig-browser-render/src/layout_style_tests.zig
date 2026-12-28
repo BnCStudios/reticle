@@ -3,6 +3,7 @@
 const std = @import("std");
 const render = @import("render");
 const layout_mod = @import("layout");
+const css = @import("css");
 
 const testing = std.testing;
 
@@ -134,5 +135,15 @@ test "a gradient of the body covers the viewport" {
     for ([_][2]u32{ .{ 1, 1 }, .{ 30, 25 }, .{ 58, 78 } }) |at| {
         const pixel = page.framebuffer.getPixel(at[0], at[1]);
         try testing.expectEqual([3]u8{ 0, 0, 200 }, [3]u8{ pixel.r, pixel.g, pixel.b });
+    }
+}
+
+test "all that the style sheet of the browser says is valid" {
+    var sheet = try css.parser.parseStylesheet(testing.allocator, render.ua_stylesheet, .{});
+    defer sheet.deinit();
+    // It has longhands only, so that each declaration that counts sets one property.
+    for (sheet.rules) |*rule| {
+        errdefer for (rule.declarations) |d| std.debug.print("{s}: {s}\n", .{ d.property, d.value });
+        try testing.expectEqual(rule.declarations.len, rule.settings.len);
     }
 }

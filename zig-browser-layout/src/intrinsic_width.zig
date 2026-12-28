@@ -161,8 +161,8 @@ const Lines = struct {
                 continue;
             }
             const heights: Heights = .{ .basis = self.height orelse style_mod.indefinite, .given = flex_sizes.filledHeight(tree, cid, container, self.height) };
-            const widths = try flex_widths.ofItem(tree, cid, heights, self.measurer, depth + 1);
             const wraps = container.flex_wrap != .nowrap;
+            const widths = try flex_widths.ofItem(tree, cid, wraps, heights, self.measurer, depth + 1);
             if (!self.is_empty) {
                 self.done += gap;
                 if (!wraps) self.word += gap;

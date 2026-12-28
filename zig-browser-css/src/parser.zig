@@ -9,6 +9,7 @@ const supports = @import("supports.zig");
 const keyframe_rules = @import("keyframe_rules.zig");
 const nesting = @import("nesting.zig");
 const declarations = @import("declarations.zig");
+const specified = @import("specified/specified.zig");
 const selector = @import("selector.zig");
 const rule_parser = @import("cssom/rule_parser.zig");
 const selector_parser = @import("selector_parser.zig");
@@ -52,6 +53,7 @@ const ParseState = struct {
     next_order: u32 = 0,
     selectors: usize = 0,
     next_anon_layer: u32 = 0,
+    answers: specified.Answers,
     limits: Limits,
     namespaces: selector.Namespaces = .{},
     /// Whether a rule came that no `@namespace` can follow.
@@ -97,7 +99,7 @@ const ParseState = struct {
             .selectors = selectors,
             .parsed_selectors = parsed.items,
             .declarations = decls,
-            .settings = try declarations.settingsOf(self.aa, decls),
+            .settings = try declarations.settingsOf(self.aa, decls, &self.answers),
             .media_queries = media_copy,
             .container_queries = container_copy,
             .scopes = scope_copy,
@@ -118,7 +120,9 @@ pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: 
     var state = ParseState{
         .aa = aa,
         .limits = limits,
+        .answers = .{ .a = allocator },
     };
+    defer state.answers.deinit();
 
     var tok = try Tokenizer.init(input, limits);
     try parseBlock(&tok, input, &state, 0);

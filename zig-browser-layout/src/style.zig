@@ -490,6 +490,8 @@ pub const LayoutStyle = struct {
 
     /// CSS Transform properties establishing a containing block for `absolute` and `fixed` descendants.
     has_transform: bool = false,
+    /// Whether a transform, a filter or containment makes it hold what is positioned in it.
+    holds_fixed: bool = false,
     transform_dx: f32 = 0.0,
     transform_dy: f32 = 0.0,
     transform_scale_x: f32 = 1.0,
@@ -535,11 +537,11 @@ pub const LayoutStyle = struct {
     }
 
     pub fn establishesFixedContainingBlock(self: LayoutStyle) bool {
-        return self.has_transform;
+        return self.has_transform or self.holds_fixed;
     }
 
     pub fn establishesAbsoluteContainingBlock(self: LayoutStyle, is_root: bool) bool {
-        return is_root or self.position != .static or self.has_transform;
+        return is_root or self.position != .static or self.establishesFixedContainingBlock();
     }
 
     pub fn establishesBfc(self: LayoutStyle, is_root: bool) bool {

@@ -422,7 +422,7 @@ pub const LayoutTree = struct {
             cur = run.next;
         }
         for (n.children.items) |cid| {
-            self.shiftSubtreeImpl(cid, dx, dy, depth + 1, skip_fixed_descendants, false);
+            self.shiftSubtreeImpl(cid, dx, dy, depth + 1, skip_fixed_descendants and !n.style.establishesFixedContainingBlock(), false);
         }
     }
 };

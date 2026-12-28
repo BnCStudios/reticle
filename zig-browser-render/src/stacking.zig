@@ -88,7 +88,7 @@ pub fn createsStackingContext(
     const n = &tree.nodes.items[node_id];
     const s = &n.style;
 
-    if (s.position == .fixed or s.position == .sticky) return true;
+    if (s.position == .fixed or s.position == .sticky or s.establishesFixedContainingBlock()) return true;
     if (s.position != .static and s.z_index != null) return true;
     if (s.opacity < 1.0) return true;
 
@@ -252,13 +252,13 @@ fn emitStackingContext(
 
     // Phase 2: Child stacking contexts with negative z-index (most negative first).
     for (neg.items) |it| {
-        const is_fixed = tree.nodes.items[it.id].style.position == .fixed;
+        const dx, const dy = scrolledBy(tree, it.id, .{ it.scroll_dx, it.scroll_dy });
         try emitStackingContext(
             tree,
             node_extras,
             it.id,
-            if (is_fixed) 0 else it.scroll_dx,
-            if (is_fixed) 0 else it.scroll_dy,
+            dx,
+            dy,
             list,
             depth + 1,
             false,
@@ -276,10 +276,7 @@ fn emitStackingContext(
 
     // Phase 6: Positioned descendants with z-index: auto / 0, and stacking contexts with z-index: 0 (or auto).
     for (zero_or_positioned.items) |entry| {
-        const cn = tree.nodes.items[entry.id];
-        const is_fixed = cn.style.position == .fixed;
-        const dx = if (is_fixed) 0 else entry.scroll_dx;
-        const dy = if (is_fixed) 0 else entry.scroll_dy;
+        const dx, const dy = scrolledBy(tree, entry.id, .{ entry.scroll_dx, entry.scroll_dy });
         if (entry.is_stacking_context) {
             try emitStackingContext(tree, node_extras, entry.id, dx, dy, list, depth + 1, false);
         } else {
@@ -290,13 +287,13 @@ fn emitStackingContext(
 
     // Phase 7: Child stacking contexts with positive z-index (ascending).
     for (pos.items) |it| {
-        const is_fixed = tree.nodes.items[it.id].style.position == .fixed;
+        const dx, const dy = scrolledBy(tree, it.id, .{ it.scroll_dx, it.scroll_dy });
         try emitStackingContext(
             tree,
             node_extras,
             it.id,
-            if (is_fixed) 0 else it.scroll_dx,
-            if (is_fixed) 0 else it.scroll_dy,
+            dx,
+            dy,
             list,
             depth + 1,
             false,
@@ -313,6 +310,24 @@ fn emitStackingContext(
         try list.push(.{ .kind = .pop_transform, .node_id = root_id });
     }
     _ = is_root;
+}
+
+/// How far scrolling moves a box in a box that is moved by `around`. What is fixed only moves with
+/// its containing block.
+fn scrolledBy(tree: *const layout_mod.LayoutTree, id: NodeId, around: [2]f32) [2]f32 {
+    const nodes = tree.nodes.items;
+    if (nodes[id].style.position != .fixed) return around;
+    var out: [2]f32 = .{ 0, 0 };
+    var is_fixed = true;
+    var cur = nodes[id].parent;
+    while (cur < nodes.len) : (cur = nodes[cur].parent) {
+        const n = &nodes[cur];
+        if (is_fixed and !n.style.establishesFixedContainingBlock()) continue;
+        out[0] -= n.scroll_x;
+        out[1] -= n.scroll_y;
+        is_fixed = n.style.position == .fixed;
+    }
+    return out;
 }
 
 fn collectPositionedAndStacking(

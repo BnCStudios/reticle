@@ -197,3 +197,50 @@ test "names by the direction of the text are the physical ones that Chrome makes
     }
     try testing.expectEqual(0, wrong);
 }
+
+test "insets of sticky boxes are measured from the content of what scrolls" {
+    var engine = try open(
+        \\<style>body{margin:0}</style>
+        \\<div style="width:260px;height:120px;overflow:hidden;padding:10px 20px;border:3px solid"><div style="width:180px;height:60px"><div id="a" style="position:sticky;top:10%;left:25%;right:calc(10% + 1px);height:5px"></div><div id="b" style="position:sticky;bottom:5%;height:5px"></div></div></div>
+        \\<div id="c" style="position:sticky;top:10%;left:5%;height:5px"></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('a', 'top right bottom left')", "12px|27px|auto|65px");
+    try expect(&engine, "read('b', 'top right bottom left')", "auto|auto|6px|auto");
+    try expect(&engine, "read('c', 'top right bottom left')", "24px|auto|auto|16px");
+}
+
+test "a box with a transform, a filter or containment holds what is fixed in it" {
+    var engine = try open(
+        \\<style>body{margin:0} .box{width:110px;height:50px} .box div, span div{position:fixed;right:10%;width:20px;height:10px}</style>
+        \\<div style="transform:scale(1);width:150px;height:80px;padding:5px;border:2px solid;margin-left:30px"><div id="a" style="position:fixed;top:10%;left:25%;width:20px;height:10px"></div>
+        \\<div style="position:relative;width:50px;height:20px"><div id="b" style="position:fixed;right:20%;bottom:10px;width:20px;height:10px"></div><div id="c" style="position:absolute;right:20%;top:50%;width:20px;height:10px"></div></div></div>
+        \\<div class="box" style="will-change:transform"><div id="d"></div></div><div class="box" style="filter:blur(0px)"><div id="e"></div></div>
+        \\<div class="box" style="contain:layout"><div id="f"></div></div><div class="box" style="perspective:100px"><div id="g"></div></div>
+        \\<div class="box" style="will-change:opacity, rotate"><div id="h" style="position:absolute"></div></div>
+        \\<div class="box" style="contain:size"><div id="i"></div></div><div style="width:110px"><span style="transform:scale(1)"><div id="j"></div></span></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('a', 'top right bottom left')", "9px|100px|71px|40px");
+    try expect(&engine, "read('b', 'top right bottom left')", "70px|32px|10px|108px");
+    try expect(&engine, "read('c', 'top right bottom left')", "10px|10px|0px|20px");
+    try expect(&engine, "['d', 'e', 'f', 'g', 'h'].map(function (id) { return read(id, 'top right bottom left'); }).join()", "0px|11px|40px|79px,0px|11px|40px|79px,0px|11px|40px|79px,0px|11px|40px|79px,0px|11px|40px|79px");
+    try expect(&engine, "['i', 'j'].map(function (id) { return read(id, 'right left'); }).join()", "32px|268px,32px|268px");
+}
+
+test "what is fixed in a box with a transform scrolls with it" {
+    var engine = try open(
+        \\<html style="filter:opacity(0.9)"><style>body{margin:0;height:2000px}</style>
+        \\<div id="T" style="transform:translate(10px,20px);width:200px;height:400px"><div id="S" style="width:100px;height:150px;overflow:scroll;scrollbar-width:none"><div style="height:600px"></div><div id="F" style="position:fixed;left:20px;top:100px;width:30px;height:20px"></div></div></div>
+        \\<div id="V" style="position:fixed;left:250px;top:200px;width:30px;height:20px"></div>
+    );
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\function box(id) { var r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(" "); }
+        \\function at(x, y) { var e = document.elementFromPoint(x, y); return e.id || e.tagName; }
+        \\document.getElementById("S").scrollTop = 40;
+    );
+    try expect(&engine, "[box('F'), at(35, 125), at(35, 65)].join('|')", "30 120 30 20|F|DIV");
+    _ = try engine.evalJs("scrollTo(0, 60)");
+    try expect(&engine, "[box('F'), box('V'), at(35, 65), at(35, 95), at(35, 125), at(255, 205), document.getElementById('F').offsetParent.id].join('|')", "30 60 30 20|250 200 30 20|F|DIV|T|V|T");
+}

@@ -4,6 +4,7 @@ const source_text = @import("source_text.zig");
 const tokenizer = @import("tokenizer.zig");
 const logical = @import("logical.zig");
 const property_table = @import("property_table.zig");
+const specified = @import("specified/specified.zig");
 
 const Limits = stylesheet.Limits;
 const ParseError = stylesheet.ParseError;
@@ -81,14 +82,19 @@ pub fn parseDeclarations(allocator: std.mem.Allocator, raw: []const u8, max_decl
     return decls.toOwnedSlice(allocator);
 }
 
-/// What the declarations set, longhand by longhand. The values point into those of `decls`.
-pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration) std.mem.Allocator.Error![]const Setting {
+/// What the valid ones of the declarations set, longhand by longhand. `answers` may be shared by
+/// blocks whose text stays. The values point into those of `decls`.
+pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration, answers: ?*specified.Answers) std.mem.Allocator.Error![]const Setting {
     var out: std.ArrayList(Setting) = .empty;
     try out.ensureTotalCapacity(allocator, decls.len);
     for (decls) |decl| {
         const custom = std.mem.startsWith(u8, decl.property, "--");
         const has_var = containsVarCall(decl.value);
         const known = if (custom) null else property_table.find(decl.property);
+        if (known) |p| if (!has_var) {
+            const counts = if (answers) |all| all.accepts(allocator, p, decl.value) else specified.accepts(allocator, p.name, decl.value);
+            if (!try counts) continue;
+        };
         if (known != null and !has_var) {
             if (try property_table.expandShorthand(allocator, known.?.name, decl.value)) |parts| {
                 for (parts) |part| try out.append(allocator, .{

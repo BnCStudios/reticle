@@ -7,6 +7,7 @@ const grammars = @import("grammars.zig");
 const property_table = @import("../property_table.zig");
 const shorthands = @import("shorthands.zig");
 const syntax = @import("syntax.zig");
+const specified = @This();
 const tokenizer = @import("../tokenizer.zig");
 
 const Allocator = std.mem.Allocator;
@@ -53,6 +54,49 @@ pub fn parse(a: Allocator, name: []const u8, raw: []const u8) Error!?Value {
     if (shorthand) |s| return .{ .parts = try shorthands.expand(a, s, items) orelse return null };
     return .{ .parts = try same(a, longhands, try syntax.match(a, grammars.of(property.name), items) orelse return null) };
 }
+
+/// Whether a declaration counts. One of a property that is not known does: it has no grammar.
+pub fn accepts(a: Allocator, name: []const u8, raw: []const u8) Error!bool {
+    const property = property_table.find(name) orelse return true;
+    if (property.initial == null and shorthands.find(property.name) == null) return true;
+    // Most values are short, and only the answer is kept.
+    var room: [16384]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&room);
+    const value = parse(fixed.allocator(), name, raw) catch try parse(a, name, raw);
+    return value != null;
+}
+
+/// What `accepts` says of the short values in a style sheet, which repeats many of them.
+pub const Answers = struct {
+    a: Allocator,
+    known: std.HashMapUnmanaged(Key, bool, Context, std.hash_map.default_max_load_percentage) = .empty,
+
+    /// Points into the text of the sheet.
+    const Key = struct { property: *const property_table.Property, value: []const u8 };
+
+    const Context = struct {
+        pub fn hash(_: Context, key: Key) u64 {
+            return std.hash.Wyhash.hash(@intFromPtr(key.property), key.value);
+        }
+        pub fn eql(_: Context, x: Key, y: Key) bool {
+            return x.property == y.property and std.mem.eql(u8, x.value, y.value);
+        }
+    };
+
+    pub fn deinit(self: *Answers) void {
+        self.known.deinit(self.a);
+    }
+
+    pub fn accepts(self: *Answers, a: Allocator, property: *const property_table.Property, raw: []const u8) Error!bool {
+        if (raw.len > 64) return specified.accepts(a, property.name, raw);
+        const answer = try self.known.getOrPut(self.a, .{ .property = property, .value = raw });
+        if (!answer.found_existing) {
+            errdefer self.known.removeByPtr(answer.key_ptr);
+            answer.value_ptr.* = try specified.accepts(a, property.name, raw);
+        }
+        return answer.value_ptr.*;
+    }
+};
 
 fn same(a: Allocator, names: []const []const u8, value: []const u8) Error![]const Part {
     const out = try a.alloc(Part, names.len);

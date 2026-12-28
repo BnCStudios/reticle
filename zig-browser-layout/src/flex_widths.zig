@@ -18,22 +18,34 @@ const Widths = content_width.Widths;
 const none = style_mod.indefinite;
 
 /// What an item adds to the length of a row, margins included. Where it can not grow or shrink, a
-/// definite size that it starts from is a limit.
-pub fn ofItem(tree: *const LayoutTree, id: NodeId, heights: Heights, measurer: TextMeasurer, depth: usize) box.LayoutError!Widths {
-    const s = &tree.nodes.items[id].style;
-    const base = sizing.contentSizeFromSpecified(s.*, s.flex_basis.resolve(none), null).w orelse return usual(tree, id, heights, measurer, depth);
+/// definite size that it starts from is a limit. That does not count for the narrowest row that
+/// wraps, whose items can have a line each.
+pub fn ofItem(tree: *const LayoutTree, id: NodeId, wraps: bool, heights: Heights, measurer: TextMeasurer, depth: usize) box.LayoutError!Widths {
+    const n = &tree.nodes.items[id];
+    const s = &n.style;
+    // An image with such a width is no obstacle to a narrow row, unless it keeps the size that it starts from.
+    const gives_way = n.kind == .image and (s.width.isRelative() or s.max_width.isRelative());
+    const specified = sizing.contentSizeFromSpecified(s.*, s.width.resolve(none), null).w;
+    const base = sizing.contentSizeFromSpecified(s.*, s.flex_basis.resolve(none), null).w orelse {
+        var out = try usual(tree, id, heights, measurer, depth);
+        if (gives_way and !wraps and s.flex_shrink <= 0 and s.flex_basis == .auto and specified != null) out.min_w = out.max_w;
+        return out;
+    };
 
     const own = s.padding.horiz() + s.border.horiz();
-    const specified = sizing.contentSizeFromSpecified(s.*, s.width.resolve(none), null).w;
     const content = try content_width.contentWidths(tree, id, heights, measurer, depth);
     const widest = sizing.clampAxisWithIntrinsic(std.math.floatMax(f32), .auto, s.max_width, none, content.max_w, content.min_w, content.max_w, s.box_sizing, own);
     // What the content needs is a minimum unless the style says one.
     const least = if (s.min_width == .auto and !s.overflow_x.isScrollContainer()) @min(specified orelse content.min_w, content.min_w, widest) else 0;
-    var sizes = [2]f32{ specified orelse content.min_w, specified orelse content.max_w };
-    for (&sizes) |*size| {
-        if (s.flex_grow <= 0) size.* = @min(size.*, base);
-        if (s.flex_shrink <= 0) size.* = @max(size.*, base);
-        size.* = own + s.margin.horiz() + sizing.clampAxisWithIntrinsic(@max(size.*, least), s.min_width, s.max_width, none, content.max_w, content.min_w, content.max_w, s.box_sizing, own);
+    var sizes = [2]f32{ if (gives_way) 0 else specified orelse content.min_w, specified orelse content.max_w };
+    for (&sizes, 0..) |*size, i| {
+        const is_plain = i == 0 and (wraps or gives_way and s.flex_shrink > 0);
+        if (!is_plain) {
+            if (s.flex_grow <= 0) size.* = @min(size.*, base);
+            if (s.flex_shrink <= 0) size.* = @max(size.*, base);
+            size.* = @max(size.*, least);
+        }
+        size.* = own + s.margin.horiz() + sizing.clampAxisWithIntrinsic(size.*, s.min_width, s.max_width, none, content.max_w, content.min_w, content.max_w, s.box_sizing, own);
     }
     return .{ .min_w = sizes[0], .max_w = sizes[1] };
 }

@@ -7,6 +7,7 @@ const style_map = @import("style_map.zig");
 const page_images = @import("page_images.zig");
 const replaced_elements = @import("replaced_elements.zig");
 const text_field = @import("text_field.zig");
+const effects = @import("style/effects.zig");
 
 const PageContext = page_mod.PageContext;
 const RenderOptions = page_mod.RenderOptions;
@@ -69,6 +70,7 @@ pub const BuildCtx = struct {
         var extra = mapped.extra;
 
         if (style.display == .none) return;
+        if (parent_layout == self.page.tree.root) style.holds_fixed = effects.holdsFixed(&shared.style, true);
         if (mapped.contents) return self.buildChildren(dom_id, parent_layout, style, extra, depth);
         if (style.display == .table_cell) {
             style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "colspan"), 1000);

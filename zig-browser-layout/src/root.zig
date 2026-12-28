@@ -107,5 +107,6 @@ pub const getScrollBoxMetrics = geometry.getScrollBoxMetrics;
 pub const getBoundingClientRect = geometry.getBoundingClientRect;
 pub const getClientRects = geometry.getClientRects;
 pub const getOffsetMetrics = geometry.getOffsetMetrics;
+pub const isFixedToViewport = geometry.isFixedToViewport;
 pub const computeIntersection = geometry.computeIntersection;
 pub const hasCrossedThreshold = geometry.hasCrossedThreshold;

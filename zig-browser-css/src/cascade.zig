@@ -10,6 +10,7 @@ const declarations = @import("declarations.zig");
 const variables = @import("variables.zig");
 const property_table = @import("property_table.zig");
 const logical = @import("logical.zig");
+const specified = @import("specified/specified.zig");
 
 const ComputedStyle = computed_style.ComputedStyle;
 const Setting = stylesheet.Setting;
@@ -232,15 +233,15 @@ const Settling = struct {
         _ = self.result.properties.remove(prop);
     }
 
-    /// The value without variables, or null when they leave none.
+    /// The value without variables, or null when they leave none that is valid.
     fn resolved(self: *Settling, declared: Declared) std.mem.Allocator.Error!?[]const u8 {
         const setting = declared.setting;
         if (!setting.has_var) return setting.value;
-        const shorthand = setting.shorthand orelse return self.withoutVars(setting.value);
+        const shorthand = setting.shorthand orelse return self.validWithoutVars(setting.property, setting.value);
         const known = try self.expanded.getOrPut(self.scratch, setting.value.ptr);
         if (!known.found_existing) {
             known.value_ptr.* = &.{};
-            if (try self.withoutVars(setting.value)) |value| {
+            if (try self.validWithoutVars(shorthand, setting.value)) |value| {
                 if (try property_table.expandShorthand(self.scratch, shorthand, value)) |all| known.value_ptr.* = all;
             }
         }
@@ -248,6 +249,11 @@ const Settling = struct {
             if (std.mem.eql(u8, sub.property, setting.property)) return try sub.text(self.scratch);
         }
         return null;
+    }
+
+    fn validWithoutVars(self: *Settling, property: []const u8, raw: []const u8) std.mem.Allocator.Error!?[]const u8 {
+        const value = try self.withoutVars(raw) orelse return null;
+        return if (try specified.accepts(self.scratch, property, value)) value else null;
     }
 
     fn withoutVars(self: *Settling, value: []const u8) std.mem.Allocator.Error!?[]const u8 {
@@ -332,7 +338,7 @@ pub fn computeStyle(
 
     // An inline style that is too large counts as none.
     const inline_settings: []const Setting = if (inline_style) |text| (if (text.len <= limits.max_input_bytes)
-        try declarations.settingsOf(sa, try declarations.parseDeclarations(sa, text, limits.max_declarations_per_rule))
+        try declarations.settingsOf(sa, try declarations.parseDeclarations(sa, text, limits.max_declarations_per_rule), null)
     else
         &.{}) else &.{};
     const all: Declarations = .{ .cascade = cascade, .matches = matches, .inline_settings = inline_settings };

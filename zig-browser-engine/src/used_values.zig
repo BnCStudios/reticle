@@ -98,7 +98,14 @@ fn insetOf(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId, side: Side
     const s = &node.style;
     const vertical = side == .top or side == .bottom;
     switch (s.position) {
-        .static, .sticky => return null,
+        .static => return null,
+        .sticky => {
+            const own: layout_mod.Length = switch (side) {
+                inline else => |edge_of| @field(s, @tagName(edge_of)),
+            };
+            const around = scrollerAround(tree, id);
+            return own.resolveSigned(if (vertical) around.h else around.w);
+        },
         .relative => {
             return switch (side) {
                 .top => node.geom.rel_dy,
@@ -123,6 +130,16 @@ fn insetOf(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId, side: Side
             };
         },
     }
+}
+
+/// The content box of what a sticky box scrolls in.
+fn scrollerAround(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId) layout_mod.Rect {
+    var cur = tree.nodes.items[id].parent;
+    while (cur != layout_mod.invalid_node and cur != tree.root) : (cur = tree.nodes.items[cur].parent) {
+        const n = &tree.nodes.items[cur];
+        if (n.style.overflow_x.isScrollContainer() or n.style.overflow_y.isScrollContainer()) return n.geom.content;
+    }
+    return .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
 }
 
 fn containingBlock(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId) layout_mod.Rect {
