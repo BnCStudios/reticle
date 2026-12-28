@@ -95,6 +95,7 @@ pub const DevToolsBridge = struct {
         self.searches.deinit(self.allocator);
         self.bindings.deinit(self.allocator);
         self.awaited.deinit(self.allocator);
+        self.navigation.deinit(self.allocator);
         self.interception.deinit(self.allocator);
         self.overrides.deinit(self.allocator);
         if (self.completed_trace) |*ct| ct.deinit();

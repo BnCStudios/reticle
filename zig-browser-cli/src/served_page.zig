@@ -74,6 +74,15 @@ pub const ends_scripts: std.StaticStringMap(worker_mod.Ending) = .initComptime(.
     .{ "Page.reload", .leaves },
 });
 
+/// Whether only a frame of the page leaves: the name of one is that of the page with a number.
+pub fn isForFrame(passed: *const Passed, page: *const Id) bool {
+    if (!std.mem.eql(u8, passed.message.method, "Page.navigate")) return false;
+    const start = std.mem.indexOf(u8, passed.message.params, page) orelse return false;
+    const params = passed.message.params;
+    const end = start + page.len;
+    return start > 0 and params[start - 1] == '"' and end < params.len and params[end] == '-';
+}
+
 pub const Attached = struct {
     client: *Client,
     session: ?Id,
@@ -226,7 +235,7 @@ pub const ServedPage = struct {
         if (std.mem.startsWith(u8, passed.message.method, "Fetch.")) return interception.receive(self, attached, passed);
         if (std.mem.eql(u8, passed.message.method, "Page.setLifecycleEventsEnabled")) return self.setLifecycle(attached, passed);
         if (switches.get(passed.message.method)) |change| return self.turn(attached, change, passed);
-        if (std.mem.eql(u8, passed.message.method, "Page.navigate")) {
+        if (std.mem.eql(u8, passed.message.method, "Page.navigate") and !isForFrame(passed, &self.name)) {
             // The client's wish goes before that of the page.
             self.page.engine.dropUnloadedNavigation();
             try self.ask(attached, passed, null);

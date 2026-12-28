@@ -13,6 +13,7 @@ const html = "Content-Type: text/html\r\n";
 pub const routes = [_]@import("site").Route{
     .{ "/", .{ .headers = html, .body = "<script>var out = ''</script><script src=/a.js></script><script src=/b.js></script><title>first</title>" } },
     .{ "/two", .{ .headers = html, .body = "<title>second</title>" } },
+    .{ "/framed", .{ .headers = html, .body = "<iframe></iframe><script>var out = ''</script><script src=/a.js></script>" } },
     .{ "/a.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "out += 'a'" } },
     .{ "/b.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "out += 'b'" } },
 };
@@ -50,6 +51,48 @@ test "a client decides while a script waits, and other messages keep their turn"
     _ = try page.call("Fetch.fulfillRequest", try about(client, second, ",\"responseCode\":200,\"body\":\"b3V0ICs9ICdtaW5lJw==\""));
     const value = (try client.answer(asked)).object.get("result").?.object.get("result").?.object.get("value").?.string;
     try testing.expectEqualStrings("aminefirst", value);
+}
+
+test "a client reads the answer for a waiting script in parts" {
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const first = try hold(&world, page);
+    _ = try page.call("Fetch.continueRequest", try about(client, first, ",\"interceptResponse\":true"));
+    const answered = try client.event(page.session, "Fetch.requestPaused");
+    const stream = (try page.call("Fetch.takeResponseBodyAsStream", try about(client, answered, ""))).object.get("stream").?.string;
+    const read = try std.fmt.allocPrint(client.arena.allocator(), "{{\"handle\":\"{s}\"}}", .{stream});
+    try testing.expectEqualStrings("b3V0ICs9ICdhJw==", (try page.call("IO.read", read)).object.get("data").?.string);
+    _ = try page.call("IO.close", read);
+    _ = try page.call("Fetch.disable", "{}");
+    try page.expect("out", "ab");
+}
+
+test "a script still waits when a client sends a frame somewhere" {
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try page.call("Page.enable", "{}");
+    _ = try page.call("Fetch.enable", scripts);
+    const url = try world.url("/framed");
+    defer testing.allocator.free(url);
+    _ = try page.go(url);
+    const paused = try client.event(page.session, "Fetch.requestPaused");
+    const frame = (try client.event(page.session, "Page.frameAttached")).string("frameId");
+    const two = try world.url("/two");
+    defer testing.allocator.free(two);
+    const sent = try client.send(page.session, "Page.navigate", try std.fmt.allocPrint(client.arena.allocator(), "{{\"url\":\"{s}\",\"frameId\":\"{s}\"}}", .{ two, frame }));
+    _ = try page.call("Fetch.continueRequest", try about(client, paused, ""));
+    const there = (try client.answer(sent)).object.get("result").?.object;
+    try testing.expectEqualStrings(frame, there.get("frameId").?.string);
+    try testing.expect(there.get("errorText") == null);
+    try page.expect("out + frames[0].document.title", "asecond");
 }
 
 test "only one session decides, and its end lets the requests go" {

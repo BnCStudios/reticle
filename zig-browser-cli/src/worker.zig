@@ -57,7 +57,7 @@ pub const Order = union(enum) {
         return switch (order.*) {
             .stop, .close => .now,
             .go => .leaves,
-            .message => |*it| served_page.ends_scripts.get(it.passed.message.method),
+            .message => |*it| if (served_page.isForFrame(&it.passed, &it.page)) null else served_page.ends_scripts.get(it.passed.message.method),
             else => null,
         };
     }

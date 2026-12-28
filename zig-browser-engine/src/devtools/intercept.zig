@@ -5,6 +5,7 @@
 const std = @import("std");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const json_rpc = @import("devtools").json_rpc;
+const body_streams = @import("body_streams.zig");
 const notes = @import("notes.zig");
 const Request = @import("request.zig").Request;
 
@@ -18,12 +19,14 @@ pub const Interception = struct {
     /// Whether a client answers when a server asks for a name and a password.
     handles_logins: bool = false,
     patterns: std.ArrayList(Pattern) = .empty,
+    streams: std.ArrayList(body_streams.Stream) = .empty,
     next_id: u64 = 1,
 
     const Pattern = struct { url: []u8, kind: ?[]u8, stage: Stage };
 
     pub fn deinit(self: *Interception, gpa: Allocator) void {
         clear(gpa, &self.patterns);
+        self.streams.deinit(gpa);
         self.* = undefined;
     }
 
@@ -245,6 +248,7 @@ pub fn disable(it: Request) ![]u8 {
     own.is_enabled = false;
     own.handles_logins = false;
     Interception.clear(devtools.allocator, &own.patterns);
+    own.streams.clearAndFree(devtools.allocator);
     const interceptor = it.engine.state.options.interceptor.?;
     try interceptor.release(interceptor.ctx);
     return it.done();
@@ -301,7 +305,7 @@ pub fn getResponseBody(it: Request) ![]u8 {
         .id => |id| id,
     };
     const interceptor = it.engine.state.options.interceptor.?;
-    const body = interceptor.body(interceptor.ctx, id) orelse return it.refuse("Can only get response body on requests captured after headers received.");
+    const body = interceptor.body(interceptor.ctx, id) orelse return it.refuse(no_body);
     var w: json_rpc.JsonWriter = .init(it.allocator);
     defer w.deinit();
     try w.raw("{\"body\":");
@@ -310,6 +314,7 @@ pub fn getResponseBody(it: Request) ![]u8 {
     return json_rpc.formatResponse(it.allocator, it.id, w.buf.items);
 }
 
+pub const no_body = "Can only get response body on requests captured after headers received.";
 const bad_headers = "A list of headers with names and values is required";
 const bad_status = "Invalid http status code or phrase";
 
@@ -324,7 +329,7 @@ fn decide(it: Request, decision: Decision) ![]u8 {
 }
 
 /// The request that the message is about.
-fn waiting(it: Request) !union(enum) { id: u64, refused: []u8 } {
+pub fn waiting(it: Request) !union(enum) { id: u64, refused: []u8 } {
     if (!it.engine.state.devtools.interception.is_enabled) return .{ .refused = try it.refuse("Fetch domain is not enabled") };
     const name = it.string("requestId") orelse return .{ .refused = try it.invalid("requestId: a string is required") };
     const number = std.mem.cutPrefix(u8, name, "interception-") orelse "";

@@ -67,11 +67,38 @@ const World = struct {
         return (try std.json.parseFromSliceLeaky(Value, arena, text, .{})).object.get("result").?.object;
     }
 
+    /// Sends a frame to an address. The client has no answer yet.
+    fn go(self: *World, frame: []const u8, url: []const u8) !void {
+        self.events.clearRetainingCapacity();
+        const arena = self.arena.allocator();
+        const text = try self.engine.devtoolsDispatch(arena, try std.fmt.allocPrint(arena, "{{\"id\":7,\"method\":\"Page.navigate\",\"params\":{{\"frameId\":\"{s}\",\"url\":\"{s}\"}}}}", .{ frame, url }));
+        try testing.expectEqualStrings("", text);
+    }
+
+    fn refusal(self: *World, frame: []const u8, url: []const u8) ![]const u8 {
+        const arena = self.arena.allocator();
+        const text = try self.engine.devtoolsDispatch(arena, try std.fmt.allocPrint(arena, "{{\"id\":7,\"method\":\"Page.navigate\",\"params\":{{\"frameId\":\"{s}\",\"url\":\"{s}\"}}}}", .{ frame, url }));
+        const given = try std.json.parseFromSliceLeaky(Value, arena, text, .{});
+        return given.object.get("error").?.object.get("message").?.string;
+    }
+
+    /// The only answer that came later.
+    fn answer(self: *World) !ObjectMap {
+        try self.rest();
+        var found: ?ObjectMap = null;
+        for (self.events.items) |event| if (event.get("id")) |id| {
+            try testing.expectEqual(7, id.integer);
+            try testing.expect(found == null);
+            found = event.get("result").?.object;
+        };
+        return found orelse error.NoAnswer;
+    }
+
     /// The parameters of the only event of that name that has `text` somewhere.
     fn only(self: *World, method: []const u8, text: []const u8) !ObjectMap {
         var found: ?ObjectMap = null;
         for (self.events.items) |event| {
-            const params = event.get("params").?;
+            const params = event.get("params") orelse continue;
             if (!std.mem.eql(u8, event.get("method").?.string, method)) continue;
             if (std.mem.indexOf(u8, try std.json.Stringify.valueAlloc(self.arena.allocator(), params, .{}), text) == null) continue;
             if (found != null) return error.MoreThanOne;
@@ -86,7 +113,9 @@ const World = struct {
 
     fn count(self: *const World, method: []const u8) usize {
         var n: usize = 0;
-        for (self.events.items) |event| n += @intFromBool(std.mem.eql(u8, event.get("method").?.string, method));
+        for (self.events.items) |event| if (event.get("method")) |name| {
+            n += @intFromBool(std.mem.eql(u8, name.string, method));
+        };
         return n;
     }
 
@@ -229,6 +258,132 @@ test "a frame without a document of a server" {
     try testing.expectEqual(2, children.len);
     try eql(hidden, children[1].object.get("frame").?.object, "id");
     try eql("far", children[1].object.get("frame").?.object, "name");
+}
+
+test "a client sends a frame to another address" {
+    var world: World = undefined;
+    try world.init("<iframe src=outer></iframe>");
+    defer world.deinit();
+    const outer = (try world.only("Page.frameAttached", "\"parentFrameId\":\"" ++ main ++ "\"")).get("frameId").?.string;
+    const inner = (try world.only("Page.frameAttached", try std.fmt.allocPrint(world.arena.allocator(), "\"parentFrameId\":\"{s}\"", .{outer}))).get("frameId").?.string;
+
+    try world.go(outer, site ++ "next");
+    const there = try world.answer();
+    try eql(outer, there, "frameId");
+    try testing.expect(there.get("errorText") == null);
+    const shown = (try world.only("Page.frameNavigated", site ++ "next")).get("frame").?.object;
+    try eql(there.get("loaderId").?.string, shown, "loaderId");
+    try eql(site, (try world.tree()).get("frame").?.object, "url");
+
+    // Within the document.
+    world.events.clearRetainingCapacity();
+    const moved = try world.call("Page.navigate", try std.fmt.allocPrint(world.arena.allocator(), "{{\"frameId\":\"{s}\",\"url\":\"" ++ site ++ "next#a\"}}", .{outer}));
+    try eql(outer, moved, "frameId");
+    try testing.expect(moved.get("loaderId") == null);
+    try world.rest();
+    try eql(outer, try world.only("Page.navigatedWithinDocument", "next#a"), "frameId");
+
+    for ([_][2][]const u8{
+        .{ site ++ "missing", "net::ERR_FAILED" },
+        .{ "https://other.example/", "net::ERR_BLOCKED_BY_RESPONSE" },
+    }) |case| {
+        try world.go(outer, case[0]);
+        const failed = try world.answer();
+        try eql(case[1], failed, "errorText");
+        try testing.expect(failed.get("loaderId") == null);
+        // It is still there, and can go on.
+        try world.go(outer, "about:blank");
+        try testing.expect((try world.answer()).get("errorText") == null);
+        try eql(outer, (try world.only("Page.frameNavigated", "about:blank")).get("frame").?.object, "id");
+    }
+
+    // What takes the frame along, or lets it show something else.
+    for ([_][]const u8{ "frames[0].location = '/next'", "document.querySelector('iframe').src = 'next'", "document.querySelector('iframe').remove()" }) |source| {
+        errdefer std.debug.print("{s}\n", .{source});
+        try world.go(outer, site ++ "outer");
+        _ = try world.engine.evalJs(source);
+        try eql("net::ERR_ABORTED", try world.answer(), "errorText");
+    }
+    for ([_][]const u8{ outer, inner, main ++ "-99" }) |gone| try testing.expectEqualStrings("No frame with given id found", try world.refusal(gone, site));
+}
+
+test "the second address that a client sends a frame to is the one it gets" {
+    var world: World = undefined;
+    try world.init("<iframe></iframe>");
+    defer world.deinit();
+    const frame = (try world.only("Page.frameAttached", "")).get("frameId").?.string;
+    try world.go(frame, site ++ "outer");
+    try world.go(frame, site ++ "next");
+    try world.rest();
+    var answers: [2]ObjectMap = undefined;
+    var count: usize = 0;
+    for (world.events.items) |event| if (event.get("result")) |result| {
+        try testing.expect(count < answers.len);
+        answers[count] = result.object;
+        count += 1;
+    };
+    try testing.expectEqual(2, count);
+    try eql("net::ERR_ABORTED", answers[0], "errorText");
+    try testing.expect(answers[1].get("errorText") == null);
+    const shown = (try world.only("Page.frameNavigated", "")).get("frame").?.object;
+    try eql(site ++ "next", shown, "url");
+    try eql(answers[1].get("loaderId").?.string, shown, "loaderId");
+}
+
+test "a client cannot send a frame where the page itself cannot go" {
+    var world: World = undefined;
+    try world.init("<iframe></iframe>");
+    defer world.deinit();
+    const frame = (try world.only("Page.frameAttached", "")).get("frameId").?.string;
+    world.engine.setSsrfMode(.public_web);
+    world.events.clearRetainingCapacity();
+    for ([_][]const u8{ "http://127.0.0.1/", "http://169.254.169.254/latest", "file:///etc/hostname" }) |url| {
+        errdefer std.debug.print("{s}\n", .{url});
+        try testing.expectEqualStrings("Navigation blocked by SSRF policy", try world.refusal(frame, url));
+    }
+    try world.rest();
+    try testing.expectEqual(0, world.count("Network.requestWillBeSent"));
+}
+
+test "a client that sends a frame somewhere hears when the page goes" {
+    var world: World = undefined;
+    try world.init("<iframe></iframe><iframe></iframe>");
+    defer world.deinit();
+    const children = (try world.tree()).get("childFrames").?.array.items;
+    for (children) |child| try world.go(child.object.get("frame").?.object.get("id").?.string, site ++ "outer");
+    try world.engine.navigateHtml(site, "");
+    try world.rest();
+    var count: usize = 0;
+    for (world.events.items) |event| if (event.get("result")) |result| {
+        try eql("net::ERR_ABORTED", result.object, "errorText");
+        count += 1;
+    };
+    try testing.expectEqual(2, count);
+}
+
+test "a client cannot send a frame where the policy of the page does not let it" {
+    var world: World = undefined;
+    try world.init("<meta http-equiv=content-security-policy content=\"frame-src https://site.example/next\"><iframe></iframe>");
+    defer world.deinit();
+    const frame = (try world.only("Page.frameAttached", "")).get("frameId").?.string;
+    try world.go(frame, site ++ "outer");
+    try eql("net::ERR_FAILED", try world.answer(), "errorText");
+    try testing.expectEqual(0, world.count("Network.responseReceived"));
+    try world.go(frame, site ++ "next");
+    try testing.expect((try world.answer()).get("errorText") == null);
+}
+
+test "a frame with a script for an address has navigated nowhere" {
+    var world: World = undefined;
+    try world.init("<iframe src=' JavaScript:void(0)'></iframe>");
+    defer world.deinit();
+    const frame = (try world.only("Page.frameAttached", "")).get("frameId").?.string;
+    const step = try std.fmt.allocPrint(world.arena.allocator(), "\"frameId\":\"{s}\"", .{frame});
+    _ = try world.only("Page.lifecycleEvent", try std.fmt.allocPrint(world.arena.allocator(), "{s},\"loaderId\":\"{s}\",\"name\":\"load\"", .{ step, (try world.tree()).get("childFrames").?.array.items[0].object.get("frame").?.object.get("loaderId").?.string }));
+    // Only the page.
+    try testing.expectEqual(1, world.count("Page.frameNavigated"));
+    try world.run("document.querySelector('iframe').srcdoc = '<p>new'");
+    try eql("about:srcdoc", (try world.only("Page.frameNavigated", "")).get("frame").?.object, "url");
 }
 
 test "no event about a frame is lost, however many there are" {

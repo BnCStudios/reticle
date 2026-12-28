@@ -75,7 +75,7 @@ fn meaningOf(worker: *const Worker, page: *ServedPage, order: Order) union(enum)
         },
         .message => |message| {
             const method = message.passed.message.method;
-            if (std.mem.startsWith(u8, method, "Fetch.")) return if (worker.find(message.page)) |of| .{ .word = of } else .later;
+            if (std.mem.startsWith(u8, method, "Fetch.") or std.mem.startsWith(u8, method, "IO.")) return if (worker.find(message.page)) |of| .{ .word = of } else .later;
         },
         .open, .close, .go, .attach, .of_context, .resize, .stop => {},
     }

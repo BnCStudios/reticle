@@ -18,6 +18,7 @@ const parse_cost = @import("../bridge/content.zig").parse_cost;
 const contexts_mod = @import("../devtools/contexts.zig");
 const new_document_mod = @import("../devtools/new_document.zig");
 const devtools_frames = @import("../devtools/frames.zig");
+const devtools_navigation = @import("../devtools/navigation.zig");
 const lifecycle = @import("../devtools/lifecycle.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
@@ -44,6 +45,8 @@ const window_cost = 20_000;
 
 /// What an iframe that says nothing of a size has.
 const default_size = .{ 300, 150 };
+
+const aborted = "net::ERR_ABORTED";
 
 const Source = enum(usize) { address, markup, blank };
 
@@ -73,7 +76,7 @@ pub fn closeLeft(self: *BrowserEngine) !void {
 fn remove(bridge: *Bridge, i: usize) !void {
     const before = bridge_frames.count(bridge);
     var parent = engineOf(bridge);
-    files_mod.dropOpen(&parent, bridge.frames.items[i].element);
+    dropLoad(&parent, bridge.frames.items[i].element);
     const frame = bridge.frames.orderedRemove(i);
     if (frame.window) |window| {
         try contexts_mod.end(window);
@@ -89,7 +92,10 @@ fn remove(bridge: *Bridge, i: usize) !void {
 fn closeWindow(window: *Bridge) void {
     window.parent = null;
     windows_mod.close(.of(window));
-    for (window.frames.items) |frame| if (frame.window) |inner| closeWindow(inner);
+    for (window.frames.items) |frame| {
+        devtools_navigation.failFrame(EngineState.of(window).devtools, frame.number, aborted);
+        if (frame.window) |inner| closeWindow(inner);
+    }
     window.frames.clearRetainingCapacity();
 }
 
@@ -98,7 +104,7 @@ fn closeWindow(window: *Bridge) void {
 pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
     const st = self.state;
     const bridge = &st.bridge;
-    files_mod.dropOpen(self, id);
+    dropLoad(self, id);
     if (is_inserted) for (bridge.frames.items, 0..) |frame, i| if (frame.element == id) {
         try remove(bridge, i);
         break;
@@ -117,7 +123,7 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
     if (address) |url| return ask(self, id, url);
     if (is_inserted) {
         if (frame.window) |window| {
-            try devtools_frames.noteCommitted(.of(window));
+            try devtools_frames.noteCommitted(.of(window), if (hasScriptAddress(self, id)) .initial else .navigated);
             var own = engineOf(window);
             try new_document_mod.run(&own);
             if (window.dom.is_closed) return;
@@ -141,6 +147,11 @@ fn addressOf(self: *BrowserEngine, id: NodeId) !?[]u8 {
     return url;
 }
 
+fn hasScriptAddress(self: *BrowserEngine, id: NodeId) bool {
+    const raw = self.state.dom.getAttribute(id, "src") orelse return false;
+    return std.ascii.startsWithIgnoreCase(std.mem.trim(u8, raw, " \t\r\n\x0c"), "javascript:");
+}
+
 fn isBlank(url: []const u8) bool {
     const end = std.mem.indexOfAny(u8, url, "?#") orelse url.len;
     return std.mem.eql(u8, url[0..end], "about:blank");
@@ -154,6 +165,18 @@ fn isInItself(self: *BrowserEngine, url: []const u8) bool {
         if (std.mem.eql(u8, loads_mod.withoutFragment(window.current_url.*), loads_mod.withoutFragment(url))) count += 1;
     }
     return count >= max_same;
+}
+
+/// What the frame of an element was about to show does not come any more.
+fn dropLoad(self: *BrowserEngine, id: NodeId) void {
+    files_mod.dropOpen(self, id);
+    if (bridge_frames.of(&self.state.bridge, id)) |frame| devtools_navigation.failFrame(self.state.devtools, frame.number, aborted);
+}
+
+/// Lets the frame of an element in the document of `self` show what is at `url` from now on.
+pub fn go(self: *BrowserEngine, id: NodeId, url: []const u8) !void {
+    dropLoad(self, id);
+    if (isBlank(url)) try showLater(self, id) else try ask(self, id, url);
 }
 
 /// Asks for the document at `url`, unless the policies of this one are against it.
@@ -312,11 +335,15 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
         defer window.bridge.leave(before);
         if (content.?.type == .html) try window.writers.keepSource(window.allocator, content.?.markup);
         defer window.writers.dropSource(window.allocator);
-        try devtools_frames.noteCommitted(window);
+        try devtools_navigation.commitFrame(window);
+        try devtools_frames.noteCommitted(window, .navigated);
         return child.runDocument();
     }
     if (content == null) try closeFor(&st.bridge, id);
-    if (bridge_frames.of(&st.bridge, id)) |known| known.is_waiting = false;
+    if (bridge_frames.of(&st.bridge, id)) |known| {
+        known.is_waiting = false;
+        devtools_navigation.failFrame(st.devtools, known.number, if (load.response == null) "net::ERR_FAILED" else "net::ERR_BLOCKED_BY_RESPONSE");
+    }
     try self.fireAt(id, .load);
 }
 
@@ -388,7 +415,7 @@ pub fn noteOpened(self: *BrowserEngine, url: []const u8) !void {
     st.current_url = own;
     const frame = bridge_frames.holding(&st.bridge) orelse return;
     var parent = engineOf(st.bridge.parent.?);
-    files_mod.dropOpen(&parent, frame.element);
+    dropLoad(&parent, frame.element);
     self.dropPendingNavigation();
     frame.is_initial = false;
     // Until the document is closed.
@@ -421,8 +448,7 @@ pub fn flushNavigations(page: *BrowserEngine) !void {
                     try self.navigateFragment(to.url, to.replace);
                     continue;
                 }
-                files_mod.dropOpen(&parent, frame.element);
-                if (isBlank(to.url)) try showLater(&parent, frame.element) else try ask(&parent, frame.element, to.url);
+                try go(&parent, frame.element, to.url);
             },
             else => self.state.console.push(.err, "navigation in a frame is not supported") catch {},
         }

@@ -489,9 +489,31 @@ test "a client looks at an answer and changes it" {
     try testing.expectEqual(200, first.object.get("responseStatusCode").?.integer);
     const body = try own.on(first, "Fetch.getResponseBody", "");
     try testing.expectEqualStrings("ZGF0YQ==", body.get("body").?.string);
+    const stream = (try own.on(first, "Fetch.takeResponseBodyAsStream", "")).get("stream").?.string;
+    const read = try std.fmt.allocPrint(own.arena.allocator(), "{{\"handle\":\"{s}\",\"size\":3}}", .{stream});
+    for ([_]struct { []const u8, bool }{ .{ "ZGF0", false }, .{ "YQ==", true }, .{ "", true } }) |part| {
+        const got = try own.call("IO.read", read);
+        try testing.expectEqualStrings(part[0], got.get("data").?.string);
+        try testing.expectEqual(part[1], got.get("eof").?.bool);
+    }
+    for ([_][]const u8{ "\"offset\":-1", "\"size\":-1" }) |wrong| _ = try own.refusal("IO.read", try std.fmt.allocPrint(own.arena.allocator(), "{{\"handle\":\"{s}\",{s}}}", .{ stream, wrong }));
+    const end = try own.call("IO.read", try std.fmt.allocPrint(own.arena.allocator(), "{{\"handle\":\"{s}\",\"offset\":2}}", .{stream}));
+    try testing.expectEqualStrings("dGE=", end.get("data").?.string);
+    const closed = (try own.on(first, "Fetch.takeResponseBodyAsStream", "")).get("stream").?.string;
+    const close = try std.fmt.allocPrint(own.arena.allocator(), "{{\"handle\":\"{s}\"}}", .{closed});
+    _ = try own.call("IO.close", close);
+    for ([_][]const u8{ "IO.read", "IO.close" }) |method| try testing.expectEqualStrings("Invalid stream handle", try own.refusal(method, close));
+    // One is open.
+    var last: []const u8 = "";
+    for (1..64) |_| last = (try own.on(first, "Fetch.takeResponseBodyAsStream", "")).get("stream").?.string;
+    try testing.expectEqualStrings("Too many streams are open", try own.refusal("Fetch.takeResponseBodyAsStream", try own.about(first, "")));
+    _ = try own.call("IO.close", try std.fmt.allocPrint(own.arena.allocator(), "{{\"handle\":\"{s}\"}}", .{last}));
+    _ = try own.on(first, "Fetch.takeResponseBodyAsStream", "");
     try testing.expectEqualStrings("Invalid state for this method", try own.refusal("Fetch.continueRequest", try own.about(first, ",\"method\":\"PUT\"")));
     _ = try own.on(first, "Fetch.continueResponse", ",\"responseCode\":203,\"responseHeaders\":[{\"name\":\"X-A\",\"value\":\"c\"}]");
     try own.until("got == '203cdata'");
+    // The answer has gone to the page.
+    try testing.expectEqualStrings("Invalid stream handle", try own.refusal("IO.read", read));
     _ = try own.page.engine.evalJs("get('/data')");
     _ = try own.on(try own.event("Fetch.requestPaused"), "Fetch.fulfillRequest", ",\"responseCode\":200,\"body\":\"bWluZQ==\"");
     try own.until("got == '200mine'");
@@ -500,6 +522,7 @@ test "a client looks at an answer and changes it" {
     _ = try own.page.engine.evalJs("get('http://127.0.0.1:1/data')");
     const asked = try own.event("Fetch.requestPaused");
     try testing.expectEqualStrings("Can only get response body on requests captured after headers received.", try own.refusal("Fetch.getResponseBody", try own.about(asked, "")));
+    try testing.expectEqualStrings("Can only get response body on requests captured after headers received.", try own.refusal("Fetch.takeResponseBodyAsStream", try own.about(asked, "")));
     _ = try own.on(asked, "Fetch.continueRequest", ",\"interceptResponse\":true");
     const failed = try own.event("Fetch.requestPaused");
     try eql("Failed", failed, &.{"responseErrorReason"});

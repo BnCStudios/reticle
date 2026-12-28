@@ -1,6 +1,7 @@
 //! What a client hears of the frames of a page, and what it calls them.
 
 const std = @import("std");
+const NodeId = @import("dom_runtime").NodeId;
 const devtools_mod = @import("../devtools.zig");
 const EngineState = @import("../engine/state.zig").EngineState;
 const contexts = @import("contexts.zig");
@@ -52,10 +53,11 @@ fn tell(parent: *EngineState, method: []const u8, params: anytype) !void {
     try devtools.events.pushKept(method, text);
 }
 
-/// The frame shows the document of `window`, whose scripts have yet to run.
-pub fn noteCommitted(window: *EngineState) !void {
+/// The frame shows the document of `window`, whose scripts have yet to run. An `initial` one is there
+/// because nothing else is: Chrome does not call it a navigation.
+pub fn noteCommitted(window: *EngineState, how: enum { initial, navigated }) !void {
     const devtools = window.devtools;
-    if (devtools.page_enabled) {
+    if (devtools.page_enabled and how == .navigated) {
         const origin = try contexts.originOf(&.{ .state = window });
         defer window.allocator.free(origin);
         try devtools.events.pushValue("Page.frameNavigated", .{ .frame = page.frameOf(window, origin), .type = "Navigation" });
@@ -71,6 +73,22 @@ pub fn numberIn(st: *const EngineState, name: []const u8) ?u64 {
     if (rest.len == 0) return 0;
     if (rest[0] != '-') return null;
     return std.fmt.parseInt(u64, rest[1..], 10) catch null;
+}
+
+const Holder = struct { parent: *EngineState, element: NodeId, window: ?*EngineState };
+
+/// The element of the frame of this name, whatever the frame shows.
+pub fn holderOf(st: *EngineState, name: []const u8) ?Holder {
+    const number = numberIn(st, name) orelse return null;
+    for (st.page.bridge.shared.bridges.items) |bridge| {
+        if (bridge.dom.is_closed) continue;
+        for (bridge.frames.items) |*frame| if (frame.number == number) return .{
+            .parent = .of(bridge),
+            .element = frame.element,
+            .window = if (frame.window) |window| .of(window) else null,
+        };
+    }
+    return null;
 }
 
 /// The window that shows the document of the frame of this name. Null also when script may not see that.

@@ -6,6 +6,7 @@ const devtools_mod = @import("devtools");
 const agent_mod = @import("../agent.zig");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const bindings = @import("bindings.zig");
+const body_streams = @import("body_streams.zig");
 const contexts = @import("contexts.zig");
 const cookies = @import("cookies.zig");
 const dom = @import("dom.zig");
@@ -111,6 +112,9 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Fetch.continueResponse", intercept.continueResponse },
     .{ "Fetch.continueWithAuth", intercept.continueWithAuth },
     .{ "Fetch.getResponseBody", intercept.getResponseBody },
+    .{ "Fetch.takeResponseBodyAsStream", body_streams.take },
+    .{ "IO.read", body_streams.read },
+    .{ "IO.close", body_streams.close },
 
     .{ "Storage.getCookies", plain(storage.handleStorageGetCookies) },
     .{ "Storage.getUsageAndQuota", plain(storage.handleStorageUsage) },
