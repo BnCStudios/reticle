@@ -25,8 +25,8 @@ pub const Response = struct {
     body: []const u8 = "",
     /// Upstream sends some bodies slowly.
     delay_ms: u32 = 0,
-    /// The body holds the whole answer, status line included.
-    raw: bool = false,
+    /// The whole answer as its file has it, status line included, for a server that sends bytes.
+    raw: ?[]const u8 = null,
     /// The answer would need something this server lacks.
     missing: ?[]const u8 = null,
 
@@ -59,7 +59,7 @@ pub fn respond(arena: std.mem.Allocator, files: Files, serial: *u64, request: Re
         out.headers = try headersOf(arena, files, made.path, made.content_type, context) orelse return failure(500, "Internal Server Error");
     } else {
         const body = try files.read(arena, path) orelse return failure(404, "Not Found");
-        if (std.mem.endsWith(u8, path, ".asis")) return .{ .body = body, .raw = true };
+        if (std.mem.endsWith(u8, path, ".asis")) return written(arena, body);
         out.body = body;
         out.headers = try headersOf(arena, files, path, typeOf(path), context) orelse return failure(500, "Internal Server Error");
     }
@@ -76,6 +76,26 @@ pub fn respond(arena: std.mem.Allocator, files: Files, serial: *u64, request: Re
             error.MissingPipe => return .{ .status = 501, .reason = "Not Implemented", .missing = pipes },
         };
     };
+    return out;
+}
+
+/// The parts of an answer that a file holds as it goes over the wire.
+fn written(arena: std.mem.Allocator, raw: []const u8) !Response {
+    var out: Response = .{ .raw = raw };
+    var headers: std.ArrayList(Header) = .empty;
+    var lines = std.mem.splitScalar(u8, raw, '\n');
+    var first = std.mem.splitScalar(u8, std.mem.trimEnd(u8, lines.first(), "\r"), ' ');
+    _ = first.first();
+    out.status = std.fmt.parseInt(u16, first.next() orelse "", 10) catch return failure(500, "Internal Server Error");
+    out.reason = first.rest();
+    while (lines.next()) |whole| {
+        const line = std.mem.trimEnd(u8, whole, "\r");
+        if (line.len == 0) break;
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+        try headers.append(arena, .{ .name = line[0..colon], .value = std.mem.trim(u8, line[colon + 1 ..], " \t") });
+    }
+    out.headers = headers.items;
+    out.body = lines.rest();
     return out;
 }
 

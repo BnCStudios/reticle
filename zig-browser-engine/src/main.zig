@@ -68,6 +68,7 @@ pub fn main(init: std.process.Init) !void {
         .viewport_height = height,
         .fonts = &fonts.library,
         .clock = engine_mod.realClock(&io),
+        .entropy = engine_mod.realEntropy(&io),
     });
     defer browser.deinit();
 

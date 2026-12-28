@@ -28,6 +28,7 @@ const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
 const traversal = @import("traversal.zig");
 const visual_viewport = @import("visual_viewport.zig");
+const xml_http_request = @import("xml_http_request.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const Node = dom_runtime_mod.Node;
@@ -258,6 +259,8 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .Window => this.isNullish() or shared.ofWindow(it.bridge, this) != null,
         .Location => it.isThis(it.bridge.location_obj),
         .FontFaceSet => it.isThis(it.bridge.interfaces.fonts),
+        .Crypto => it.isThis(it.bridge.interfaces.crypto),
+        .XMLHttpRequestEventTarget, .XMLHttpRequest, .XMLHttpRequestUpload => xml_http_request.isOf(this, interface),
         .Attr => attribute_nodes.isAttribute(this),
         .DOMImplementation => documents.isImplementation(this),
         .DOMParser => documents.isParser(this),

@@ -1,8 +1,8 @@
 //! Runs one test in our engine. Time is the engine's own clock, so a result
 //! does not depend on how fast the machine is.
 //!
-//! The engine asks for scripts, style sheets, images and frames itself. As its host, this
-//! also gives it answers to `fetch`. `@import` and fonts get nothing.
+//! As the host of the engine, this answers what a page and its frames ask for. `@import` and
+//! fonts get nothing.
 
 const std = @import("std");
 const web_tests = @import("web_tests");
@@ -23,12 +23,15 @@ const step_ms = 16;
 const usual_ms = 10_000;
 const long_ms = 60_000;
 
-const max_attempts = 8;
-
 /// An answer that upstream sends slowly.
-const Late = struct { id: u64, due: u32, answer: engine_mod.loads.Answer };
-
-const Answer = struct { url: []const u8, response: web_tests.respond.Response };
+const Late = struct {
+    due: u32,
+    answer: union(enum) {
+        load: struct { id: u64, answer: engine_mod.loads.Answer },
+        /// Null when there is none.
+        fetch: struct { id: u64, answer: ?engine_mod.FetchAnswer },
+    },
+};
 
 pub const Host = struct {
     gpa: std.mem.Allocator,
@@ -37,8 +40,6 @@ pub const Host = struct {
     files: web_tests.Files,
     fonts: ?*engine_mod.FontLibrary = null,
     serial: u64 = 0,
-    /// Answers to what the page fetched in an earlier attempt.
-    answers: std.ArrayList(Answer) = .empty,
     /// For the page that runs now.
     late: std.ArrayList(Late) = .empty,
     clock: u32 = 0,
@@ -48,6 +49,7 @@ pub const Host = struct {
     is_xml: bool = false,
     first_error: ?[]const u8 = null,
     time_ms: u32 = usual_ms,
+    random: std.Random.Xoshiro256 = .init(0),
 
     pub fn run(self: *Host, t: Test) !Record {
         self.time_ms = if (t.long) long_ms else usual_ms;
@@ -69,18 +71,7 @@ pub const Host = struct {
         return .{ .url = t.url, .kind = t.kind, .outcome = .fail, .reason = try std.fmt.allocPrint(self.arena, what ++ ": {s}", .{@errorName(err)}) };
     }
 
-    /// The engine takes answers to `fetch` in advance only, so a page that
-    /// fetched something unknown runs again from the start with the answer.
     fn runHarness(self: *Host, t: Test) !Record {
-        for (0..max_attempts) |_| {
-            const before = self.answers.items.len;
-            const record = try self.attempt(t);
-            if (self.answers.items.len == before) return record;
-        }
-        return self.attempt(t);
-    }
-
-    fn attempt(self: *Host, t: Test) !Record {
         self.serial = 0;
         var engine = self.open(t.url) catch |err| return self.failed(t, "load", err);
         defer engine.deinit();
@@ -96,7 +87,6 @@ pub const Host = struct {
             try results.fromHarness(self.arena, t, found)
         else
             .{ .url = t.url, .kind = t.kind, .outcome = .timeout, .reason = "no result" };
-        try self.learn(&engine);
         // testharness.js learns of such an error from the window's `error`
         // event and then counts the page as failed.
         if (counts) if (uncaught(&engine)) |message| {
@@ -104,18 +94,6 @@ pub const Host = struct {
             record.reason = try std.fmt.allocPrint(self.arena, "uncaught: {s}", .{try results.clip(self.arena, message)});
         };
         return record;
-    }
-
-    fn learn(self: *Host, engine: *const engine_mod.BrowserEngine) !void {
-        entries: for (engine.fetchLogs()) |entry| {
-            if (entry.outcome != .network_error or entry.is_preflight or !std.ascii.eqlIgnoreCase(entry.method, "GET")) continue;
-            for (self.answers.items) |answer| if (std.mem.eql(u8, answer.url, entry.url)) continue :entries;
-            // The log goes away with the engine; the answer stays.
-            const url = try self.arena.dupe(u8, entry.url);
-            const response = try self.answerTo(url) orelse continue;
-            if (response.raw or response.missing != null) continue;
-            try self.answers.append(self.arena, .{ .url = url, .response = response });
-        }
     }
 
     fn runReference(self: *Host, t: Test) !Record {
@@ -180,42 +158,59 @@ pub const Host = struct {
             .viewport_height = web_tests.reference.viewport[1],
             .fonts = self.fonts,
             .loader = .{ .ctx = self, .load = load },
+            .fetcher = .{ .ctx = self, .start = fetch },
+            .entropy = .{ .ctx = self, .fill = fillRandomly },
             .limits = limits,
         });
         errdefer engine.deinit();
         given = true;
         const address = if (url[0] == '/') try std.mem.concat(self.arena, u8, &.{ urls.origin, url }) else url;
-        for (self.answers.items) |answer| {
-            const headers = try self.arena.alloc(engine_mod.FetchHeader, answer.response.headers.len);
-            for (answer.response.headers, headers) |from, *to| to.* = .{ .name = from.name, .value = from.value };
-            try engine.addFetchRoute(.{
-                .url = answer.url,
-                .method = "GET",
-                .status = answer.response.status,
-                .status_text = answer.response.reason,
-                .body = answer.response.body,
-                .headers = headers,
-                .delay_ms = answer.response.delay_ms,
-            });
-        }
         self.late.clearRetainingCapacity();
+        self.random = .init(0);
         self.clock = 0;
         try engine.loadDocumentFromDom(address, dom, html.len, policy);
         try engine.flushPendingNavigation();
         return engine;
     }
 
+    /// The same for every run, so that results do not change by themselves.
+    fn fillRandomly(ctx: *anyopaque, out: []u8) anyerror!void {
+        const self: *Host = @ptrCast(@alignCast(ctx));
+        self.random.random().bytes(out);
+    }
+
     /// Gives the engine what the page asks for while it runs.
     fn load(ctx: ?*anyopaque, asked: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
         const self: *Host = @ptrCast(@alignCast(ctx.?));
-        const response = try self.answerTo(asked.url) orelse return .failed;
-        if (response.raw or response.missing != null) return .failed;
+        const response = try self.answerTo(.{ .target = asked.url }) orelse return .failed;
+        const answer: engine_mod.loads.Answer = .{ .status = response.status, .headers = try self.headersOf(response), .body = response.body };
+        if (response.delay_ms == 0 or asked.is_blocking) return .{ .answer = answer };
+        try self.late.append(self.arena, .{ .due = self.clock + response.delay_ms, .answer = .{ .load = .{ .id = asked.id, .answer = answer } } });
+        return .later;
+    }
+
+    /// The same for `fetch` and `XMLHttpRequest`, which always wait.
+    fn fetch(ctx: ?*anyopaque, asked: engine_mod.FetchRequest) anyerror!void {
+        const self: *Host = @ptrCast(@alignCast(ctx.?));
+        const headers = try self.arena.alloc(web_tests.respond.Header, asked.headers.len);
+        for (asked.headers, headers) |from, *to| to.* = .{ .name = try self.arena.dupe(u8, from.name), .value = try self.arena.dupe(u8, from.value) };
+        const url = try self.arena.dupe(u8, asked.url);
+        const response = try self.answerTo(.{ .target = url, .method = asked.method, .headers = headers });
+        try self.late.append(self.arena, .{
+            .due = self.clock + if (response) |known| known.delay_ms else 0,
+            .answer = .{ .fetch = .{ .id = asked.id, .answer = if (response) |known| .{
+                .status = known.status,
+                .status_text = known.reason,
+                .headers = try self.headersOf(known),
+                .body = known.body,
+            } else null } },
+        });
+    }
+
+    fn headersOf(self: *Host, response: Response) ![]const engine_mod.FetchHeader {
         const headers = try self.arena.alloc(engine_mod.FetchHeader, response.headers.len);
         for (response.headers, headers) |from, *to| to.* = .{ .name = from.name, .value = from.value };
-        const answer: engine_mod.loads.Answer = .{ .status = response.status, .headers = headers, .body = response.body };
-        if (response.delay_ms == 0 or asked.is_blocking) return .{ .answer = answer };
-        try self.late.append(self.arena, .{ .id = asked.id, .due = self.clock + response.delay_ms, .answer = answer });
-        return .later;
+        return headers;
     }
 
     /// Lets time pass, and what upstream sends slowly come.
@@ -228,7 +223,10 @@ pub const Host = struct {
                 continue;
             }
             const late = self.late.orderedRemove(i);
-            try engine.finishLoad(late.id, late.answer);
+            switch (late.answer) {
+                .load => |known| try engine.finishLoad(known.id, known.answer),
+                .fetch => |known| try engine.finishFetch(known.id, known.answer),
+            }
         }
         _ = try engine.tickTimers(step_ms);
     }
@@ -245,22 +243,24 @@ pub const Host = struct {
 
     /// Null when the server has no such file.
     fn request(self: *Host, url: []const u8) !?Response {
-        const response = try self.answerTo(url) orelse return null;
-        return if (response.status == 200 and !response.raw) response else null;
+        const response = try self.answerTo(.{ .target = url }) orelse return null;
+        return if (response.status == 200) response else null;
     }
 
-    /// Null when no server of the test listens there.
-    fn answerTo(self: *Host, url: []const u8) !?Response {
-        var target = url;
-        var host: []const u8 = urls.host ++ ":8000";
+    /// Null when no server of the test listens at the target, or the answer needs something that this
+    /// one lacks.
+    fn answerTo(self: *Host, asked: web_tests.respond.Request) !?Response {
+        const url = asked.target;
+        var known = asked;
         if (url.len == 0 or url[0] != '/' or std.mem.startsWith(u8, url, "//")) {
             const rest = std.mem.cutPrefix(u8, url, "http://") orelse std.mem.cutPrefix(u8, url, "//") orelse return null;
             const slash = std.mem.indexOfScalar(u8, rest, '/') orelse return null;
-            host = rest[0..slash];
-            target = rest[slash..];
-            if (std.mem.indexOf(u8, host, urls.host) == null) return null;
+            known.host = rest[0..slash];
+            known.target = rest[slash..];
+            if (std.mem.indexOf(u8, known.host, urls.host) == null) return null;
         }
-        return try web_tests.respond.respond(self.arena, self.files, &self.serial, .{ .target = target, .host = host });
+        const response = try web_tests.respond.respond(self.arena, self.files, &self.serial, known);
+        return if (response.missing != null) null else response;
     }
 };
 

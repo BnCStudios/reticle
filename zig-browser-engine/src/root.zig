@@ -110,6 +110,10 @@
 //! bridge/form_api.zig                 validity and submission methods
 //! bridge/location.zig                 location
 //! bridge/history.zig                  history
+//! bridge/crypto.zig                   crypto, isSecureContext
+//! bridge/xml_http_request.zig         XMLHttpRequest: its states, its events, what it sends
+//! bridge/request_body.zig             what `send` is given, as bytes
+//! bridge/request_response.zig         what an XMLHttpRequest shows of its answer
 //! bridge/performance.zig              performance, its marks and measures
 //! bridge/web_storage.zig              localStorage, sessionStorage, storage events
 //! bridge/console_api.zig              console
@@ -205,7 +209,9 @@ pub const serializeDomForRender = engine.serializeDomForRender;
 
 /// The time of the computer for `EngineOptions.clock`.
 pub const Clock = @import("js").Clock;
+pub const Entropy = @import("js").Entropy;
 pub const realClock = Clock.ofComputer;
+pub const realEntropy = Entropy.ofComputer;
 
 /// Fonts for `EngineOptions.fonts`.
 pub const FontLibrary = @import("render").FontLibrary;

@@ -163,7 +163,8 @@ fn parseHtmlUnsafe(it: *Call) !Value {
     return try parse(it, try it.text(0), "", true);
 }
 
-fn parse(it: *Call, text: []const u8, address: []const u8, shadow_roots: bool) !Value {
+/// `text` as an HTML document without a window.
+pub fn parse(it: *Call, text: []const u8, address: []const u8, shadow_roots: bool) !Value {
     try it.vm.chargeElements(content.parse_cost *| text.len);
     const document = try it.dom().createDocument(.{ .url = address });
     try dom_markup.parseInto(it.dom(), document, text, shadow_roots);

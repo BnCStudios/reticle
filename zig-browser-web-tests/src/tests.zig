@@ -22,6 +22,31 @@ fn get(arena: std.mem.Allocator, fixture: *const Fixture, target: []const u8) !r
     return respond.respond(arena, fixture.files(), &serial, .{ .target = target });
 }
 
+test "a file can hold an answer as it goes over the wire" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fixture: Fixture = .{ .entries = &.{
+        .{ "a.asis", "HTTP/1.1 280 HELLO THERE\nFoo: 1\t \nfoo:\x0b\nno header\nbar:\n" },
+        .{ "b.asis", "HTTP/1.1 299 Odd\r\nfoo: 1:2\r\n\r\na\r\n\r\nb: c" },
+        .{ "c.asis", "HTTP/1.1 999999 Odd\n\n" },
+        .{ "d.asis", "" },
+    } };
+    const a = try get(arena, &fixture, "/a.asis");
+    try testing.expectEqual(280, a.status);
+    try testing.expectEqualStrings("HELLO THERE", a.reason);
+    try testing.expectEqual(3, a.headers.len);
+    for (a.headers, [_][2][]const u8{ .{ "Foo", "1" }, .{ "foo", "\x0b" }, .{ "bar", "" } }) |header, expected| {
+        try testing.expectEqualStrings(expected[0], header.name);
+        try testing.expectEqualStrings(expected[1], header.value);
+    }
+    try testing.expectEqualStrings("", a.body);
+    const b = try get(arena, &fixture, "/b.asis");
+    try testing.expectEqualStrings("1:2", b.header("foo").?);
+    try testing.expectEqualStrings("a\r\n\r\nb: c", b.body);
+    for ([_][]const u8{ "/c.asis", "/d.asis" }) |target| try testing.expectEqual(500, (try get(arena, &fixture, target)).status);
+}
+
 test "the checkout is refused unless it is whole, unmodified and the pinned commit" {
     const verify = web_tests.checkout.verify;
     const pin = web_tests.checkout.pinned_commit;

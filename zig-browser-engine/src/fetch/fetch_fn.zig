@@ -88,7 +88,13 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         return .{ .promise = promise };
     }
 
-    const req_obj = try makeRequestObj(vm, host, args);
+    const req_obj = makeRequestObj(vm, host, args, "Failed to execute 'fetch' on 'Window'") catch |err| {
+        if (err != error.JsException) return err;
+        const reason = vm.thrown orelse .undefined;
+        vm.thrown = null;
+        try vm.settlePromise(promise, false, reason);
+        return .{ .promise = promise };
+    };
     const url_str = (req_obj.getOwn("url").?.string).bytes;
     const method_str = (req_obj.getOwn("method").?.string).bytes;
     const body_str = try body_mod.bodyBytes(vm, body_mod.of(.{ .object = req_obj }, .request).?);
@@ -156,6 +162,9 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     };
     defer target_origin.deinit(alloc);
 
+    if (security_mod.isMixed(host.current_origin, &target_origin)) {
+        return rejectFetchWithError(vm, host, promise, request_id, url_str, method_str, body_str, "", req_content_type, creds, "TypeError", "Failed to fetch", "net::ERR_BLOCKED_BY_CLIENT", false, .network_error);
+    }
     const is_same_origin = host.current_origin.isSameOrigin(&target_origin);
     if (mode == .same_origin and !is_same_origin) {
         return rejectFetchWithError(vm, host, promise, request_id, url_str, method_str, body_str, "", req_content_type, creds, "TypeError", "Failed to fetch: cross-origin request forbidden in same-origin mode", "net::ERR_FAILED", false, .cors_blocked);
@@ -164,7 +173,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     if (host.fetcher.* != null and host.fetch_state.findRoute(url_str, method_str) == null) {
         try hosted_mod.begin(host, .{
             .request_id = request_id,
-            .promise = promise,
+            .waiter = .{ .promise = promise },
             .signal = if (signal != null) signal_val.object else null,
             .url = url_str,
             .method = method_str,
@@ -340,7 +349,7 @@ pub fn processNext(host: *FetchHost, due_ms: u64) !void {
         _ = host.fetch_state.signal_timeouts.orderedRemove(i);
         return triggerAbortSignal(host, timeout.signal, try makeDomException(vm, "TimeoutError", "signal timed out"));
     }
-    if (try hosted_mod.processNext(host)) return;
+    if (try hosted_mod.processNext(host, due_ms)) return;
     for (host.fetch_state.in_flight.items) |*flight| {
         if (flight.settled or flight.due_ms > due_ms) continue;
         flight.settled = true;

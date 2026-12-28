@@ -27,6 +27,7 @@ comptime {
     _ = @import("tests/realms.zig");
     _ = @import("tests/promise_protocol.zig");
     _ = @import("tests/proxies.zig");
+    _ = @import("tests/random.zig");
     _ = @import("tests/reentrancy.zig");
     _ = @import("tests/references.zig");
     _ = @import("tests/regexp.zig");

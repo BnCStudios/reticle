@@ -15,7 +15,7 @@ pub fn acceptOf(kind: engine.loads.Kind) []const u8 {
         .style => "text/css,*/*;q=0.1",
         .image => "image/png,image/jpeg,image/svg+xml,image/*,*/*;q=0.8",
         .frame => document_accept,
-        .script, .font, .other => "*/*",
+        .script, .font, .request, .other => "*/*",
     };
 }
 

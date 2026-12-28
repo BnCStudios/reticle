@@ -18,6 +18,9 @@ test {
     _ = @import("tests/event_classes.zig");
     _ = @import("tests/clicks.zig");
     _ = @import("tests/document_writing.zig");
+    _ = @import("tests/crypto.zig");
+    _ = @import("tests/xml_http_request.zig");
+    _ = @import("tests/request_policies.zig");
 }
 
 const recorded = @embedFile("tests/dom_api.txt");

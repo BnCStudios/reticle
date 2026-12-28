@@ -170,6 +170,7 @@
 //!   numbers.zig                   numbers from and to text, remainder, power
 //!   unicode.zig                   identifiers, letter case, normalization
 //!   unicode/                      data of the Unicode Character Database
+//!   random.zig                    `Math.random`, unpredictable bytes from the embedder
 //!   regexp.zig                    limits, flags, matches; maps the files in regexp/
 //!   url.zig                       URL and query parsing
 //!   url/record.zig                addresses, their parts and changes to these, as the URL Standard has them
@@ -207,6 +208,7 @@ pub const Zone = @import("dates/time_value.zig").Zone;
 pub const date_format = @import("dates/date_format.zig");
 pub const Clock = @import("dates/clock.zig").Clock;
 pub const Since = @import("dates/clock.zig").Since;
+pub const Entropy = @import("random.zig").Entropy;
 pub const Slot = internal.Slot;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;

@@ -111,7 +111,7 @@ pub const Server = struct {
 };
 
 fn write(w: *std.Io.Writer, io: std.Io, response: respond.Response, head_only: bool) !void {
-    if (response.raw) return w.writeAll(response.body);
+    if (response.raw) |bytes| return w.writeAll(bytes);
     try w.print("HTTP/1.1 {d} {s}\r\nConnection: close\r\n", .{ response.status, response.reason });
     for (response.headers) |h| try w.print("{s}: {s}\r\n", .{ h.name, h.value });
     if (response.header("content-length") == null) try w.print("Content-Length: {d}\r\n", .{response.body.len});

@@ -1,7 +1,7 @@
 //! What kind of document an answer is. The engine shows HTML, so other kinds become that, as in Chrome.
 
 const std = @import("std");
-const charset = @import("charset.zig");
+const charset = @import("net").charset;
 
 pub const Type = struct {
     /// In lower case, without parameters. Empty when the answer does not say.

@@ -9,12 +9,12 @@ const testing = std.testing;
 const page_url = "https://site.example/page";
 
 const Network = struct {
-    asked: [8]struct { id: u64, network_id: u64, is_preflight: bool } = undefined,
+    asked: [8]struct { id: u64, network_id: u64, is_preflight: bool, is_xhr: bool } = undefined,
     count: usize = 0,
 
     fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
         const self: *Network = @ptrCast(@alignCast(ctx.?));
-        self.asked[self.count] = .{ .id = request.id, .network_id = request.network_id, .is_preflight = request.is_preflight };
+        self.asked[self.count] = .{ .id = request.id, .network_id = request.network_id, .is_preflight = request.is_preflight, .is_xhr = request.is_xhr };
         self.count += 1;
     }
 
@@ -24,7 +24,11 @@ const Network = struct {
 };
 
 fn open(network: *Network) !BrowserEngine {
-    var engine: BrowserEngine = try .init(testing.allocator, .{ .fetcher = .{ .ctx = network, .start = Network.start } });
+    return openWith(.{ .fetcher = .{ .ctx = network, .start = Network.start } });
+}
+
+fn openWith(options: engine_mod.engine.EngineOptions) !BrowserEngine {
+    var engine: BrowserEngine = try .init(testing.allocator, options);
     errdefer engine.deinit();
     try engine.navigateHtml(page_url, "<title>a</title>");
     try dispatch(&engine, "Network.enable", "{}", "\"result\":{}");
@@ -79,6 +83,40 @@ test "a preflight has events of its own, and a failure its reason" {
     try expectEvent(&engine, "Network.loadingFailed", &.{"\"errorText\":\"net::ERR_CONNECTION_RESET\""});
     try expectQuiet(&engine);
     try testing.expectEqualStrings("TypeError", (try engine.evalJs("got")).string.bytes);
+}
+
+test "an XMLHttpRequest is told of once, also one that the page waits for" {
+    const File = struct {
+        fn load(_: ?*anyopaque, request: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
+            try testing.expectEqual(.request, request.kind);
+            return if (std.mem.endsWith(u8, request.url, "/gone")) .{ .failed_as = "net::ERR_CONNECTION_REFUSED" } else .{ .answer = .{ .body = "now" } };
+        }
+    };
+    var network: Network = .{};
+    var engine = try openWith(.{ .fetcher = .{ .ctx = &network, .start = Network.start }, .loader = .{ .ctx = null, .load = File.load } });
+    defer engine.deinit();
+    _ = try engine.evalJs("var x = new XMLHttpRequest(); x.open('POST', '/a'); x.setRequestHeader('X-Own', 'b'); x.send('body')");
+    try expectEvent(&engine, "Network.requestWillBeSent", &.{ "\"type\":\"XHR\"", "\"method\":\"POST\"", "\"x-own\":\"b\"", "\"postData\":\"body\"" });
+    try testing.expect(network.asked[0].is_xhr);
+    try engine.finishFetch(network.last(), .{ .status = 200, .body = "c" });
+    _ = try engine.tickTimers(0);
+    try expectEvent(&engine, "Network.responseReceived", &.{"\"type\":\"XHR\""});
+    try expectEvent(&engine, "Network.loadingFinished", &.{});
+    _ = try engine.evalJs("x.open('GET', '/b'); x.send()");
+    engine.failFetch(network.last(), "net::ERR_CONNECTION_RESET");
+    _ = try engine.tickTimers(0);
+    try expectEvent(&engine, "Network.requestWillBeSent", &.{});
+    try expectEvent(&engine, "Network.loadingFailed", &.{ "\"type\":\"XHR\"", "net::ERR_CONNECTION_RESET" });
+    try expectQuiet(&engine);
+
+    try testing.expectEqualStrings("now", (try engine.evalJs("x.open('GET', '/d', false); x.send(); x.responseText")).string.bytes);
+    try expectEvent(&engine, "Network.requestWillBeSent", &.{ "\"type\":\"XHR\"", "/d" });
+    try expectEvent(&engine, "Network.responseReceived", &.{"\"type\":\"XHR\""});
+    try expectEvent(&engine, "Network.loadingFinished", &.{});
+    try testing.expectEqualStrings("NetworkError", (try engine.evalJs("x.open('GET', '/gone', false); try { x.send() } catch (e) { e.name }")).string.bytes);
+    try expectEvent(&engine, "Network.requestWillBeSent", &.{"/gone"});
+    try expectEvent(&engine, "Network.loadingFailed", &.{"net::ERR_CONNECTION_REFUSED"});
+    try expectQuiet(&engine);
 }
 
 test "a request that was sent elsewhere by a client is no redirect of the server" {

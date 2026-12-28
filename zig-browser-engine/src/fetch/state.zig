@@ -373,8 +373,8 @@ pub const FetchState = struct {
 
     /// Returns the earliest due timestamp across pending AbortSignal timeouts and in-flight fetches.
     pub fn nextAsyncDueMs(self: *const FetchState, target_ms: u64) ?u64 {
-        if (hosted_mod.isDue(self)) return 0;
-        var best: ?u64 = null;
+        const next = hosted_mod.nextMs(self);
+        var best: ?u64 = if (next <= target_ms) next else null;
         for (self.signal_timeouts.items) |timeout| {
             if (timeout.due_ms <= target_ms) best = @min(best orelse timeout.due_ms, timeout.due_ms);
         }

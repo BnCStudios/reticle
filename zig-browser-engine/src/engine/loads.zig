@@ -35,7 +35,7 @@ const none = dom_runtime_mod.none;
 /// More than this at once fail.
 const max_loads = 1024;
 
-pub const Kind = enum { script, style, image, frame, font, other };
+pub const Kind = enum { script, style, image, frame, font, request, other };
 
 /// Whether the page may use a file of another origin only if that says so.
 pub const Cors = enum {
@@ -412,6 +412,7 @@ const Hops = struct {
     is_foreign: bool,
 
     fn allows(self: *Hops, next: []const u8) !bool {
+        if (self.rules) |rules| if (rules.directive == .connect_src and try isMixed(&self.engine, next)) return false;
         if (!try csp_mod.allowsHop(&self.engine, self.rules, withoutFragment(self.url), next)) return false;
         if (!self.is_foreign) self.is_foreign = !try isOwn(&self.engine, next);
         return true;
@@ -454,6 +455,12 @@ pub fn isOwn(self: *BrowserEngine, url: []const u8) !bool {
     var origin = storage_mod.Origin.fromUrl(self.state.allocator, url) catch |err| return if (err == error.OutOfMemory) err else false;
     defer origin.deinit(self.state.allocator);
     return self.state.current_origin.isSameOrigin(&origin);
+}
+
+fn isMixed(self: *BrowserEngine, url: []const u8) !bool {
+    var origin = storage_mod.Origin.fromUrl(self.state.allocator, url) catch |err| return if (err == error.OutOfMemory) err else true;
+    defer origin.deinit(self.state.allocator);
+    return security_mod.isMixed(&self.state.current_origin, &origin);
 }
 
 /// Whether this page may look at an answer that was asked for with `cors`.
@@ -525,6 +532,7 @@ pub fn typeName(kind: Kind) []const u8 {
         .script => "Script",
         .style => "Stylesheet",
         .image => "Image",
+        .request => "XHR",
         .frame => "Document",
         .font => "Font",
         .other => "Other",

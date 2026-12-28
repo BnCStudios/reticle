@@ -66,7 +66,7 @@ pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
         .purpose = .{ .script = request.id },
         .network_id = request.network_id,
         .place = request.place,
-        .kind = if (request.is_preflight) "Preflight" else "Fetch",
+        .kind = if (request.is_preflight) "Preflight" else if (request.is_xhr) "XHR" else "Fetch",
         // Whether another server may know the user is not said here.
         .takes_login = !request.is_preflight and own.isSameOrigin(&server),
         .document = page.engine.state.current_doc_id,

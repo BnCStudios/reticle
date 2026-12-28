@@ -18,6 +18,7 @@ const files_mod = @import("files.zig");
 const fragment_mod = @import("fragment.zig");
 const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
+const loads_mod = @import("loads.zig");
 const state_mod = @import("state.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -122,6 +123,12 @@ fn hostWriteDocument(ctx: ?*anyopaque, document: NodeId, step: markup_writing.St
         .write => |text| try document_writing.writeDocument(&eng, document, text),
         .close => try document_writing.closeDocument(&eng, document),
     }
+}
+
+/// For an `XMLHttpRequest` that the page waits for.
+pub fn loadForScript(ctx: ?*anyopaque, url: []const u8, has_credentials: bool) anyerror!?loads_mod.Response {
+    var eng = engineFromCtx(ctx);
+    return try eng.loadNow(.request, url, if (has_credentials) .credentials else .anonymous, .{ .directive = .connect_src, .is_by_script = true });
 }
 
 fn notePolicies(eng: *BrowserEngine) !void {

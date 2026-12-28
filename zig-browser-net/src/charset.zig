@@ -10,9 +10,7 @@ const max_prescan = 1024;
 /// How `bytes` are to be read. Null for `label` when the answer does not say. An encoding that is not
 /// known here counts as none.
 pub fn detect(bytes: []const u8, label: ?[]const u8) Encoding {
-    if (std.mem.startsWith(u8, bytes, "\xef\xbb\xbf")) return .utf8;
-    if (std.mem.startsWith(u8, bytes, "\xff\xfe")) return .utf16le;
-    if (std.mem.startsWith(u8, bytes, "\xfe\xff")) return .utf16be;
+    if (ofMark(bytes)) |found| return found;
     if (label) |name| if (named(name)) |found| return found;
     if (inMeta(bytes[0..@min(bytes.len, max_prescan)])) |name| if (named(name)) |found| switch (found) {
         // It was read as ASCII, so it cannot be that.
@@ -22,7 +20,15 @@ pub fn detect(bytes: []const u8, label: ?[]const u8) Encoding {
     return if (std.unicode.utf8ValidateSlice(bytes)) .utf8 else .windows1252;
 }
 
-fn named(raw: []const u8) ?Encoding {
+/// The encoding that a byte order mark at the start of `bytes` tells.
+pub fn ofMark(bytes: []const u8) ?Encoding {
+    if (std.mem.startsWith(u8, bytes, "\xef\xbb\xbf")) return .utf8;
+    if (std.mem.startsWith(u8, bytes, "\xff\xfe")) return .utf16le;
+    return if (std.mem.startsWith(u8, bytes, "\xfe\xff")) .utf16be else null;
+}
+
+/// The encoding with this name, if it is one that is known here.
+pub fn named(raw: []const u8) ?Encoding {
     const label = std.mem.trim(u8, raw, " \t\r\n\x0c\"'");
     const labels = [_]struct { []const u8, Encoding }{
         .{ "utf-8", .utf8 },               .{ "utf8", .utf8 },             .{ "unicode-1-1-utf-8", .utf8 },

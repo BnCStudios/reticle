@@ -68,6 +68,9 @@ pub const EngineOptions = struct {
     /// Real time, instead of `initial_epoch_ms`. It goes on while a script runs, and
     /// timers are due by it.
     clock: ?js_mod.Clock = null,
+    /// For `crypto` and the start of `Math.random`. Without it `crypto` fails, and `Math.random` gives
+    /// each document the same numbers, by `limits.js.random_seed`.
+    entropy: ?js_mod.Entropy = null,
     /// The local time of scripts. Its name has to outlive the engine.
     time_zone: js_mod.Zone = .{},
     context_id: u64 = 1,
@@ -82,6 +85,7 @@ pub const EngineOptions = struct {
         var limits = self.limits.js;
         limits.initial_now_ms = epoch_ms;
         limits.clock = self.clock;
+        limits.entropy = self.entropy;
         limits.time_zone = self.time_zone;
         return limits;
     }

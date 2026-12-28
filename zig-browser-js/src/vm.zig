@@ -27,6 +27,7 @@ const parser = @import("parser.zig");
 const promises = @import("vm/promises.zig");
 const properties = @import("vm/properties.zig");
 const proxy = @import("vm/proxy.zig");
+const random = @import("random.zig");
 const realm_mod = @import("realm.zig");
 const regexp = @import("regexp.zig");
 const text = @import("vm/text.zig");
@@ -62,6 +63,9 @@ pub const Limits = struct {
     /// Lets `initial_now_ms` go on by itself. Without it time stands still.
     clock: ?clock_mod.Clock = null,
     time_zone: time_value.Zone = .{},
+    /// What `Math.random` starts with when there is no `entropy`.
+    random_seed: u64 = 0,
+    entropy: ?random.Entropy = null,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
 };
@@ -128,6 +132,8 @@ pub const Vm = struct {
     virtual_now_ms: i64 = 0,
     /// What comes on top of `virtual_now_ms`.
     since_now: clock_mod.Since = .{},
+    /// Once script has asked for one.
+    random_numbers: ?random.Numbers = null,
     thrown: ?Value = null,
     leaving: ?muting.Leaving = null,
     in_construct_call: bool = false,

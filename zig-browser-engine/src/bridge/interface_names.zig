@@ -111,6 +111,10 @@ pub const Interface = enum {
     ResizeObserverSize,
     TreeWalker,
     VisualViewport,
+    Crypto,
+    XMLHttpRequestEventTarget,
+    XMLHttpRequest,
+    XMLHttpRequestUpload,
     DOMRectReadOnly,
     DOMRect,
     DOMRectList,
@@ -228,7 +232,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .DOMParser, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker => null,
+            .EventTarget, .DOMImplementation, .DOMParser, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto => null,
             .UIEvent, .AnimationEvent, .TransitionEvent, .ProgressEvent, .CloseEvent, .MessageEvent, .HashChangeEvent, .PageTransitionEvent, .PopStateEvent, .PromiseRejectionEvent, .SubmitEvent, .FormDataEvent, .ToggleEvent, .TrackEvent, .ErrorEvent, .StorageEvent, .CustomEvent, .BeforeUnloadEvent, .CommandEvent, .ClipboardEvent, .DeviceMotionEvent, .DeviceOrientationEvent => .Event,
             .MouseEvent, .KeyboardEvent, .FocusEvent, .InputEvent, .CompositionEvent, .TextEvent => .UIEvent,
             .WheelEvent, .PointerEvent, .DragEvent => .MouseEvent,
@@ -237,7 +241,8 @@ pub const Interface = enum {
             .CSSStyleRule, .CSSGroupingRule, .CSSImportRule, .CSSNamespaceRule, .CSSLayerStatementRule, .CSSKeyframesRule, .CSSKeyframeRule, .CSSFontFaceRule, .CSSPropertyRule, .CSSCounterStyleRule, .CSSNestedDeclarations, .CSSFontFeatureValuesRule, .CSSFontPaletteValuesRule, .CSSPositionTryRule, .CSSViewTransitionRule, .CSSMarginRule => .CSSRule,
             .CSSConditionRule, .CSSLayerBlockRule, .CSSScopeRule, .CSSStartingStyleRule, .CSSPageRule => .CSSGroupingRule,
             .CSSMediaRule, .CSSSupportsRule, .CSSContainerRule => .CSSConditionRule,
-            .Window, .Node, .FontFaceSet, .VisualViewport => .EventTarget,
+            .Window, .Node, .FontFaceSet, .VisualViewport, .XMLHttpRequestEventTarget => .EventTarget,
+            .XMLHttpRequest, .XMLHttpRequestUpload => .XMLHttpRequestEventTarget,
             .Attr, .CharacterData, .Document, .DocumentType, .DocumentFragment, .Element => .Node,
             .Text, .ProcessingInstruction, .Comment => .CharacterData,
             .CDATASection => .Text,

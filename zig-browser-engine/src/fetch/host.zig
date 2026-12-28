@@ -5,6 +5,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
 const guard = @import("../guard.zig");
 const security_mod = @import("../security.zig");
+const loads_mod = @import("../engine/loads.zig");
 const timers_mod = @import("../timers.zig");
 const hosted_mod = @import("hosted.zig");
 const state_mod = @import("state.zig");
@@ -33,6 +34,13 @@ pub const FetchHost = struct {
     report_exception_ctx: ?*anyopaque = null,
     report_exception_fn: ?*const fn (?*anyopaque, anyerror) anyerror!void = null,
     failures: guard.FailureSink = .{},
+    end_ctx: ?*anyopaque = null,
+    /// Tells an `XMLHttpRequest` how what it asked for ended.
+    end_request: ?*const fn (?*anyopaque, *JsObject, hosted_mod.End) anyerror!void = null,
+    load_ctx: ?*anyopaque = null,
+    /// Asks the host for a file that the page waits for, with credentials or without for another
+    /// origin. The caller frees the response.
+    load_now: ?*const fn (?*anyopaque, []const u8, bool) anyerror!?loads_mod.Response = null,
 
     headers_proto: ?*JsObject = null,
     request_proto: ?*JsObject = null,

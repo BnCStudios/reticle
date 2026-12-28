@@ -148,7 +148,7 @@ fn visitWindow(self: *Bridge, tracer: *Tracer) void {
             if (flight.settled) continue;
             tracer.visit(.{ flight.promise, flight.response_obj, flight.signal });
         }
-        for (fetch.fetch_state.open.items) |*open| tracer.visit(.{ open.promise, open.signal });
+        for (fetch.fetch_state.open.items) |*open| tracer.visit(.{ open.waiter, open.signal });
         // Time aborts these, whether or not script still has them.
         for (fetch.fetch_state.signal_timeouts.items) |timeout| tracer.visit(timeout.signal);
     }

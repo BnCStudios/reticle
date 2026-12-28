@@ -76,6 +76,17 @@ test "script focus ignores what cannot take focus" {
     try expectJs(&engine, "el('stop').focus(); el('flat').focus(); take() + active()", "blur#none focusout#none focus#stop focusin#stop blur#stop focusout#stop focus#flat focusin#flat flat");
 }
 
+test "what a canvas has in it can take focus as long as the canvas shows" {
+    var engine = try openPage();
+    defer engine.deinit();
+    _ = try engine.evalJs("document.body.innerHTML = '<canvas id=c><button id=b1></button><p id=p>1</p><p id=p2 tabindex=0><a href=/ id=l>2</a></p></canvas><button id=b2>3</button>'");
+    try expectJs(&engine, "['b1', 'p', 'p2', 'l'].map((id) => { document.activeElement.blur(); el(id).focus(); return active() }).join()", "b1,body,p2,l");
+    _ = try engine.tickTimers(16);
+    try expectJs(&engine, "active()", "l");
+    try expectJs(&engine, "document.activeElement.blur(); el('c').style.visibility = 'hidden'; el('b1').focus(); active()", "body");
+    try expectJs(&engine, "el('c').style.display = 'none'; el('b1').focus(); active()", "body");
+}
+
 test "a listener that moves the focus ends the move it was told about" {
     var engine = try openPage();
     defer engine.deinit();

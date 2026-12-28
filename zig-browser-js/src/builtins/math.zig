@@ -34,8 +34,15 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, math, "max", 2, mathMax);
     try install_fn.method(vm, math, "min", 2, mathMin);
     try install_fn.method(vm, math, "pow", 2, mathPow);
+    try install_fn.method(vm, math, "random", 0, mathRandom);
     try install_fn.toStringTag(vm, math, "Math");
     try vm.setGlobal("Math", .{ .object = math });
+}
+
+fn mathRandom(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (vm.random_numbers == null) vm.random_numbers = .start(vm.limits.entropy, vm.limits.random_seed);
+    return .{ .number = vm.random_numbers.?.next() };
 }
 
 fn wrapUnary(comptime func: fn (f64) f64) value.NativeFnPtr {

@@ -76,6 +76,7 @@ test "a world has its own globals and prototypes, and the page's document" {
         // What it makes is of its own realm, and the page gets one of its own for the same node.
         try w.expect(own, "const p = document.createElement('p'); p.id = 'made'; document.body.append(p); String(p instanceof HTMLElement && box instanceof Object)", "true");
         try w.expect(page, "String(made instanceof HTMLElement && made.constructor === HTMLParagraphElement)", "true");
+        try w.expect(own, "const x = new XMLHttpRequest(); x.open('GET', '/'); try { x.send() } catch (e) { e.name }", "NotSupportedError");
         // One of the same name is the same one.
         try testing.expectEqual(own, try w.create("F1", "util"));
         try w.expect(own, "String(mine)", "2");

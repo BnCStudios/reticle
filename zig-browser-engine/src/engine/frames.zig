@@ -70,7 +70,7 @@ pub fn closeLeft(self: *BrowserEngine) !void {
 }
 
 fn remove(bridge: *Bridge, i: usize) !void {
-    const before = bridge.frames.items.len;
+    const before = bridge_frames.count(bridge);
     var parent = engineOf(bridge);
     files_mod.dropOpen(&parent, bridge.frames.items[i].element);
     const frame = bridge.frames.orderedRemove(i);
@@ -181,11 +181,16 @@ fn add(self: *BrowserEngine, id: NodeId) !bool {
         return false;
     }
     const number = st.devtools.nextRequestId();
-    try bridge.frames.append(st.allocator, .{ .number = number, .element = id, .object = try bridge_frames.newClosed(bridge) });
-    const count = bridge.frames.items.len;
-    errdefer remove(bridge, count - 1) catch {};
+    const before = bridge_frames.count(bridge);
+    try bridge.frames.append(st.allocator, .{
+        .number = number,
+        .element = id,
+        .object = try bridge_frames.newClosed(bridge),
+        .in_shadow = st.dom.getRootNode(id, .{}) != st.dom.root,
+    });
+    errdefer remove(bridge, bridge.frames.items.len - 1) catch {};
     if (!st.dom.hasAttribute(id, "sandbox")) _ = try open(self, id, .{ .url = "about:blank", .markup = "", .source = .blank, .loader = number });
-    try bridge_frames.noteCount(bridge, count - 1);
+    try bridge_frames.noteCount(bridge, before);
     try devtools_frames.noteAttached(st, number);
     return true;
 }

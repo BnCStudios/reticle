@@ -424,7 +424,8 @@ fn setModifiers(vm: *Vm, state: *State, modifiers: dom_runtime_mod.Modifiers) !v
     if (modifiers.shift) try state.setField(vm, "shiftKey", boolean(true));
 }
 
-fn newOf(bridge: *Bridge, interface: Interface) !*JsObject {
+/// A new event of the browser, which has a type once its state says so.
+pub fn newOf(bridge: *Bridge, interface: Interface) !*JsObject {
     return try create(bridge, try bridge.interfacePrototype(interface), .{ .class = interface, .is_trusted = true, .is_new = true });
 }
 

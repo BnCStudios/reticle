@@ -34,6 +34,8 @@ pub const Frame = struct {
     /// `window.name` when script gave it one, and what the attribute said then: with another attribute the
     /// frame is called like that.
     name: ?struct { text: *JsString, attribute: *JsString } = null,
+    /// Whether the element is in a shadow tree, whose frames the window neither counts nor names.
+    in_shadow: bool = false,
     /// Whether the window that has the frame waits for its document.
     is_waiting: bool = false,
     /// Whether it still has the document that it got at once.
@@ -133,12 +135,22 @@ pub fn setWindow(self: *Bridge, frame: *Frame, window: ?*Bridge) !void {
 
 // On the window.
 
-/// Makes the indices those of the frames that there are. To be called after one was added or removed.
+/// How many frames the window knows of.
+pub fn count(self: *const Bridge) usize {
+    var known: usize = 0;
+    for (self.frames.items) |*frame| known += @intFromBool(!frame.in_shadow);
+    return known;
+}
+
+/// Makes the indices those of the frames that there are. To be called after one was added or removed,
+/// with how many there were before.
 pub fn noteCount(self: *Bridge, before: usize) !void {
     const window = self.window_obj orelse return;
     const alloc = self.js.inner.heap.alloc();
     var buf: [20]u8 = undefined;
-    for (self.frames.items, 0..) |frame, i| {
+    var i: usize = 0;
+    for (self.frames.items) |frame| {
+        if (frame.in_shadow) continue;
         const key = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
         _ = try window.defineProperty(alloc, key, .{
             .has_value = true,
@@ -149,12 +161,13 @@ pub fn noteCount(self: *Bridge, before: usize) !void {
             .has_configurable = true,
             .configurable = true,
         });
+        i += 1;
     }
-    for (self.frames.items.len..@max(before, self.frames.items.len)) |i| _ = window.delete(std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable);
+    while (i < before) : (i += 1) _ = window.delete(std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable);
 }
 
 fn length(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return members.number(bridgeFromCtx(ctx).main().frames.items.len);
+    return members.number(count(bridgeFromCtx(ctx).main()));
 }
 
 fn frameElement(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
@@ -186,6 +199,7 @@ fn nameAttribute(frame: *const Frame, parent: *const Bridge) []const u8 {
 pub fn named(self: *Bridge, wanted: []const u8) ?*const Frame {
     if (wanted.len == 0) return null;
     for (self.main().frames.items) |*frame| {
+        if (frame.in_shadow) continue;
         const attribute = nameAttribute(frame, self);
         const own = if (frame.name) |known| if (std.mem.eql(u8, known.attribute.bytes, attribute)) known.text.bytes else attribute else attribute;
         if (std.mem.eql(u8, own, wanted)) return frame;

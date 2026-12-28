@@ -9,6 +9,7 @@ const attributes = @import("attributes.zig");
 const box_metrics = @import("box_metrics.zig");
 const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
+const crypto = @import("crypto.zig");
 const css_rules = @import("css_rules.zig");
 const cookies = @import("cookies.zig");
 const dataset = @import("dataset.zig");
@@ -51,6 +52,7 @@ const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
 const visibility = @import("visibility.zig");
 const visual_viewport = @import("visual_viewport.zig");
+const xml_http_request = @import("xml_http_request.zig");
 
 const Bridge = bridge_mod.Bridge;
 const JsObject = js_mod.value.JsObject;
@@ -66,6 +68,7 @@ pub const Table = struct {
     fonts: ?*JsObject = null,
     fonts_ready: ?*js_mod.value.JsPromise = null,
     visual_viewport: visual_viewport.Table = .{},
+    crypto: ?*JsObject = null,
     /// Why modules of the page cannot run, by the number that `engine/module_scripts.zig` gave them.
     module_errors: std.ArrayList(Value) = .empty,
     /// What script made `document.domain`.
@@ -201,6 +204,9 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .MutationRecord => mutation_observer.record,
         .NodeIterator => traversal.iterator,
         .TreeWalker => traversal.walker,
+        .Crypto => crypto.crypto,
+        .XMLHttpRequestEventTarget => xml_http_request.event_target,
+        .XMLHttpRequest => xml_http_request.request,
         .HTMLScriptElement => script_element.members,
         .DOMRectReadOnly => dom_rect.read_only,
         .DOMRect => dom_rect.rect_members,
@@ -284,6 +290,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap, .CSSStyleDeclaration, .StyleSheetList, .MediaList, .CSSRuleList, .CSSKeyframesRule, .DOMRectList => try node_lists.addIterator(vm, proto),
         else => {},
     }
+    if (interface == .Crypto and crypto.isSecure(self)) try members.add(self, proto, .Crypto, crypto.secure);
     try js_mod.install.toStringTag(vm, proto, @tagName(interface));
 
     const constructor = switch (interface) {
@@ -300,6 +307,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),
         .NodeFilter => try members.add(self, statics, .NodeFilter, traversal.filter_constants),
+        .XMLHttpRequest => try members.add(self, statics, .XMLHttpRequest, xml_http_request.constants),
         inline .Event, .WheelEvent, .KeyboardEvent => |known| try members.add(self, statics, known, event_classes.constantsOf(known)),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
         else => {},
@@ -331,7 +339,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
-        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect => true,
+        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect, .XMLHttpRequest => true,
         .BeforeUnloadEvent, .TextEvent => false,
         else => interface.is(.Event) or takesCallback(interface),
     };
@@ -358,6 +366,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     if (interface == .ResizeObserver) return try resize_observer.construct(self, proto, args[0]);
     if (interface == .IntersectionObserver) return try intersection_observer.construct(self, proto, args);
     if (interface == .DOMParser) return try documents.constructParser(self, proto);
+    if (interface == .XMLHttpRequest) return try xml_http_request.construct(self, proto);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (interface == .Document or args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
     const id = switch (interface) {

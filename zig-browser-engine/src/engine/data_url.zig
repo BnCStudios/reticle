@@ -4,6 +4,8 @@ const std = @import("std");
 
 pub const Content = struct {
     media_type: []const u8,
+    /// What an address without a type says of it anyway, as `;charset=x`. Text it is in any case.
+    parameters: []const u8 = "",
     /// Owned by the caller.
     body: []u8,
 };
@@ -25,12 +27,13 @@ pub fn decode(allocator: std.mem.Allocator, url: []const u8) std.mem.Allocator.E
         media_type = media_type[0..semicolon];
         break :blk true;
     };
-    if (media_type.len == 0 or media_type[0] == ';') media_type = "text/plain;charset=US-ASCII";
+    const parameters = if (media_type.len > 0 and media_type[0] == ';') media_type else "";
+    if (media_type.len == 0 or parameters.len > 0) media_type = "text/plain;charset=US-ASCII";
     const text = try unescape(allocator, encoded);
-    if (!is_base64) return .{ .media_type = media_type, .body = text };
+    if (!is_base64) return .{ .media_type = media_type, .parameters = parameters, .body = text };
     defer allocator.free(text);
     const body = try fromBase64(allocator, text) orelse return null;
-    return .{ .media_type = media_type, .body = body };
+    return .{ .media_type = media_type, .parameters = parameters, .body = body };
 }
 
 fn unescape(allocator: std.mem.Allocator, text: []const u8) ![]u8 {

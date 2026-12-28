@@ -207,6 +207,10 @@ fn connect(st: *EngineState, sharing: Bridge.Sharing) !void {
         .fetch_state = &st.fetch,
         .ssrf_mode = &st.page.options.ssrf_mode,
         .csp = &st.csp,
+        .end_ctx = &st.bridge,
+        .end_request = @import("../bridge/xml_http_request.zig").end,
+        .load_ctx = st,
+        .load_now = host_callbacks_mod.loadForScript,
     };
     st.bridge.storage_host = storage_bindings_mod.StorageBindingsHost.init(allocator, st.js, st.cache_storage, st.idb, &st.current_origin, address, &st.epoch_s, st.timers, st.devtools, st.dom.window_id);
     st.bridge.streaming_host = streaming_mod.StreamingHost.init(allocator, st.js, &st.streaming, &st.current_origin, address, &st.epoch_s, st.timers, st.devtools, &st.csp);

@@ -9,19 +9,19 @@ const testing = std.testing;
 const page_url = "https://site.example/dir/page?q#f";
 
 /// Keeps every request as text and answers when it is told to.
-const Network = struct {
+pub const Network = struct {
     gpa: std.mem.Allocator = testing.allocator,
     asked: std.ArrayList([]u8) = .empty,
     ids: std.ArrayList(u64) = .empty,
     cancelled: usize = 0,
 
-    fn deinit(self: *Network) void {
+    pub fn deinit(self: *Network) void {
         for (self.asked.items) |text| self.gpa.free(text);
         self.asked.deinit(self.gpa);
         self.ids.deinit(self.gpa);
     }
 
-    fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
+    pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
         const self: *Network = @ptrCast(@alignCast(ctx.?));
         if (std.mem.endsWith(u8, request.url, "/down")) return error.Down;
         var out: std.Io.Writer.Allocating = .init(self.gpa);
@@ -40,7 +40,7 @@ const Network = struct {
         self.cancelled += 1;
     }
 
-    fn open(self: *Network, gpa: std.mem.Allocator) !BrowserEngine {
+    pub fn open(self: *Network, gpa: std.mem.Allocator) !BrowserEngine {
         var limits: engine_mod.EngineLimits = .{};
         limits.js.heap.stress = true;
         var engine = try BrowserEngine.init(gpa, .{ .limits = limits, .fetcher = .{ .ctx = self, .start = start, .cancel = cancel } });
@@ -50,12 +50,12 @@ const Network = struct {
         return engine;
     }
 
-    fn expectLast(self: *const Network, expected: []const u8) !void {
+    pub fn expectLast(self: *const Network, expected: []const u8) !void {
         try testing.expectEqualStrings(expected, self.asked.items[self.asked.items.len - 1]);
     }
 
     /// Answers the last request.
-    fn answer(self: *const Network, engine: *BrowserEngine, given: ?engine_mod.FetchAnswer) !void {
+    pub fn answer(self: *const Network, engine: *BrowserEngine, given: ?engine_mod.FetchAnswer) !void {
         try engine.finishFetch(self.ids.items[self.ids.items.len - 1], given);
         _ = try engine.tickTimers(0);
     }
@@ -101,6 +101,31 @@ test "a fetch waits for the answer of the host" {
     _ = try engine.tickTimers(0);
     try expectOut(&engine, "TypeError: Failed to fetch;TypeError: Failed to fetch;");
     try testing.expectEqual(2, network.asked.items.len);
+}
+
+test "a request that only reads has no body, and what is wrong with a request rejects" {
+    var network: Network = .{};
+    defer network.deinit();
+    var engine = try network.open(testing.allocator);
+    defer engine.deinit();
+    const fetched = "TypeError: Failed to execute 'fetch' on 'Window': Request with GET/HEAD method cannot have body.;";
+    for ([_][]const u8{ "{ body: 'x' }", "{ method: 'head', body: '' }", "{ method: 'GET', body: new URLSearchParams() }" }) |init| {
+        var buffer: [128]u8 = undefined;
+        try run(&engine, try std.fmt.bufPrint(&buffer, "show(fetch('/a', {s}))", .{init}));
+        try expectOut(&engine, fetched);
+    }
+    try run(&engine, "show(fetch(new Request('/a', { method: 'POST', body: 'x' }), { method: 'GET' }))");
+    try expectOut(&engine, fetched);
+    try run(&engine, "try { new Request('/a', { body: 'x' }) } catch (e) { out += e.message }");
+    try expectOut(&engine, "Failed to construct 'Request': Request with GET/HEAD method cannot have body.");
+    try run(&engine, "show(fetch('/a', { method: { toString() { throw new RangeError('mine') } } }))");
+    try expectOut(&engine, "RangeError: mine;");
+    try testing.expectEqual(0, network.asked.items.len);
+
+    try run(&engine, "out += [new Request('/a', { body: null }), new Request(new Request('/a')), new Request('/a').clone()].map((r) => r.method)");
+    try expectOut(&engine, "GET,GET,GET");
+    try run(&engine, "show(fetch('/a', { method: 'HEAD', body: undefined }))");
+    try testing.expectEqual(1, network.asked.items.len);
 }
 
 test "script sees of a foreign answer what the server shares" {

@@ -37,6 +37,9 @@ pub const PageOptions = struct {
         /// at so many milliseconds since 1970.
         virtual: i64,
     } = .real,
+    /// Whether scripts get random numbers of the computer. Without them `crypto` has none, and
+    /// `Math.random` gives the same ones in every run.
+    is_random: bool = true,
     /// For a thread that has more to do than this page and calls `step`.
     wake: ?traffic_mod.Wake = null,
     /// How the page gets the word of a client of DevTools while a script waits for a file that the
@@ -132,6 +135,7 @@ pub const Page = struct {
             .limits = options.limits,
             .clock = if (options.time == .real) engine_mod.realClock(&host.io) else null,
             .initial_epoch_ms = if (options.time == .virtual) options.time.virtual else 0,
+            .entropy = if (options.is_random) engine_mod.realEntropy(&host.io) else null,
             .loader = .{ .ctx = self, .load = page_files.load },
             .fetcher = .{ .ctx = self, .start = fetches.start, .cancel = fetches.cancel },
             .interceptor = .{ .ctx = self, .decide = intercept.decide, .release = intercept.release, .body = intercept.body },

@@ -28,6 +28,12 @@ pub const ResponseHeaders = struct {
     all: []const FetchHeader = &.{},
 };
 
+/// Mixed content: whether a document that came over a safe connection asks for what anybody on the way
+/// could read and change.
+pub fn isMixed(document: *const storage_mod.Origin, target: *const storage_mod.Origin) bool {
+    return !document.is_opaque and std.mem.eql(u8, document.scheme, "https") and !target.isPotentiallyTrustworthy();
+}
+
 pub fn checkResolvedIpv4(mode: SsrfMode, octets: [4]u8) SecurityError!void {
     switch (mode) {
         .disabled => return,

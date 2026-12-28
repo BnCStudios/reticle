@@ -35,7 +35,6 @@
 //! - headers.zig: what the requests of a page say: Referer, Accept, cookies
 //! - local_files.zig: `file:` addresses, and which of them a page may read
 //! - content.zig: what kind of document an answer is, as HTML
-//! - charset.zig: bytes to UTF-8
 //! - address.zig: `addressOf`
 
 pub const Host = @import("host.zig").Host;
@@ -55,7 +54,6 @@ pub const ClientWait = page.ClientWait;
 pub const Wake = @import("traffic.zig").Wake;
 
 test {
-    _ = @import("charset.zig");
     _ = @import("content.zig");
     _ = @import("headers.zig");
     _ = @import("intercept.zig");

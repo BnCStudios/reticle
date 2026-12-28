@@ -3,12 +3,15 @@
 //! The host only moves bytes, so a host that forgets a rule cannot break one.
 //!
 //! A registered route (`BrowserEngine.addFetchRoute`) goes before the host.
+//!
+//! `XMLHttpRequest` goes the same way: `Waiter.request`.
 
 const std = @import("std");
 const js_mod = @import("js");
 const net_mod = @import("net");
 const storage_mod = @import("storage");
 const devtools_mod = @import("../devtools.zig");
+const data_url = @import("../engine/data_url.zig");
 const security_mod = @import("../security.zig");
 const abort_mod = @import("abort.zig");
 const body_mod = @import("body.zig");
@@ -39,6 +42,8 @@ pub const Request = struct {
     network_id: u64 = 0,
     place: devtools_mod.Place = .{},
     is_preflight: bool = false,
+    /// Whether an `XMLHttpRequest` asks.
+    is_xhr: bool = false,
     /// Absolute, `http` or `https`, without a fragment.
     url: []const u8,
     method: []const u8,
@@ -92,6 +97,14 @@ const OwnedAnswer = struct {
         return .{ .status = answer.status, .status_text = text, .is_moved = answer.is_moved, .headers = try copyHeaders(allocator, answer.headers), .body = body };
     }
 
+    fn ofRoute(allocator: Allocator, route: *const state_mod.FetchRoute) !OwnedAnswer {
+        const headers = try allocator.alloc(FetchHeader, route.headers.len + route.set_cookies.len);
+        defer allocator.free(headers);
+        for (route.headers, headers[0..route.headers.len]) |from, *to| to.* = .{ .name = from.name, .value = from.value };
+        for (route.set_cookies, headers[route.headers.len..]) |line, *to| to.* = .{ .name = "set-cookie", .value = line };
+        return copy(allocator, .{ .status = route.status, .status_text = route.status_text, .headers = headers, .body = route.body });
+    }
+
     fn deinit(self: *OwnedAnswer, allocator: Allocator) void {
         allocator.free(self.status_text);
         allocator.free(self.body);
@@ -121,13 +134,45 @@ const OwnedAnswer = struct {
     }
 };
 
+/// Who gets to know how a fetch ended.
+pub const Waiter = union(enum) {
+    promise: *JsPromise,
+    /// An `XMLHttpRequest`, which hears of it through `FetchHost.end_request`.
+    request: *JsObject,
+
+    fn kind(self: Waiter) []const u8 {
+        return if (self == .promise) "Fetch" else "XHR";
+    }
+};
+
+/// What the page may know of an answer. It holds until the call that got it returns.
+pub const Shown = struct {
+    kind: enum { basic, cors, @"opaque", opaqueredirect },
+    url: []const u8 = "",
+    status: u16 = 0,
+    status_text: []const u8 = "",
+    headers: []const OwnedHeader = &.{},
+    body: []const u8 = "",
+};
+
+pub const End = union(enum) { failed, timed_out, answer: Shown };
+
 /// A fetch that is not over.
 pub const Open = struct {
     id: u64,
     /// For the events of the DevTools protocol.
     request_id: u64,
-    promise: *JsPromise,
+    /// Whether these have it from here. What `load_now` brings tells of itself.
+    is_told: bool = true,
+    waiter: Waiter,
     signal: ?*JsObject,
+    /// Whether nothing else of the page happens before the answer.
+    is_blocking: bool = false,
+    needs_preflight: bool = false,
+    /// When it fails for want of an answer.
+    end_ms: u64 = std.math.maxInt(u64),
+    /// When the answer that is here counts as come.
+    due_ms: u64 = 0,
     url: []u8,
     method: []u8,
     headers: std.ArrayList(OwnedHeader),
@@ -159,6 +204,11 @@ pub const Open = struct {
         if (self.answer == .here) self.answer.here.deinit(allocator);
         self.* = undefined;
     }
+
+    /// When it goes on, or never.
+    fn nextMs(self: *const Open) u64 {
+        return if (self.answer == .missing) self.end_ms else @min(self.end_ms, self.due_ms);
+    }
 };
 
 pub const List = std.ArrayList(Open);
@@ -186,8 +236,13 @@ fn freeHeaders(allocator: Allocator, headers: []OwnedHeader) void {
 
 pub const Wanted = struct {
     request_id: u64,
-    promise: *JsPromise,
-    signal: ?*JsObject,
+    is_told: bool = true,
+    waiter: Waiter,
+    signal: ?*JsObject = null,
+    needs_preflight: bool = false,
+    /// Whether the policies of the page do not allow it.
+    is_refused: bool = false,
+    end_ms: u64 = std.math.maxInt(u64),
     url: []const u8,
     method: []const u8,
     /// Of the page's `Request`, with names in lower case.
@@ -195,13 +250,20 @@ pub const Wanted = struct {
     body: []const u8,
     mode: state_mod.FetchMode,
     credentials: state_mod.CredentialsMode,
-    redirect: RedirectMode,
+    redirect: RedirectMode = .follow,
 };
 
-/// Starts a fetch that the policies of the page allow.
+/// Starts a fetch. One that fails right away ends in the next tick too.
 pub fn begin(host: *FetchHost, wanted: Wanted) !void {
-    const alloc = host.allocator;
     const list = &host.fetch_state.open;
+    // Counts as open while the host is asked, so that nothing after this can fail.
+    try list.ensureUnusedCapacity(host.allocator, 1);
+    list.appendAssumeCapacity(try start(host, wanted, false));
+    host.fetch_state.ofPage().open_count += 1;
+}
+
+fn start(host: *FetchHost, wanted: Wanted, is_blocking: bool) !Open {
+    const alloc = host.allocator;
     const all = host.fetch_state.ofPage();
     var headers: std.ArrayList(FetchHeader) = .empty;
     defer headers.deinit(alloc);
@@ -215,7 +277,7 @@ pub fn begin(host: *FetchHost, wanted: Wanted) !void {
     // The host and `Response.url` do not get the fragment.
     const whole = wanted.url[0 .. std.mem.indexOfScalar(u8, wanted.url, '#') orelse wanted.url.len];
     const parsed = net_mod.url.Url.parse(whole) catch null;
-    const href = if (parsed) |u| u.formatHref(&url_buf) catch null else null;
+    const href = if (data_url.isDataUrl(whole)) whole else if (parsed) |u| u.formatHref(&url_buf) catch null else null;
     const url = try alloc.dupe(u8, href orelse "");
     errdefer alloc.free(url);
     const method = try alloc.dupe(u8, wanted.method);
@@ -228,8 +290,12 @@ pub fn begin(host: *FetchHost, wanted: Wanted) !void {
     var open: Open = .{
         .id = all.next_open_id,
         .request_id = wanted.request_id,
-        .promise = wanted.promise,
+        .is_told = wanted.is_told,
+        .waiter = wanted.waiter,
         .signal = wanted.signal,
+        .is_blocking = is_blocking,
+        .needs_preflight = wanted.needs_preflight,
+        .end_ms = wanted.end_ms,
         .url = url,
         .method = method,
         .headers = .fromOwnedSlice(own_headers),
@@ -239,23 +305,47 @@ pub fn begin(host: *FetchHost, wanted: Wanted) !void {
         .redirect = wanted.redirect,
     };
     all.next_open_id += 1;
-    const is_possible = href != null and all.open_count < max_open and isMethod(method) and
+    const is_possible = !wanted.is_refused and href != null and all.open_count < max_open and isMethod(method) and
         (wanted.mode != .no_cors or policy.isSimpleMethod(method));
-    // Counts as open while the host is asked, so that nothing after this can fail.
-    try list.ensureUnusedCapacity(alloc, 1);
     if (!is_possible or !try ask(host, &open, false)) open.answer = .{ .failed = unknown_reason };
-    list.appendAssumeCapacity(open);
-    all.open_count += 1;
+    return open;
+}
+
+/// What the page gets for a request of `XMLHttpRequest` that it waits for, during which nothing else
+/// happens. The caller frees `open` after it has used the end.
+pub fn runNow(host: *FetchHost, wanted: Wanted, open: *Open, shown: *std.ArrayList(OwnedHeader)) !End {
+    open.* = try start(host, wanted, true);
+    errdefer open.deinit(host.allocator);
+    while (open.answer == .here) {
+        if (open.due_ms > open.end_ms) return .timed_out;
+        try tellPreflight(host, open);
+        switch (goOn(host, open, shown) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => break,
+        }) {
+            .asked => continue,
+            .failed => break,
+            .answer => |answer| {
+                try note(host, open);
+                return .{ .answer = answer };
+            },
+        }
+    }
+    try noteFailure(host, open, if (open.answer == .failed) open.answer.failed else unknown_reason);
+    return .failed;
 }
 
 /// Sends the preflight that the request needs, or the request itself. Returns whether the host took it.
 fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
     const alloc = host.allocator;
-    const fetcher = host.fetcher.* orelse return false;
+    if (data_url.isDataUrl(open.url)) {
+        const content = if (open.redirects > 0) null else try data_url.decode(alloc, open.url);
+        return answerWith(open, alloc, content orelse return false);
+    }
     var target = Origin.fromUrl(alloc, open.url) catch |err| return if (err == error.OutOfMemory) err else false;
     defer target.deinit(alloc);
     const is_own = isOwn(host, open, &target);
-    if (!is_own and open.mode == .same_origin) return false;
+    if (!is_own and open.mode == .same_origin or security_mod.isMixed(host.current_origin, &target)) return false;
 
     var arena_state: std.heap.ArenaAllocator = .init(alloc);
     defer arena_state.deinit();
@@ -265,8 +355,17 @@ fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
 
     const pairs = try arena.alloc(policy.HeaderPair, open.headers.items.len);
     for (open.headers.items, pairs) |h, *pair| pair.* = .{ .name = h.name, .value = h.value };
-    const needs_preflight = !is_preflighted and !is_own and open.mode == .cors and policy.needsPreflight(corsRequest(host, open, &target, pairs));
+    const needs_preflight = !is_preflighted and !is_own and open.mode == .cors and
+        (open.needs_preflight or policy.needsPreflight(corsRequest(host, open, &target, pairs)));
     open.stage = if (needs_preflight) .{ .preflight = host.devtools.nextRequestId() } else .actual;
+    if (open.waiter == .request) if (host.fetch_state.findRoute(open.url, if (needs_preflight) "OPTIONS" else open.method)) |route| {
+        open.answer = .{ .here = try .ofRoute(alloc, route) };
+        open.due_ms = host.timers.nowMs() +| route.delay_ms;
+        if (needs_preflight) try notePreflight(host, open, &.{});
+        return true;
+    };
+    if (open.is_blocking) return askNow(host, open);
+    const fetcher = host.fetcher.* orelse return false;
     if (needs_preflight) {
         try headers.append(arena, .{ .name = "accept", .value = "*/*" });
         try headers.append(arena, .{ .name = "access-control-request-method", .value = open.method });
@@ -291,25 +390,46 @@ fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
         }
     }
     open.answer = .missing;
-    if (needs_preflight) try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{
-        .id = open.stage.preflight,
-        .place = host.place.*,
-        .document_url = host.current_url.*,
-        .url = open.url,
-        .method = "OPTIONS",
-        .kind = "Preflight",
-        .headers = headers.items,
-    });
+    if (needs_preflight) try notePreflight(host, open, headers.items);
     fetcher.start(fetcher.ctx, .{
         .id = open.id,
         .network_id = if (needs_preflight) open.stage.preflight else open.request_id,
         .place = host.place.*,
         .is_preflight = needs_preflight,
+        .is_xhr = open.waiter == .request,
         .url = open.url,
         .method = if (needs_preflight) "OPTIONS" else open.method,
         .headers = headers.items,
         .body = if (needs_preflight) "" else open.body,
     }) catch |err| return if (err == error.OutOfMemory) err else false;
+    return true;
+}
+
+/// What a `data:` address has in it.
+fn answerWith(open: *Open, allocator: Allocator, content: data_url.Content) !bool {
+    defer allocator.free(content.body);
+    const own_type = try std.mem.concat(allocator, u8, &.{ "text/plain", content.parameters });
+    defer allocator.free(own_type);
+    const headers = [_]FetchHeader{.{ .name = "content-type", .value = if (content.parameters.len > 0) own_type else content.media_type }};
+    open.answer = .{ .here = try .copy(allocator, .{ .status = 200, .status_text = "OK", .headers = &headers, .body = if (std.mem.eql(u8, open.method, "HEAD")) "" else content.body }) };
+    return true;
+}
+
+/// Gets the answer for a page that waits. The host gives those only to requests that say no more than
+/// where they go.
+fn askNow(host: *FetchHost, open: *Open) !bool {
+    const load = host.load_now orelse return false;
+    if (open.stage == .preflight or open.headers.items.len > 0 or open.body.len > 0 or !std.mem.eql(u8, open.method, "GET")) return false;
+    var response = try load(host.load_ctx, open.url, open.credentials == .include) orelse return false;
+    defer response.deinit(host.allocator);
+    var answer: Answer = .{ .status = response.status, .status_text = "", .body = response.body };
+    if (std.enums.fromInt(std.http.Status, response.status)) |known| answer.status_text = known.phrase() orelse "";
+    const headers = try host.allocator.alloc(FetchHeader, response.headers.len);
+    defer host.allocator.free(headers);
+    for (response.headers, headers) |from, *to| to.* = .{ .name = from.name, .value = from.value };
+    answer.headers = headers;
+    open.answer = .{ .here = try .copy(host.allocator, answer) };
+    std.mem.swap([]u8, &open.url, &response.url);
     return true;
 }
 
@@ -374,27 +494,36 @@ pub fn failWith(state: *state_mod.FetchState, id: u64, text: []const u8) void {
     };
 }
 
-/// Whether a fetch can go on.
-pub fn isDue(state: *const state_mod.FetchState) bool {
-    for (state.open.items) |*open| if (open.answer != .missing) return true;
-    return false;
+/// When the first fetch goes on by itself or with the answer that it has, or never.
+pub fn nextMs(state: *const state_mod.FetchState) u64 {
+    var next: u64 = std.math.maxInt(u64);
+    for (state.open.items) |*open| next = @min(next, open.nextMs());
+    return next;
 }
 
-/// Goes on with the first fetch that has its answer. Returns whether there was one.
-pub fn processNext(host: *FetchHost) !bool {
+/// Goes on with the first fetch that can at `now_ms`. Returns whether there was one.
+pub fn processNext(host: *FetchHost, now_ms: u64) !bool {
     const list = &host.fetch_state.open;
     const i = for (list.items, 0..) |*open, i| {
-        if (open.answer != .missing) break i;
+        if (open.nextMs() <= now_ms) break i;
     } else return false;
     // Whatever runs because of it can start other fetches, which moves the list.
     var open = list.orderedRemove(i);
     host.fetch_state.ofPage().open_count -= 1;
     var is_over = true;
     defer if (is_over) open.deinit(host.allocator);
+    var shown: std.ArrayList(OwnedHeader) = .empty;
+    defer shown.deinit(host.allocator);
 
+    if (open.answer == .missing or open.end_ms < open.due_ms) {
+        cancelAtHost(host, &open);
+        try noteFailure(host, &open, unknown_reason);
+        try tell(host, &open, .timed_out);
+        return true;
+    }
     try tellPreflight(host, &open);
     const reason = if (open.answer == .failed) open.answer.failed else unknown_reason;
-    const next: Next = if (open.answer == .failed) .failed else goOn(host, &open) catch |err| switch (err) {
+    const next: Next = if (open.answer == .failed) .failed else goOn(host, &open, &shown) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => .failed,
     };
@@ -405,20 +534,46 @@ pub fn processNext(host: *FetchHost) !bool {
             list.appendAssumeCapacity(open);
             host.fetch_state.ofPage().open_count += 1;
         },
-        .failed => try fail(host, &open, reason),
-        .response => |response| {
-            try note(host, &open, response.status);
-            try host.js.inner.resolvePromise(open.promise, .{ .object = response.object });
+        .failed => {
+            try noteFailure(host, &open, reason);
+            try tell(host, &open, .failed);
+        },
+        .answer => |answer| {
+            try note(host, &open);
+            try tell(host, &open, .{ .answer = answer });
         },
     }
     return true;
 }
 
-const Next = union(enum) { asked, failed, response: struct { object: *JsObject, status: u16 } };
+fn tell(host: *FetchHost, open: *const Open, end: End) !void {
+    const vm = &host.js.inner;
+    switch (open.waiter) {
+        .request => |request| if (host.end_request) |end_request| try end_request(host.end_ctx, request, end),
+        .promise => |promise| {
+            const answer = if (end == .answer) end.answer else return vm.settlePromise(promise, false, try abort_mod.makeDomException(vm, "TypeError", "Failed to fetch"));
+            const body = body_mod.makeBody(vm, answer.body) catch |err| switch (err) {
+                // It is too large, or the page keeps too many others.
+                error.ArrayBufferLimitExceeded, error.StringLimitExceeded => return vm.settlePromise(promise, false, try abort_mod.makeDomException(vm, "TypeError", "Failed to fetch")),
+                else => return err,
+            };
+            const object = try response_mod.makeResponseObj(vm, host, answer.url, answer.status, answer.status_text, @tagName(answer.kind), body, answer.headers);
+            if (open.redirects > 0 and answer.kind != .@"opaque" and answer.kind != .opaqueredirect) try object.set(vm.heap.alloc(), "redirected", .{ .bool_val = true });
+            try vm.resolvePromise(promise, .{ .object = object });
+        },
+    }
+}
 
-fn goOn(host: *FetchHost, open: *Open) !Next {
+const Next = union(enum) { asked, failed, answer: Shown };
+
+/// `shown` keeps the headers of the answer.
+fn goOn(host: *FetchHost, open: *Open, shown: *std.ArrayList(OwnedHeader)) !Next {
     const alloc = host.allocator;
     const answer = &open.answer.here;
+    if (data_url.isDataUrl(open.url)) {
+        try shown.appendSlice(alloc, answer.headers);
+        return .{ .answer = .{ .kind = .basic, .url = open.url, .status = answer.status, .status_text = answer.status_text, .headers = shown.items, .body = answer.body } };
+    }
     var target = try Origin.fromUrl(alloc, open.url);
     defer target.deinit(alloc);
     const is_own = isOwn(host, open, &target);
@@ -444,14 +599,11 @@ fn goOn(host: *FetchHost, open: *Open) !Next {
     }
     if (answer.isRedirect()) switch (open.redirect) {
         .@"error" => return .failed,
-        .manual => return .{ .response = .{ .object = try makeResponse(host, open.url, 0, "", "opaqueredirect", "", &.{}), .status = answer.status } },
+        .manual => return .{ .answer = .{ .kind = .opaqueredirect, .url = open.url } },
         .follow => return if (try follow(host, open, is_own)) .asked else .failed,
     };
 
-    const is_hidden = !is_own and open.mode == .no_cors;
-    if (is_hidden) return .{ .response = .{ .object = try makeResponse(host, "", 0, "", "opaque", "", &.{}), .status = answer.status } };
-    var shown: std.ArrayList(OwnedHeader) = .empty;
-    defer shown.deinit(alloc);
+    if (!is_own and open.mode == .no_cors) return .{ .answer = .{ .kind = .@"opaque" } };
     const exposed = answer.header("access-control-expose-headers");
     for (answer.headers) |h| {
         const is_shown = if (is_own)
@@ -460,14 +612,7 @@ fn goOn(host: *FetchHost, open: *Open) !Next {
             policy.isExposedResponseHeader(h.name, exposed, open.credentials == .include);
         if (is_shown) try shown.append(alloc, h);
     }
-    const object = try makeResponse(host, open.url, answer.status, answer.status_text, if (is_own) "basic" else "cors", answer.body, shown.items);
-    if (open.redirects > 0) try object.set(host.js.inner.heap.alloc(), "redirected", .{ .bool_val = true });
-    return .{ .response = .{ .object = object, .status = answer.status } };
-}
-
-fn makeResponse(host: *FetchHost, url: []const u8, status: u16, status_text: []const u8, kind: []const u8, body: []const u8, headers: []const OwnedHeader) !*JsObject {
-    const vm = &host.js.inner;
-    return response_mod.makeResponseObj(vm, host, url, status, status_text, kind, try body_mod.makeBody(vm, body), headers);
+    return .{ .answer = .{ .kind = if (is_own) .basic else .cors, .url = open.url, .status = answer.status, .status_text = answer.status_text, .headers = shown.items, .body = answer.body } };
 }
 
 /// Asks for what the answer redirects to. Returns false when that is not allowed.
@@ -523,6 +668,18 @@ fn follow(host: *FetchHost, open: *Open, is_own: bool) !bool {
     return ask(host, open, false);
 }
 
+fn notePreflight(host: *FetchHost, open: *const Open, headers: []const FetchHeader) !void {
+    try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{
+        .id = open.stage.preflight,
+        .place = host.place.*,
+        .document_url = host.current_url.*,
+        .url = open.url,
+        .method = "OPTIONS",
+        .kind = "Preflight",
+        .headers = headers,
+    });
+}
+
 /// What clients of DevTools hear when a preflight has its answer.
 fn tellPreflight(host: *FetchHost, open: *const Open) !void {
     if (open.stage != .preflight) return;
@@ -550,7 +707,7 @@ fn noteRedirect(host: *FetchHost, open: *const Open, url: []const u8, method: []
         .document_url = host.current_url.*,
         .url = url,
         .method = method,
-        .kind = "Fetch",
+        .kind = open.waiter.kind(),
         .redirect = .{ .url = open.url, .status = answer.status, .status_text = answer.status_text, .headers = headers },
     });
 }
@@ -561,20 +718,49 @@ fn shownHeaders(allocator: Allocator, answer: *const OwnedAnswer) ![]devtools_mo
     return headers;
 }
 
-fn fail(host: *FetchHost, open: *const Open, reason: []const u8) !void {
-    try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, "Fetch", reason, std.mem.eql(u8, reason, "net::ERR_ABORTED"));
+fn noteFailure(host: *FetchHost, open: *const Open, reason: []const u8) !void {
+    if (open.is_told) try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, open.waiter.kind(), reason, std.mem.eql(u8, reason, "net::ERR_ABORTED"));
     try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, 0, .network_error);
-    const vm = &host.js.inner;
-    try vm.settlePromise(open.promise, false, try abort_mod.makeDomException(vm, "TypeError", "Failed to fetch"));
 }
 
-fn note(host: *FetchHost, open: *const Open, status: u16) !void {
+fn note(host: *FetchHost, open: *const Open) !void {
     const answer = &open.answer.here;
     const headers = try shownHeaders(host.allocator, answer);
     defer host.allocator.free(headers);
-    try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, open.request_id, open.url, status, answer.status_text, answer.header("content-type") orelse "", headers, "Fetch", host.place.*);
-    try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, host.timers.now_ms, open.request_id, answer.body.len);
-    try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, status, .ok);
+    if (open.is_told) {
+        try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, open.request_id, open.url, answer.status, answer.status_text, answer.header("content-type") orelse "", headers, open.waiter.kind(), host.place.*);
+        try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, host.timers.now_ms, open.request_id, answer.body.len);
+    }
+    try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, answer.status, .ok);
+}
+
+fn cancelAtHost(host: *FetchHost, open: *const Open) void {
+    if (open.answer != .missing) return;
+    if (host.fetcher.*) |fetcher| if (fetcher.cancel) |cancel| cancel(fetcher.ctx, open.id);
+}
+
+fn noteAborted(host: *FetchHost, open: *const Open) !void {
+    try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, open.waiter.kind(), "net::ERR_ABORTED", true);
+    try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, 0, .aborted);
+}
+
+fn openOf(host: *FetchHost, request: *const JsObject) ?usize {
+    for (host.fetch_state.open.items, 0..) |*open, i| if (open.waiter == .request and open.waiter.request == request) return i;
+    return null;
+}
+
+/// Ends what an `XMLHttpRequest` waits for, which hears nothing of it.
+pub fn drop(host: *FetchHost, request: *const JsObject) !void {
+    var open = host.fetch_state.open.orderedRemove(openOf(host, request) orelse return);
+    host.fetch_state.ofPage().open_count -= 1;
+    defer open.deinit(host.allocator);
+    cancelAtHost(host, &open);
+    try noteAborted(host, &open);
+}
+
+/// Changes when what an `XMLHttpRequest` waits for fails for want of an answer.
+pub fn setEnd(host: *FetchHost, request: *const JsObject, end_ms: u64) void {
+    if (openOf(host, request)) |i| host.fetch_state.open.items[i].end_ms = end_ms;
 }
 
 /// Ends the fetches that `signal` belongs to.
@@ -586,27 +772,24 @@ pub fn abort(host: *FetchHost, signal: *const JsObject, reason: js_mod.Value) !v
         var open = list.orderedRemove(i);
         host.fetch_state.ofPage().open_count -= 1;
         defer open.deinit(host.allocator);
-        if (open.answer == .missing) if (host.fetcher.*) |fetcher| if (fetcher.cancel) |cancel| cancel(fetcher.ctx, open.id);
-        try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, "Fetch", "net::ERR_ABORTED", true);
-        try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, 0, .aborted);
-        try host.js.inner.settlePromise(open.promise, false, reason);
+        cancelAtHost(host, &open);
+        try noteAborted(host, &open);
+        if (open.waiter == .promise) try host.js.inner.settlePromise(open.waiter.promise, false, reason);
     }
 }
 
 /// Ends all fetches of a window that is gone, without telling its script.
 pub fn cancelAll(host: *FetchHost) void {
-    if (host.fetcher.*) |fetcher| if (fetcher.cancel) |cancel| {
-        for (host.fetch_state.open.items) |*open| if (open.answer == .missing) cancel(fetcher.ctx, open.id);
-    };
+    for (host.fetch_state.open.items) |*open| cancelAtHost(host, open);
     host.fetch_state.clearOpen();
 }
 
-fn isMethod(text: []const u8) bool {
-    for ([_][]const u8{ "CONNECT", "TRACE", "TRACK" }) |forbidden| if (std.mem.eql(u8, text, forbidden)) return false;
+pub fn isMethod(text: []const u8) bool {
+    for ([_][]const u8{ "CONNECT", "TRACE", "TRACK" }) |forbidden| if (std.ascii.eqlIgnoreCase(text, forbidden)) return false;
     return isToken(text);
 }
 
-fn isToken(text: []const u8) bool {
+pub fn isToken(text: []const u8) bool {
     for (text) |c| if (!std.ascii.isAlphanumeric(c) and std.mem.indexOfScalar(u8, "!#$%&'*+-.^_`|~", c) == null) return false;
     return text.len > 0;
 }
@@ -618,7 +801,7 @@ fn isHeader(name: []const u8, value: []const u8) bool {
 }
 
 /// Headers that only the browser sets.
-fn isForbidden(name: []const u8) bool {
+pub fn isForbidden(name: []const u8) bool {
     const names = [_][]const u8{
         "accept-charset",                "accept-encoding",                        "access-control-request-headers",
         "access-control-request-method", "access-control-request-private-network", "connection",

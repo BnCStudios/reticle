@@ -26,6 +26,7 @@ const families = .{
     @import("frames.zig"),
     @import("css_namespace.zig"),
     @import("viewport_api.zig"),
+    @import("crypto.zig"),
     @import("performance.zig"),
     @import("hosted_apis.zig"),
     @import("interfaces.zig"),

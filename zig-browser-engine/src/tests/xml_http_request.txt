@@ -1,0 +1,120 @@
+> let x = new XMLHttpRequest(); [String(x), String(x.upload), x.upload === x.upload, x instanceof XMLHttpRequestEventTarget, x.upload instanceof EventTarget, XMLHttpRequest.length, P = null]
+["[object XMLHttpRequest]", "[object XMLHttpRequestUpload]", true, true, true, 0, null]
+> let x = new XMLHttpRequest(); [x.readyState, x.status, x.statusText, x.response, x.responseText, x.responseType, x.responseURL, x.responseXML, x.timeout, x.withCredentials, x.onload, x.getAllResponseHeaders(), x.getResponseHeader('a')]
+[0, 0, "", "", "", "", "", null, 0, false, null, "", null]
+> XMLHttpRequest()
+throws TypeError: Failed to construct 'XMLHttpRequest': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> new XMLHttpRequestUpload()
+throws TypeError: Failed to construct 'XMLHttpRequestUpload': Illegal constructor
+> new XMLHttpRequestEventTarget()
+throws TypeError: Failed to construct 'XMLHttpRequestEventTarget': Illegal constructor
+> new XMLHttpRequest().open()
+throws TypeError: Failed to execute 'open' on 'XMLHttpRequest': 2 arguments required, but only 0 present.
+> new XMLHttpRequest().open('GET')
+throws TypeError: Failed to execute 'open' on 'XMLHttpRequest': 2 arguments required, but only 1 present.
+> new XMLHttpRequest().open('G ET', 'x')
+throws DOMException 12 SyntaxError: Failed to execute 'open' on 'XMLHttpRequest': 'G ET' is not a valid HTTP method.
+> new XMLHttpRequest().open('', 'x')
+throws DOMException 12 SyntaxError: Failed to execute 'open' on 'XMLHttpRequest': '' is not a valid HTTP method.
+> new XMLHttpRequest().open('TrAcE', 'x')
+throws DOMException 18 SecurityError: Failed to execute 'open' on 'XMLHttpRequest': 'TrAcE' HTTP method is unsupported.
+> new XMLHttpRequest().open('CONNECT', 'x')
+throws DOMException 18 SecurityError: Failed to execute 'open' on 'XMLHttpRequest': 'CONNECT' HTTP method is unsupported.
+> new XMLHttpRequest().send()
+throws DOMException 11 InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.
+> new XMLHttpRequest().setRequestHeader('a', 'b')
+throws DOMException 11 InvalidStateError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.
+> new XMLHttpRequest().setRequestHeader('a')
+throws TypeError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': 2 arguments required, but only 1 present.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.setRequestHeader('a b', 'c')
+throws DOMException 12 SyntaxError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': 'a b' is not a valid HTTP header field name.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.setRequestHeader('', 'c')
+throws DOMException 12 SyntaxError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': '' is not a valid HTTP header field name.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.setRequestHeader('a', 'c\u0100')
+throws TypeError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': String contains non ISO-8859-1 code point.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.setRequestHeader('a\u0100', 'c')
+throws TypeError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': String contains non ISO-8859-1 code point.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); [x.setRequestHeader('Cookie', 'c'), x.setRequestHeader('a', ' b\t'), x.readyState]
+[undefined, undefined, 1]
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.send(); x.setRequestHeader('a', 'b')
+throws DOMException 11 InvalidStateError: Failed to execute 'setRequestHeader' on 'XMLHttpRequest': The object's state must be OPENED.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.send(); x.send()
+throws DOMException 11 InvalidStateError: Failed to execute 'send' on 'XMLHttpRequest': The object's state must be OPENED.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,'); x.send(); x.withCredentials = true
+throws DOMException 11 InvalidStateError: Failed to set the 'withCredentials' property on 'XMLHttpRequest': The value may only be set if the object's state is UNSENT or OPENED.
+> let x = new XMLHttpRequest(); x.withCredentials = true; x.open('GET', 'data:,'); x.withCredentials = 0; x.withCredentials
+false
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,', false); x.timeout = 1
+throws DOMException 15 InvalidAccessError: Failed to set the 'timeout' property on 'XMLHttpRequest': Timeouts cannot be set for synchronous requests made from a document.
+> let x = new XMLHttpRequest(); x.timeout = 1; x.open('GET', 'data:,', false)
+throws DOMException 15 InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests must not set a timeout.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,', false); x.responseType = 'json'
+throws DOMException 15 InvalidAccessError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be changed for synchronous requests made from a document.
+> let x = new XMLHttpRequest(); x.responseType = 'json'; x.open('GET', 'data:,', false)
+throws DOMException 15 InvalidAccessError: Failed to execute 'open' on 'XMLHttpRequest': Synchronous requests from a document must not set a response type.
+> let x = new XMLHttpRequest(); x.responseType = 'json'; x.responseText
+throws DOMException 11 InvalidStateError: Failed to read the 'responseText' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'text' (was 'json').
+> let x = new XMLHttpRequest(); x.responseType = 'arraybuffer'; x.responseXML
+throws DOMException 11 InvalidStateError: Failed to read the 'responseXML' property from 'XMLHttpRequest': The value is only accessible if the object's 'responseType' is '' or 'document' (was 'arraybuffer').
+> let x = new XMLHttpRequest(); x.responseType = 'document'; [x.response, x.responseXML]
+[null, null]
+> let x = new XMLHttpRequest(); [x.timeout = -1, x.timeout, x.timeout = 1.9, x.timeout, x.timeout = 'a', x.timeout]
+[-1, 4294967295, 1.9, 1, "a", 0]
+> let x = new XMLHttpRequest(), log = []; x.onreadystatechange = e => log.push(e.type + x.readyState + e.isTrusted + e.bubbles + e.cancelable + e.constructor.name); for (const t of ['loadstart', 'progress', 'load', 'loadend', 'error']) x.addEventListener(t, e => log.push(e.type + e.loaded + '/' + e.total + e.lengthComputable + e.constructor.name)); x.open('GET', 'data:text/plain,hello', false); x.send(); log.push(x.status + x.statusText + x.responseText + x.responseURL + JSON.stringify(x.getAllResponseHeaders())); log
+["readystatechange1truefalsefalseEvent", "readystatechange4truefalsefalseEvent", "load5/5trueProgressEvent", "loadend5/5trueProgressEvent", "200OKhellodata:text/plain,hello\"content-type: text/plain\\r\\n\""]
+> let x = new XMLHttpRequest(), log = []; x.onreadystatechange = () => log.push(x.readyState); x.onabort = () => log.push('abort'); x.onloadstart = () => log.push('loadstart'); x.onloadend = () => log.push('loadend'); x.upload.onloadstart = () => log.push('up'); x.upload.onabort = () => log.push('up abort'); x.upload.onloadend = () => log.push('up end'); x.open('POST', 'http://127.0.0.1:1/'); x.open('POST', 'http://127.0.0.1:1/'); x.send('a'); x.abort(); log.push(x.readyState, x.status, x.response); x.abort(); log
+[1, "loadstart", "up", 4, "up abort", "up end", "abort", "loadend", 0, 0, ""]
+> let x = new XMLHttpRequest(); x.open('GET', 'http://127.0.0.1:1/x', false); x.send()
+throws DOMException 19 NetworkError: Failed to execute 'send' on 'XMLHttpRequest': Failed to load 'http://127.0.0.1:1/x'.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/plain,hello', false); x.send(); let r = [x.readyState, x.getResponseHeader('CONTENT-TYPE'), x.getResponseHeader('b')]; x.abort(); r.concat(x.readyState, x.status, x.responseText)
+[4, "text/plain", null, 0, 0, ""]
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/plain,hello', false); x.send(); x.overrideMimeType('a/b')
+throws DOMException 11 InvalidStateError: Failed to execute 'overrideMimeType' on 'XMLHttpRequest': MimeType cannot be overridden when the state is LOADING or DONE.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/plain,hello', false); x.send(); x.responseType = ''
+throws DOMException 11 InvalidStateError: Failed to set the 'responseType' property on 'XMLHttpRequest': The response type cannot be set if the object's state is LOADING or DONE.
+> new XMLHttpRequest().overrideMimeType()
+throws TypeError: Failed to execute 'overrideMimeType' on 'XMLHttpRequest': 1 argument required, but only 0 present.
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/plain;charset=windows-1252,%E4%80%C3%A4', false); x.send(); let y = new XMLHttpRequest(); y.open('GET', 'data:text/plain;charset=windows-1252,%E4%80%C3%A4', false); y.overrideMimeType('text/plain; charset=utf-8'); y.send(); [x.responseText, y.responseText]
+["ä€Ã¤", "�ä"]
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/plain,%FF%FEa%00%E4%00', false); x.send(); let y = new XMLHttpRequest(); y.open('GET', 'data:text/plain;charset=latin1,%EF%BB%BFa%C3%A4', false); y.send(); [x.responseText, y.responseText]
+["aä", "aä"]
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/html,<p>1', false); x.send(); [x.responseXML, x.responseText]
+[null, "<p>1"]
+> let x = new XMLHttpRequest(), log = []; let f = () => log.push('f'); x.addEventListener('readystatechange', () => log.push('a')); x.onreadystatechange = f; x.addEventListener('readystatechange', f); x.onreadystatechange = () => log.push('g'); x.open('GET', 'data:,'); x.onreadystatechange = null; x.open('GET', 'data:,'); x.open('POST', 'data:,', false); log
+["a", "g", "f"]
+> let x = new XMLHttpRequest(); x.onload = 5; let a = x.onload; x.onload = {}; [a, typeof x.onload, (x.onload = null, x.onload)]
+[null, "object", null]
+> let x = new XMLHttpRequest(), log = []; x.onreadystatechange = function (e) { log.push(this === x, e.target === x, e.currentTarget === x, e.eventPhase, e.composedPath().length) }; x.open('GET', 'data:,'); log
+[true, true, true, 2, 1]
+> XMLHttpRequest.prototype.readyState
+throws TypeError: Illegal invocation
+> XMLHttpRequest.prototype.send.call({})
+throws TypeError: Illegal invocation
+> Object.getOwnPropertyDescriptor(XMLHttpRequestEventTarget.prototype, 'onload').get.call({})
+throws TypeError: Illegal invocation
+> [XMLHttpRequest.UNSENT, XMLHttpRequest.DONE, XMLHttpRequest.prototype.LOADING, new XMLHttpRequest().HEADERS_RECEIVED, XMLHttpRequest.prototype.open.length, XMLHttpRequest.prototype.send.length, XMLHttpRequest.prototype.overrideMimeType.length]
+[0, 4, 3, 2, 2, 0, 1]
+> [Object.keys(XMLHttpRequest.prototype).filter(k => !/^set[AP]/.test(k)).sort().join(), Object.keys(XMLHttpRequestEventTarget.prototype).sort().join(), Object.keys(XMLHttpRequestUpload.prototype).join(), Object.keys(XMLHttpRequest).join()]
+["DONE,HEADERS_RECEIVED,LOADING,OPENED,UNSENT,abort,getAllResponseHeaders,getResponseHeader,onreadystatechange,open,overrideMimeType,readyState,response,responseText,responseType,responseURL,responseXML,send,setRequestHeader,status,statusText,timeout,upload,withCredentials", "onabort,onerror,onload,onloadend,onloadstart,onprogress,ontimeout", "", "UNSENT,OPENED,HEADERS_RECEIVED,LOADING,DONE"]
+> new XMLHttpRequest().open('GET', 'http://[')
+throws DOMException 12 SyntaxError: Failed to execute 'open' on 'XMLHttpRequest': Invalid URL
+> let x = new XMLHttpRequest(); x.responseType = 'json'; [x.responseType, x.response, x.responseType = 'xml', x.responseType, x.responseType = 'moz-blob', x.responseType]
+["json", null, "xml", "json", "moz-blob", "json"]
+> let x = new XMLHttpRequest(); x.responseType = 'json'; x.open('GET', 'data:,'); x.responseType
+"json"
+> let x = new XMLHttpRequest(); x.open('GET', 'data:;charset=x-none,%E4', false); x.send(); [x.responseText, x.getAllResponseHeaders(), x.getResponseHeader('')]
+["�", "content-type: text/plain;charset=x-none\r\n", null]
+> let x = new XMLHttpRequest(); x.open('get', 'data:,a', false); x.send('b'); let r = x.responseText; x.open('POST', 'data:,a', false); try { x.send('b') } catch (e) { r += e.name } [r, x.readyState, x.status, x.responseURL]
+["a", 4, 200, "data:,a"]
+> let x = new XMLHttpRequest(); x.open('GET', 'data:,a#b', false); x.send(null); [x.responseURL, x.response, x.responseText]
+["data:,a", "a", "a"]
+> let x = new XMLHttpRequest(); x.open('GET', 'data:text/plain,a', undefined); x.send(); x.responseText
+"a"
+> let x = new XMLHttpRequest(), log = []; x.onreadystatechange = () => { log.push(x.readyState); if (x.readyState === 4) x.onreadystatechange = null, x.open('GET', 'data:,b') }; x.onload = () => log.push('load ' + x.readyState); x.onloadend = () => log.push('end'); x.open('GET', 'data:,a', false); x.send(); log.push(x.readyState); log
+[1, 4, 1]
+> let x = new XMLHttpRequest(); Object.assign(x, { onload: null, onerror: () => {} }); [x.onload, typeof x.onerror, Object.keys(x).join()]
+[null, "function", ""]
+> [XMLHttpRequest.prototype.__proto__ === XMLHttpRequestEventTarget.prototype, XMLHttpRequestUpload.__proto__ === XMLHttpRequestEventTarget, XMLHttpRequest.name]
+[true, true, "XMLHttpRequest"]
+> let x = new XMLHttpRequest(), out = []; for (const m of ["HEAD", "head", "PUT"]) { x.open(m, "data:text/plain,ab", false); x.send(); out.push(x.responseText, x.status, x.getAllResponseHeaders()) } out
+["", 200, "content-type: text/plain\r\n", "", 200, "content-type: text/plain\r\n", "ab", 200, "content-type: text/plain\r\n"]
