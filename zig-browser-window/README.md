@@ -4,8 +4,12 @@ Shows one `zig-browser-engine` session in a Windows desktop window. Window input
 commands go to that same session.
 
 ```
-zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
+zig-browser-window ADDRESS [MAX_SECONDS]
 ```
+
+An address is what a person types: `https://example.org/`, `example.org`, or the path of a file.
+[`zig-browser-host`](../zig-browser-host/src/root.zig) loads the page and everything that it asks for,
+and says there which servers and files it may reach.
 
 - Burin's Win32 host paints the engine's software-rendered frame with GDI. This is not a GPU present.
 - The page has one CSS pixel per physical client pixel at every display scale. It does not get
@@ -19,11 +23,11 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
 - A press acts only on the page it was made on, moved on by nothing but the press itself: pointer
   moves with a button held, or the repeats of a key. If anything else changes the page while a button
   or key is held, its release and its repeats are refused until it is pressed again.
-- A page that the engine cannot lay out is reported and never ends the program. A new page like that
-  is not opened, and `navigation_error` says why. To find out, every page is loaded once in a separate
-  engine first, so its scripts run twice; nothing of the first run is kept. If the page on display
-  changes into one, `page_error` says why, the window turns white, and only Alt+Left and Alt+Right
-  work until the page changes again.
+- A page that the engine cannot lay out is reported and never ends the program. `page_error` says why,
+  the window turns white, and only Alt+Left and Alt+Right work until the page changes again.
+- The page on display goes on and takes input while the next document is on its way. That one shows up
+  later in a `timer` line, and so does `navigation_error` when it does not come. Alt+Left and Alt+Right
+  end the way there.
 - The `origin` of window input is `os-injected-input` when it carries the tag of this package's input
   process, and `untagged-window-input` otherwise. Another program can inject input without that tag,
   so neither label says that a person made it.
@@ -32,10 +36,9 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
   digit with Shift, is then `Unidentified`.
 - Ctrl+C, Ctrl+X and Ctrl+V in a page use the Windows clipboard, for text only. An agent has a
   clipboard of its own and cannot read what a person copied.
-- The server's `Content-Security-Policy` applies as far as the engine supports its directives.
-  `Set-Cookie` is ignored.
-- While a page loads, up to 256 inputs wait. Further ones are dropped with a `dropped` line.
-- Only `http://127.0.0.1` pages load. Images, external styles and external scripts are not fetched.
+- Cookies and stored data last as long as the program.
+- A document that needs a script or style sheet of a server waits for it, and up to 256 inputs wait as
+  well. Further ones are dropped with a `dropped` line.
 - Going back, forward and `location.reload()` show the stored copy of a page and do not ask the server.
 - A page is at most 4096 pixels wide and high. The rest of a larger window stays white.
 - Standard input is the agent's connection. The program ends when it ends, also right at the start, or

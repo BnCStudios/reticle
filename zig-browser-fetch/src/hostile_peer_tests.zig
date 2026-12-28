@@ -1,5 +1,5 @@
 const std = @import("std");
-const net = @import("net");
+const storage = @import("storage");
 const request = @import("request.zig");
 const redirect = @import("redirect.zig");
 const fetch = @import("client.zig").fetch;
@@ -117,8 +117,9 @@ test "live loopback: redirect loop detection, cross-origin credential stripping,
     );
 
     // 2. Cross-origin (different port) redirect strips Authorization and Cookie
-    var jar: net.cookies.CookieJar = .{};
-    _ = jar.storeSetCookie("127.0.0.1", "/", false, "sid=secret123; Path=/", 100);
+    var jar: storage.CookieJar = .init(std.testing.allocator, .{});
+    defer jar.deinit();
+    try std.testing.expectEqual(.stored, try jar.setCookie("http://127.0.0.1/", "sid=secret123; Path=/", 100, true));
     const u_cross = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/cross-redir", .{srv1.port});
     var r_cross = try fetch(std.testing.allocator, io, u_cross, .{
         .authorization = "Bearer top-secret",

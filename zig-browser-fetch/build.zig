@@ -6,7 +6,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const sluice = b.dependency("sluice", .{ .target = target, .optimize = optimize });
-    const used = join(b, package.modules(b, &.{"net"}, target, optimize), .{ .name = "sluice", .module = sluice.module("client") });
+    const used = join(b, package.modules(b, &.{ "net", "storage" }, target, optimize), .{ .name = "sluice", .module = sluice.module("client") });
     const module = b.addModule("fetch", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,

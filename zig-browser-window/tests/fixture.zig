@@ -9,9 +9,9 @@ const testing = std.testing;
 const Session = session_mod.Session;
 const Stamp = session_mod.gate.Stamp;
 
-pub const Fixture = struct {
-    pub const Host = Session.Host;
+const patience_ms = 30_000;
 
+pub const Fixture = struct {
     server: *server_mod.Server,
     session: Session,
 
@@ -20,17 +20,13 @@ pub const Fixture = struct {
     }
 
     pub fn serve(files: []const server_mod.File, path: []const u8) !Fixture {
-        return serveTo(.{}, files, path);
-    }
-
-    pub fn serveTo(host: Host, files: []const server_mod.File, path: []const u8) !Fixture {
         const server = try testing.allocator.create(server_mod.Server);
         errdefer testing.allocator.destroy(server);
         try server.start(testing.io, files);
         errdefer server.stop();
         var buffer: [64]u8 = undefined;
         const url = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}{s}", .{ server.port, path });
-        return .{ .server = server, .session = try .init(testing.allocator, testing.io, url, 480, 360, host) };
+        return .{ .server = server, .session = try .init(testing.allocator, testing.io, url, 480, 360, .{}) };
     }
 
     pub fn close(self: *Fixture) void {
@@ -67,6 +63,28 @@ pub const Fixture = struct {
         const seen = try self.session.stamp();
         try self.expect(null, seen, .{ .pointer_down = press_event });
         try self.expect(null, seen, .{ .pointer_up = press_event });
+    }
+
+    /// Waits until no other document is on its way.
+    pub fn arrive(self: *Fixture) !void {
+        const began = std.Io.Timestamp.now(testing.io, .awake);
+        while (self.session.isLeaving()) {
+            if (began.untilNow(testing.io, .awake).toMilliseconds() > patience_ms) return error.Timeout;
+            try std.Io.sleep(testing.io, .fromMilliseconds(1), .awake);
+            try self.session.tick();
+        }
+    }
+
+    /// Clicks on what leads to another document.
+    pub fn follow(self: *Fixture, id: []const u8) !void {
+        try self.click(id);
+        try self.arrive();
+    }
+
+    /// Lets the page do what is due after this time. Until then it does nothing by itself.
+    pub fn pass(self: *Fixture, ms: i64) !void {
+        try std.Io.sleep(testing.io, .fromMilliseconds(ms), .awake);
+        try self.session.tick();
     }
 
     pub fn tap(self: *Fixture, vk: u8, character: []const u8, modifiers: keys.Modifiers) !void {

@@ -44,7 +44,7 @@ test "a release does nothing on a page that changed under the button, whatever c
         const press = try fixture.press("b");
         try fixture.now(.{ .pointer_down = press });
         try fixture.expectConsole("Keep file pointerdown\nKeep file mousedown\n");
-        try fixture.session.tick(100);
+        try fixture.pass(100);
         for (events) |event| try fixture.now(event);
         fixture.session.engine.clearConsole();
         try fixture.expect("stale_frame", try fixture.session.stamp(), .{ .pointer_up = press });
@@ -73,7 +73,7 @@ test "Space does nothing on a page that changed while it was held, whatever came
         try fixture.now(.{ .key_down = space });
         try fixture.now(.{ .text = space.character });
         try fixture.expectConsole("Keep file keydown\n");
-        try fixture.session.tick(100);
+        try fixture.pass(100);
         for (events) |event| try fixture.now(event);
         fixture.session.engine.clearConsole();
         try fixture.expect("stale_frame", try fixture.session.stamp(), .{ .key_up = space });
@@ -91,7 +91,7 @@ test "a held key does not repeat onto a page that changed under it" {
         try fixture.tap(9, "", .{});
         try fixture.now(.{ .key_down = key });
         try fixture.now(.{ .key_down = key });
-        try fixture.session.tick(100);
+        try fixture.pass(100);
         fixture.session.engine.clearConsole();
         for (0..2) |_| {
             try fixture.expect("stale_frame", try fixture.session.stamp(), .{ .key_down = key });
@@ -110,7 +110,7 @@ test "repeats of a key whose press was refused are refused too" {
         try fixture.tap(9, "", .{});
         fixture.session.engine.clearConsole();
         const seen = try fixture.session.stamp();
-        try fixture.session.tick(100);
+        try fixture.pass(100);
         // Pressed for "Keep file", and still down when "Delete file" is on screen.
         try fixture.expect("stale_frame", seen, .{ .key_down = key });
         try fixture.expect("stale_frame", try fixture.session.stamp(), .{ .key_down = key });
@@ -182,7 +182,7 @@ test "a held button lets no move through from a frame that somebody else replace
     const seen = try fixture.session.stamp();
     try fixture.expect(null, seen, .{ .pointer_down = press });
     try fixture.expect(null, seen, nudge(press));
-    try fixture.session.tick(100);
+    try fixture.pass(100);
     try fixture.expect("stale_frame", seen, nudge(press));
 }
 
@@ -198,7 +198,7 @@ test "a page that changed under a button is not told that the button is down" {
     const press = try fixture.press("b");
     try fixture.now(.{ .pointer_down = press });
     try fixture.now(nudge(press));
-    try fixture.session.tick(100);
+    try fixture.pass(100);
     try fixture.now(nudge(press));
     try fixture.expectConsole("Keep 1\nDelete 0\n");
 }
@@ -214,6 +214,7 @@ test "a press does nothing on the page that it opened itself" {
         defer fixture.close();
         const press = try fixture.press("b");
         try fixture.now(.{ .pointer_down = press });
+        try fixture.arrive();
         try fixture.expectPath("/next#b");
         try fixture.now(nudge(press));
         try fixture.expect("stale_frame", try fixture.session.stamp(), .{ .pointer_up = press });
@@ -224,6 +225,7 @@ test "a press does nothing on the page that it opened itself" {
     try fixture.tap(9, "", .{});
     try fixture.focused("b");
     try fixture.now(.{ .key_down = space });
+    try fixture.arrive();
     try fixture.expectPath("/next#b");
     try fixture.focused("b");
     try fixture.expect("stale_frame", try fixture.session.stamp(), .{ .key_down = space });

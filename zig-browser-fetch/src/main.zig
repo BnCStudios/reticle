@@ -1,5 +1,6 @@
 const std = @import("std");
 const net = @import("net");
+const storage = @import("storage");
 const fetch = @import("fetch");
 
 pub fn main(init: std.process.Init) !void {
@@ -38,7 +39,8 @@ pub fn main(init: std.process.Init) !void {
         return;
     };
 
-    var jar = net.cookies.CookieJar.init();
+    var jar: storage.CookieJar = .init(gpa, .{});
+    defer jar.deinit();
     var resp = try fetch.fetch(gpa, io, target, .{
         .policy = net_policy,
         .max_response_bytes = max_bytes,

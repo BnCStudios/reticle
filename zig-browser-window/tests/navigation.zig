@@ -39,12 +39,12 @@ test "a redirect loop ends and stays ended" {
         .{ .target = "/y", .bytes = sendOn("/x") },
     }, "/");
     defer fixture.close();
-    try fixture.click("a");
+    try fixture.follow("a");
     try testing.expectEqual(error.TooManyRedirects, fixture.session.navigation_error orelse error.None);
-    try testing.expectEqual(1 + 8, fixture.server.count);
-    for (0..3) |_| try fixture.session.tick(10);
+    const asked = fixture.server.count;
+    for (0..3) |_| try fixture.pass(10);
     try testing.expectEqual(null, fixture.session.navigation_error);
-    try testing.expectEqual(1 + 8, fixture.server.count);
+    try testing.expectEqual(asked, fixture.server.count);
 }
 
 test "eight pages in a row load, and only the last one is in the history" {
@@ -60,7 +60,7 @@ test "eight pages in a row load, and only the last one is in the history" {
         .{ .target = "/8", .bytes = "end" },
     }, "/");
     defer fixture.close();
-    try fixture.click("a");
+    try fixture.follow("a");
     try testing.expectEqual(null, fixture.session.navigation_error);
     try fixture.expectPath("/8");
     try fixture.now(.{ .key_down = back });
@@ -78,11 +78,12 @@ test "going back to a page that now sends the user on follows it" {
         .{ .target = "/end", .bytes = "end" },
     }, "/");
     defer fixture.close();
-    try fixture.click("a");
+    try fixture.follow("a");
     try fixture.expectPath("/r");
-    try fixture.click("a");
+    try fixture.follow("a");
     try fixture.expectPath("/end");
     try fixture.tap(back.vk, "", back.modifiers);
+    try fixture.arrive();
     try testing.expectEqual(null, fixture.session.navigation_error);
     try fixture.expectPath("/end");
     try expectRequests(&fixture, &.{ "/", "/r", "/end", "/end" });
@@ -111,7 +112,7 @@ test "a link to a place on another page goes to that place" {
         .{ .target = "/p?x=1", .bytes = "<div style=\"height:2000px\">x</div><p id=\"low\">low</p><div style=\"height:900px\"></div><script>console.log(location.hash);</script>" },
     }, "/");
     defer fixture.close();
-    try fixture.click("a");
+    try fixture.follow("a");
     try fixture.expectPath("/p?x=1#low");
     try fixture.expectConsole("#low\n");
     try testing.expect(fixture.session.engine.state.scroll_y >= 2000);
@@ -126,40 +127,149 @@ test "a link cannot add lines to the request" {
     const href = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:", .{fixture.server.port});
     try doc.setAttribute(doc.getElementById("a").?, "href", href);
     const document = fixture.session.engine.documentId();
-    try fixture.click("a");
+    try fixture.follow("a");
     try testing.expectEqual(document, fixture.session.engine.documentId());
     try expectRequests(&fixture, &.{"/"});
     try fixture.expectConsole("navigation stopped: invalid URL\n");
-    for ([_][]const u8{ "/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:", "/a b", "/a#\x01" }) |target| {
-        const url = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}{s}", .{ fixture.server.port, target });
-        try testing.expectError(error.InvalidUrl, session_mod.Session.init(testing.allocator, testing.io, url, 480, 360, .{}));
-    }
+    const long = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:", .{fixture.server.port});
+    try testing.expectError(error.InvalidUrl, session_mod.Session.init(testing.allocator, testing.io, long, 480, 360, .{}));
     try expectRequests(&fixture, &.{"/"});
+    const spaced = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}/a b#\x01", .{fixture.server.port});
+    var session: session_mod.Session = try .init(testing.allocator, testing.io, spaced, 480, 360, .{});
+    defer session.deinit();
+    try testing.expectStringStartsWith(fixture.server.requests[1].raw(), "GET /a%20b HTTP/1.1\r\nHost: ");
 }
 
-test "redirects, other hosts and other types are not opened" {
+test "redirects, texts and pages of errors are shown, and what is no document is not" {
     var fixture: Fixture = try .serve(&.{
         .{ .target = "/", .bytes = link("/moved") },
         .{ .target = "/moved", .bytes = "", .status = "302 Found", .location = "/target" },
         .{ .target = "/target", .bytes = "target" },
         .{ .target = "/text", .bytes = "<p>text</p>", .content_type = "text/plain" },
+        .{ .target = "/gone", .bytes = "sorry", .status = "410 Gone" },
+        .{ .target = "/nothing", .bytes = "", .status = "204 No Content" },
+        .{ .target = "/pdf", .bytes = "%PDF", .content_type = "application/pdf" },
     }, "/");
     defer fixture.close();
-    const doc = fixture.session.engine.dom();
-    const document = fixture.session.engine.documentId();
-    for ([_]struct { []const u8, anyerror }{
-        .{ "/moved", error.TooManyRedirects },
-        .{ "/text", error.UnexpectedContentType },
-        .{ "http://127.0.0.1.invalid/", error.NotLoopback },
-        .{ "http://127.0.0.10/", error.NotLoopback },
+    for ([_]struct { []const u8, []const u8, anyerror![]const u8 }{
+        .{ "/nothing", "/", error.NoContent },
+        .{ "/pdf", "/", error.UnsupportedContentType },
+        .{ "/moved", "/target", "target" },
+        .{ "/text", "/text", "<p>text</p>" },
+        .{ "/gone", "/gone", "sorry" },
     }) |case| {
         errdefer std.debug.print("href: {s}\n", .{case[0]});
+        const doc = fixture.session.engine.dom();
+        const document = fixture.session.engine.documentId();
         try doc.setAttribute(doc.getElementById("a").?, "href", case[0]);
-        try fixture.click("a");
-        try testing.expectEqual(case[1], fixture.session.navigation_error orelse error.None);
-        try testing.expectEqual(document, fixture.session.engine.documentId());
+        try fixture.follow("a");
+        try fixture.expectPath(case[1]);
+        if (case[2]) |text| {
+            const page = fixture.session.engine.dom();
+            const shown = try page.getTextContent(testing.allocator, page.root);
+            defer testing.allocator.free(shown);
+            try testing.expect(std.mem.endsWith(u8, std.mem.trim(u8, shown, "\n"), text));
+            try fixture.tap(back.vk, "", back.modifiers);
+            try fixture.expectPath("/");
+        } else |err| {
+            try testing.expectEqual(err, fixture.session.navigation_error orelse error.None);
+            try testing.expectEqual(document, fixture.session.engine.documentId());
+        }
     }
-    try expectRequests(&fixture, &.{ "/", "/moved", "/text" });
+    try expectRequests(&fixture, &.{ "/", "/nothing", "/pdf", "/moved", "/target", "/text", "/gone" });
+}
+
+test "the page before goes on while the next one loads, and going back ends that" {
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = link("/one") },
+        .{ .target = "/one", .bytes = comptime button("o.textContent += 'x';") ++ link("/slow") },
+        .{ .target = "/slow", .bytes = "slow", .delay_ms = 400 },
+    }, "/");
+    defer fixture.close();
+    try fixture.follow("a");
+    const began = std.Io.Timestamp.now(testing.io, .awake);
+    try fixture.click("a");
+    try fixture.session.tick();
+    try fixture.click("b");
+    try fixture.expectText("o", "x");
+    try testing.expect(fixture.session.isLeaving());
+    try fixture.arrive();
+    try testing.expect(began.untilNow(testing.io, .awake).toMilliseconds() >= 400);
+    try fixture.expectPath("/slow");
+    try fixture.tap(back.vk, "", back.modifiers);
+    try fixture.expectPath("/one");
+
+    try fixture.click("a");
+    try fixture.session.tick();
+    try testing.expect(fixture.session.isLeaving());
+    try fixture.tap(back.vk, "", back.modifiers);
+    try testing.expect(!fixture.session.isLeaving());
+    try fixture.expectPath("/");
+    // There is nothing before this one, so it stays, and so does what it asks for.
+    try fixture.click("a");
+    try fixture.tap(back.vk, "", back.modifiers);
+    try testing.expect(fixture.session.isLeaving());
+}
+
+test "a page that a person leaves before it is loaded stays in the history" {
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = link("/images") },
+        .{ .target = "/images", .bytes = "<img src=/slow>" ++ comptime link("/next") },
+        .{ .target = "/slow", .bytes = "", .delay_ms = 300 },
+        .{ .target = "/next", .bytes = "next" },
+    }, "/");
+    defer fixture.close();
+    const session = &fixture.session;
+    for ([_]bool{ false, true }) |by_agent| {
+        errdefer std.debug.print("by the agent: {}\n", .{by_agent});
+        try fixture.follow("a");
+        try fixture.expectPath("/images");
+        try session.tick();
+        if (by_agent) {
+            const result = try fixture.act(try session.stamp(), session.engine.dom().getElementById("a").?);
+            try testing.expectEqual(null, result.refusal);
+            try fixture.arrive();
+        } else try fixture.follow("a");
+        try fixture.expectPath("/next");
+        try fixture.tap(back.vk, "", back.modifiers);
+        try fixture.expectPath("/images");
+        try fixture.tap(back.vk, "", back.modifiers);
+        try fixture.expectPath("/");
+    }
+}
+
+test "a page gets its files and keeps its cookies" {
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .headers = "Set-Cookie: a=1; HttpOnly\r\nSet-Cookie: b=2\r\n", .bytes = "<link rel=stylesheet href=/s.css><p id=o>no</p><script src=/s.js></script>" ++ comptime link("/next") },
+        .{ .target = "/s.css", .bytes = "p { height: 77px; margin: 0 }", .content_type = "text/css" },
+        .{ .target = "/s.js", .bytes = "document.getElementById('o').textContent = document.cookie", .content_type = "text/javascript" },
+        .{ .target = "/next", .bytes = "next" },
+    }, "/");
+    defer fixture.close();
+    try fixture.expectText("o", "b=2");
+    try testing.expectEqual(77, (try fixture.session.engine.elementRectById("o")).?.h);
+    try fixture.follow("a");
+    try fixture.expectPath("/next");
+    try expectRequests(&fixture, &.{ "/", "/s.css", "/s.js", "/next" });
+    try testing.expect(std.mem.indexOf(u8, fixture.server.requests[0].raw(), "Cookie:") == null);
+    for (fixture.server.requests[1..4]) |*request| try testing.expect(std.mem.indexOf(u8, request.raw(), "\r\nCookie: a=1; b=2\r\n") != null);
+}
+
+test "a page out of a file gets the files beside it" {
+    var dir = testing.tmpDir(.{});
+    defer dir.cleanup();
+    try dir.dir.writeFile(testing.io, .{ .sub_path = "page.html", .data = "<p id=o>no</p><script src=beside.js></script>" });
+    try dir.dir.writeFile(testing.io, .{ .sub_path = "beside.js", .data = "document.getElementById('o').textContent = 'ran'" });
+    const path = try dir.dir.realPathFileAlloc(testing.io, "page.html", testing.allocator);
+    defer testing.allocator.free(path);
+    const address = try session_mod.addressOf(testing.allocator, testing.io, path);
+    defer testing.allocator.free(address);
+    var session: session_mod.Session = try .init(testing.allocator, testing.io, address, 480, 360, .{});
+    defer session.deinit();
+    const doc = session.engine.dom();
+    const text = try doc.getTextContent(testing.allocator, doc.getElementById("o").?);
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings("ran", text);
 }
 
 test "a form is posted once with its type and body" {
@@ -168,7 +278,7 @@ test "a form is posted once with its type and body" {
         .{ .target = "/post", .bytes = "posted" },
     }, "/");
     defer fixture.close();
-    try fixture.click("b");
+    try fixture.follow("b");
     try fixture.expectPath("/post");
     try testing.expectEqual(2, fixture.server.count);
     const request = fixture.server.requests[1].raw();
@@ -190,10 +300,10 @@ test "the server's security policy holds for the first page, links, forms and hi
     defer fixture.close();
     try fixture.expectText("o", "no");
     try fixture.expectConsole("csp blocked inline script\n");
-    try fixture.click("b");
+    try fixture.follow("b");
     try fixture.expectPath("/post");
     try fixture.expectText("o", "no");
-    try fixture.click("a");
+    try fixture.follow("a");
     try fixture.expectPath("/");
     try fixture.expectText("o", "no");
     try fixture.tap(back.vk, "", back.modifiers);
@@ -202,21 +312,8 @@ test "the server's security policy holds for the first page, links, forms and hi
     // The policy goes with its page.
     const doc = fixture.session.engine.dom();
     try doc.setAttribute(doc.getElementById("a").?, "href", "/open");
-    try fixture.click("a");
+    try fixture.follow("a");
     try fixture.expectText("o", "yes");
-}
-
-test "a script that the policy blocks does not run in the trial load either" {
-    var fixture: Fixture = try .serve(&.{
-        .{ .target = "/", .bytes = link("/p") },
-        // Only a script that runs makes this page impossible to show.
-        .{ .target = "/p", .bytes = "<p id=\"o\">fine</p><script>document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>", .policies = &no_scripts },
-    }, "/");
-    defer fixture.close();
-    try fixture.click("a");
-    try testing.expectEqual(null, fixture.session.navigation_error);
-    try fixture.expectPath("/p");
-    try fixture.expectText("o", "fine");
 }
 
 test "every security policy of a page applies" {
@@ -234,7 +331,7 @@ test "every security policy of a page applies" {
         errdefer std.debug.print("href: {s}\n", .{case[0]});
         const doc = fixture.session.engine.dom();
         try doc.setAttribute(doc.getElementById("a").?, "href", case[0]);
-        try fixture.click("a");
+        try fixture.follow("a");
         try testing.expectEqual(null, fixture.session.navigation_error);
         try fixture.expectPath(case[0]);
         try fixture.expectText("o", case[1]);
@@ -261,48 +358,48 @@ test "the last navigation that a listener asks for is the one that happens" {
         .{ .target = "/post", .bytes = "posted" },
     }, "/");
     defer fixture.close();
-    try fixture.click("b");
+    try fixture.follow("b");
     try fixture.expectPath("/last");
     try expectRequests(&fixture, &.{ "/", "/last" });
 }
 
-test "a new page that cannot be shown is not opened" {
-    const items = try repeated("<li>x</li>", 5000);
-    defer testing.allocator.free(items);
+test "a new page that cannot be shown is reported, and the person can go back" {
+    // An ampersand takes five bytes when the page is serialized for layout.
+    const text = try repeated("&", 3_500_000);
+    defer testing.allocator.free(text);
     var fixture: Fixture = try .serve(&.{
-        .{ .target = "/", .bytes = style ++ "<input id=\"q\"><a id=\"a\" href=\"/list\">go</a>" },
-        .{ .target = "/list", .bytes = items },
-        .{ .target = "/built", .bytes = "<p id=\"o\"></p><script>localStorage.setItem('ran', '1'); document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>" },
+        .{ .target = "/", .bytes = style ++ "<a id=\"a\" href=\"/text\">go</a>" },
+        .{ .target = "/text", .bytes = text },
+        .{ .target = "/built", .bytes = "<p id=\"o\"></p><script>localStorage.setItem('ran', localStorage.getItem('ran') + 'x'); document.getElementById('o').innerHTML = ('<b>' + '&'.repeat(35000) + '</b>').repeat(100);</script>" },
         .{ .target = "/long", .bytes = "<p id=\"o\"></p><script>document.getElementById('o').textContent = '&'.repeat(3500000);</script>" },
     }, "/");
     defer fixture.close();
     const session = &fixture.session;
-    const doc = session.engine.dom();
-    try fixture.click("q");
-    try fixture.tap('A', "a", .{});
-    const document = session.engine.documentId();
     for ([_]struct { []const u8, anyerror }{
-        .{ "/list", error.TooManyChildren },
-        .{ "/built", error.TooManyChildren },
+        .{ "/text", error.InputTooLarge },
+        .{ "/built", error.SerializeLimitExceeded },
         .{ "/long", error.SerializeLimitExceeded },
     }) |case| {
         errdefer std.debug.print("href: {s}\n", .{case[0]});
+        const doc = session.engine.dom();
         try doc.setAttribute(doc.getElementById("a").?, "href", case[0]);
-        try fixture.click("a");
-        testing.allocator.free(try fixture.render());
-        try testing.expectEqual(document, session.engine.documentId());
-        try testing.expectEqual(case[1], session.navigation_error orelse error.None);
-        try testing.expectEqual(null, session.page_error);
+        try fixture.follow("a");
+        try fixture.expectPath(case[0]);
+        try testing.expectEqual(null, session.navigation_error);
+        const pixels = try fixture.render();
+        defer testing.allocator.free(pixels);
+        for (pixels) |pixel| try testing.expectEqual([4]u8{ 255, 255, 255, 255 }, pixel);
+        try testing.expectEqual(case[1], session.page_error orelse error.None);
+        try fixture.tap(back.vk, "", back.modifiers);
         try fixture.expectPath("/");
-        try testing.expectEqualStrings("a", doc.get(doc.getElementById("q").?).?.form_state.value.?);
+        try testing.expectEqual(null, session.page_error);
     }
-    // Nothing that its scripts did is kept.
-    try testing.expectEqual(null, try session.engine.getStorageItem(.local, "ran"));
+    try testing.expectEqualStrings("nullx", (try session.engine.getStorageItem(.local, "ran")).?);
 }
 
 test "a page that becomes impossible to show is reported, and the person can leave it" {
     const cases = [_]struct { []const u8, anyerror }{
-        .{ comptime button("o.innerHTML = '<b>x</b>'.repeat(20000);"), error.TooManyChildren },
+        .{ comptime button("o.innerHTML = ('<b>' + '&'.repeat(35000) + '</b>').repeat(100);"), error.SerializeLimitExceeded },
         .{ comptime button("o.textContent = '&'.repeat(3500000);"), error.SerializeLimitExceeded },
     };
     for (cases) |case| {
@@ -310,7 +407,7 @@ test "a page that becomes impossible to show is reported, and the person can lea
         var fixture: Fixture = try .serve(&.{ .{ .target = "/", .bytes = link("/big") }, .{ .target = "/big", .bytes = case[0] } }, "/");
         defer fixture.close();
         const session = &fixture.session;
-        try fixture.click("a");
+        try fixture.follow("a");
         const press = try fixture.press("b");
         try fixture.now(.{ .pointer_down = press });
         try fixture.now(.{ .pointer_up = press });
@@ -327,7 +424,7 @@ test "a page that becomes impossible to show is reported, and the person can lea
         try fixture.expect("page_not_displayable", seen, .{ .key_down = .{ .vk = ' ' } });
         try fixture.expect("not_pressed", seen, .{ .key_up = .{ .vk = ' ' } });
         try testing.expectEqualStrings("page_not_displayable", (try session.agent("{\"method\":\"observe\"}", true)).refusal.?);
-        try session.tick(10);
+        try fixture.pass(10);
         try session.resize(500, 300);
         try testing.expectEqual(case[1], session.page_error orelse error.None);
 
@@ -336,17 +433,18 @@ test "a page that becomes impossible to show is reported, and the person can lea
         try testing.expectEqual(null, session.page_error);
         try fixture.now(.{ .key_up = back });
         testing.allocator.free(try fixture.render());
-        try fixture.click("a");
+        try fixture.follow("a");
         try testing.expectEqual(null, session.navigation_error);
+        try fixture.expectPath("/big");
     }
 }
 
 test "a page that can be shown again works again" {
-    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = button("o.innerHTML = '<b>x</b>'.repeat(5000); setTimeout(function () { o.textContent = 'fine'; }, 50); console.log('click');") }}, "/");
+    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = button("o.textContent = '&'.repeat(3500000); setTimeout(function () { o.textContent = 'fine'; }, 50); console.log('click');") }}, "/");
     defer fixture.close();
     try fixture.click("b");
-    try testing.expectEqual(error.TooManyChildren, fixture.session.page_error orelse error.None);
-    try fixture.session.tick(50);
+    try testing.expectEqual(error.SerializeLimitExceeded, fixture.session.page_error orelse error.None);
+    try fixture.pass(50);
     try testing.expectEqual(null, fixture.session.page_error);
     try fixture.expectConsole("click\n");
     try fixture.click("b");
@@ -354,28 +452,14 @@ test "a page that can be shown again works again" {
 }
 
 test "a failed navigation from a timer is known" {
-    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = "x<script>setTimeout(function () { location.href = '/missing'; }, 10);</script>" }}, "/");
-    defer fixture.close();
-    try fixture.session.tick(10);
-    try testing.expectEqual(error.UnexpectedStatus, fixture.session.navigation_error orelse error.None);
-}
-
-test "the time a page takes to load is not the time of its timers" {
     var fixture: Fixture = try .serve(&.{
-        .{ .target = "/", .bytes = link("/slow") },
-        .{ .target = "/slow", .delay_ms = 400, .bytes = "slow<script>setTimeout(function () { console.log('fired'); }, 300);</script>" },
+        .{ .target = "/", .bytes = "x<script>setTimeout(function () { location.href = '/nothing'; }, 10);</script>" },
+        .{ .target = "/nothing", .bytes = "", .status = "204 No Content" },
     }, "/");
     defer fixture.close();
-    // What the program measures: loading is part of the time since the last tick.
-    const began = std.Io.Timestamp.now(testing.io, .awake);
-    try fixture.click("a");
-    const elapsed: u64 = @intCast(began.untilNow(testing.io, .awake).toMilliseconds());
-    try testing.expect(elapsed >= 400);
-    try fixture.session.tick(elapsed);
-    try fixture.expectConsole("");
-    try fixture.session.tick(299);
-    try fixture.session.tick(1);
-    try fixture.expectConsole("fired\n");
+    try fixture.pass(10);
+    try fixture.arrive();
+    try testing.expectEqual(error.NoContent, fixture.session.navigation_error orelse error.None);
 }
 
 test "a resize is announced and corrects the scroll position" {
@@ -419,12 +503,10 @@ test "page text that is not UTF-8 leaves the output valid" {
     try testing.expectStringEndsWith(line, "\u{e9}\u{fffd}\"");
 }
 
-const real: Fixture.Host = .{ .clock = session_mod.realClock(&testing.io) };
-
 test "a page has the real time, also after a slow page" {
     const page = "<script>console.log(Date.now());</script>";
     const before = realMs();
-    var fixture: Fixture = try .serveTo(real, &.{
+    var fixture: Fixture = try .serve(&.{
         .{ .target = "/", .bytes = page ++ comptime link("/slow") },
         .{ .target = "/slow", .delay_ms = 400, .bytes = page ++ "<script>setTimeout(function () { console.log('fired'); }, 300);</script>" },
     }, "/");
@@ -432,48 +514,46 @@ test "a page has the real time, also after a slow page" {
     try expectBetween(before, realMs(), try shownMs(&fixture));
 
     const clicked = realMs();
-    try fixture.click("a");
+    try fixture.follow("a");
     const loaded = realMs();
     try expectBetween(clicked + 400, loaded, try shownMs(&fixture));
     // The time it took to load is not the time of its timers.
-    try fixture.session.tick(10_000);
+    try fixture.session.tick();
     if (realMs() < loaded + 250) try testing.expect(fixture.session.engine.state.timers.activeCount() == 1);
-    try std.Io.sleep(testing.io, .fromMilliseconds(310), .awake);
     fixture.session.engine.clearConsole();
-    try fixture.session.tick(0);
+    try fixture.pass(310);
     try fixture.expectConsole("fired\n");
 }
 
 test "the clock of a page follows the clock of the computer" {
-    var fixture: Fixture = try .serveTo(real, &.{.{ .target = "/", .bytes = "x" }}, "/");
+    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = "x" }}, "/");
     defer fixture.close();
-    const engine = &fixture.session.engine;
+    const engine = fixture.session.engine;
     for ([_]i64{ -3_600_000, 3_600_000 }) |wrong_ms| {
         const before = realMs();
         engine.setEpochMs(before + wrong_ms);
-        try fixture.session.tick(0);
+        try fixture.session.tick();
         try expectBetween(before, realMs(), engine.epochMs());
     }
     // A little ahead is a rounding difference: it does not go back.
     const ahead = realMs() + 900;
     engine.setEpochMs(ahead);
-    try fixture.session.tick(0);
+    try fixture.session.tick();
     try testing.expect(engine.epochMs() >= ahead);
 }
 
-test "a page that stays does not count the time of a refused page twice" {
-    var fixture: Fixture = try .serveTo(real, &.{
+test "a page that stays does not count the time of one that did not come twice" {
+    var fixture: Fixture = try .serve(&.{
         .{ .target = "/", .bytes = link("/broken") },
-        .{ .target = "/broken", .delay_ms = 400, .bytes = "<p id=o></p><script>document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>" },
+        .{ .target = "/broken", .delay_ms = 400, .bytes = "", .status = "204 No Content" },
     }, "/");
     defer fixture.close();
-    try fixture.session.tick(0);
+    try fixture.session.tick();
     const before = realMs();
-    const began = std.Io.Timestamp.now(testing.io, .awake);
-    try fixture.click("a");
-    try testing.expectEqual(error.TooManyChildren, fixture.session.navigation_error orelse error.None);
+    try fixture.follow("a");
+    try testing.expectEqual(error.NoContent, fixture.session.navigation_error orelse error.None);
     try fixture.expectPath("/");
-    try fixture.session.tick(@intCast(began.untilNow(testing.io, .awake).toMilliseconds()));
+    try fixture.session.tick();
     try expectBetween(before + 400, realMs(), fixture.session.engine.epochMs());
 }
 

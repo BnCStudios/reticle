@@ -5,23 +5,21 @@
 //! window.
 const std = @import("std");
 const engine_mod = @import("engine");
-const fetch = @import("fetch");
+const host_mod = @import("host");
 pub const gate = @import("gate.zig");
 pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
 pub const InputOrigin = engine_mod.input.Origin;
 pub const InstalledFonts = engine_mod.InstalledFonts;
-pub const realClock = engine_mod.realClock;
+pub const addressOf = host_mod.addressOf;
 
 const Stamp = gate.Stamp;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
 /// The engine lays out no page wider or taller than this many pixels.
 pub const max_viewport = engine_mod.engine.max_viewport_dim;
-const max_page_bytes = 4 * 1024 * 1024;
-const fetch_timeout_ms = 5_000;
-/// Pages loaded for one action, when each sends the user on while it loads.
-const max_chained_loads = 8;
+/// How long one `tick` goes on while the page has more to do.
+const max_tick_ms = 8;
 /// What Chromium scrolls for one wheel notch at the Windows default setting.
 const pixels_per_notch = 100;
 
@@ -86,47 +84,73 @@ const Hold = union(enum) {
 pub const Session = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
-    engine: engine_mod.BrowserEngine,
+    network: *Network,
+    page: *host_mod.Page,
+    /// Of `page`.
+    engine: *engine_mod.BrowserEngine,
     buttons: std.EnumArray(keys.Button, Hold) = .initFill(.up),
     held_keys: [256]Hold = @splat(.up),
     /// The key press that the next typed character belongs to.
     typing: union(enum) { none, refused, key: u8 } = .none,
-    /// Why the last operation did not reach the page it asked for.
+    /// Why a page that was asked for did not come, since the last operation.
     navigation_error: ?anyerror = null,
     /// Why the current page cannot be shown, or what failed inside the engine
     /// during the last operation.
     page_error: ?anyerror = null,
     /// The last page that could not be shown, so that it is not tried again.
     broken: ?struct { stamp: Stamp, err: anyerror } = null,
-    /// Time spent on loading the current document, before it had any timers.
-    loading_ms: u64 = 0,
 
-    pub const Host = struct {
+    pub const Options = struct {
         time_zone: engine_mod.engine.TimeZone = .{},
         /// They must outlive the session.
         fonts: ?*engine_mod.FontLibrary = null,
-        /// Without one, time passes only as `tick` says.
-        clock: ?engine_mod.Clock = null,
+        network: host_mod.Options = .{},
     };
 
-    pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, host: Host) !Session {
-        var self: Session = .{ .gpa = gpa, .io = io, .engine = try .init(gpa, .{
-            .viewport_width = width,
-            .viewport_height = height,
-            .fonts = host.fonts,
-            .time_zone = host.time_zone,
-            .clock = host.clock,
-        }) };
-        errdefer self.engine.deinit();
-        try self.load(url, .GET, "", null);
-        try self.settle(0);
-        self.loading_ms = 0;
-        return self;
+    /// The page keeps their addresses.
+    const Network = struct { host: host_mod.Host, context: host_mod.Context };
+
+    /// Waits for the first document, but not for its images. Fails when there is none. `gpa` has to be
+    /// safe for several threads.
+    pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, options: Options) !Session {
+        const network = try gpa.create(Network);
+        errdefer gpa.destroy(network);
+        network.* = .{ .host = try .init(gpa, io, options.network), .context = .init(gpa) };
+        errdefer {
+            network.context.deinit();
+            network.host.deinit();
+        }
+        const page: *host_mod.Page = try .create(&network.host, &network.context, .{
+            .width = width,
+            .height = height,
+            .fonts = options.fonts,
+            .time_zone = options.time_zone,
+        });
+        errdefer page.destroy();
+        var self: Session = .{ .gpa = gpa, .io = io, .network = network, .page = page, .engine = &page.engine };
+        try page.start(url);
+        while (self.isLeaving()) {
+            try self.tick();
+            try std.Io.sleep(io, .fromMilliseconds(1), .awake);
+        }
+        // An address that leads to no request fails before the first tick.
+        if (page.navigation_error) |err| self.navigation_error = err;
+        if (self.engine.state.history_index != null) return self;
+        if (self.navigation_error) |err| return err;
+        return self.page_error orelse error.NoDocument;
     }
 
     pub fn deinit(self: *Session) void {
-        self.engine.deinit();
+        self.page.destroy();
+        self.network.context.deinit();
+        self.network.host.deinit();
+        self.gpa.destroy(self.network);
         self.* = undefined;
+    }
+
+    /// Whether another document is on its way.
+    pub fn isLeaving(self: *const Session) bool {
+        return self.page.loading != null or self.engine.state.unloaded != null;
     }
 
     pub fn stamp(self: *Session) !Stamp {
@@ -248,10 +272,11 @@ pub const Session = struct {
             },
             else => {},
         }
+        const before = self.page.beforeInput();
         // A page that cannot be shown gets no say in being left.
         const result = if (hidden != null) self.travel(step) else self.dispatch(event, repeat);
         result catch |err| try self.note(err);
-        try self.settle(now.document);
+        self.page.afterInput(before);
         self.follow(event, now, try self.finish());
         return null;
     }
@@ -383,11 +408,11 @@ pub const Session = struct {
     }
 
     fn travel(self: *Session, step: i32) !void {
-        if (step != 0) _ = try self.engine.go(step);
+        if (step != 0) _ = try self.page.go(step);
     }
 
     fn dispatch(self: *Session, event: keys.Event, repeat: bool) !void {
-        const engine = &self.engine;
+        const engine = self.engine;
         switch (event) {
             .move => |move| _ = try engine.dispatchMouseInput(.{
                 .kind = .moved,
@@ -461,7 +486,7 @@ pub const Session = struct {
         }
         switch (method) {
             .observe => {
-                const raw = engine_mod.agent.observeJson(&self.engine, self.gpa) catch |err| {
+                const raw = engine_mod.agent.observeJson(self.engine, self.gpa) catch |err| {
                     try self.note(err);
                     return .{ .operation = operation, .refusal = action_failed };
                 };
@@ -474,31 +499,37 @@ pub const Session = struct {
                     .invalid => |message| return .{ .operation = operation, .refusal = message },
                     .ok => |request| request,
                 };
-                const document = self.engine.documentId();
-                const result: AgentResult = if (engine_mod.agent.act(&self.engine, request)) |done| switch (done) {
+                const before = self.page.beforeInput();
+                const result: AgentResult = if (engine_mod.agent.act(self.engine, request)) |done| switch (done) {
                     .refused => |reason| return .{ .operation = operation, .refusal = @tagName(reason) },
                     .performed => |outcome| .{ .operation = operation, .outcome = outcome },
                 } else |err| blk: {
                     try self.note(err);
                     break :blk .{ .operation = operation, .refusal = action_failed };
                 };
-                try self.settle(document);
+                self.page.afterInput(before);
                 _ = try self.finish();
                 return result;
             },
         }
     }
 
-    /// Lets page timers run for the time that really passed. What was spent on
-    /// loading the current document is not its time.
-    pub fn tick(self: *Session, elapsed_ms: u64) !void {
+    /// Lets the page do what is due: timers, answers of servers, and the documents it goes on to. A script
+    /// that has to come from a server before the page goes on holds this up.
+    pub fn tick(self: *Session) !void {
         self.begin();
-        const document = self.engine.documentId();
-        // A clock tells the engine itself what has passed.
-        const own_ms = if (self.engine.state.options.clock == null) elapsed_ms -| self.loading_ms else 0;
-        self.loading_ms = 0;
-        if (self.engine.tickTimers(own_ms)) |_| {} else |err| try self.note(err);
-        try self.settle(document);
+        const began = std.Io.Timestamp.now(self.io, .awake);
+        while (true) {
+            const due_ms = self.page.step() catch |err| blk: {
+                if (err == error.Canceled) return err;
+                try self.note(err);
+                break :blk null;
+            };
+            if (due_ms == null or due_ms.? > 0 or began.untilNow(self.io, .awake).toMilliseconds() >= max_tick_ms) break;
+        }
+        // The page keeps it until the next navigation, but it is told once.
+        self.navigation_error = self.page.navigation_error;
+        self.page.navigation_error = null;
         _ = try self.finish();
     }
 
@@ -507,99 +538,8 @@ pub const Session = struct {
     pub fn resize(self: *Session, width: u32, height: u32) !void {
         if (width == 0 or height == 0) return error.InvalidViewport;
         self.begin();
-        const document = self.engine.documentId();
-        self.layOut(@min(width, max_viewport), @min(height, max_viewport)) catch |err| try self.note(err);
-        try self.settle(document);
+        self.engine.setViewport(@min(width, max_viewport), @min(height, max_viewport)) catch |err| try self.note(err);
         _ = try self.finish();
-    }
-
-    fn layOut(self: *Session, width: u32, height: u32) !void {
-        const st = self.engine.state;
-        st.options.viewport_width = width;
-        st.options.viewport_height = height;
-        st.layout_dirty = true;
-        const page = try self.engine.ensureLayout();
-        // The new layout may allow less scrolling than before.
-        if (page.tree.nodes.items.len > 0) {
-            st.scroll_x = page.tree.nodes.items[0].scroll_x;
-            st.scroll_y = page.tree.nodes.items[0].scroll_y;
-        }
-        try st.bridge.dispatchWindowEvent("resize", null);
-        try self.engine.flushPendingNavigation();
-    }
-
-    /// The engine loads no documents itself. It leaves behind the address or
-    /// form submission it could not load, and this fetches it. `before` is the
-    /// document displayed before the action.
-    fn settle(self: *Session, before: u64) !void {
-        for (0..max_chained_loads + 1) |loaded| {
-            var next = self.engine.takeUnloadedNavigation() orelse return;
-            defer next.deinit(self.gpa);
-            if (loaded == max_chained_loads) {
-                self.navigation_error = error.TooManyRedirects;
-                return;
-            }
-            const passing = self.engine.documentId() != before;
-            self.followOn(&next, passing) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                // The person stays on the page they had.
-                else => {
-                    self.navigation_error = err;
-                    return;
-                },
-            };
-        }
-    }
-
-    /// `passing` says that the page asking for this was itself only just
-    /// loaded. It leaves no history entry, as in Chrome.
-    fn followOn(self: *Session, next: *const engine_mod.SubmissionRecord, passing: bool) !void {
-        try self.load(next.url, if (next.method == .POST) .POST else .GET, next.body, next.content_type);
-        if (passing) try self.engine.dropPreviousHistoryEntry();
-    }
-
-    /// Only pages on 127.0.0.1 are loaded, and redirects are refused.
-    fn load(self: *Session, url: []const u8, method: fetch.Method, body: []const u8, content_type: ?[]const u8) !void {
-        const began = std.Io.Timestamp.now(self.io, .awake);
-        for (url) |byte| if (byte <= ' ' or byte == 0x7f) return error.InvalidUrl;
-        const target = try fetch.ParsedUrl.parse(url);
-        if (target.scheme != .http or !std.mem.eql(u8, target.host(), "127.0.0.1")) return error.NotLoopback;
-        var response = try fetch.fetch(self.gpa, self.io, url, .{
-            .method = method,
-            .body = body,
-            .content_type = content_type,
-            .max_redirects = 0,
-            .max_response_bytes = max_page_bytes,
-            .timeout_ms = fetch_timeout_ms,
-        });
-        defer response.deinit();
-        if (response.status != 200) return error.UnexpectedStatus;
-        if (!std.mem.eql(u8, response.content_type.mime(), "text/html")) return error.UnexpectedContentType;
-        const headers: engine_mod.ResponseHeaders = .{ .content_security_policy = response.content_security_policy };
-        try self.rehearse(url, response.body, headers);
-        try self.engine.navigateHtmlWithHeaders(url, response.body, headers);
-        self.loading_ms += @intCast(@max(0, began.untilNow(self.io, .awake).toMilliseconds()));
-    }
-
-    /// Loads and paints the page in an engine of its own first. Loading it
-    /// destroys the page before it, so afterwards it would be too late to find
-    /// out that it cannot be shown. Its scripts see a copy of the storage and
-    /// cookies, so they do nothing here that lasts.
-    fn rehearse(self: *Session, url: []const u8, html: []const u8, headers: engine_mod.ResponseHeaders) !void {
-        var options = self.engine.state.options;
-        options.initial_epoch_ms = self.engine.epochMs();
-        var trial: engine_mod.BrowserEngine = try .init(self.gpa, options);
-        defer trial.deinit();
-        const profile = try self.engine.exportProfileSnapshot(self.gpa);
-        defer self.gpa.free(profile);
-        try trial.importProfileSnapshot(profile);
-        try trial.navigateHtmlWithHeaders(url, html, headers);
-        if (trial.takeUnloadedNavigation()) |next| {
-            // It only sends the user on.
-            var gone = next;
-            return gone.deinit(self.gpa);
-        }
-        self.gpa.free(try trial.renderRgba(self.gpa));
     }
 };
 

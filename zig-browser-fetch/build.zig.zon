@@ -6,6 +6,7 @@
     .dependencies = .{
         .browser_build = .{ .path = "../zig-browser-build" },
         .net = .{ .path = "../zig-browser-net" },
+        .storage = .{ .path = "../zig-browser-storage" },
         .sluice = .{
             .url = "git+https://github.com/William-BnCRocks/sluice#a2249ca0b31c2538d0abcc51fefc37299ae9bf0c",
             .hash = "sluice-0.4.0-ZuzMs_zhbQCuKDWUJIM5MFOzcXO-hhNTQ9W6M8P7czX9",

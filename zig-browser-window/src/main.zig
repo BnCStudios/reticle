@@ -1,5 +1,5 @@
 //! Shows one engine session in a Windows desktop window.
-//!   zig-browser-window URL [MAX_SECONDS]
+//!   zig-browser-window ADDRESS [MAX_SECONDS]
 //! Burin's Win32 host paints with GDI, so this shows desktop pixels, not GPU
 //! rendering. Window input arrives from Windows; agent commands arrive on
 //! stdin, one JSON object per line. One actor thread owns the session and
@@ -347,8 +347,8 @@ const Actor = struct {
             }
             const elapsed = ticked.untilNow(self.s.io, .awake).toMilliseconds();
             if (elapsed >= 10) {
-                ticked = ticked.addDuration(.fromMilliseconds(elapsed));
-                try self.session.tick(@intCast(elapsed));
+                ticked = .now(self.s.io, .awake);
+                try self.session.tick();
                 const changed = try self.publish();
                 if (changed or self.failedNews()) try self.record("timer", "page", .{});
             }
@@ -377,7 +377,7 @@ fn endAfter(io: std.Io, seconds: i64) void {
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len != 2 and args.len != 3) return error.ExpectedLoopbackUrl;
+    if (args.len != 2 and args.len != 3) return error.ExpectedAddress;
     if (args.len == 3) {
         const limit = try std.Thread.spawn(.{}, endAfter, .{ init.io, try std.fmt.parseInt(u31, args[2], 10) });
         limit.detach();
@@ -386,10 +386,10 @@ pub fn main(init: std.process.Init) !void {
     const zone = try desktop.localZone(&zone_name);
     const fonts = try session_mod.InstalledFonts.create(init.gpa, init.io);
     defer fonts.destroy();
-    var session: session_mod.Session = try .init(init.gpa, init.io, args[1], start_width, start_height, .{
+    const address = try session_mod.addressOf(init.arena.allocator(), init.io, args[1]);
+    var session: session_mod.Session = try .init(init.gpa, init.io, address, start_width, start_height, .{
         .time_zone = .{ .offset_minutes = zone.offset_minutes, .name = zone.name },
         .fonts = &fonts.library,
-        .clock = session_mod.realClock(&init.io),
     });
     defer session.deinit();
     var out_buffer: [8192]u8 = undefined;

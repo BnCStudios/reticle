@@ -257,6 +257,27 @@ const Run = struct {
         }
     }
 
+    /// As `expect`, for what leads to another document. That arrives by itself, and maybe before the key
+    /// that led there is released, which then does nothing on it.
+    fn expectOpened(self: *Run, operations: []const []const u8, origin: []const u8) !void {
+        const before = self.now.document;
+        var left = operations;
+        var is_there = false;
+        while (left.len > 0 or !is_there) {
+            const line = try self.state(patience_ms);
+            const cause = try std.fmt.allocPrint(self.arena, "{s} from {s} while a page was to open", .{ line.operation, line.origin });
+            if (std.mem.eql(u8, line.operation, "timer")) {
+                is_there = line.document != before;
+                try self.need(is_there, cause);
+            } else {
+                try self.need(left.len > 0 and std.mem.eql(u8, line.operation, left[0]) and std.mem.eql(u8, line.origin, origin), cause);
+                left = left[1..];
+                if (line.refusal) |refusal| try self.need(is_there and std.mem.eql(u8, refusal, "stale_frame"), refusal);
+            }
+            if (line.navigation_error orelse line.page_error) |name| try self.need(false, name);
+        }
+    }
+
     /// Waits until the program has seen its frame on the desktop, then reads
     /// the desktop again from this process.
     fn settle(self: *Run) !void {
@@ -308,16 +329,25 @@ const Run = struct {
         return std.mem.eql(u8, (try self.input.next(patience_ms)).result, "sent");
     }
 
-    fn act(self: *Run, comptime format: []const u8, args: anytype, operations: []const []const u8, refusal: ?[]const u8) !void {
+    fn make(self: *Run, comptime format: []const u8, args: anytype) !void {
         const sent = try self.inject(try std.fmt.allocPrint(self.arena, format, args));
         try self.need(sent, "the window lost the foreground or the pointer; nothing was sent");
         self.report.injected_actions += 1;
+    }
+
+    fn act(self: *Run, comptime format: []const u8, args: anytype, operations: []const []const u8, refusal: ?[]const u8) !void {
+        try self.make(format, args);
         try self.expect(operations, "os-injected-input", refusal);
     }
 
-    fn point(self: *Run, verb: []const u8, control: Control, operation: []const u8, refusal: ?[]const u8) !void {
+    fn makePoint(self: *Run, verb: []const u8, control: Control) !void {
         const box = control.boundingBox;
-        try self.act("{s} {d} {d}", .{ verb, @as(i32, @intFromFloat(box.x + box.width / 2)), @as(i32, @intFromFloat(box.y + box.height / 2)) }, &.{operation}, refusal);
+        try self.make("{s} {d} {d}", .{ verb, @as(i32, @intFromFloat(box.x + box.width / 2)), @as(i32, @intFromFloat(box.y + box.height / 2)) });
+    }
+
+    fn point(self: *Run, verb: []const u8, control: Control, operation: []const u8, refusal: ?[]const u8) !void {
+        try self.makePoint(verb, control);
+        try self.expect(&.{operation}, "os-injected-input", refusal);
     }
 
     fn click(self: *Run, control: Control) !void {
@@ -353,6 +383,11 @@ const Run = struct {
     const Action = struct { action: []const u8 = "click", text: ?[]const u8 = null, key: ?[]const u8 = null };
 
     fn agent(self: *Run, plan: Page, node: u64, action: Action, refusal: ?[]const u8) !void {
+        try self.command(plan, node, action);
+        try self.expect(&.{"act"}, "agent", refusal);
+    }
+
+    fn command(self: *Run, plan: Page, node: u64, action: Action) !void {
         self.report.agent_actions += 1;
         try self.window.send(try std.json.Stringify.valueAlloc(self.arena, .{ .method = "act", .params = .{
             .documentId = plan.documentId,
@@ -362,7 +397,6 @@ const Run = struct {
             .text = action.text,
             .key = action.key,
         } }, .{ .emit_null_optional_fields = false }));
-        try self.expect(&.{"act"}, "agent", refusal);
     }
 
     fn find(self: *Run, page: Page, name: []const u8) !Control {
@@ -394,6 +428,31 @@ const Run = struct {
                 try self.settle();
             },
         }
+    }
+
+    /// As `use`, for a control that leads to another document. An agent presses Enter in a text field.
+    fn follow(self: *Run, route: Route, name: []const u8, tabs: i32) !void {
+        switch (route) {
+            .pointer => {
+                const control = try self.find(try self.observe(), name);
+                try self.point("down", control, "pointer_down", null);
+                try self.settle();
+                try self.makePoint("up", control);
+                try self.expectOpened(&.{"pointer_up"}, "os-injected-input");
+            },
+            .keyboard => {
+                try self.tabTo(name, tabs);
+                try self.make("key {d}", .{vk_enter});
+                try self.expectOpened(&.{ "key_down", "key_up" }, "os-injected-input");
+            },
+            .agent => {
+                const page = try self.observe();
+                const control = try self.find(page, name);
+                try self.command(page, control.nodeId, if (std.mem.eql(u8, name, "Item")) .{ .action = "press", .key = "Enter" } else .{});
+                try self.expectOpened(&.{"act"}, "agent");
+            },
+        }
+        try self.settle();
     }
 
     fn milestone(self: *Run, name: []const u8) !void {
@@ -486,14 +545,7 @@ const Run = struct {
         try self.need(self.heard("offer 2 got click") == 2, "the route's own press did not reach the new control");
         try self.milestone("bought again");
 
-        if (route == .agent) {
-            const page = try self.observe();
-            try self.agent(page, (try self.find(page, "Item")).nodeId, .{ .action = "press", .key = "Enter" }, null);
-            try self.settle();
-        } else if (route == .keyboard) {
-            try self.tabTo("Item", -3);
-            try self.key(vk_enter);
-        } else try self.use(route, "Search", 0, 0);
+        try self.follow(route, if (route == .pointer) "Search" else "Item", -3);
         try self.wanted.append(self.arena, server_mod.results_target);
         try self.milestone("submitted");
         try self.goBack(route, loaded);
@@ -502,7 +554,7 @@ const Run = struct {
         try self.refusedAct(plan, stale.nodeId, "stale_document");
         try self.passed("observation of an earlier document: stale_document");
 
-        try self.use(route, "Help page", 6, vk_enter);
+        try self.follow(route, "Help page", 6);
         try self.wanted.append(self.arena, server_mod.help_target);
         try self.milestone("followed link");
         try self.goBack(route, loaded);

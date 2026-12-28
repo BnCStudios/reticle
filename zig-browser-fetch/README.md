@@ -15,7 +15,7 @@ What is decided here and not by the transport:
 
 - Every address of a name is checked on every hop, before anything is dialed, and so is the peer of a kept connection. One forbidden address refuses the name.
 - Redirects are followed under `max_redirects`, loops are found, credentials and cookies stay with their origin, and `approve_redirect` lets the caller refuse any hop before it is looked up.
-- Cookies, cache, `Referer`, and limits on time, headers, body and decompression.
+- Cookies out of the jar of [`zig-browser-storage`](../zig-browser-storage/README.md), cache, `Referer`, and limits on time, headers, body and decompression.
 
 A response head may have 16 KiB and 128 headers. A request with headers of its own does not use the cache.
 

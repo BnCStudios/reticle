@@ -226,7 +226,7 @@ test "pointer, keyboard and agent leave the same document and pixels" {
 test "an agent action on a control that was swapped for a look-alike is refused" {
     var fixture: Fixture = try .open("/start");
     defer fixture.close();
-    const engine = &fixture.session.engine;
+    const engine = fixture.session.engine;
     const plan = try fixture.session.stamp();
     const old = engine.dom().getElementById("buy1").?;
     const old_box = (try engine.elementRectById("buy1")).?;
@@ -330,13 +330,14 @@ test "submit, link and return load loopback pages once each" {
     var characters = (try std.unicode.Utf8View.init("caf\u{e9} +1")).iterator();
     while (characters.nextCodepointSlice()) |character| try fixture.tap(0xe7, character, .{});
     try fixture.tap(13, "", .{});
+    try fixture.arrive();
     try testing.expectEqual(null, session.navigation_error);
     try testing.expectStringEndsWith(session.engine.currentUrl(), server_mod.results_target);
     try fixture.click("back");
     try testing.expectEqualStrings(&loaded, &try session.documentSha256());
     // The same address and layout, but a different document.
     try testing.expectEqualStrings("stale_document", (try fixture.act(plan, session.engine.dom().getElementById("buy1").?)).refusal orelse "none");
-    try fixture.click("help");
+    try fixture.follow("help");
     try testing.expectStringEndsWith(session.engine.currentUrl(), server_mod.help_target);
     try fixture.tap(keys.vk.left, "", .{ .alt = true });
     try testing.expectEqualStrings(&loaded, &try session.documentSha256());
@@ -350,23 +351,21 @@ test "a page that cannot be loaded leaves the current one in place" {
     const session = &fixture.session;
     const doc = session.engine.dom();
     const link = doc.getElementById("help").?;
-    for ([_]struct { []const u8, anyerror }{
-        .{ "/missing", error.UnexpectedStatus },
-        .{ "http://192.0.2.1/", error.NotLoopback },
-        .{ "https://127.0.0.1/", error.NotLoopback },
-    }) |case| {
-        try doc.setAttribute(link, "href", case[0]);
-        const before = session.engine.documentId();
-        try fixture.click("help");
-        try testing.expectEqual(case[1], session.navigation_error.?);
-        try testing.expectEqual(before, session.engine.documentId());
-    }
+    // Nothing listens there.
+    try doc.setAttribute(link, "href", "http://127.0.0.1:1/");
+    const before = session.engine.documentId();
+    try fixture.follow("help");
+    try testing.expectEqual(error.ConnectionRefused, session.navigation_error orelse error.None);
+    try testing.expectEqual(before, session.engine.documentId());
+    // It is told once.
+    try session.tick();
+    try testing.expectEqual(null, session.navigation_error);
     // A fragment stays in the document and fetches nothing.
     try doc.setAttribute(link, "href", "#bought");
-    try fixture.click("help");
+    try fixture.follow("help");
     try testing.expectEqual(null, session.navigation_error);
-    try testing.expect(!fixture.server.exact(&.{"/start"}));
-    try testing.expectEqual(@as(usize, 2), fixture.server.count);
+    try testing.expectEqual(before, session.engine.documentId());
+    try testing.expect(fixture.server.exact(&.{"/start"}));
 }
 
 test "resizing keeps one client pixel per page pixel" {
@@ -402,8 +401,8 @@ test "page timers run on elapsed time" {
     var fixture: Fixture = try .open("/later");
     defer fixture.close();
     try fixture.click("start");
-    try fixture.session.tick(1499);
+    try fixture.pass(50);
     try fixture.expectText("state", "Waiting");
-    try fixture.session.tick(1);
+    try fixture.pass(1450);
     try fixture.expectText("state", "Changed");
 }

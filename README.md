@@ -16,16 +16,16 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `zig-browser-media` | PNG and JPEG | |
 | `zig-browser-svg` | SVG | |
 | `zig-browser-net` | URLs, cookies, HTTP cache and network policy | |
-| `zig-browser-fetch` | HTTP and HTTPS requests; the only package that opens sockets | net |
+| `zig-browser-fetch` | HTTP and HTTPS requests; the only package that opens sockets | net, storage |
 | `zig-browser-storage` | cookies, web storage, IndexedDB, Cache API, security policies | |
 | `zig-browser-dom-runtime` | live document, events, focus, forms, observers | html, css, net |
 | `zig-browser-render` | page building, painting, compositing | html, css, font, layout, media, svg |
 | `zig-browser-devtools` | DevTools protocol, input, accessibility tree | dom-runtime, render, js |
 | `zig-browser-engine` | the browser: loading, script bridge, sessions | all of the above |
-| `zig-browser-host` | pages from the network and from files, for programs without a window | engine, fetch, storage |
+| `zig-browser-host` | pages from the network and from files, for the programs below | engine, fetch, storage |
 | `zig-browser-mcp` | lets agents drive the browser over MCP, with turret | host, engine, devtools |
 | `zig-browser-cli` | the program `zig-browser`, which Puppeteer and Playwright can connect to | host, engine, storage |
-| `zig-browser-window` | desktop window on Windows, with Burin | engine, fetch |
+| `zig-browser-window` | desktop window on Windows, with Burin | engine, host |
 
 Evidence: `zig-browser-wpt` (authored cases, not upstream WPT), `zig-browser-test262` (original Test262 files, ours and Chrome), `zig-browser-web-tests` (original web platform tests, ours and Chrome), `zig-browser-paired` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).
 

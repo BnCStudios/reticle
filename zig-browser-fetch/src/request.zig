@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const net = @import("net");
+const storage = @import("storage");
 const Network = @import("network.zig").Network;
 const HeaderBlock = @import("headers.zig").HeaderBlock;
 const Header = @import("headers.zig").Header;
@@ -58,7 +59,8 @@ pub const RequestOptions = struct {
     connect_timeout_ms: u32 = 0,
     /// Longest wait for the peer to take or send the next bytes.
     idle_timeout_ms: u32 = 0,
-    cookies: ?*net.cookies.CookieJar = null,
+    /// Gives the cookies of every hop and takes those of every answer.
+    cookies: ?*storage.CookieJar = null,
     /// Optional bounded in-memory HTTP cache for GET/HEAD caching & ETag/304 revalidation.
     cache: ?*net.cache.HttpCache = null,
     user_agent: []const u8 = "zig-browser-net/0.1",

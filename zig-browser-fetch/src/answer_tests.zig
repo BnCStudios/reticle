@@ -2,7 +2,7 @@
 //! connections that stay open.
 
 const std = @import("std");
-const net = @import("net");
+const storage = @import("storage");
 const Header = @import("headers.zig").Header;
 const Network = @import("network.zig").Network;
 const Origin = @import("test_origin.zig").Origin;
@@ -106,7 +106,8 @@ test "every cookie of a response is kept, also when its body fails" {
     }));
     defer origin.stop();
     var buf: [128]u8 = undefined;
-    var jar: net.cookies.CookieJar = .init();
+    var jar: storage.CookieJar = .init(gpa, .{});
+    defer jar.deinit();
     var first = try fetch(gpa, io, origin.url(&buf, "127.0.0.1", "/set"), .{ .cookies = &jar });
     first.deinit();
     try std.testing.expectError(error.InvalidChunkedEncoding, fetch(gpa, io, origin.url(&buf, "127.0.0.1", "/broken"), .{ .cookies = &jar }));
@@ -116,6 +117,28 @@ test "every cookie of a response is kept, also when its body fails" {
         errdefer std.debug.print("cookie {s} in:\n{s}\n", .{ cookie, second.body });
         try std.testing.expect(std.mem.indexOf(u8, second.body, cookie) != null);
     }
+}
+
+test "a server without TLS neither changes nor makes a secure cookie, and an old one goes" {
+    var origin: Origin = undefined;
+    try origin.start(null, answerWith(&.{.{ .path = "/set", .bytes = ok ++ "Set-Cookie: safe=stolen; Path=/\r\nSet-Cookie: made=1; Secure\r\n" ++
+        "Set-Cookie: old=2; Expires=Thu, 01 Jan 1970 00:00:10 GMT\r\nSet-Cookie: new=3; Expires=Fri, 01 Jan 2100 00:00:00 GMT\r\nContent-Length: 0\r\n\r\n" }}));
+    defer origin.stop();
+    var buf: [128]u8 = undefined;
+    var jar: storage.CookieJar = .init(gpa, .{});
+    defer jar.deinit();
+    const now_sec = 1_700_000_000;
+    try std.testing.expectEqual(.stored, try jar.setCookie("https://127.0.0.1/", "safe=1; Path=/; Secure", now_sec, true));
+    try std.testing.expectEqual(.stored, try jar.setCookie("http://127.0.0.1/", "old=1", now_sec, true));
+    var first = try fetch(gpa, io, origin.url(&buf, "127.0.0.1", "/set"), .{ .cookies = &jar, .now_sec = now_sec });
+    first.deinit();
+    var second = try fetch(gpa, io, origin.url(&buf, "127.0.0.1", "/show"), .{ .cookies = &jar, .now_sec = now_sec });
+    defer second.deinit();
+    errdefer std.debug.print("{s}\n", .{second.body});
+    try std.testing.expect(std.mem.indexOf(u8, second.body, "Cookie: new=3\r\n") != null);
+    const kept = try jar.cookieHeaderAlloc(gpa, "https://127.0.0.1/", now_sec, .{});
+    defer gpa.free(kept);
+    try std.testing.expectEqualStrings("safe=1; new=3", kept);
 }
 
 test "bytes after a response do not become the answer to the next request" {

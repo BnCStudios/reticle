@@ -1,7 +1,7 @@
 const std = @import("std");
 const net = @import("net");
 const cache_mod = net.cache;
-const cookies = net.cookies;
+const storage = @import("storage");
 const request = @import("request.zig");
 const max_url_bytes = @import("request_url.zig").max_url_bytes;
 const TestServer = @import("test_server.zig").TestServer;
@@ -218,7 +218,8 @@ test "live loopback redirect method downgrade 307 preservation and cookie query 
     try srv.spawn();
     defer srv.finish();
 
-    var jar = cookies.CookieJar.init();
+    var jar: storage.CookieJar = .init(std.testing.allocator, .{});
+    defer jar.deinit();
     var url_buf: [128]u8 = undefined;
 
     const url1 = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/login", .{srv.port});
@@ -244,8 +245,9 @@ test "live loopback redirect method downgrade 307 preservation and cookie query 
     try std.testing.expectEqualStrings("POST_PRESERVED", r2.body);
 
     // Cookie with Path=/account must match /account?tab=profile
-    var jar2 = cookies.CookieJar.init();
-    try std.testing.expect(jar2.storeSetCookie("127.0.0.1", "/", false, "acct=yes; Path=/account", 0));
+    var jar2: storage.CookieJar = .init(std.testing.allocator, .{});
+    defer jar2.deinit();
+    try std.testing.expectEqual(.stored, try jar2.setCookie("http://127.0.0.1/", "acct=yes; Path=/account", 0, true));
     const url3 = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/account?tab=profile", .{srv.port});
     var r3 = try fetch(std.testing.allocator, std.testing.io, url3, .{ .cookies = &jar2 });
     defer r3.deinit();

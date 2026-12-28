@@ -67,10 +67,11 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
     var url_buf: [request_url.max_url_bytes]u8 = undefined;
     const url = hop.url.formatCanonicalUrl(&url_buf) catch return error.UrlTooLong;
 
-    var cookie_buf: [2048]u8 = undefined;
+    const cookie = try cookiesFor(gpa, url, hop, opts);
+    defer gpa.free(cookie);
     var headers: std.ArrayList(WireHeader) = .empty;
     defer headers.deinit(gpa);
-    try collectHeaders(gpa, hop, opts, &cookie_buf, &headers);
+    try collectHeaders(gpa, hop, opts, cookie, &headers);
 
     const roots = if (hop.url.scheme == .https) try network.trustedRoots(io) else null;
     const left = std.Io.Clock.awake.now(io).durationTo(hop.deadline).nanoseconds;
@@ -112,7 +113,7 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
     }, head_buf);
 
     // They count even when the body fails.
-    if (receiver.head) |*head| storeCookies(hop, opts, head);
+    if (receiver.head) |*head| try storeCookies(url, hop, opts, head);
     const response = reply catch |err| return translate(err, &receiver);
 
     var block: HeaderBlock = try .copy(gpa, head_buf[0..response.parsed.body_offset], response.parsed.headers[0..response.parsed.header_count]);
@@ -127,16 +128,18 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
     };
 }
 
-fn collectHeaders(gpa: std.mem.Allocator, hop: *const Hop, opts: *const RequestOptions, cookie_buf: []u8, out: *std.ArrayList(WireHeader)) !void {
-    const cookie = if (opts.cookies) |jar| if (hop.send_cookies) jar.buildCookieHeader(
-        hop.url.host(),
-        hop.url.pathWithoutQuery(),
-        hop.url.scheme == .https,
-        hop.is_same_site,
-        hop.method.isSafe(),
-        hop.now_sec,
-        cookie_buf,
-    ) else "" else "";
+/// The caller frees it.
+fn cookiesFor(gpa: std.mem.Allocator, url: []const u8, hop: *const Hop, opts: *const RequestOptions) ![]u8 {
+    if (!hop.send_cookies) return &.{};
+    const jar = opts.cookies orelse return &.{};
+    return jar.cookieHeaderAlloc(gpa, url, hop.now_sec, .{
+        .is_same_site = hop.is_same_site,
+        .is_top_level_navigation = true,
+        .is_safe_method = hop.method.isSafe(),
+    });
+}
+
+fn collectHeaders(gpa: std.mem.Allocator, hop: *const Hop, opts: *const RequestOptions, cookie: []const u8, out: *std.ArrayList(WireHeader)) !void {
     for ([_]struct { []const u8, ?[]const u8 }{
         .{ "User-Agent", opts.user_agent },
         .{ "Accept-Encoding", acceptEncoding(hop.url.scheme) },
@@ -173,11 +176,11 @@ fn isCredential(name: []const u8) bool {
     return false;
 }
 
-fn storeCookies(hop: *const Hop, opts: *const RequestOptions, head: *const sluice.ParsedResponse) void {
+fn storeCookies(url: []const u8, hop: *const Hop, opts: *const RequestOptions, head: *const sluice.ParsedResponse) !void {
     const jar = opts.cookies orelse return;
     for (head.headers[0..head.header_count]) |header| {
         if (!std.ascii.eqlIgnoreCase(header.name, "set-cookie")) continue;
-        _ = jar.storeSetCookie(hop.url.host(), hop.url.pathWithoutQuery(), hop.url.scheme == .https, header.value, hop.now_sec);
+        _ = try jar.setCookie(url, header.value, hop.now_sec, true);
     }
 }
 
