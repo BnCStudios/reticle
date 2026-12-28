@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [zig]
+  pull_request:
+    branches: [zig]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+      - name: Check formatting
+        run: zig fmt --check .
+      - name: Check the audit registry
+        run: zig build audit-coverage
+      - name: Test the audit tools
+        run: zig build test-audit-map
+      - name: Print the audit map
+        run: zig build audit-map

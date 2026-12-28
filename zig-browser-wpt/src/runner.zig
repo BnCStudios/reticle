@@ -513,7 +513,7 @@ pub fn formatMarkdownReport(
         try out.appendSlice(allocator, "## Documented Spec Gaps (XFail)\n\n");
         for (report.results.items) |r| {
             if (r.outcome == .xfail) {
-                try appendFmt(allocator, &out, "- `{s}` ({s}): {s} — {s}\n", .{
+                try appendFmt(allocator, &out, "- `{s}` ({s}): {s} - {s}\n", .{
                     r.id,
                     r.subsystem.label(),
                     r.name,

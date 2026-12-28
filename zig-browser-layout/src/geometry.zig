@@ -77,7 +77,7 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
     };
 }
 
-/// Computes `Element.getBoundingClientRect()` — the node's border-box in viewport
+/// Computes `Element.getBoundingClientRect()` - the node's border-box in viewport
 /// coordinates, accounting for ancestor scroll offsets and CSS transforms.
 pub fn getBoundingClientRect(tree: *const LayoutTree, node_id: NodeId) ?Rect {
     if (node_id >= tree.nodes.items.len) return null;
@@ -87,7 +87,7 @@ pub fn getBoundingClientRect(tree: *const LayoutTree, node_id: NodeId) ?Rect {
     return projectRectToViewport(tree, node_id, n.geom.border);
 }
 
-/// Computes `Element.getClientRects()` — one viewport-space `Rect` per line run for
+/// Computes `Element.getClientRects()` - one viewport-space `Rect` per line run for
 /// text/inline elements, or a single border-box rect for block/replaced elements.
 /// Caller owns the returned slice and must free it with `allocator`.
 pub fn getClientRects(

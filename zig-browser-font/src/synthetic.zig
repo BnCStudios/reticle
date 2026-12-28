@@ -149,10 +149,10 @@ fn encodeCompositeGlyph(
 
 /// Builds a small TrueType font with 1000 units per em and 5 glyphs:
 ///   0: .notdef (empty)
-///   1: 'A' (0x41) — simple square contour (100..600, 0..700)
-///   2: 'B' (0x42) — quadratic Bezier arch contour (true curves)
-///   3: 'C' (0x43) — composite glyph referencing 'A', translated (+50, +100) and scaled 0.5x
-///   4: U+1F600    — simple triangle contour (mapped only via cmap format 12)
+///   1: 'A' (0x41) - simple square contour (100..600, 0..700)
+///   2: 'B' (0x42) - quadratic Bezier arch contour (true curves)
+///   3: 'C' (0x43) - composite glyph referencing 'A', translated (+50, +100) and scaled 0.5x
+///   4: U+1F600    - simple triangle contour (mapped only via cmap format 12)
 pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
     const num_glyphs: u16 = 5;
     const units_per_em: u16 = 1000;

@@ -2,6 +2,25 @@
 
 One web browser, version one, written in Zig 0.17.1: its own HTML, CSS, JavaScript, layout, painting, networking and storage. People and agents use it through the same input path.
 
+## Quick start
+
+You need [Zig](https://ziglang.org/download/) 0.17.1. From the root of the repository:
+
+```sh
+zig build audit-coverage  # check that every package has a gate
+zig build test-html       # run the gate of one package
+```
+
+To build the program `zig-browser` and open a page with it (Zig fetches the pinned dependencies the first time):
+
+```sh
+cd zig-browser-cli
+zig build -Doptimize=ReleaseSafe
+./zig-out/bin/zig-browser markdown https://example.org/
+```
+
+[`zig-browser-cli`](zig-browser-cli/README.md) describes its other commands. Contributors turn on the repository's checks before commits and pushes with `git config core.hooksPath .githooks`.
+
 ## Packages
 
 Each package is one directory and offers only what its `src/root.zig` exports. The top of that file says which source file holds what. Work on different packages, or on different files of one package, does not overlap.
@@ -43,3 +62,7 @@ zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every fail
 ```
 
 Gates run offline. Only the packages marked `vendored` in the registry need `DIR` (default `zig-pkg`): a directory with the pinned jig, Sluice, turret, Punch and Burin packages, each in a folder named after its hash in `build.zig.zon`. A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig) and one in the table above; until it has both, `audit` fails.
+
+## License
+
+[MIT](LICENSE). Report vulnerabilities as [`SECURITY.md`](SECURITY.md) describes.
