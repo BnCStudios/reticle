@@ -5,6 +5,8 @@ comptime {
     _ = @import("tests/security.zig");
     _ = @import("tests/cdp.zig");
     _ = @import("tests/cdp_navigation.zig");
+    _ = @import("tests/cdp_network.zig");
+    _ = @import("tests/cdp_frames.zig");
     _ = @import("tests/cdp_new_page.zig");
     _ = @import("tests/cdp_nodes.zig");
     _ = @import("tests/cdp_scripts.zig");

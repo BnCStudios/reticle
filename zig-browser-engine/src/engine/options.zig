@@ -56,6 +56,8 @@ pub const EngineOptions = struct {
     loader: ?loads_mod.Loader = null,
     /// Sends what `fetch` asks for.
     fetcher: ?fetch_mod.Fetcher = null,
+    /// Lets the clients of DevTools change what the host sends.
+    interceptor: ?@import("../devtools/intercept.zig").Interceptor = null,
     resources: []const render_mod.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
     clipboard: ?clipboard_mod.Clipboard = null,

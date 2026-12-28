@@ -8,6 +8,7 @@
 //! - client.zig: the queue of a client, with its limits
 //! - browser.zig: contexts, targets and sessions, on one thread; browser_methods.zig: `Browser.*` and `Target.*`
 //! - worker.zig: the pages of a browser context, on a thread of their own
+//! - interception.zig: a session that decides about the requests of a page
 //! - served_page.zig: a page and its sessions; history.zig, cookies.zig: methods that need more than the engine
 //! - message.zig: the messages of the protocol; filter.zig: kinds of target
 //! - inbox.zig: how the threads hand each other work

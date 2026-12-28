@@ -6,6 +6,7 @@ const engine_mod = @import("engine");
 const storage = @import("storage");
 const documents = @import("documents.zig");
 const fetches = @import("fetches.zig");
+const intercept = @import("intercept.zig");
 const host_mod = @import("host.zig");
 const local_files = @import("local_files.zig");
 const net_errors = @import("net_errors.zig");
@@ -38,6 +39,17 @@ pub const PageOptions = struct {
     } = .real,
     /// For a thread that has more to do than this page and calls `step`.
     wake: ?traffic_mod.Wake = null,
+    /// How the page gets the word of a client of DevTools while a script waits for a file that the
+    /// client holds. Without it such a file fails.
+    client: ?ClientWait = null,
+};
+
+pub const ClientWait = struct {
+    ctx: *anyopaque,
+    /// Passes on what the page has for its clients, and waits until one of them has said something
+    /// about its requests with `Fetch`. It may do nothing else with the page. False when no word is to
+    /// be waited for any more.
+    call: *const fn (ctx: *anyopaque) anyerror!bool,
 };
 
 pub const SettleOptions = struct {
@@ -77,6 +89,7 @@ pub const Page = struct {
     /// Why the last navigation that the page asked for itself did not happen, since `goto` or `settle`.
     navigation_error: ?anyerror = null,
     deadline: Io.Timeout = .none,
+    client: ?ClientWait,
     /// The document that `step` waits for.
     loading: ?documents.Loading = null,
     /// Whether that one takes the place of the present one in the history.
@@ -105,7 +118,8 @@ pub const Page = struct {
             .host = host,
             .context = context,
             .engine = undefined,
-            .traffic = .{ .host = host, .wake = options.wake },
+            .traffic = .{ .host = host, .page = self, .wake = options.wake },
+            .client = options.client,
             .virtual_ms = if (options.time == .virtual) 0 else null,
         };
         const id = context.next_page;
@@ -120,6 +134,7 @@ pub const Page = struct {
             .initial_epoch_ms = if (options.time == .virtual) options.time.virtual else 0,
             .loader = .{ .ctx = self, .load = page_files.load },
             .fetcher = .{ .ctx = self, .start = fetches.start, .cancel = fetches.cancel },
+            .interceptor = .{ .ctx = self, .decide = intercept.decide, .release = intercept.release, .body = intercept.body },
             .shared_storage = &context.storage,
             .shared_cookies = &context.cookies,
             .context_id = id,
@@ -383,9 +398,9 @@ pub const Page = struct {
     /// The document that is there stays, and whoever asked for the other one hears why.
     fn giveUp(self: *Page, err: anyerror) !void {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
-        self.stop();
         self.navigation_error = err;
         try self.engine.failNavigation(net_errors.nameOf(err));
+        self.stop();
     }
 
     fn follow(self: *Page, next: *const engine_mod.SubmissionRecord, before: u64, count: usize) !void {
@@ -403,6 +418,11 @@ pub const Page = struct {
         const short = @min(wanted, self.leftMs());
         const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(std.math.cast(i64, short) orelse return self.deadline), .clock = .awake } };
         return timeout.toDeadline(self.host.io);
+    }
+
+    pub fn waitForClient(self: *Page) !bool {
+        const client = self.client orelse return false;
+        return client.call(client.ctx);
     }
 
     fn nowMs(self: *const Page) u64 {

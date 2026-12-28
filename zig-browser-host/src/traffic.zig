@@ -4,7 +4,10 @@
 const std = @import("std");
 const fetch = @import("fetch");
 const net = @import("net");
+const engine_mod = @import("engine");
+const intercept = @import("intercept.zig");
 const Host = @import("host.zig").Host;
+const Page = @import("page.zig").Page;
 
 const Allocator = std.mem.Allocator;
 const AddressSpace = net.policy.AddressSpace;
@@ -23,6 +26,12 @@ pub const Request = struct {
     purpose: Purpose,
     /// Of the engine, for the document that asked. An answer for one that has gone is not wanted.
     document: u64 = 0,
+    /// What clients of DevTools know the request by, and what they call its kind.
+    network_id: u64,
+    place: engine_mod.devtools.Place = .{},
+    kind: []const u8,
+    /// Whether a client may give a name and a password for it.
+    takes_login: bool = false,
     url: []const u8,
     method: fetch.Method = .GET,
     headers: []const fetch.Header = &.{},
@@ -42,11 +51,15 @@ pub const Job = struct {
     task: ?std.Io.Future(void) = null,
     is_over: bool = false,
     result: anyerror!fetch.Response = error.NotSent,
+    /// What a client of DevTools has to do with it.
+    held: intercept.Held = .{},
 
-    /// The farthest of the servers that had a part in the request, once there is an answer.
-    pub fn farthest(self: *const Job) AddressSpace {
+    /// The farthest of the servers that had a part in the request, once there is an answer. Null when
+    /// that is still nobody known, as a client has only named another address.
+    pub fn farthest(self: *const Job) ?AddressSpace {
+        if (self.held.is_moved) return self.request.space;
         const peer = if (self.result) |*response| response.peer else |_| null;
-        const here = self.host.overrideOf(self.server) orelse if (peer) |address| AddressSpace.of(address) else .public;
+        const here = self.host.overrideOf(self.server) orelse if (peer) |address| AddressSpace.of(address) else if (self.held.is_answered) intercept.namedSpace(self.server) else .public;
         return if (self.request.space) |known| known.farther(here) else here;
     }
 
@@ -67,6 +80,7 @@ pub const Wake = struct {
 
 pub const Traffic = struct {
     host: *Host,
+    page: *Page,
     /// For a thread that does not wait in `next`.
     wake: ?Wake = null,
     /// Those that wait for their turn and those that run, in the order of the requests.
@@ -74,6 +88,8 @@ pub const Traffic = struct {
     lock: std.Io.Mutex = .init,
     /// Signalled when a job is over. `Job.is_over` belongs to `lock`.
     change: std.Io.Condition = .init,
+    /// What clients have changed about requests that go on to another address.
+    moved: intercept.Moved = .empty,
 
     pub fn deinit(self: *Traffic) void {
         self.cancel(struct {
@@ -82,6 +98,8 @@ pub const Traffic = struct {
             }
         }{});
         self.jobs.deinit(self.host.gpa);
+        intercept.dropMoved(self);
+        self.moved.deinit(self.host.gpa);
         self.* = undefined;
     }
 
@@ -104,6 +122,8 @@ pub const Traffic = struct {
         const headers = try arena.alloc(fetch.Header, request.headers.len);
         for (request.headers, headers) |from, *to| to.* = .{ .name = try arena.dupe(u8, from.name), .value = try arena.dupe(u8, from.value) };
         own.headers = headers;
+        own.kind = try arena.dupe(u8, request.kind);
+        try intercept.prepare(self, job);
         if (own.purpose == .file) own.purpose.file.asked = try arena.dupe(u8, own.purpose.file.asked);
         const start = (std.mem.indexOf(u8, own.url, "://") orelse return error.InvalidUrl) + 3;
         job.server = own.url[0 .. std.mem.indexOfAnyPos(u8, own.url, start, "/?#") orelse own.url.len];
@@ -114,25 +134,36 @@ pub const Traffic = struct {
     }
 
     /// Starts what the limits allow. `first` does not wait for a turn, because the page waits for it.
-    fn startMore(self: *Traffic, first: ?*Job) void {
+    /// One that a client holds counts like one that runs.
+    pub fn startMore(self: *Traffic, first: ?*Job) void {
         const options = &self.host.options;
         var running: usize = 0;
-        for (self.jobs.items) |job| running += @intFromBool(job.task != null);
+        for (self.jobs.items) |job| running += @intFromBool(isOpen(job));
         for (self.jobs.items) |job| {
-            if (job.task != null or self.isOver(job)) continue;
+            if (isOpen(job) or self.isOver(job)) continue;
             if (job != first) {
                 if (running >= options.max_requests) continue;
                 var at_server: usize = 0;
-                for (self.jobs.items) |other| at_server += @intFromBool(other.task != null and std.mem.eql(u8, other.server, job.server));
+                for (self.jobs.items) |other| at_server += @intFromBool(isOpen(other) and std.mem.eql(u8, other.server, job.server));
                 if (at_server >= options.max_requests_per_server) continue;
             }
+            running += 1;
+            const is_held = intercept.holdsRequest(self.page, job) catch |err| {
+                job.result = err;
+                self.end(job);
+                continue;
+            };
+            if (is_held) continue;
             job.task = self.host.io.concurrent(run, .{ self, job }) catch |err| {
                 job.result = err;
                 self.end(job);
                 continue;
             };
-            running += 1;
         }
+    }
+
+    fn isOpen(job: *const Job) bool {
+        return job.task != null or job.held.at != null;
     }
 
     fn run(self: *Traffic, job: *Job) void {
@@ -152,7 +183,8 @@ pub const Traffic = struct {
         self.end(job);
     }
 
-    fn end(self: *Traffic, job: *Job) void {
+    /// Also for a job that never ran, once it has its result.
+    pub fn end(self: *Traffic, job: *Job) void {
         const io = self.host.io;
         {
             self.lock.lockUncancelable(io);
@@ -169,27 +201,49 @@ pub const Traffic = struct {
         return job.is_over;
     }
 
+    /// Has a job that is over run once more.
+    pub fn again(self: *Traffic, job: *Job) void {
+        const io = self.host.io;
+        if (job.task) |*task| task.await(io);
+        job.task = null;
+        if (job.result) |*response| response.deinit() else |_| {}
+        job.result = error.NotSent;
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        job.is_over = false;
+    }
+
     /// The first job that is over, or null when none is by `deadline`; without one, null is only for an
-    /// empty list. The caller gives it to `release`. With `wanted`, only that one counts.
+    /// empty list. The caller gives it to `release`. With `wanted`, only that one counts,
+    /// and `error.Held` says that a client has to decide about it first.
     pub fn next(self: *Traffic, wanted: ?*Job, deadline: std.Io.Timeout) !?*Job {
         const io = self.host.io;
         self.startMore(wanted);
-        const found = found: {
-            try self.lock.lock(io);
-            defer self.lock.unlock(io);
-            while (true) {
-                for (self.jobs.items, 0..) |job, i| if (job.is_over and (wanted == null or wanted == job)) break :found i;
-                if (self.jobs.items.len == 0) return null;
-                self.change.waitTimeout(io, &self.lock, deadline) catch |err| switch (err) {
-                    error.Timeout => return null,
-                    else => return err,
-                };
-            }
+        const found = while (true) {
+            if (wanted) |job| if (job.held.at != null) return error.Held;
+            const i = try self.firstOver(wanted, deadline) orelse return null;
+            if (!try intercept.holdsAnswer(self.page, self.jobs.items[i])) break i;
         };
         const job = self.jobs.orderedRemove(found);
         if (job.task) |*task| task.await(io);
         self.startMore(null);
         return job;
+    }
+
+    fn firstOver(self: *Traffic, wanted: ?*const Job, deadline: std.Io.Timeout) !?usize {
+        const io = self.host.io;
+        try self.lock.lock(io);
+        defer self.lock.unlock(io);
+        while (true) {
+            for (self.jobs.items, 0..) |job, i| {
+                if (job.is_over and job.held.at == null and (wanted == null or wanted == job)) return i;
+            }
+            if (self.jobs.items.len == 0) return null;
+            self.change.waitTimeout(io, &self.lock, deadline) catch |err| switch (err) {
+                error.Timeout => return null,
+                else => return err,
+            };
+        }
     }
 
     pub fn release(_: *Traffic, job: *Job) void {

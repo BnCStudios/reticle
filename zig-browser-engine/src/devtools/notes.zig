@@ -1,6 +1,7 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const devtools_mod = @import("../devtools.zig");
+const frames = @import("frames.zig");
 
 const json_rpc = @import("devtools").json_rpc;
 const DevToolsBridge = devtools_mod.DevToolsBridge;
@@ -21,32 +22,53 @@ pub fn nextRequestId(self: *DevToolsBridge) u64 {
 /// The request for the document itself. Clients know it by the name of its loader.
 pub const document_request: u64 = 0;
 
-pub fn noteNetworkRequestWillBeSent(
-    self: *DevToolsBridge,
-    epoch_s: i64,
-    virtual_ms: u64,
-    request_id: u64,
+/// Where in a page something is asked for.
+pub const Place = struct {
+    /// The `number` of a frame, or 0 for the page itself.
+    frame: u64 = 0,
+    /// In a frame, the request that its document came with. Its loader is named like that.
+    loader: u64 = 0,
+};
+
+pub const Sent = struct {
+    id: u64,
+    place: Place = .{},
     document_url: []const u8,
     url: []const u8,
-    method: []const u8,
-    resource_type: []const u8,
-) !void {
-    try self.trace.record(epoch_s, virtual_ms, .network, "requestWillBeSent", url);
+    method: []const u8 = "GET",
+    /// Of Chrome, such as `Script`.
+    kind: []const u8,
+    /// As far as they are known.
+    headers: []const NetworkHeader = &.{},
+    body: []const u8 = "",
+    /// Which answer to the same request led to this.
+    redirect: ?Redirect = null,
+};
+
+pub const Redirect = struct {
+    url: []const u8,
+    status: u16,
+    status_text: []const u8 = "",
+    headers: []const NetworkHeader = &.{},
+};
+
+pub fn noteSent(self: *DevToolsBridge, epoch_s: i64, virtual_ms: u64, sent: Sent) !void {
+    try self.trace.record(epoch_s, virtual_ms, .network, "requestWillBeSent", sent.url);
     if (!self.network_enabled) return;
     var w = json_rpc.JsonWriter.init(self.allocator);
     defer w.deinit();
-    try begin(self, &w, request_id, virtual_ms);
-    try writeLoader(self, &w, resource_type);
+    try begin(self, &w, sent.id, virtual_ms);
+    try writeLoader(self, &w, sent.id, sent.kind, sent.place);
     try w.raw(",\"documentURL\":");
-    try w.string(document_url);
-    try w.raw(",\"request\":{\"url\":");
-    try w.string(url);
-    try w.raw(",\"method\":");
-    try w.string(method);
-    // What the host adds is not known here.
-    try w.raw(",\"headers\":{},\"mixedContentType\":\"none\",\"initialPriority\":\"High\",\"referrerPolicy\":\"strict-origin-when-cross-origin\"}");
+    try w.string(sent.document_url);
+    try w.raw(",\"request\":");
+    try writeRequest(&w, sent.url, sent.method, sent.headers, sent.body);
+    if (sent.redirect) |from| {
+        try w.raw(",\"redirectResponse\":");
+        try writeResponse(&w, from.url, from.status, from.status_text, "", from.headers);
+    }
     try w.buf.print(w.allocator, ",\"wallTime\":{d},\"initiator\":{{\"type\":\"other\"}},\"redirectHasExtraInfo\":false,\"hasUserGesture\":false}}", .{epoch_s});
-    try push(self, request_id, "Network.requestWillBeSent", &w);
+    try push(self, sent.id, "Network.requestWillBeSent", &w);
 }
 
 pub fn noteNetworkResponseReceived(
@@ -60,14 +82,42 @@ pub fn noteNetworkResponseReceived(
     mime_type: []const u8,
     headers: []const NetworkHeader,
     resource_type: []const u8,
+    place: Place,
 ) !void {
     try self.trace.record(epoch_s, virtual_ms, .network, "responseReceived", url);
     if (!self.network_enabled) return;
     var w = json_rpc.JsonWriter.init(self.allocator);
     defer w.deinit();
     try begin(self, &w, request_id, virtual_ms);
-    try writeLoader(self, &w, resource_type);
-    try w.raw(",\"response\":{\"url\":");
+    try writeLoader(self, &w, request_id, resource_type, place);
+    try w.raw(",\"response\":");
+    try writeResponse(&w, url, status, status_text, mime_type, headers);
+    // Clients would wait for the event that has the rest.
+    try w.raw(",\"hasExtraInfo\":false}");
+    try push(self, request_id, "Network.responseReceived", &w);
+}
+
+pub fn writeRequest(w: *json_rpc.JsonWriter, url: []const u8, method: []const u8, headers: []const NetworkHeader, body: []const u8) !void {
+    try w.raw("{\"url\":");
+    try w.string(url);
+    try w.raw(",\"method\":");
+    try w.string(method);
+    try w.raw(",\"headers\":");
+    try writeHeaders(w, headers);
+    if (body.len > 0) {
+        try w.raw(",\"hasPostData\":true,\"postDataEntries\":[{\"bytes\":");
+        try w.base64(body);
+        try w.raw("}]");
+        if (std.unicode.utf8ValidateSlice(body)) {
+            try w.raw(",\"postData\":");
+            try w.string(body);
+        }
+    }
+    try w.raw(",\"mixedContentType\":\"none\",\"initialPriority\":\"High\",\"referrerPolicy\":\"strict-origin-when-cross-origin\"}");
+}
+
+fn writeResponse(w: *json_rpc.JsonWriter, url: []const u8, status: u16, status_text: []const u8, mime_type: []const u8, headers: []const NetworkHeader) !void {
+    try w.raw("{\"url\":");
     try w.string(url);
     try w.raw(",\"status\":");
     try w.int(status);
@@ -76,11 +126,8 @@ pub fn noteNetworkResponseReceived(
     try w.raw(",\"mimeType\":");
     try w.string(mime_type);
     try w.raw(",\"charset\":\"\",\"headers\":");
-    try writeHeaders(&w, headers);
+    try writeHeaders(w, headers);
     try w.raw(",\"connectionReused\":false,\"connectionId\":0,\"fromDiskCache\":false,\"fromServiceWorker\":false,\"fromPrefetchCache\":false,\"encodedDataLength\":0,\"securityState\":\"unknown\"}");
-    // Clients would wait for the event that has the rest.
-    try w.raw(",\"hasExtraInfo\":false}");
-    try push(self, request_id, "Network.responseReceived", &w);
 }
 
 /// Names that come more than once share a member, with a line for each, as Chrome has it.
@@ -144,17 +191,31 @@ pub fn noteNetworkLoadingFailed(
 
 /// What all of these events begin with. The time is in seconds, from no special moment.
 fn begin(self: *DevToolsBridge, w: *json_rpc.JsonWriter, request_id: u64, virtual_ms: u64) !void {
-    if (request_id == document_request)
-        try w.buf.print(w.allocator, "{{\"requestId\":\"loader-{d}\"", .{self.loader_seq})
-    else
-        try w.buf.print(w.allocator, "{{\"requestId\":\"req-{d}\"", .{request_id});
+    try w.raw("{\"requestId\":");
+    try writeName(self, w, request_id);
     try w.raw(",\"timestamp\":");
     try w.number(@as(f64, @floatFromInt(virtual_ms)) / std.time.ms_per_s);
 }
 
-fn writeLoader(self: *DevToolsBridge, w: *json_rpc.JsonWriter, resource_type: []const u8) !void {
-    try w.buf.print(w.allocator, ",\"loaderId\":\"loader-{d}\",\"type\":\"{s}\",\"frameId\":", .{ self.loader_seq, resource_type });
-    try w.string(self.frame_id);
+/// The name of a request.
+pub fn writeName(self: *const DevToolsBridge, w: *json_rpc.JsonWriter, request_id: u64) !void {
+    if (request_id == document_request)
+        try w.buf.print(w.allocator, "\"loader-{d}\"", .{self.loader_next orelse self.loader_seq})
+    else
+        try w.buf.print(w.allocator, "\"req-{d}\"", .{request_id});
+}
+
+fn writeLoader(self: *DevToolsBridge, w: *json_rpc.JsonWriter, request_id: u64, resource_type: []const u8, place: Place) !void {
+    try w.raw(",\"loaderId\":");
+    if (place.frame != 0) try writeName(self, w, place.loader) else if (request_id == document_request) try writeName(self, w, document_request) else try w.buf.print(w.allocator, "\"loader-{d}\"", .{self.loader_seq});
+    try w.buf.print(w.allocator, ",\"type\":\"{s}\",\"frameId\":", .{resource_type});
+    try writeFrame(self, w, place.frame);
+}
+
+pub fn writeFrame(self: *const DevToolsBridge, w: *json_rpc.JsonWriter, number: u64) !void {
+    const text = try std.json.Stringify.valueAlloc(w.allocator, frames.nameOf(self, number), .{});
+    defer w.allocator.free(text);
+    try w.raw(text);
 }
 
 /// A page can ask for more files than the queue has room for.

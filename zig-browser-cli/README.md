@@ -28,6 +28,13 @@ const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
   on 127.0.0.1 unless `--host` says otherwise, and refuses requests from web pages: those with an
   `Origin` that `--allow-origin` does not name, those that a browser marks as coming from another site,
   and those whose `Host` is neither an address nor `localhost`.
+- One session at a time can decide about the requests of a page with `Fetch`, also about their answers and
+  about names and passwords (`Basic` only). Another address goes the way of a redirect: the page sees it, and
+  its policies, its reach and CORS hold for it. A request that waits for the client takes one of the places
+  for open requests, of which a page has 16, and 6 for one server. While a script waits for a file that the
+  client holds, the page does nothing but listen to `Fetch`.
+- Clients hear of the frames of a page and which of them a request is from. They cannot run scripts in
+  them yet, or send them to another address.
 - A message has at most 16 MiB. Nothing more is read from a client while 64 MiB of its messages wait,
   and a client that leaves 256 MiB unread loses its connection. There are at most 256 connections.
 

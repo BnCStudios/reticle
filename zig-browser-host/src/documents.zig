@@ -5,6 +5,7 @@ const fetch = @import("fetch");
 const net = @import("net");
 const engine_mod = @import("engine");
 const content = @import("content.zig");
+const intercept = @import("intercept.zig");
 const headers_mod = @import("headers.zig");
 const local_files = @import("local_files.zig");
 const origins = @import("origins.zig");
@@ -57,6 +58,10 @@ pub const Loading = struct {
     redirects: u8 = 0,
     /// The request that the document waits for.
     job: ?*Job = null,
+    /// The answer that sent it to `url`, if a server did.
+    redirect: ?engine_mod.devtools.Redirect = null,
+    /// Whether a client has put `url` in the place of what was asked for.
+    is_moved: bool = false,
 
     /// Copies what `wanted` points to.
     pub fn init(page: *Page, wanted: Wanted) !Loading {
@@ -84,6 +89,8 @@ pub const Loading = struct {
     /// Its request ends as well.
     pub fn deinit(self: *Loading) void {
         if (self.job) |job| self.page.traffic.cancel(Only{ .job = job });
+        intercept.dropMovedOf(&self.page.traffic, engine_mod.devtools.document_request);
+        self.page.engine.dropAskedDocument();
         self.arena.deinit();
         self.* = undefined;
     }
@@ -110,11 +117,22 @@ pub const Loading = struct {
     }
 
     fn send(self: *Loading) !void {
+        const headers = try requestHeaders(self);
+        if (!self.is_moved) try self.page.engine.noteAskedDocument(.{
+            .url = self.url,
+            .method = self.method.name(),
+            .headers = try intercept.shown(self.arena.allocator(), headers),
+            .body = self.body,
+            .redirect = self.redirect,
+        });
         self.job = try self.page.traffic.send(.{
             .purpose = .document,
+            .network_id = engine_mod.devtools.document_request,
+            .kind = "Document",
+            .takes_login = true,
             .url = self.url,
             .method = self.method,
-            .headers = try requestHeaders(self),
+            .headers = headers,
             .body = self.body,
             .space = self.space,
         });
@@ -129,6 +147,7 @@ pub const Loading = struct {
         defer page.traffic.release(job);
         const response = if (job.result) |*response| response else |err| return err;
         try page.keepCookies(self.url, &response.headers);
+        self.is_moved = job.held.is_moved;
         self.space = job.farthest();
         const from_page = self.wanted.from != null;
 
@@ -150,6 +169,7 @@ pub const Loading = struct {
                 self.method = .GET;
                 self.body = "";
             }
+            self.redirect = try intercept.redirectFrom(arena, self.url, response);
             self.url = next;
             try self.send();
             return null;

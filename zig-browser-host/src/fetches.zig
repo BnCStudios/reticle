@@ -4,6 +4,8 @@ const std = @import("std");
 const fetch = @import("fetch");
 const net = @import("net");
 const engine_mod = @import("engine");
+const headers_mod = @import("headers.zig");
+const net_errors = @import("net_errors.zig");
 const origins = @import("origins.zig");
 const traffic_mod = @import("traffic.zig");
 const Page = @import("page.zig").Page;
@@ -56,8 +58,17 @@ pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
     for (request.headers) |h| try headers.append(gpa, .{ .name = h.name, .value = h.value });
     var buf: [net.url.max_url_bytes]u8 = undefined;
     if (page.origins.referrerOf(from).referer(from, request.url, &buf)) |referer| try headers.append(gpa, .{ .name = "referer", .value = referer });
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const own = try headers_mod.originOf(arena.allocator(), from);
+    const server = try headers_mod.originOf(arena.allocator(), request.url);
     _ = try page.traffic.send(.{
         .purpose = .{ .script = request.id },
+        .network_id = request.network_id,
+        .place = request.place,
+        .kind = if (request.is_preflight) "Preflight" else "Fetch",
+        // Whether another server may know the user is not said here.
+        .takes_login = !request.is_preflight and own.isSameOrigin(&server),
         .document = page.engine.state.current_doc_id,
         .url = request.url,
         .method = method,
@@ -83,13 +94,14 @@ const Only = struct {
 pub fn deliver(page: *Page, job: *traffic_mod.Job) !void {
     defer page.traffic.release(job);
     const id = job.request.purpose.script;
-    const response = if (job.result) |*response| response else |err| return if (err == error.OutOfMemory) err else page.engine.finishFetch(id, null);
-    try page.steps.keep(page.host.gpa, id, job.farthest());
+    const response = if (job.result) |*response| response else |err| return if (err == error.OutOfMemory) err else page.engine.failFetch(id, net_errors.nameOf(err));
+    try page.steps.keep(page.host.gpa, id, job.farthest() orelse job.request.space.?);
     const headers = try job.arena.allocator().alloc(engine_mod.FetchHeader, response.headers.items.len);
     for (response.headers.items, headers) |given, *to| to.* = .{ .name = given.name, .value = given.value };
     try page.engine.finishFetch(id, .{
         .status = response.status,
         .status_text = response.headers.reason,
+        .is_moved = job.held.is_moved,
         .headers = headers,
         .body = response.body,
     });

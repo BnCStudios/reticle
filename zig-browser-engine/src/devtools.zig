@@ -4,10 +4,12 @@ const awaited_mod = @import("devtools/awaited.zig");
 const dispatch_mod = @import("devtools/dispatch.zig");
 const dom_mod = @import("devtools/dom.zig");
 const emulation_mod = @import("devtools/emulation.zig");
+const intercept_mod = @import("devtools/intercept.zig");
 const lifecycle_mod = @import("devtools/lifecycle.zig");
 const navigation_mod = @import("devtools/navigation.zig");
 const new_document_mod = @import("devtools/new_document.zig");
 const notes_mod = @import("devtools/notes.zig");
+const overrides_mod = @import("devtools/overrides.zig");
 const remote_objects_mod = @import("devtools/remote_objects.zig");
 const security_mod = @import("security.zig");
 const trace_mod = @import("devtools/trace.zig");
@@ -16,6 +18,11 @@ const json_rpc = devtools_mod.json_rpc;
 
 pub const TraceLog = trace_mod.TraceLog;
 pub const NetworkHeader = notes_mod.NetworkHeader;
+pub const Place = notes_mod.Place;
+pub const Redirect = notes_mod.Redirect;
+pub const Sent = notes_mod.Sent;
+pub const intercept = intercept_mod;
+pub const isHeader = overrides_mod.isHeader;
 pub const document_request = notes_mod.document_request;
 pub const dispatchCdp = dispatch_mod.dispatchCdp;
 pub const methods = dispatch_mod.methods;
@@ -31,6 +38,9 @@ pub const DevToolsBridge = struct {
     /// The server around a page may name its target like this, and has to keep the text.
     frame_id: []const u8 = "main-frame",
     loader_seq: u64 = 1,
+    /// Of the document that a host is getting, once clients know of its request.
+    loader_next: ?u64 = null,
+    loader_last: u64 = 1,
     /// The execution context of the page.
     context_id: u64 = 1,
     lifecycle: lifecycle_mod.Lifecycle = .{},
@@ -48,6 +58,8 @@ pub const DevToolsBridge = struct {
     exception_count: u64 = 0,
     awaited: awaited_mod.List = .empty,
     navigation: navigation_mod.Navigation = .{},
+    interception: intercept_mod.Interception = .{},
+    overrides: overrides_mod.Overrides = .{},
     /// How the document came that is being loaded.
     response: security_mod.ResponseHeaders = .{},
 
@@ -72,6 +84,8 @@ pub const DevToolsBridge = struct {
         self.new_document_scripts.deinit(self.allocator);
         self.remote_objects.deinit(self.allocator);
         self.awaited.deinit(self.allocator);
+        self.interception.deinit(self.allocator);
+        self.overrides.deinit(self.allocator);
         if (self.completed_trace) |*ct| ct.deinit();
     }
 
@@ -84,7 +98,8 @@ pub const DevToolsBridge = struct {
 
     pub const noteNavigation = notes_mod.noteNavigation;
     pub const nextRequestId = notes_mod.nextRequestId;
-    pub const noteNetworkRequestWillBeSent = notes_mod.noteNetworkRequestWillBeSent;
+    pub const noteSent = notes_mod.noteSent;
+    pub const writeName = notes_mod.writeName;
     pub const noteNetworkResponseReceived = notes_mod.noteNetworkResponseReceived;
     pub const noteNetworkLoadingFinished = notes_mod.noteNetworkLoadingFinished;
     pub const noteNetworkLoadingFailed = notes_mod.noteNetworkLoadingFailed;

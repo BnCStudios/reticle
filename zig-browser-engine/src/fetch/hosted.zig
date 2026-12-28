@@ -29,11 +29,16 @@ const policy = storage_mod.policy;
 /// More than this at once fail, those of all windows of a page together.
 pub const max_open = 256;
 const max_redirects = 20;
+const unknown_reason = "net::ERR_FAILED";
 
 /// What the engine asks the host to send, as it is.
 pub const Request = struct {
     /// For `BrowserEngine.finishFetch`. No later fetch of the engine has the same.
     id: u64,
+    /// What clients of DevTools know the request by.
+    network_id: u64 = 0,
+    place: devtools_mod.Place = .{},
+    is_preflight: bool = false,
     /// Absolute, `http` or `https`, without a fragment.
     url: []const u8,
     method: []const u8,
@@ -46,6 +51,8 @@ pub const Request = struct {
 pub const Answer = struct {
     status: u16,
     status_text: []const u8 = "",
+    /// No server has redirected: a client of DevTools has put the `Location` in the place of the address.
+    is_moved: bool = false,
     /// All of them, `Set-Cookie` as often as it came.
     headers: []const FetchHeader = &.{},
     body: []const u8 = "",
@@ -73,6 +80,7 @@ pub const RedirectMode = enum {
 const OwnedAnswer = struct {
     status: u16,
     status_text: []u8,
+    is_moved: bool,
     headers: []OwnedHeader,
     body: []u8,
 
@@ -81,7 +89,7 @@ const OwnedAnswer = struct {
         errdefer allocator.free(text);
         const body = try allocator.dupe(u8, answer.body);
         errdefer allocator.free(body);
-        return .{ .status = answer.status, .status_text = text, .headers = try copyHeaders(allocator, answer.headers), .body = body };
+        return .{ .status = answer.status, .status_text = text, .is_moved = answer.is_moved, .headers = try copyHeaders(allocator, answer.headers), .body = body };
     }
 
     fn deinit(self: *OwnedAnswer, allocator: Allocator) void {
@@ -133,8 +141,13 @@ pub const Open = struct {
     /// A redirect between two foreign origins, after which the page's origin is no longer told.
     is_tainted: bool = false,
     /// What was asked for last.
-    stage: enum { preflight, actual } = .actual,
-    answer: union(enum) { missing, failed, here: OwnedAnswer } = .missing,
+    stage: union(enum) {
+        /// What clients of DevTools know it by.
+        preflight: u64,
+        actual,
+    } = .actual,
+    /// A failure has one of Chrome's names.
+    answer: union(enum) { missing, failed: []const u8, here: OwnedAnswer } = .missing,
 
     pub fn deinit(self: *Open, allocator: Allocator) void {
         allocator.free(self.url);
@@ -230,7 +243,7 @@ pub fn begin(host: *FetchHost, wanted: Wanted) !void {
         (wanted.mode != .no_cors or policy.isSimpleMethod(method));
     // Counts as open while the host is asked, so that nothing after this can fail.
     try list.ensureUnusedCapacity(alloc, 1);
-    if (!is_possible or !try ask(host, &open, false)) open.answer = .failed;
+    if (!is_possible or !try ask(host, &open, false)) open.answer = .{ .failed = unknown_reason };
     list.appendAssumeCapacity(open);
     all.open_count += 1;
 }
@@ -253,7 +266,7 @@ fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
     const pairs = try arena.alloc(policy.HeaderPair, open.headers.items.len);
     for (open.headers.items, pairs) |h, *pair| pair.* = .{ .name = h.name, .value = h.value };
     const needs_preflight = !is_preflighted and !is_own and open.mode == .cors and policy.needsPreflight(corsRequest(host, open, &target, pairs));
-    open.stage = if (needs_preflight) .preflight else .actual;
+    open.stage = if (needs_preflight) .{ .preflight = host.devtools.nextRequestId() } else .actual;
     if (needs_preflight) {
         try headers.append(arena, .{ .name = "accept", .value = "*/*" });
         try headers.append(arena, .{ .name = "access-control-request-method", .value = open.method });
@@ -278,8 +291,20 @@ fn ask(host: *FetchHost, open: *Open, is_preflighted: bool) !bool {
         }
     }
     open.answer = .missing;
+    if (needs_preflight) try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{
+        .id = open.stage.preflight,
+        .place = host.place.*,
+        .document_url = host.current_url.*,
+        .url = open.url,
+        .method = "OPTIONS",
+        .kind = "Preflight",
+        .headers = headers.items,
+    });
     fetcher.start(fetcher.ctx, .{
         .id = open.id,
+        .network_id = if (needs_preflight) open.stage.preflight else open.request_id,
+        .place = host.place.*,
+        .is_preflight = needs_preflight,
         .url = open.url,
         .method = if (needs_preflight) "OPTIONS" else open.method,
         .headers = headers.items,
@@ -337,9 +362,16 @@ pub fn finish(state: *state_mod.FetchState, id: u64, answer: ?Answer) !void {
         if (open.id != id or open.answer != .missing) continue;
         // Copied first, so that a failure leaves the fetch as it was.
         const own: ?OwnedAnswer = if (answer) |given| try .copy(state.allocator, given) else null;
-        open.answer = if (own) |made| .{ .here = made } else .failed;
+        open.answer = if (own) |made| .{ .here = made } else .{ .failed = unknown_reason };
         return;
     }
+}
+
+/// As `finish` without an answer. `text` is one of Chrome's names and stays where it is.
+pub fn failWith(state: *state_mod.FetchState, id: u64, text: []const u8) void {
+    for (state.open.items) |*open| if (open.id == id and open.answer == .missing) {
+        open.answer = .{ .failed = text };
+    };
 }
 
 /// Whether a fetch can go on.
@@ -360,6 +392,8 @@ pub fn processNext(host: *FetchHost) !bool {
     var is_over = true;
     defer if (is_over) open.deinit(host.allocator);
 
+    try tellPreflight(host, &open);
+    const reason = if (open.answer == .failed) open.answer.failed else unknown_reason;
     const next: Next = if (open.answer == .failed) .failed else goOn(host, &open) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => .failed,
@@ -371,7 +405,7 @@ pub fn processNext(host: *FetchHost) !bool {
             list.appendAssumeCapacity(open);
             host.fetch_state.ofPage().open_count += 1;
         },
-        .failed => try fail(host, &open),
+        .failed => try fail(host, &open, reason),
         .response => |response| {
             try note(host, &open, response.status);
             try host.js.inner.resolvePromise(open.promise, .{ .object = response.object });
@@ -389,6 +423,7 @@ fn goOn(host: *FetchHost, open: *Open) !Next {
     defer target.deinit(alloc);
     const is_own = isOwn(host, open, &target);
 
+    if (answer.is_moved) return if (open.stage == .actual and try follow(host, open, is_own)) .asked else .failed;
     if (open.stage == .preflight) {
         const pairs = try alloc.alloc(policy.HeaderPair, open.headers.items.len);
         defer alloc.free(pairs);
@@ -461,6 +496,7 @@ fn follow(host: *FetchHost, open: *Open, is_own: bool) !bool {
         303 => !std.mem.eql(u8, open.method, "GET") and !std.mem.eql(u8, open.method, "HEAD"),
         else => false,
     };
+    if (!answer.is_moved) try noteRedirect(host, open, href, if (becomes_get) "GET" else open.method);
     const url = try alloc.dupe(u8, href);
     if (open.redirects > 0) alloc.free(open.url) else open.first_url = open.url;
     open.url = url;
@@ -487,8 +523,46 @@ fn follow(host: *FetchHost, open: *Open, is_own: bool) !bool {
     return ask(host, open, false);
 }
 
-fn fail(host: *FetchHost, open: *const Open) !void {
-    try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, "Fetch", "net::ERR_FAILED", false);
+/// What clients of DevTools hear when a preflight has its answer.
+fn tellPreflight(host: *FetchHost, open: *const Open) !void {
+    if (open.stage != .preflight) return;
+    const id = open.stage.preflight;
+    const now = host.timers.now_ms;
+    switch (open.answer) {
+        .missing => {},
+        .failed => |reason| try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, now, id, "Preflight", reason, false),
+        .here => |*answer| {
+            const headers = try shownHeaders(host.allocator, answer);
+            defer host.allocator.free(headers);
+            try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, now, id, open.url, answer.status, answer.status_text, answer.header("content-type") orelse "", headers, "Preflight", host.place.*);
+            try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, now, id, answer.body.len);
+        },
+    }
+}
+
+fn noteRedirect(host: *FetchHost, open: *const Open, url: []const u8, method: []const u8) !void {
+    const answer = &open.answer.here;
+    const headers = try shownHeaders(host.allocator, answer);
+    defer host.allocator.free(headers);
+    try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{
+        .id = open.request_id,
+        .place = host.place.*,
+        .document_url = host.current_url.*,
+        .url = url,
+        .method = method,
+        .kind = "Fetch",
+        .redirect = .{ .url = open.url, .status = answer.status, .status_text = answer.status_text, .headers = headers },
+    });
+}
+
+fn shownHeaders(allocator: Allocator, answer: *const OwnedAnswer) ![]devtools_mod.NetworkHeader {
+    const headers = try allocator.alloc(devtools_mod.NetworkHeader, answer.headers.len);
+    for (answer.headers, headers) |from, *to| to.* = .{ .name = from.name, .value = from.value };
+    return headers;
+}
+
+fn fail(host: *FetchHost, open: *const Open, reason: []const u8) !void {
+    try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, "Fetch", reason, std.mem.eql(u8, reason, "net::ERR_ABORTED"));
     try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, 0, .network_error);
     const vm = &host.js.inner;
     try vm.settlePromise(open.promise, false, try abort_mod.makeDomException(vm, "TypeError", "Failed to fetch"));
@@ -496,10 +570,9 @@ fn fail(host: *FetchHost, open: *const Open) !void {
 
 fn note(host: *FetchHost, open: *const Open, status: u16) !void {
     const answer = &open.answer.here;
-    const headers = try host.allocator.alloc(devtools_mod.NetworkHeader, answer.headers.len);
+    const headers = try shownHeaders(host.allocator, answer);
     defer host.allocator.free(headers);
-    for (answer.headers, headers) |from, *to| to.* = .{ .name = from.name, .value = from.value };
-    try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, open.request_id, open.url, status, answer.status_text, answer.header("content-type") orelse "", headers, "Fetch");
+    try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, open.request_id, open.url, status, answer.status_text, answer.header("content-type") orelse "", headers, "Fetch", host.place.*);
     try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, host.timers.now_ms, open.request_id, answer.body.len);
     try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, status, .ok);
 }

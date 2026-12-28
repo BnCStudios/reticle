@@ -24,6 +24,14 @@ pub fn finishFetch(self: *BrowserEngine, id: u64, answer: ?fetch_mod.FetchAnswer
     }
 }
 
+/// As `finishFetch` without an answer. `text` is one of Chrome's names, such as
+/// `net::ERR_CONNECTION_REFUSED`, and stays where it is.
+pub fn failFetch(self: *BrowserEngine, id: u64, text: []const u8) void {
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        if (!bridge.dom.is_closed) fetch_mod.failWith(&engine_mod.EngineState.of(bridge).fetch, id, text);
+    }
+}
+
 /// How many fetches of the page and its frames are not over.
 pub fn openFetches(self: *const BrowserEngine) usize {
     var count: usize = 0;

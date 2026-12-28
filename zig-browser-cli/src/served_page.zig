@@ -4,6 +4,7 @@
 const std = @import("std");
 const host_mod = @import("host");
 const history = @import("history.zig");
+const interception = @import("interception.zig");
 const message_mod = @import("message.zig");
 const Client = @import("client.zig").Client;
 const worker_mod = @import("worker.zig");
@@ -24,11 +25,13 @@ const Hears = struct {
     security: bool = false,
     dom: bool = false,
     lifecycle: bool = false,
+    /// Whether it decides about the requests. Only one session can.
+    fetch: bool = false,
 
     fn event(hears: *const Hears, text: []const u8) bool {
         const method = std.mem.cutPrefix(u8, text, "{\"method\":\"") orelse return false;
         if (std.mem.startsWith(u8, method, "Page.lifecycleEvent\"")) return hears.lifecycle;
-        inline for (.{ .{ "Page.", "page" }, .{ "Runtime.", "runtime" }, .{ "Network.", "network" }, .{ "Security.", "security" }, .{ "DOM.", "dom" } }) |domain| {
+        inline for (.{ .{ "Page.", "page" }, .{ "Runtime.", "runtime" }, .{ "Network.", "network" }, .{ "Security.", "security" }, .{ "DOM.", "dom" }, .{ "Fetch.", "fetch" } }) |domain| {
             if (std.mem.startsWith(u8, method, domain[0])) return @field(hears, domain[1]);
         }
         return true;
@@ -61,7 +64,7 @@ const own = std.StaticStringMap(*const fn (*ServedPage, *const Passed) anyerror!
     .{ "Network.setCacheDisabled", ServedPage.done },
 });
 
-const Attached = struct {
+pub const Attached = struct {
     client: *Client,
     session: ?Id,
     hears: Hears = .{},
@@ -103,6 +106,7 @@ pub const ServedPage = struct {
             .height = height,
             .fonts = if (worker.fonts) |fonts| &fonts.library else null,
             .wake = .{ .ctx = worker, .call = Worker.wake },
+            .client = .{ .ctx = self, .call = interception.wait },
         }) };
         const state = self.page.engine.state;
         state.devtools.frame_id = &self.name;
@@ -128,7 +132,7 @@ pub const ServedPage = struct {
         gpa.destroy(self);
     }
 
-    fn find(self: *ServedPage, client: *const Client, session: ?Id) ?*Attached {
+    pub fn find(self: *ServedPage, client: *const Client, session: ?Id) ?*Attached {
         for (self.attached.items) |*attached| if (attached.is(client, session)) return attached;
         return null;
     }
@@ -157,6 +161,7 @@ pub const ServedPage = struct {
             left += 1;
         }
         self.owed.items.len = left;
+        if (gone.hears.fetch) try self.command("Fetch.disable", "{}");
         for (gone.scripts.items) |number| {
             var params: [48]u8 = undefined;
             try self.command("Page.removeScriptToEvaluateOnNewDocument", std.fmt.bufPrint(&params, "{{\"identifier\":\"{d}\"}}", .{number}) catch unreachable);
@@ -165,16 +170,20 @@ pub const ServedPage = struct {
             if (@field(gone.hears, domain[0]) and !self.isHeard(domain[0])) try self.command(domain[1], "{}");
         }
         if (gone.hears.lifecycle and !self.isHeard("lifecycle")) try self.command("Page.setLifecycleEventsEnabled", "{\"enabled\":false}");
-        if (self.attached.items.len == 0) try self.command("Emulation.clearDeviceMetricsOverride", "{}");
+        if (self.attached.items.len == 0) {
+            try self.command("Emulation.clearDeviceMetricsOverride", "{}");
+            try self.command("Network.setExtraHTTPHeaders", "{\"headers\":{}}");
+            try self.command("Network.setUserAgentOverride", "{\"userAgent\":\"\"}");
+        }
     }
 
-    fn isHeard(self: *const ServedPage, comptime domain: []const u8) bool {
+    pub fn isHeard(self: *const ServedPage, comptime domain: []const u8) bool {
         for (self.attached.items) |*attached| if (@field(attached.hears, domain)) return true;
         return false;
     }
 
     /// Something that no client asked for.
-    fn command(self: *ServedPage, method: []const u8, params: []const u8) !void {
+    pub fn command(self: *ServedPage, method: []const u8, params: []const u8) !void {
         const gpa = self.worker.gpa;
         const message: message_mod.Message = .{ .id = 0, .method = method, .params = params };
         const text = try message.renumbered(gpa, 0);
@@ -196,6 +205,7 @@ pub const ServedPage = struct {
             };
             return self.flush(null);
         }
+        if (std.mem.startsWith(u8, passed.message.method, "Fetch.")) return interception.receive(self, attached, passed);
         if (std.mem.eql(u8, passed.message.method, "Page.setLifecycleEventsEnabled")) return self.setLifecycle(attached, passed);
         if (switches.get(passed.message.method)) |change| return self.turn(attached, change, passed);
         if (std.mem.eql(u8, passed.message.method, "Page.navigate")) {
@@ -215,7 +225,7 @@ pub const ServedPage = struct {
     }
 
     /// Has the engine answer. With `only`, the events that come of it are for that session alone.
-    fn ask(self: *ServedPage, attached: *Attached, passed: *const Passed, only: ?*const Attached) !void {
+    pub fn ask(self: *ServedPage, attached: *Attached, passed: *const Passed, only: ?*const Attached) !void {
         const gpa = self.worker.gpa;
         try self.owed.ensureUnusedCapacity(gpa, 1);
         const number = self.next_number;
@@ -284,7 +294,7 @@ pub const ServedPage = struct {
     }
 
     /// Sends what the engine has for the clients.
-    fn flush(self: *ServedPage, only: ?*const Attached) !void {
+    pub fn flush(self: *ServedPage, only: ?*const Attached) !void {
         const gpa = self.worker.gpa;
         while (self.page.engine.popDevToolsEvent()) |text| {
             defer gpa.free(text);

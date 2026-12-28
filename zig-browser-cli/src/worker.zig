@@ -31,7 +31,7 @@ pub const Passed = struct {
     }
 };
 
-const Order = union(enum) {
+pub const Order = union(enum) {
     open: struct { page: Id, width: u32, height: u32 },
     close: Id,
     attach: struct { page: Id, client: *Client, session: ?Id },
@@ -63,6 +63,11 @@ pub const Worker = struct {
     context: host_mod.Context,
     fonts: ?*engine_mod.InstalledFonts = null,
     pages: std.ArrayList(*ServedPage) = .empty,
+    /// Those from `next_order` on are not obeyed yet.
+    orders: std.ArrayList(Order) = .empty,
+    next_order: usize = 0,
+    /// The thread has to end, and what it waited for in the middle of a page could not tell `serve`.
+    is_canceled: bool = false,
 
     pub fn create(browser: *Browser) !*Worker {
         const gpa = browser.gpa;
@@ -142,6 +147,8 @@ pub const Worker = struct {
 
     fn run(self: *Worker) void {
         self.serve() catch {};
+        for (self.orders.items[self.next_order..]) |order| order.drop(self.gpa);
+        self.orders.deinit(self.gpa);
         for (self.pages.items) |page| page.destroy();
         self.pages.deinit(self.gpa);
         self.context.deinit();
@@ -150,19 +157,17 @@ pub const Worker = struct {
     }
 
     fn serve(self: *Worker) Io.Cancelable!void {
-        var orders: std.ArrayList(Order) = .empty;
-        defer orders.deinit(self.gpa);
         var pause: Io.Timeout = .none;
         while (true) {
-            try self.inbox.take(self.io, &orders, pause);
-            for (orders.items, 0..) |order, i| {
-                self.obey(order) catch |err| {
-                    for (orders.items[i + 1 ..]) |other| other.drop(self.gpa);
-                    if (err == error.Stopped) return;
-                    return error.Canceled;
-                };
+            self.takeOrders(pause) catch return error.Canceled;
+            while (self.next_order < self.orders.items.len) {
+                const order = self.orders.items[self.next_order];
+                self.next_order += 1;
+                self.obey(order) catch |err| return if (err == error.Canceled) error.Canceled;
+                if (self.is_canceled) return error.Canceled;
             }
-            orders.clearRetainingCapacity();
+            self.orders.clearRetainingCapacity();
+            self.next_order = 0;
 
             var due: ?u64 = null;
             var i: usize = 0;
@@ -173,11 +178,23 @@ pub const Worker = struct {
                     self.crash(page);
                     continue;
                 };
+                if (self.is_canceled) return error.Canceled;
                 if (next) |ms| due = @min(due orelse ms, ms);
                 i += 1;
             }
             pause = if (due) |ms| .{ .duration = .{ .raw = .fromMilliseconds(@min(ms, std.time.ms_per_hour)), .clock = .awake } } else .none;
         }
+    }
+
+    /// Waits for orders, a `wake` or the end of `pause`, and adds what came to `orders`.
+    pub fn takeOrders(self: *Worker, pause: Io.Timeout) !void {
+        var fresh: std.ArrayList(Order) = .empty;
+        defer fresh.deinit(self.gpa);
+        try self.inbox.take(self.io, &fresh, pause);
+        self.orders.appendSlice(self.gpa, fresh.items) catch |err| {
+            for (fresh.items) |order| order.drop(self.gpa);
+            return err;
+        };
     }
 
     fn obey(self: *Worker, order: Order) error{ Stopped, Canceled }!void {
@@ -222,7 +239,7 @@ pub const Worker = struct {
         self.pages.appendAssumeCapacity(try .create(self, name, width, height));
     }
 
-    fn find(self: *const Worker, name: Id) ?*ServedPage {
+    pub fn find(self: *const Worker, name: Id) ?*ServedPage {
         for (self.pages.items) |page| if (std.mem.eql(u8, &page.name, &name)) return page;
         return null;
     }

@@ -4,6 +4,7 @@ const js_mod = @import("js");
 const storage_mod = @import("storage");
 const console_mod = @import("console.zig");
 const devtools_mod = @import("devtools.zig");
+const devtools_navigation = @import("devtools/navigation.zig");
 const csp_mod = @import("engine/csp.zig");
 const document_load_mod = @import("engine/document_load.zig");
 const document_stream_mod = @import("engine/document_stream.zig");
@@ -110,7 +111,7 @@ pub const BrowserEngine = struct {
     /// For the host when nothing comes of what `takeUnloadedNavigation` gave it, or when it is a file to
     /// save. The page stays. `text` is one of Chrome's names, such as `net::ERR_CONNECTION_REFUSED`.
     pub fn failNavigation(self: *BrowserEngine, text: []const u8) !void {
-        return @import("devtools/navigation.zig").fail(self, text);
+        return devtools_navigation.fail(self, text);
     }
 
     /// The next event or late answer for the client. The allocator of the engine frees it. No script
@@ -228,6 +229,7 @@ pub const BrowserEngine = struct {
     pub const nextDueMs = ticks_mod.nextDueMs;
     pub const fetchLogs = routes_mod.fetchLogs;
     pub const finishFetch = routes_mod.finishFetch;
+    pub const failFetch = routes_mod.failFetch;
     pub const openFetches = routes_mod.openFetches;
     pub const clearFetchLogs = routes_mod.clearFetchLogs;
     pub const addRouteWithHeaders = routes_mod.addRouteWithHeaders;
@@ -260,6 +262,10 @@ pub const BrowserEngine = struct {
     pub const loadDocumentInternal = document_load_mod.loadDocumentInternal;
     pub const loadDocumentFromDom = document_load_mod.loadDocumentFromDom;
     pub const finishLoad = loads_mod.finishLoad;
+    pub const failLoad = loads_mod.failLoad;
+    pub const noteLoadRedirect = loads_mod.noteLoadRedirect;
+    pub const noteAskedDocument = devtools_navigation.noteAsked;
+    pub const dropAskedDocument = devtools_navigation.dropAsked;
     pub const openLoads = loads_mod.openLoads;
     pub const followFragment = fragment_mod.followFragment;
     pub const navigateFragment = fragment_mod.navigateFragment;

@@ -1,0 +1,98 @@
+//! Sessions that decide about the requests of a page.
+
+const std = @import("std");
+const client_mod = @import("client.zig");
+
+const Client = client_mod.Client;
+const Event = client_mod.Event;
+const Page = client_mod.Page;
+const World = client_mod.World;
+const testing = std.testing;
+
+const html = "Content-Type: text/html\r\n";
+const routes = [_]@import("site").Route{
+    .{ "/", .{ .headers = html, .body = "<script>var out = ''</script><script src=/a.js></script><script src=/b.js></script><title>first</title>" } },
+    .{ "/two", .{ .headers = html, .body = "<title>second</title>" } },
+    .{ "/a.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "out += 'a'" } },
+    .{ "/b.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "out += 'b'" } },
+};
+const scripts = "{\"handleAuthRequests\":true,\"patterns\":[{\"urlPattern\":\"*.js\"}]}";
+
+fn about(client: *Client, paused: Event, more: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(client.arena.allocator(), "{{\"requestId\":\"{s}\"{s}}}", .{ paused.string("requestId"), more });
+}
+
+/// The page while its first script waits. The answer to the navigation is not read.
+fn hold(world: *const World, page: Page) !Event {
+    _ = try page.call("Page.enable", "{}");
+    _ = try page.call("Fetch.enable", scripts);
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    _ = try page.go(url);
+    return page.client.event(page.session, "Fetch.requestPaused");
+}
+
+test "a client decides while a script waits, and other messages keep their turn" {
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const first = try hold(&world, page);
+    // It can only be answered when both scripts have run.
+    const asked = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"out + document.title\",\"returnByValue\":true}");
+    _ = try page.call("Fetch.continueRequest", try about(client, first, ""));
+    const second = try client.event(page.session, "Fetch.requestPaused");
+    try testing.expect(!client.answers.contains(asked));
+    try testing.expectEqualStrings("Invalid InterceptionId.", try client.refusal(page.session, "Fetch.continueRequest", try about(client, first, "")));
+    // out += 'mine'
+    _ = try page.call("Fetch.fulfillRequest", try about(client, second, ",\"responseCode\":200,\"body\":\"b3V0ICs9ICdtaW5lJw==\""));
+    const value = (try client.answer(asked)).object.get("result").?.object.get("result").?.object.get("value").?.string;
+    try testing.expectEqualStrings("aminefirst", value);
+}
+
+test "only one session decides, and its end lets the requests go" {
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const second = try world.client();
+    defer second.close();
+    const page = try client.openPage();
+    const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"targetId\":\"{s}\",\"flatten\":true}}", .{page.target});
+    const other = (try second.call(null, "Target.attachToTarget", params)).object.get("sessionId").?.string;
+    try testing.expectEqualStrings("Fetch domain is not enabled", try client.refusal(page.session, "Fetch.continueRequest", "{\"requestId\":\"interception-1\"}"));
+    const paused = try hold(&world, page);
+    // Even while the script waits.
+    _ = try second.refusal(other, "Fetch.enable", "{}");
+    try testing.expectEqualStrings("Fetch domain is not enabled", try second.refusal(other, "Fetch.continueRequest", try about(client, paused, "")));
+    try testing.expectEqual(null, second.seen(other, "Fetch.requestPaused"));
+    const detach = try std.fmt.allocPrint(client.arena.allocator(), "{{\"sessionId\":\"{s}\"}}", .{page.session});
+    _ = try client.call(null, "Target.detachFromTarget", detach);
+    const left: Page = .{ .client = second, .context = page.context, .target = page.target, .session = other };
+    try left.expect("out + document.title", "abfirst");
+    _ = try second.call(other, "Fetch.enable", "{}");
+}
+
+test "a page whose script waits can be left and closed" {
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try hold(&world, page);
+    const url = try world.url("/two");
+    defer testing.allocator.free(url);
+    _ = try page.go(url);
+    try page.expect("document.title", "second");
+    // The other script was not asked for behind the client's back.
+    try testing.expectEqual(2, world.site.count());
+    _ = try hold(&world, page);
+    const close = try std.fmt.allocPrint(client.arena.allocator(), "{{\"targetId\":\"{s}\"}}", .{page.target});
+    _ = try client.call(null, "Target.closeTarget", close);
+    // The whole browser ends as well while a script waits.
+    _ = try hold(&world, try client.openPage());
+}

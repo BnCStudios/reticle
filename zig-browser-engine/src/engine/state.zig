@@ -123,6 +123,7 @@ pub const EngineState = struct {
     /// Of the profile, or `EngineOptions.shared_cookies`.
     cookies: *storage_mod.CookieJar,
     context_id: u64 = 1,
+    place: devtools_mod.Place = .{},
     current_origin: storage_mod.Origin,
     csp: ?storage_mod.policy.CspList = null,
     /// DOM generation whose `<meta>` policies are in `csp`.

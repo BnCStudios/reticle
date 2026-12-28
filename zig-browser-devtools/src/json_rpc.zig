@@ -269,6 +269,13 @@ pub const EventQueue = struct {
         return null;
     }
 
+    /// For what waits until a client reacts to it. It stays like an answer.
+    pub fn pushKept(self: *EventQueue, method: []const u8, params_json: []const u8) !void {
+        const encoded = try formatEvent(self.allocator, method, params_json);
+        errdefer self.allocator.free(encoded);
+        try self.pushAnswer(encoded);
+    }
+
     /// Takes over the text of an answer.
     pub fn pushAnswer(self: *EventQueue, text: []u8) !void {
         try self.items.append(self.allocator, .{ .text = text, .kind = .answer });

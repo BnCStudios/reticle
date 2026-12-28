@@ -26,6 +26,7 @@ pub const FetchHost = struct {
     epoch_s: *i64,
     timers: *timers_mod.TimerQueue,
     devtools: *devtools_mod.DevToolsBridge,
+    place: *const devtools_mod.Place,
     fetch_state: *FetchState,
     ssrf_mode: *security_mod.SsrfMode,
     csp: *?storage_mod.policy.CspList,

@@ -132,13 +132,13 @@ pub fn loadDocumentFromDom(
         };
     }
 
-    lifecycle_mod.begin(self);
+    const was_told = lifecycle_mod.begin(self);
     const doc_req_id = devtools_mod.document_request;
     const response = &st.devtools.response;
-    try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, st.current_url, "GET", "Document");
+    if (!was_told) try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{ .id = doc_req_id, .document_url = st.current_url, .url = st.current_url, .kind = "Document" });
     const no_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
     const headers: []const devtools_mod.NetworkHeader = if (response.all.len > 0) response.all else &no_headers;
-    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, response.status, response.status_text, "text/html", headers, "Document");
+    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, response.status, response.status_text, "text/html", headers, "Document", .{});
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, raw_byte_len);
     try navigation_mod.commit(self);
 
@@ -166,7 +166,7 @@ pub fn runDocument(self: *BrowserEngine) !void {
     if (st.dom.is_closed) return;
     st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
     if (st.dom.is_closed) return;
-    if (st.isPage()) try lifecycle_mod.reach(self, .DOMContentLoaded);
+    try lifecycle_mod.reach(self, .DOMContentLoaded);
     st.loads.is_window_waiting = true;
     if (!st.isPage()) return self.finishWhenLoaded();
     try self.requestNearImages();
@@ -191,8 +191,9 @@ pub fn finishWhenLoaded(self: *BrowserEngine) !void {
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
     if (st.dom.is_closed) return;
     st.bridge.dispatchWindowEvent("pageshow", null) catch |err| try self.noteScriptFailure("pageshow", err);
-    if (!st.isPage()) return if (!st.dom.is_closed) frames_mod.noteLoaded(self);
+    if (st.dom.is_closed) return;
     try lifecycle_mod.reach(self, .load);
+    if (!st.isPage()) return frames_mod.noteLoaded(self);
     try lifecycle_mod.noteNetwork(self);
 }
 

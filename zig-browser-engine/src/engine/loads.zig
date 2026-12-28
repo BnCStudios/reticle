@@ -18,6 +18,8 @@ const data_url = @import("data_url.zig");
 const engine_mod = @import("../engine.zig");
 const EngineState = @import("state.zig").EngineState;
 const fetch_mod = @import("../fetch.zig");
+const devtools_mod = @import("../devtools.zig");
+const bridge_frames = @import("../bridge/frames.zig");
 const frames_mod = @import("frames.zig");
 const security_mod = @import("../security.zig");
 const storage_mod = @import("storage");
@@ -25,6 +27,7 @@ const storage_mod = @import("storage");
 const BrowserEngine = engine_mod.BrowserEngine;
 const DomEvent = dom_runtime_mod.Event;
 const NodeId = dom_runtime_mod.NodeId;
+const Place = devtools_mod.Place;
 const Rules = csp_mod.Rules;
 const none = dom_runtime_mod.none;
 
@@ -52,6 +55,8 @@ pub const Request = struct {
     is_blocking: bool,
     /// The host sends `Origin` for all but `none`. The engine looks at the answer.
     cors: Cors = .none,
+    /// For clients of DevTools.
+    place: Place = .{},
     /// Only good while `load` runs.
     redirects: Redirects,
 };
@@ -80,7 +85,9 @@ pub const Reply = union(enum) {
     answer: Answer,
     /// There is no answer, or the host refuses to look for one.
     failed,
-    /// `BrowserEngine.finishLoad` brings it.
+    /// As `failed`, with one of Chrome's names for the reason.
+    failed_as: []const u8,
+    /// `BrowserEngine.finishLoad` or `failLoad` brings it.
     later,
 };
 
@@ -155,6 +162,7 @@ pub const Load = struct {
     cors: Cors,
     rules: ?Rules,
     is_foreign: bool = false,
+    place: Place,
     tag: usize,
     finish: Finish,
     state: enum { new, asked, answered } = .new,
@@ -314,6 +322,7 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
         .delays_window = wanted.delays_window,
         .cors = wanted.cors,
         .rules = rules,
+        .place = if (wanted.kind == .frame) .{ .frame = bridge_frames.of(&st.bridge, wanted.node).?.number, .loader = id } else st.place,
         .tag = wanted.tag,
         .finish = wanted.finish,
         .state = if (is_asked) .new else .answered,
@@ -333,12 +342,12 @@ pub fn cancelLoad(self: *BrowserEngine, id: u64) void {
 /// The file at `url`, or null. For what the parser waits for.
 pub fn loadNow(self: *BrowserEngine, kind: Kind, url: []const u8, cors: Cors, rules: ?Rules) !?Response {
     const id = self.state.devtools.nextRequestId();
-    return switch (try ask(self, .{ .id = id, .kind = kind, .url = url, .is_blocking = true, .cors = cors, .rules = rules })) {
+    return switch (try ask(self, .{ .id = id, .kind = kind, .url = url, .is_blocking = true, .cors = cors, .rules = rules, .place = self.state.place })) {
         .response => |response| response,
         .failed => null,
         // It is too late then.
         .later => {
-            try tellEnd(self.state, id, kind, null);
+            try tellFailure(self.state, id, kind, unknown_reason);
             return null;
         },
     };
@@ -355,8 +364,28 @@ pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
         var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
         load.response = try admit(&hops, given, load.cors);
     }
-    try tellEnd(window.state, load.id, load.kind, if (load.response) |*response| response else null);
+    try if (load.response) |*response| tellEnd(window.state, load.id, load.kind, load.place, response) else tellFailure(window.state, load.id, load.kind, unknown_reason);
     load.state = .answered;
+}
+
+/// As `finishLoad` without an answer. `text` is one of Chrome's names, such as `net::ERR_CONNECTION_REFUSED`.
+pub fn failLoad(self: *BrowserEngine, id: u64, text: []const u8) !void {
+    const window = windowOf(self, id) orelse return;
+    const queue = &window.state.loads;
+    const load = &queue.items.items[queue.indexOf(id).?];
+    if (load.state != .asked) return;
+    try tellFailure(window.state, load.id, load.kind, text);
+    load.state = .answered;
+}
+
+/// The host follows a redirect of a request, which may be one that the engine waits for.
+pub fn noteLoadRedirect(self: *BrowserEngine, id: u64, kind: Kind, place: Place, from: devtools_mod.Redirect, url: []const u8) !void {
+    const st = self.state;
+    const document_url = if (kind == .frame) url else for (st.bridge.shared.bridges.items) |bridge| {
+        const window: *const EngineState = .of(bridge);
+        if (window.place.loader == place.loader) break window.current_url;
+    } else st.current_url;
+    try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{ .id = id, .place = place, .document_url = document_url, .url = url, .kind = typeName(kind), .redirect = from });
 }
 
 /// Whether a redirect of a request that the host answered with `.later` may lead to `url`, which is
@@ -444,7 +473,7 @@ pub fn isSharedWith(self: *BrowserEngine, response: *const Response, cors: Cors)
 }
 
 /// `url` may have a fragment, which the host does not see.
-const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules };
+const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules, place: Place };
 
 fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     const st = self.state;
@@ -457,27 +486,39 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     const loader = st.options.loader orelse return .failed;
     self.checkUrlAllowed(url) catch |err| return if (err == error.OutOfMemory) err else .failed;
     var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url) };
-    try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, wanted.id, st.current_url, url, "GET", typeName(wanted.kind));
+    try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{
+        .id = wanted.id,
+        .place = wanted.place,
+        .document_url = if (wanted.kind == .frame) url else st.current_url,
+        .url = url,
+        .kind = typeName(wanted.kind),
+    });
     const reply = loader.load(loader.ctx, .{
         .id = wanted.id,
         .kind = wanted.kind,
         .url = url,
         .is_blocking = wanted.is_blocking,
         .cors = wanted.cors,
+        .place = wanted.place,
         .redirects = .{ .ctx = &hops, .decide = Hops.decide },
     }) catch |err| if (err == error.OutOfMemory) return err else .failed;
+    var reason: []const u8 = unknown_reason;
     var response: ?Response = switch (reply) {
         .answer => |answer| try admit(&hops, answer, wanted.cors),
         .failed => null,
+        .failed_as => |text| failed: {
+            reason = text;
+            break :failed null;
+        },
         .later => return .{ .later = hops.is_foreign },
     };
     errdefer if (response) |*made| made.deinit(st.allocator);
-    try tellEnd(st, wanted.id, wanted.kind, if (response) |*made| made else null);
+    try if (response) |*made| tellEnd(st, wanted.id, wanted.kind, wanted.place, made) else tellFailure(st, wanted.id, wanted.kind, reason);
     return if (response) |made| .{ .response = made } else .failed;
 }
 
 /// What a client that watches the network calls it.
-fn typeName(kind: Kind) []const u8 {
+pub fn typeName(kind: Kind) []const u8 {
     return switch (kind) {
         .script => "Script",
         .style => "Stylesheet",
@@ -511,8 +552,13 @@ pub fn runNextLoad(self: *BrowserEngine) !bool {
     return true;
 }
 
-fn tellEnd(st: *EngineState, id: u64, kind: Kind, answer: ?*const Response) !void {
-    const response = answer orelse return st.devtools.noteNetworkLoadingFailed(st.epoch_s, st.timers.now_ms, id, typeName(kind), "net::ERR_FAILED", false);
+const unknown_reason = "net::ERR_FAILED";
+
+fn tellFailure(st: *EngineState, id: u64, kind: Kind, text: []const u8) !void {
+    return st.devtools.noteNetworkLoadingFailed(st.epoch_s, st.timers.now_ms, id, typeName(kind), text, std.mem.eql(u8, text, "net::ERR_ABORTED"));
+}
+
+fn tellEnd(st: *EngineState, id: u64, kind: Kind, place: Place, response: *const Response) !void {
     if (st.devtools.network_enabled) {
         const headers = try st.allocator.alloc(fetch_mod.FetchHeader, response.headers.len);
         defer st.allocator.free(headers);
@@ -528,6 +574,7 @@ fn tellEnd(st: *EngineState, id: u64, kind: Kind, answer: ?*const Response) !voi
             std.mem.trim(u8, media_type[0 .. std.mem.indexOfScalar(u8, media_type, ';') orelse media_type.len], " \t"),
             headers,
             typeName(kind),
+            place,
         );
     }
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, id, response.body.len);
@@ -540,7 +587,7 @@ fn nextAnswered(self: *BrowserEngine) !?usize {
     var i: usize = 0;
     while (i < queue.items.items.len) : (i += 1) {
         const open = &queue.items.items[i];
-        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules })) {
+        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules, .place = open.place })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
             .later => |is_foreign| {

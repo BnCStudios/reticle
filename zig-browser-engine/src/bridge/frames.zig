@@ -23,6 +23,8 @@ const Vm = js_mod.vm.Vm;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 
 pub const Frame = struct {
+    /// For clients of DevTools. No other frame of the page has had it.
+    number: u64,
     element: NodeId,
     /// What script has as its window.
     object: *JsObject,

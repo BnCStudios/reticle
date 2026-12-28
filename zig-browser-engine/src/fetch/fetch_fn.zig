@@ -114,7 +114,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     // 1. Pre-aborted AbortSignal check
     if (signal) |sig| {
         if (sig.aborted) {
-            try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, host.current_url.*, url_str, method_str, "Fetch");
+            try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{ .id = request_id, .place = host.place.*, .document_url = host.current_url.*, .url = url_str, .method = method_str, .kind = "Fetch" });
             try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, request_id, "Fetch", "net::ERR_ABORTED", true);
             try host.fetch_state.recordLog(request_id, url_str, method_str, body_str, "", req_content_type, creds, false, 0, .aborted);
             const reason = if (sig.reason != .undefined) sig.reason else try makeDomException(vm, "AbortError", "The operation was aborted");
@@ -123,7 +123,10 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         }
     }
 
-    try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, host.current_url.*, url_str, method_str, "Fetch");
+    const shown = try alloc.alloc(devtools_mod.NetworkHeader, req_hdr_pairs.items.len);
+    defer alloc.free(shown);
+    for (req_hdr_pairs.items, shown) |from, *to| to.* = .{ .name = from.name, .value = from.value };
+    try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{ .id = request_id, .place = host.place.*, .document_url = host.current_url.*, .url = url_str, .method = method_str, .kind = "Fetch", .headers = shown, .body = body_str });
 
     // 2. SSRF check
     security_mod.checkUrl(alloc, host.ssrf_mode.*, url_str) catch |err| switch (err) {
@@ -200,7 +203,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
 
     if (!is_same_origin and mode == .cors and storage_mod.policy.needsPreflight(cors_req)) {
         const preflight_req_id = host.devtools.nextRequestId();
-        try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, preflight_req_id, host.current_url.*, url_str, "OPTIONS", "Preflight");
+        try host.devtools.noteSent(host.epoch_s.*, host.timers.now_ms, .{ .id = preflight_req_id, .place = host.place.*, .document_url = host.current_url.*, .url = url_str, .method = "OPTIONS", .kind = "Preflight" });
         const opt_route = host.fetch_state.findRoute(url_str, "OPTIONS") orelse {
             try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, preflight_req_id, "Preflight", "net::ERR_FAILED", false);
             try host.fetch_state.recordLog(preflight_req_id, url_str, "OPTIONS", "", "", "", creds, true, 0, .cors_blocked);
@@ -213,7 +216,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
             try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, preflight_req_id, "Preflight", "net::ERR_FAILED", false);
             return rejectFetchWithError(vm, host, promise, request_id, url_str, method_str, body_str, cookie_hdr, req_content_type, creds, "TypeError", "Failed to fetch: CORS preflight rejected", "net::ERR_FAILED", false, .cors_blocked);
         }
-        try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, preflight_req_id, url_str, opt_route.status, opt_route.status_text, "text/plain", &.{}, "Preflight");
+        try host.devtools.noteNetworkResponseReceived(host.epoch_s.*, host.timers.now_ms, preflight_req_id, url_str, opt_route.status, opt_route.status_text, "text/plain", &.{}, "Preflight", host.place.*);
         try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, host.timers.now_ms, preflight_req_id, 0);
     }
 
@@ -317,6 +320,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         mime_type,
         net_hdrs,
         "Fetch",
+        host.place.*,
     );
     try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, host.timers.now_ms, request_id, resp_body.len);
     try host.fetch_state.recordLog(request_id, url_str, method_str, body_str, cookie_hdr, req_content_type, creds, false, resp_status, .ok);
@@ -353,6 +357,7 @@ pub fn processNext(host: *FetchHost, due_ms: u64) !void {
             flight.mime_type,
             &.{},
             "Fetch",
+            host.place.*,
         );
         try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, due_ms, flight.request_id, flight.body_len);
         // A getter for `then` can start other fetches, which moves the list.

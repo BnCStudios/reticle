@@ -3,6 +3,7 @@
 const std = @import("std");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const contexts = @import("contexts.zig");
+const frames = @import("frames.zig");
 const page = @import("page.zig");
 const Request = @import("request.zig").Request;
 
@@ -22,11 +23,15 @@ pub const Lifecycle = struct {
     quiet_since: [idle_steps.len]?u64 = @splat(null),
 };
 
-/// Before the first event of a new document.
-pub fn begin(engine: *BrowserEngine) void {
+/// Before the first event of a new document. Whether clients know of its request already.
+pub fn begin(engine: *BrowserEngine) bool {
     const devtools = engine.state.devtools;
-    devtools.loader_seq += 1;
+    const was_told = devtools.loader_next != null;
+    if (!was_told) devtools.loader_last += 1;
+    devtools.loader_seq = devtools.loader_next orelse devtools.loader_last;
+    devtools.loader_next = null;
     devtools.lifecycle = .{ .is_enabled = devtools.lifecycle.is_enabled, .reached = .initFill(null) };
+    return was_told;
 }
 
 /// The document is there, and none of its scripts has run.
@@ -39,14 +44,20 @@ pub fn committed(engine: *BrowserEngine) !void {
     if (st.devtools.page_enabled) {
         const origin = try contexts.originOf(engine);
         defer st.allocator.free(origin);
-        try st.devtools.events.pushValue("Page.frameNavigated", .{ .frame = page.frameOf(engine, origin), .type = "Navigation" });
+        try st.devtools.events.pushValue("Page.frameNavigated", .{ .frame = page.frameOf(st, origin), .type = "Navigation" });
     }
     try contexts.announce(engine);
 }
 
-pub fn reach(engine: *BrowserEngine, step: Step) !void {
+/// Also for the document of a frame, of which clients hear less.
+pub fn reach(engine: *const BrowserEngine, step: Step) !void {
     const st = engine.state;
     const now = seconds(st);
+    if (!st.isPage()) {
+        if (st.devtools.lifecycle.is_enabled) try tell(st, step, now);
+        if (step == .load and st.devtools.page_enabled) try st.devtools.events.pushValue("Page.frameStoppedLoading", .{ .frameId = frames.nameOf(st.devtools, st.place.frame) });
+        return;
+    }
     st.devtools.lifecycle.reached.set(step, now);
     if (st.devtools.page_enabled) switch (step) {
         .DOMContentLoaded => try st.devtools.events.pushValue("Page.domContentEventFired", .{ .timestamp = now }),
@@ -89,8 +100,8 @@ pub fn setEnabled(it: Request) ![]u8 {
 
 fn tell(st: *State, step: Step, when: f64) !void {
     try st.devtools.events.pushValue("Page.lifecycleEvent", .{
-        .frameId = st.devtools.frame_id,
-        .loaderId = page.LoaderId{ .number = st.devtools.loader_seq },
+        .frameId = frames.nameOf(st.devtools, st.place.frame),
+        .loaderId = page.loaderOf(st),
         .name = @tagName(step),
         .timestamp = when,
     });

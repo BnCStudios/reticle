@@ -6,6 +6,8 @@ const devtools_mod = @import("devtools");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const EngineState = @import("../engine/state.zig").EngineState;
 const isFragmentChange = @import("../engine/fragment.zig").isFragmentChange;
+const frames = @import("frames.zig");
+const notes = @import("notes.zig");
 const page = @import("page.zig");
 const Request = @import("request.zig").Request;
 
@@ -54,8 +56,51 @@ pub fn commit(engine: *BrowserEngine) !void {
     try answer(engine, committed(engine));
 }
 
+/// The host asks a server for the next document, or for where an answer of one has sent it.
+pub fn noteAsked(engine: *BrowserEngine, sent: Asked) !void {
+    const st = engine.state;
+    if (sent.redirect == null or st.devtools.loader_next == null) {
+        try endAsked(engine, "net::ERR_ABORTED");
+        st.devtools.loader_last += 1;
+        st.devtools.loader_next = st.devtools.loader_last;
+    }
+    try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{
+        .id = notes.document_request,
+        .document_url = sent.url,
+        .url = sent.url,
+        .method = sent.method,
+        .kind = "Document",
+        .headers = sent.headers,
+        .body = sent.body,
+        .redirect = sent.redirect,
+    });
+}
+
+pub const Asked = struct {
+    url: []const u8,
+    method: []const u8 = "GET",
+    headers: []const notes.NetworkHeader = &.{},
+    body: []const u8 = "",
+    redirect: ?notes.Redirect = null,
+};
+
+/// No document comes of the request that clients know of, if there is one.
+fn endAsked(engine: *BrowserEngine, text: []const u8) !void {
+    const st = engine.state;
+    if (st.devtools.loader_next == null) return;
+    try st.devtools.noteNetworkLoadingFailed(st.epoch_s, st.timers.now_ms, notes.document_request, "Document", text, std.mem.eql(u8, text, "net::ERR_ABORTED"));
+    st.devtools.loader_next = null;
+}
+
+/// The host has given up getting a document. Without memory clients do not hear of it.
+pub fn dropAsked(engine: *BrowserEngine) void {
+    endAsked(engine, "net::ERR_ABORTED") catch {};
+    engine.state.devtools.loader_next = null;
+}
+
 /// The page that is there stays. `text` is one of Chrome's names, such as `net::ERR_NAME_NOT_RESOLVED`.
 pub fn fail(engine: *BrowserEngine, text: []const u8) !void {
+    try endAsked(engine, text);
     try answer(engine, .{ .frameId = engine.state.devtools.frame_id, .errorText = text, .isDownload = false });
 }
 
@@ -75,7 +120,7 @@ pub const Within = enum { fragment, historyApi };
 pub fn movedWithin(st: *EngineState, how: Within) !void {
     if (!st.devtools.page_enabled) return;
     try st.devtools.events.pushValue("Page.navigatedWithinDocument", .{
-        .frameId = st.devtools.frame_id,
+        .frameId = frames.nameOf(st.devtools, st.place.frame),
         .url = st.current_url,
         .navigationType = @tagName(how),
     });

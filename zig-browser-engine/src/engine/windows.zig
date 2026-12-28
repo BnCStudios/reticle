@@ -151,6 +151,7 @@ fn connect(st: *EngineState, sharing: bridge_mod.Bridge.Sharing) !void {
         .epoch_s = &st.epoch_s,
         .timers = st.timers,
         .devtools = st.devtools,
+        .place = &st.place,
         .fetch_state = &st.fetch,
         .ssrf_mode = &st.page.options.ssrf_mode,
         .csp = &st.csp,

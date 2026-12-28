@@ -9,10 +9,12 @@ const contexts = @import("contexts.zig");
 const dom = @import("dom.zig");
 const emulation = @import("emulation.zig");
 const input_agent = @import("input_agent.zig");
+const intercept = @import("intercept.zig");
 const lifecycle = @import("lifecycle.zig");
 const navigation = @import("navigation.zig");
 const new_document = @import("new_document.zig");
 const nodes = @import("nodes.zig");
+const overrides = @import("overrides.zig");
 const page = @import("page.zig");
 const properties = @import("properties.zig");
 const Request = @import("request.zig").Request;
@@ -81,7 +83,19 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
 
     .{ "Network.enable", flag("network_enabled", true) },
     .{ "Network.disable", flag("network_enabled", false) },
+    .{ "Network.setExtraHTTPHeaders", overrides.setHeaders },
+    .{ "Network.setUserAgentOverride", overrides.setUserAgent },
+    .{ "Emulation.setUserAgentOverride", overrides.setUserAgent },
     .{ "Network.getCookies", plain(storage.handleNetworkGetCookies) },
+
+    .{ "Fetch.enable", intercept.enable },
+    .{ "Fetch.disable", intercept.disable },
+    .{ "Fetch.continueRequest", intercept.continueRequest },
+    .{ "Fetch.fulfillRequest", intercept.fulfill },
+    .{ "Fetch.failRequest", intercept.fail },
+    .{ "Fetch.continueResponse", intercept.continueResponse },
+    .{ "Fetch.continueWithAuth", intercept.continueWithAuth },
+    .{ "Fetch.getResponseBody", intercept.getResponseBody },
 
     .{ "Storage.getCookies", plain(storage.handleStorageGetCookies) },
     .{ "Storage.getUsageAndQuota", plain(storage.handleStorageUsage) },

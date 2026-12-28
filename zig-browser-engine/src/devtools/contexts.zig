@@ -47,7 +47,7 @@ pub fn isKnown(it: Request, key: []const u8) bool {
 }
 
 /// The caller frees it. Chrome writes an opaque origin like this.
-pub fn originOf(engine: *BrowserEngine) ![]u8 {
+pub fn originOf(engine: *const BrowserEngine) ![]u8 {
     const st = engine.state;
     return if (st.current_origin.is_opaque) st.allocator.dupe(u8, "://") else st.current_origin.serialize(st.allocator);
 }

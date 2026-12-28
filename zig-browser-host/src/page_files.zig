@@ -4,6 +4,8 @@
 const std = @import("std");
 const fetch = @import("fetch");
 const net = @import("net");
+const intercept = @import("intercept.zig");
+const net_errors = @import("net_errors.zig");
 const engine_mod = @import("engine");
 const headers_mod = @import("headers.zig");
 const local_files = @import("local_files.zig");
@@ -22,6 +24,8 @@ pub const File = struct {
     id: u64,
     kind: loads.Kind,
     cors: loads.Cors,
+    /// For clients of DevTools.
+    place: engine_mod.devtools.Place,
     /// What the page asked for.
     asked: []const u8,
     redirects: u8 = 0,
@@ -42,18 +46,23 @@ pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
         .id = request.id,
         .kind = request.kind,
         .cors = request.cors,
+        .place = request.place,
         .asked = request.url,
         .space = page.origins.spaceOf(from),
     }, from, request.url);
     if (!request.is_blocking) return .later;
     while (true) {
-        const done = try page.traffic.next(job, page.deadline) orelse {
+        const done = page.traffic.next(job, page.deadline) catch |err| held: {
+            if (err != error.Held) return err;
+            if (try page.waitForClient()) continue;
+            break :held null;
+        } orelse {
             page.traffic.cancel(Only{ .job = job });
             return .failed;
         };
         switch (try goOn(page, done, request.redirects)) {
             .again => |next| job = next,
-            .failed => return .failed,
+            .failed => |text| return .{ .failed_as = text },
             .answer => |answer| {
                 page.reply = .{ .job = done };
                 return .{ .answer = answer };
@@ -75,7 +84,7 @@ pub fn deliver(page: *Page, job: *Job) !void {
     const id = job.request.purpose.file.id;
     switch (try goOn(page, job, null)) {
         .again => {},
-        .failed => try page.engine.finishLoad(id, null),
+        .failed => |text| try page.engine.failLoad(id, text),
         .answer => |answer| {
             defer page.traffic.release(job);
             try page.engine.finishLoad(id, answer);
@@ -83,7 +92,12 @@ pub fn deliver(page: *Page, job: *Job) !void {
     }
 }
 
-const Next = union(enum) { again: *Job, failed, answer: loads.Answer };
+/// A failure has one of Chrome's names.
+const Next = union(enum) { again: *Job, failed: []const u8, answer: loads.Answer };
+
+fn failed(err: anyerror) !Next {
+    return if (err == error.OutOfMemory) err else .{ .failed = net_errors.nameOf(err) };
+}
 
 /// Takes `job`, except when there is an answer, which points into it. `redirects` is what the engine
 /// gave while it waits.
@@ -91,23 +105,24 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
     var is_kept = false;
     defer if (!is_kept) page.traffic.release(job);
     const file = &job.request.purpose.file;
-    const response = if (job.result) |*response| response else |err| return if (err == error.OutOfMemory) err else .failed;
+    const response = if (job.result) |*response| response else |err| return failed(err);
     const from = page.engine.state.current_url;
     const arena = job.arena.allocator();
     if (try sendsCredentials(arena, file, from, job.request.url)) try page.keepCookies(job.request.url, &response.headers);
 
     if (redirectOf(response)) |location| {
-        if (file.redirects >= max_redirects) return .failed;
-        const url = resolve(arena, job.request.url, location) catch |err| return if (err == error.OutOfMemory) err else .failed;
-        if (!try if (redirects) |asked| asked.allows(url) else page.engine.allowsRedirect(file.id, url)) return .failed;
+        if (file.redirects >= max_redirects) return failed(error.TooManyRedirects);
+        const url = resolve(arena, job.request.url, location) catch |err| return failed(err);
+        if (!try if (redirects) |asked| asked.allows(url) else page.engine.allowsRedirect(file.id, url)) return failed(error.RedirectNotAllowed);
         var next = file.*;
         next.redirects += 1;
-        next.space = job.farthest();
+        next.space = job.farthest() orelse file.space;
         const own = try headers_mod.originOf(arena, from);
         const here = try headers_mod.originOf(arena, job.request.url);
         const there = try headers_mod.originOf(arena, url);
         if (!own.isSameOrigin(&here) and !here.isSameOrigin(&there)) next.is_tainted = true;
-        return .{ .again = send(page, next, from, url) catch |err| return if (err == error.OutOfMemory) err else .failed };
+        if (!job.held.is_moved) try page.engine.noteLoadRedirect(file.id, file.kind, file.place, try intercept.redirectFrom(arena, job.request.url, response), url);
+        return .{ .again = send(page, next, from, url) catch |err| return failed(err) };
     }
 
     const headers = try arena.alloc(engine_mod.FetchHeader, response.headers.items.len);
@@ -133,13 +148,18 @@ fn send(page: *Page, file: File, from: []const u8, url: []const u8) !*Job {
         const origin = if (file.is_tainted) "null" else try (try headers_mod.originOf(arena, from)).serialize(arena);
         try headers.append(arena, .{ .name = "Origin", .value = origin });
     }
-    if (try sendsCredentials(arena, &file, from, url)) {
+    const is_trusted = try sendsCredentials(arena, &file, from, url);
+    if (is_trusted) {
         const cookies = try page.cookiesFor(arena, url, .{ .is_same_site = try headers_mod.isSameSite(arena, from, url) });
         if (cookies.len > 0) try headers.append(arena, .{ .name = "Cookie", .value = cookies });
     }
     return page.traffic.send(.{
         .purpose = .{ .file = file },
         .document = page.engine.state.current_doc_id,
+        .network_id = file.id,
+        .place = file.place,
+        .kind = loads.typeName(file.kind),
+        .takes_login = is_trusted,
         .url = url,
         .headers = headers.items,
         .space = file.space,

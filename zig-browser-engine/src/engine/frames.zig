@@ -14,6 +14,8 @@ const html_mod = @import("html");
 const storage_mod = @import("storage");
 const bridge_frames = @import("../bridge/frames.zig");
 const Bridge = @import("../bridge.zig").Bridge;
+const devtools_frames = @import("../devtools/frames.zig");
+const lifecycle = @import("../devtools/lifecycle.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
 const data_url = @import("data_url.zig");
@@ -71,7 +73,10 @@ fn remove(bridge: *Bridge, i: usize) !void {
     files_mod.dropOpen(&parent, bridge.frames.items[i].element);
     const frame = bridge.frames.orderedRemove(i);
     if (frame.window) |window| closeWindow(window);
-    if (!bridge.dom.is_closed) try bridge_frames.noteCount(bridge, before);
+    if (!bridge.dom.is_closed) {
+        try bridge_frames.noteCount(bridge, before);
+        try devtools_frames.noteDetached(.of(bridge), frame.number);
+    }
 }
 
 /// Closes a window and those of all frames in it, however deep these are.
@@ -103,7 +108,13 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
     const address = try addressOf(self, id);
     defer if (address) |url| st.allocator.free(url);
     if (address) |url| return ask(self, id, url);
-    if (is_inserted) return self.fireAt(id, .load);
+    if (is_inserted) {
+        if (frame.window) |window| {
+            try devtools_frames.noteCommitted(.of(window));
+            for ([_]lifecycle.Step{ .DOMContentLoaded, .load }) |step| try lifecycle.reach(&engineOf(window), step);
+        }
+        return self.fireAt(id, .load);
+    }
     try showLater(self, id);
 }
 
@@ -161,11 +172,13 @@ fn add(self: *BrowserEngine, id: NodeId) !bool {
         st.console.push(.err, "frame blocked: too many frames") catch {};
         return false;
     }
-    try bridge.frames.append(st.allocator, .{ .element = id, .object = try bridge_frames.newClosed(bridge) });
+    const number = st.devtools.nextRequestId();
+    try bridge.frames.append(st.allocator, .{ .number = number, .element = id, .object = try bridge_frames.newClosed(bridge) });
     const count = bridge.frames.items.len;
     errdefer remove(bridge, count - 1) catch {};
-    if (!st.dom.hasAttribute(id, "sandbox")) _ = try open(self, id, .{ .url = "about:blank", .markup = "", .source = .blank });
+    if (!st.dom.hasAttribute(id, "sandbox")) _ = try open(self, id, .{ .url = "about:blank", .markup = "", .source = .blank, .loader = number });
     try bridge_frames.noteCount(bridge, count - 1);
+    try devtools_frames.noteAttached(st, number);
     return true;
 }
 
@@ -173,6 +186,8 @@ const Content = struct {
     url: []const u8,
     markup: []const u8,
     source: Source,
+    /// For clients of DevTools.
+    loader: u64,
     csp_header: ?[]const u8 = null,
 };
 
@@ -212,6 +227,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
     errdefer windows_mod.close(made);
     const window = &made.bridge;
     window.parent = bridge;
+    made.place = .{ .frame = bridge_frames.of(bridge, id).?.number, .loader = content.loader };
     window.base_url = made.base_url;
     window.origin_number = if (is_own) bridge.origin_number else made.current_doc_id;
 
@@ -220,7 +236,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content) !?*EngineState {
     const frame = bridge_frames.of(bridge, id).?;
     const old = frame.window;
     try bridge_frames.setWindow(bridge, frame, window);
-    if (old) |known| closeWindow(known);
+    if (old) |known| try leave(known);
     try window.install();
     try csp_mod.takeMetaPolicies(made);
     if (content.source == .blank) {
@@ -239,7 +255,13 @@ fn closeFor(bridge: *Bridge, id: NodeId) !void {
     const frame = bridge_frames.of(bridge, id) orelse return;
     const old = frame.window;
     try bridge_frames.setWindow(bridge, frame, null);
-    if (old) |known| closeWindow(known);
+    if (old) |known| try leave(known);
+}
+
+/// The frame has another document than that of `window`.
+fn leave(window: *Bridge) !void {
+    for (window.frames.items) |*frame| try devtools_frames.noteDetached(.of(window), frame.number);
+    closeWindow(window);
 }
 
 /// The box is for layout to know. This is enough for a document that nobody sees.
@@ -268,6 +290,7 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
         var child: BrowserEngine = .{ .state = window };
         const before = window.bridge.enter();
         defer window.bridge.leave(before);
+        try devtools_frames.noteCommitted(window);
         return child.runDocument();
     }
     if (content == null) try closeFor(&st.bridge, id);
@@ -282,7 +305,7 @@ fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !?Cont
     const response = if (load.response) |*known| known else return null;
     // What it may do is not known here, so script may do nothing with it.
     if (st.dom.hasAttribute(load.node, "sandbox")) return null;
-    if (source != .address) return .{ .url = load.url, .markup = response.body, .source = source };
+    if (source != .address) return .{ .url = load.url, .markup = response.body, .source = source, .loader = load.id };
     if (data_url.isDataUrl(response.url) or !try loads_mod.isOwn(self, response.url)) return null;
     if (response.header("x-frame-options") != null) return null;
     const policy = response.header("content-security-policy");
@@ -291,6 +314,7 @@ fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !?Cont
         .url = if (std.mem.indexOfScalar(u8, response.url, '#') == null and std.mem.eql(u8, response.url, loads_mod.withoutFragment(load.url))) load.url else response.url,
         .markup = try markupOf(st.allocator, response),
         .source = .address,
+        .loader = load.id,
         .csp_header = policy,
     };
 }

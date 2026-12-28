@@ -9,6 +9,7 @@ const Page = host_mod.Page;
 const testing = std.testing;
 
 test {
+    _ = @import("tests_intercept.zig");
     _ = @import("tests_network.zig");
     _ = @import("tests_steps.zig");
 }
