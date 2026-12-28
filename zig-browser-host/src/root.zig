@@ -12,6 +12,9 @@
 //!     // started a request or a navigation:
 //!     _ = try page.settle(.{});
 //!
+//! A thread with several pages, or with something else to wait for, uses `page.start` and `page.step`
+//! instead of `goto` and `settle`.
+//!
 //! A page and its context belong to one thread. Only the requests run beside it, and touch neither. So
 //! the allocator has to be safe for several threads, and `io` has to have concurrency.
 //!
@@ -22,6 +25,7 @@
 //! Module map:
 //! - host.zig: `Host`, `Options`, `Context`: what pages share
 //! - page.zig: `Page`: going to an address, and letting time pass until nothing is left to do
+//! - net_errors.zig: how DevTools clients know the reasons why a document does not come
 //! - documents.zig: getting a document, with its redirects
 //! - page_files.zig: answering the engine's `Loader`
 //! - fetches.zig: answering the engine's `Fetcher`
@@ -46,10 +50,12 @@ pub const GotoOptions = page.GotoOptions;
 pub const SettleOptions = page.SettleOptions;
 pub const Settled = page.Settled;
 pub const Visit = page.Visit;
+pub const Wake = @import("traffic.zig").Wake;
 
 test {
     _ = @import("charset.zig");
     _ = @import("content.zig");
     _ = @import("headers.zig");
     _ = @import("local_files.zig");
+    _ = @import("net_errors.zig");
 }

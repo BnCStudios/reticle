@@ -1,0 +1,214 @@
+//! The connections: a little HTTP that says where the browser is, and WebSockets with the DevTools
+//! protocol.
+
+const std = @import("std");
+const builtin = @import("builtin");
+const host_mod = @import("host");
+const http = @import("http.zig");
+const browser_mod = @import("browser.zig");
+const client_mod = @import("client.zig");
+const websocket = @import("websocket.zig");
+
+const Browser = browser_mod.Browser;
+const Client = client_mod.Client;
+const Io = std.Io;
+
+pub const Options = struct {
+    address: Io.net.IpAddress = .{ .ip4 = .loopback(9222) },
+    /// Pages of these origins may talk to the server, `*` for all.
+    allowed_origins: []const []const u8 = &.{},
+    /// At the same time. When there is no place, a connection has to go that is not in use.
+    max_connections: usize = 256,
+    browser: browser_mod.Options = .{},
+};
+
+const Connection = struct {
+    stream: Io.net.Stream,
+    /// In the order in which they came, which is not that in which their threads begin.
+    number: u64,
+    is_client: bool = false,
+};
+
+/// It must not move while it runs.
+pub const Server = struct {
+    gpa: std.mem.Allocator,
+    io: Io,
+    options: Options,
+    browser: *Browser,
+    listener: Io.net.Server,
+    task: Io.Future(void) = undefined,
+    group: Io.Group = .init,
+    lock: Io.Mutex = .init,
+    connections: std.ArrayList(*Connection) = .empty,
+
+    /// `host` has to stay until `stop`.
+    pub fn start(self: *Server, host: *host_mod.Host, options: Options) !void {
+        const io = host.io;
+        var listener = try options.address.listen(io, .{ .reuse_address = true });
+        errdefer listener.deinit(io);
+        const browser: *Browser = try .create(host, options.browser);
+        errdefer browser.destroy();
+        self.* = .{ .gpa = host.gpa, .io = io, .options = options, .browser = browser, .listener = listener };
+        try self.connections.ensureTotalCapacity(self.gpa, options.max_connections);
+        errdefer self.connections.deinit(self.gpa);
+        self.task = try io.concurrent(listen, .{self});
+    }
+
+    pub fn stop(self: *Server) void {
+        self.task.cancel(self.io);
+        self.group.cancel(self.io);
+        self.browser.destroy();
+        self.listener.deinit(self.io);
+        self.connections.deinit(self.gpa);
+        self.* = undefined;
+    }
+
+    /// Returns when a client has closed the browser.
+    pub fn wait(self: *Server) Io.Cancelable!void {
+        try self.browser.over.wait(self.io);
+        // The answer to the client that did it.
+        try Io.sleep(self.io, .fromMilliseconds(100), .awake);
+    }
+
+    pub fn port(self: *const Server) u16 {
+        return self.listener.socket.address.getPort();
+    }
+
+    fn listen(self: *Server) void {
+        var number: u64 = 0;
+        while (true) : (number += 1) {
+            const stream = self.listener.accept(self.io) catch |err| switch (err) {
+                error.Canceled => return,
+                // Too many open files, for example. It must not become a busy loop.
+                else => {
+                    Io.sleep(self.io, .fromMilliseconds(50), .awake) catch return;
+                    continue;
+                },
+            };
+            self.group.concurrent(self.io, serve, .{ self, stream, number }) catch stream.close(self.io);
+        }
+    }
+
+    fn serve(self: *Server, stream: Io.net.Stream, number: u64) Io.Cancelable!void {
+        defer stream.close(self.io);
+        var connection: Connection = .{ .stream = stream, .number = number };
+        if (!try self.enter(&connection)) return;
+        defer self.leave(&connection);
+        sendAtOnce(stream);
+        self.talk(&connection) catch |err| if (err == error.Canceled) return error.Canceled;
+    }
+
+    fn enter(self: *Server, connection: *Connection) Io.Cancelable!bool {
+        // The one that has to go needs a moment for it.
+        for (0..100) |_| {
+            {
+                self.lock.lockUncancelable(self.io);
+                defer self.lock.unlock(self.io);
+                if (self.connections.items.len < self.options.max_connections) {
+                    self.connections.appendAssumeCapacity(connection);
+                    return true;
+                }
+                var oldest: ?*Connection = null;
+                for (self.connections.items) |other| if (!other.is_client and other.number < if (oldest) |one| one.number else connection.number) {
+                    oldest = other;
+                };
+                if (oldest) |idle| idle.stream.shutdown(self.io, .both) catch {};
+            }
+            try Io.sleep(self.io, .fromMilliseconds(10), .awake);
+        }
+        return false;
+    }
+
+    fn leave(self: *Server, connection: *Connection) void {
+        self.lock.lockUncancelable(self.io);
+        defer self.lock.unlock(self.io);
+        _ = self.connections.swapRemove(std.mem.indexOfScalar(*Connection, self.connections.items, connection).?);
+    }
+
+    fn talk(self: *Server, connection: *Connection) !void {
+        var input: [32 * 1024]u8 = undefined;
+        var output: [32 * 1024]u8 = undefined;
+        var reader = connection.stream.reader(self.io, &input);
+        var writer = connection.stream.writer(self.io, &output);
+        var server: std.http.Server = .init(&reader.interface, &writer.interface);
+        const target = while (true) {
+            var request = server.receiveHead() catch return;
+            switch (try http.answer(self, &request)) {
+                .again => {},
+                .close => return,
+                .upgraded => |target| break target,
+            }
+        };
+        {
+            self.lock.lockUncancelable(self.io);
+            defer self.lock.unlock(self.io);
+            connection.is_client = true;
+        }
+        try self.serveClient(connection.stream, target, &reader.interface, &writer.interface);
+    }
+
+    fn serveClient(self: *Server, stream: Io.net.Stream, page: http.Target, in: *Io.Reader, out: *Io.Writer) !void {
+        const client: *Client = try .create(self.gpa, self.io, self.options.browser.limits);
+        defer client.release();
+        client.setConnection(stream);
+        defer client.setConnection(null);
+        const events = &self.browser.inbox;
+        events.put(self.gpa, self.io, .{ .connected = .{ .client = client.retain(), .page = page } }) catch return client.release();
+        defer events.put(self.gpa, self.io, .{ .gone = client.retain() }) catch client.release();
+
+        var writing = try self.io.concurrent(write, .{ self, client, stream, out });
+        // What is still in the queue is for somebody who has gone.
+        defer writing.cancel(self.io);
+        defer client.close();
+
+        var incoming: websocket.Incoming = .{ .gpa = self.gpa, .in = in, .max_bytes = client.limits.max_message_bytes };
+        defer incoming.deinit();
+        while (true) switch (try incoming.next()) {
+            .ping => |bytes| client.sendFrame(.{ .kind = .pong, .bytes = bytes }),
+            .close => |why| {
+                client.sendClose(why);
+                // Until the other thread has said it and has ended the connection.
+                _ = in.discardRemaining() catch {};
+                return;
+            },
+            .text => |text| {
+                errdefer self.gpa.free(text);
+                if (!try client.admit(text.len)) return self.gpa.free(text);
+                errdefer client.release();
+                try events.put(self.gpa, self.io, .{ .message = .{ .client = client.retain(), .text = text } });
+            },
+        };
+    }
+
+    /// Ends the connection as well, once the client is to go.
+    fn write(self: *Server, client: *Client, stream: Io.net.Stream, out: *Io.Writer) void {
+        writeAll(self.gpa, client, out) catch {};
+        stream.shutdown(self.io, .both) catch {};
+    }
+
+    fn writeAll(gpa: std.mem.Allocator, client: *Client, out: *Io.Writer) !void {
+        var frames: std.ArrayList(client_mod.Frame) = .empty;
+        defer frames.deinit(gpa);
+        while (try client.take(&frames)) {
+            var failed: ?anyerror = null;
+            for (frames.items) |frame| {
+                defer gpa.free(frame.bytes);
+                if (failed == null) websocket.write(out, if (frame.kind == .text) .text else .pong, frame.bytes) catch |err| {
+                    failed = err;
+                };
+            }
+            frames.clearRetainingCapacity();
+            if (failed) |err| return err;
+            try out.flush();
+        }
+        try websocket.writeClose(out, client.why);
+        try out.flush();
+    }
+};
+
+/// Small answers must not wait until the client has confirmed the one before.
+fn sendAtOnce(stream: Io.net.Stream) void {
+    if (builtin.os.tag == .windows) return;
+    const posix = std.posix;
+    posix.setsockopt(stream.socket.handle, posix.IPPROTO.TCP, posix.TCP.NODELAY, &std.mem.toBytes(@as(c_int, 1))) catch {};
+}

@@ -1,0 +1,364 @@
+//! A page and the sessions that clients have with it. The engine knows only one client: this gives
+//! every session its answers, and the events that it has asked for.
+
+const std = @import("std");
+const host_mod = @import("host");
+const history = @import("history.zig");
+const message_mod = @import("message.zig");
+const Client = @import("client.zig").Client;
+const worker_mod = @import("worker.zig");
+
+const Allocator = std.mem.Allocator;
+const Id = message_mod.Id;
+const Passed = worker_mod.Passed;
+const Worker = worker_mod.Worker;
+
+/// How often a page is looked at that waits for its network to be idle.
+const idle_check_ms = 100;
+
+/// The events that a session gets.
+const Hears = struct {
+    page: bool = false,
+    runtime: bool = false,
+    network: bool = false,
+    security: bool = false,
+    dom: bool = false,
+    lifecycle: bool = false,
+
+    fn event(hears: *const Hears, text: []const u8) bool {
+        const method = std.mem.cutPrefix(u8, text, "{\"method\":\"") orelse return false;
+        if (std.mem.startsWith(u8, method, "Page.lifecycleEvent\"")) return hears.lifecycle;
+        inline for (.{ .{ "Page.", "page" }, .{ "Runtime.", "runtime" }, .{ "Network.", "network" }, .{ "Security.", "security" }, .{ "DOM.", "dom" } }) |domain| {
+            if (std.mem.startsWith(u8, method, domain[0])) return @field(hears, domain[1]);
+        }
+        return true;
+    }
+};
+
+const Domain = std.meta.FieldEnum(Hears);
+
+const Switch = struct { domain: Domain, is_on: bool };
+
+const switches: std.StaticStringMap(Switch) = .initComptime(.{
+    .{ "Page.enable", Switch{ .domain = .page, .is_on = true } },
+    .{ "Page.disable", Switch{ .domain = .page, .is_on = false } },
+    .{ "Runtime.enable", Switch{ .domain = .runtime, .is_on = true } },
+    .{ "Runtime.disable", Switch{ .domain = .runtime, .is_on = false } },
+    .{ "Network.enable", Switch{ .domain = .network, .is_on = true } },
+    .{ "Network.disable", Switch{ .domain = .network, .is_on = false } },
+    .{ "Security.enable", Switch{ .domain = .security, .is_on = true } },
+    .{ "DOM.enable", Switch{ .domain = .dom, .is_on = true } },
+    .{ "DOM.disable", Switch{ .domain = .dom, .is_on = false } },
+});
+
+/// The methods for which the engine needs its host. The others are in the engine.
+const own = std.StaticStringMap(*const fn (*ServedPage, *const Passed) anyerror!void).initComptime(.{
+    .{ "Page.getNavigationHistory", history.get },
+    .{ "Page.navigateToHistoryEntry", history.goTo },
+    .{ "Page.reload", reload },
+    .{ "Page.stopLoading", stopLoading },
+    // There is no cache.
+    .{ "Network.setCacheDisabled", ServedPage.done },
+});
+
+const Attached = struct {
+    client: *Client,
+    session: ?Id,
+    hears: Hears = .{},
+    /// What it has the engine run in new documents.
+    scripts: std.ArrayList(u64) = .empty,
+
+    fn is(self: *const Attached, client: *const Client, session: ?Id) bool {
+        return self.client == client and std.meta.eql(self.session, session);
+    }
+
+    fn name(self: *const Attached) ?*const Id {
+        return if (self.session) |*id| id else null;
+    }
+};
+
+/// An answer that the engine still owes.
+const Owed = struct { number: i64, id: i64, client: *Client, session: ?Id };
+
+pub const ServedPage = struct {
+    worker: *Worker,
+    /// The engine points to it.
+    name: Id,
+    page: *host_mod.Page,
+    attached: std.ArrayList(Attached) = .empty,
+    owed: std.ArrayList(Owed) = .empty,
+    /// The engine gets numbers of ours, because two sessions may use the same ones.
+    next_number: i64 = 1,
+    /// What the browser knows of the page.
+    url: []u8 = &.{},
+    title: []u8 = &.{},
+
+    pub fn create(worker: *Worker, name: Id, width: u32, height: u32) !*ServedPage {
+        const gpa = worker.gpa;
+        const self = try gpa.create(ServedPage);
+        errdefer gpa.destroy(self);
+        const host = worker.browser.host;
+        self.* = .{ .worker = worker, .name = name, .page = try .create(host, &worker.context, .{
+            .width = width,
+            .height = height,
+            .fonts = if (worker.fonts) |fonts| &fonts.library else null,
+            .wake = .{ .ctx = worker, .call = Worker.wake },
+        }) };
+        const state = self.page.engine.state;
+        state.devtools.frame_id = &self.name;
+        state.devtools.max_message_bytes = worker.browser.options.limits.max_message_bytes +| 1024;
+        state.devtools.events.max_events = max_events;
+        return self;
+    }
+
+    /// They all leave after each message and each step.
+    const max_events = 16_384;
+
+    pub fn destroy(self: *ServedPage) void {
+        const gpa = self.worker.gpa;
+        self.page.destroy();
+        for (self.attached.items) |*attached| {
+            attached.scripts.deinit(gpa);
+            attached.client.release();
+        }
+        self.attached.deinit(gpa);
+        self.owed.deinit(gpa);
+        gpa.free(self.url);
+        gpa.free(self.title);
+        gpa.destroy(self);
+    }
+
+    fn find(self: *ServedPage, client: *const Client, session: ?Id) ?*Attached {
+        for (self.attached.items) |*attached| if (attached.is(client, session)) return attached;
+        return null;
+    }
+
+    /// Takes over the reference.
+    pub fn attach(self: *ServedPage, client: *Client, session: ?Id) !void {
+        self.attached.append(self.worker.gpa, .{ .client = client, .session = session }) catch |err| {
+            client.release();
+            return err;
+        };
+    }
+
+    /// The page is again as if the session had never been there.
+    pub fn detach(self: *ServedPage, client: *Client, session: ?Id) !void {
+        const gpa = self.worker.gpa;
+        const i = for (self.attached.items, 0..) |*attached, i| {
+            if (attached.is(client, session)) break i;
+        } else return;
+        var gone = self.attached.orderedRemove(i);
+        defer gone.client.release();
+        defer gone.scripts.deinit(gpa);
+        var left: usize = 0;
+        for (self.owed.items) |owed| {
+            if (owed.client == client and std.meta.eql(owed.session, session)) continue;
+            self.owed.items[left] = owed;
+            left += 1;
+        }
+        self.owed.items.len = left;
+        for (gone.scripts.items) |number| {
+            var params: [48]u8 = undefined;
+            try self.command("Page.removeScriptToEvaluateOnNewDocument", std.fmt.bufPrint(&params, "{{\"identifier\":\"{d}\"}}", .{number}) catch unreachable);
+        }
+        inline for (.{ .{ "page", "Page.disable" }, .{ "runtime", "Runtime.disable" }, .{ "network", "Network.disable" } }) |domain| {
+            if (@field(gone.hears, domain[0]) and !self.isHeard(domain[0])) try self.command(domain[1], "{}");
+        }
+        if (gone.hears.lifecycle and !self.isHeard("lifecycle")) try self.command("Page.setLifecycleEventsEnabled", "{\"enabled\":false}");
+        if (self.attached.items.len == 0) try self.command("Emulation.clearDeviceMetricsOverride", "{}");
+    }
+
+    fn isHeard(self: *const ServedPage, comptime domain: []const u8) bool {
+        for (self.attached.items) |*attached| if (@field(attached.hears, domain)) return true;
+        return false;
+    }
+
+    /// Something that no client asked for.
+    fn command(self: *ServedPage, method: []const u8, params: []const u8) !void {
+        const gpa = self.worker.gpa;
+        const message: message_mod.Message = .{ .id = 0, .method = method, .params = params };
+        const text = try message.renumbered(gpa, 0);
+        defer gpa.free(text);
+        gpa.free(try self.page.engine.devtoolsDispatch(gpa, text));
+    }
+
+    // Messages.
+
+    /// An error means that the page cannot go on.
+    pub fn receive(self: *ServedPage, passed: *const Passed) !void {
+        const attached = self.find(passed.client, passed.session) orelse return;
+        // What the page did before the message.
+        try self.flush(null);
+        if (own.get(passed.message.method)) |method| {
+            method(self, passed) catch |err| switch (err) {
+                error.OutOfMemory, error.Canceled => return err,
+                else => self.fail(passed, .server_error, @errorName(err)),
+            };
+            return self.flush(null);
+        }
+        if (std.mem.eql(u8, passed.message.method, "Page.setLifecycleEventsEnabled")) return self.setLifecycle(attached, passed);
+        if (switches.get(passed.message.method)) |change| return self.turn(attached, change, passed);
+        if (std.mem.eql(u8, passed.message.method, "Page.navigate")) {
+            // The client's wish goes before that of the page.
+            self.page.engine.dropUnloadedNavigation();
+            try self.ask(attached, passed, null);
+            if (self.page.engine.takeUnloadedNavigation()) |taken| {
+                var next = taken;
+                defer next.deinit(self.worker.gpa);
+                try self.page.start(next.url);
+            }
+            return self.flush(null);
+        }
+        const before = self.page.beforeInput();
+        try self.ask(attached, passed, null);
+        if (std.mem.startsWith(u8, passed.message.method, "Input.")) self.page.afterInput(before);
+    }
+
+    /// Has the engine answer. With `only`, the events that come of it are for that session alone.
+    fn ask(self: *ServedPage, attached: *Attached, passed: *const Passed, only: ?*const Attached) !void {
+        const gpa = self.worker.gpa;
+        try self.owed.ensureUnusedCapacity(gpa, 1);
+        const number = self.next_number;
+        self.next_number += 1;
+        const text = try passed.message.renumbered(gpa, number);
+        const given = given: {
+            defer gpa.free(text);
+            break :given self.page.engine.devtoolsDispatch(gpa, text) catch |err| {
+                if (err == error.OutOfMemory) return err;
+                return self.fail(passed, .server_error, @errorName(err));
+            };
+        };
+        defer gpa.free(given);
+        if (given.len == 0) self.owed.appendAssumeCapacity(.{ .number = number, .id = passed.message.id, .client = passed.client, .session = passed.session });
+        if (std.mem.eql(u8, passed.message.method, "Page.addScriptToEvaluateOnNewDocument")) try noteScript(gpa, attached, given);
+        // Chrome tells first what happened.
+        try self.flush(only);
+        if (given.len > 0) passed.client.sendMade(message_mod.relay(gpa, attached.name(), passed.message.id, given));
+    }
+
+    fn noteScript(gpa: Allocator, attached: *Attached, given: []const u8) !void {
+        const before = "\"identifier\":\"";
+        const start = (std.mem.indexOf(u8, given, before) orelse return) + before.len;
+        const end = std.mem.indexOfScalarPos(u8, given, start, '"') orelse return;
+        try attached.scripts.append(gpa, std.fmt.parseInt(u64, given[start..end], 10) catch return);
+    }
+
+    /// Events for a domain are on in the engine as long as one session wants them.
+    fn turn(self: *ServedPage, attached: *Attached, change: Switch, passed: *const Passed) !void {
+        switch (change.domain) {
+            inline else => |domain| {
+                const name = @tagName(domain);
+                @field(attached.hears, name) = false;
+                const others = self.isHeard(name);
+                @field(attached.hears, name) = change.is_on;
+                if (domain == .dom or (others and !change.is_on)) return self.done(passed);
+                // So that the engine tells once more what there is.
+                if (others and domain == .runtime) try self.command("Runtime.disable", "{}");
+            },
+        }
+        return self.ask(attached, passed, attached);
+    }
+
+    fn setLifecycle(self: *ServedPage, attached: *Attached, passed: *const Passed) !void {
+        const Params = struct { enabled: bool };
+        const parsed = std.json.parseFromSlice(Params, self.worker.gpa, passed.message.params, .{ .ignore_unknown_fields = true }) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            return self.fail(passed, .invalid_params, "enabled: a boolean is required");
+        };
+        defer parsed.deinit();
+        attached.hears.lifecycle = parsed.value.enabled;
+        if (!parsed.value.enabled and self.isHeard("lifecycle")) return self.done(passed);
+        return self.ask(attached, passed, attached);
+    }
+
+    pub fn answer(self: *ServedPage, passed: *const Passed, result: anytype) void {
+        passed.client.sendMade(message_mod.answer(self.worker.gpa, if (passed.session) |*id| id else null, passed.message.id, result));
+    }
+
+    fn done(self: *ServedPage, passed: *const Passed) anyerror!void {
+        self.answer(passed, struct {}{});
+    }
+
+    pub fn fail(self: *ServedPage, passed: *const Passed, code: message_mod.Code, why: []const u8) void {
+        passed.client.sendMade(message_mod.failure(self.worker.gpa, if (passed.session) |*id| id else null, passed.message.id, code, why));
+    }
+
+    /// Sends what the engine has for the clients.
+    fn flush(self: *ServedPage, only: ?*const Attached) !void {
+        const gpa = self.worker.gpa;
+        while (self.page.engine.popDevToolsEvent()) |text| {
+            defer gpa.free(text);
+            if (message_mod.numberOf(text)) |number| {
+                const i = for (self.owed.items, 0..) |owed, i| {
+                    if (owed.number == number) break i;
+                } else continue;
+                const owed = self.owed.orderedRemove(i);
+                owed.client.sendMade(message_mod.relay(gpa, if (owed.session) |*id| id else null, owed.id, text));
+                continue;
+            }
+            for (self.attached.items) |*attached| {
+                if (only != null and only != attached) continue;
+                if (attached.hears.event(text)) attached.client.sendMade(message_mod.relay(gpa, attached.name(), null, text));
+            }
+        }
+    }
+
+    // Time.
+
+    /// Does what is due. After how many milliseconds there is more, or null when the worker is woken for it.
+    pub fn step(self: *ServedPage) !?u64 {
+        const due = try self.page.step();
+        try self.flush(null);
+        try self.noteMove();
+        const reached = &self.page.engine.state.devtools.lifecycle.reached;
+        const is_waiting = self.isHeard("lifecycle") and reached.get(.load) != null and reached.get(.networkIdle) == null;
+        return if (is_waiting) @min(due orelse idle_check_ms, idle_check_ms) else due;
+    }
+
+    /// Tells the browser when the page has another address or title.
+    fn noteMove(self: *ServedPage) !void {
+        const gpa = self.worker.gpa;
+        const engine = &self.page.engine;
+        const title = try engine.titleAlloc(gpa);
+        if (std.mem.eql(u8, self.title, title) and std.mem.eql(u8, self.url, engine.currentUrl())) return gpa.free(title);
+        gpa.free(self.title);
+        self.title = title;
+        const url = try gpa.dupe(u8, engine.currentUrl());
+        gpa.free(self.url);
+        self.url = url;
+        const told_url = try printable(gpa, url);
+        errdefer gpa.free(told_url);
+        const told_title = try printable(gpa, title);
+        errdefer gpa.free(told_title);
+        self.worker.browser.inbox.put(gpa, self.worker.io, .{ .moved = .{ .page = self.name, .url = told_url, .title = told_title } }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            // The browser is about to go.
+            error.Closed => return error.Canceled,
+        };
+    }
+};
+
+/// Script can make texts that are not UTF-8.
+fn printable(gpa: Allocator, text: []const u8) ![]u8 {
+    if (std.unicode.utf8ValidateSlice(text)) return gpa.dupe(u8, text);
+    return std.fmt.allocPrint(gpa, "{f}", .{std.unicode.fmtUtf8(text)});
+}
+
+fn reload(self: *ServedPage, passed: *const Passed) anyerror!void {
+    try self.page.startReload();
+    self.answer(passed, struct {}{});
+}
+
+fn stopLoading(self: *ServedPage, passed: *const Passed) anyerror!void {
+    self.page.stop();
+    try self.page.engine.failNavigation("net::ERR_ABORTED");
+    self.answer(passed, struct {}{});
+}
+
+test Hears {
+    const hears: Hears = .{ .page = true };
+    try std.testing.expect(hears.event("{\"method\":\"Page.loadEventFired\",\"params\":{}}"));
+    try std.testing.expect(!hears.event("{\"method\":\"Page.lifecycleEvent\",\"params\":{}}"));
+    try std.testing.expect(!hears.event("{\"method\":\"Runtime.consoleAPICalled\",\"params\":{}}"));
+    try std.testing.expect(hears.event("{\"method\":\"Tracing.tracingComplete\",\"params\":{}}"));
+}

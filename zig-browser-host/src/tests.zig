@@ -10,6 +10,7 @@ const testing = std.testing;
 
 test {
     _ = @import("tests_network.zig");
+    _ = @import("tests_steps.zig");
 }
 
 /// A directory of the test and a page.

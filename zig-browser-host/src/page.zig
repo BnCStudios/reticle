@@ -8,6 +8,7 @@ const documents = @import("documents.zig");
 const fetches = @import("fetches.zig");
 const host_mod = @import("host.zig");
 const local_files = @import("local_files.zig");
+const net_errors = @import("net_errors.zig");
 const page_files = @import("page_files.zig");
 const traffic_mod = @import("traffic.zig");
 const Origins = @import("origins.zig").Origins;
@@ -35,6 +36,8 @@ pub const PageOptions = struct {
         /// at so many milliseconds since 1970.
         virtual: i64,
     } = .real,
+    /// For a thread that has more to do than this page and calls `step`.
+    wake: ?traffic_mod.Wake = null,
 };
 
 pub const SettleOptions = struct {
@@ -74,6 +77,17 @@ pub const Page = struct {
     /// Why the last navigation that the page asked for itself did not happen, since `goto` or `settle`.
     navigation_error: ?anyerror = null,
     deadline: Io.Timeout = .none,
+    /// The document that `step` waits for.
+    loading: ?documents.Loading = null,
+    /// Whether that one takes the place of the present one in the history.
+    is_replacing: bool = false,
+    /// Whether the present document came over `step` and is not loaded yet, or asked for the next one
+    /// before it was.
+    is_passing: bool = false,
+    /// How many documents in a row passed on the user, for `step`.
+    followed: usize = 0,
+    /// The last document that `seeDocument` saw.
+    seen_document: u64 = 0,
     /// What virtual time has passed.
     virtual_ms: ?u64,
     /// What the last answer of `page_files.load` points to.
@@ -91,7 +105,7 @@ pub const Page = struct {
             .host = host,
             .context = context,
             .engine = undefined,
-            .traffic = .{ .host = host },
+            .traffic = .{ .host = host, .wake = options.wake },
             .virtual_ms = if (options.time == .virtual) 0 else null,
         };
         const id = context.next_page;
@@ -115,6 +129,7 @@ pub const Page = struct {
 
     pub fn destroy(self: *Page) void {
         const gpa = self.host.gpa;
+        self.stop();
         self.traffic.deinit();
         self.dropReply();
         self.engine.deinit();
@@ -129,7 +144,7 @@ pub const Page = struct {
     pub fn goto(self: *Page, url: []const u8, options: GotoOptions) !Visit {
         self.begin(options.timeout_ms);
         const before = self.engine.documentId();
-        self.engine.dropUnloadedNavigation();
+        self.stop();
         try self.open(.{ .url = url });
         return .{ .end = try self.run(before, options.quiet_ms), .status = self.status };
     }
@@ -140,7 +155,7 @@ pub const Page = struct {
         const url = try self.host.gpa.dupe(u8, self.engine.currentUrl());
         defer self.host.gpa.free(url);
         const before = self.engine.documentId();
-        self.engine.dropUnloadedNavigation();
+        self.stop();
         try self.open(.{ .url = url });
         try self.engine.dropPreviousHistoryEntry();
         return .{ .end = try self.run(before, options.quiet_ms), .status = self.status };
@@ -169,9 +184,16 @@ pub const Page = struct {
     }
 
     fn open(self: *Page, wanted: documents.Wanted) !void {
-        var arena_state: std.heap.ArenaAllocator = .init(self.host.gpa);
-        defer arena_state.deinit();
-        const document = try documents.get(self, arena_state.allocator(), wanted);
+        var loading: documents.Loading = try .init(self, wanted);
+        defer loading.deinit();
+        const document = try loading.begin() orelse while (true) {
+            const job = try self.traffic.next(loading.job, self.deadline) orelse return error.Timeout;
+            if (try loading.take(job)) |document| break document;
+        };
+        try self.arrive(&document);
+    }
+
+    fn arrive(self: *Page, document: *const documents.Document) !void {
         try self.origins.note(self.host.gpa, document.url, document.space, document.referrer);
         const root = if (document.files_root) |path| try self.host.gpa.dupe(u8, path) else null;
         const old_root = self.files_root;
@@ -182,10 +204,39 @@ pub const Page = struct {
             if (root) |path| self.host.gpa.free(path);
             self.files_root = old_root;
         } else if (old_root) |path| self.host.gpa.free(path);
-        try self.engine.navigateHtmlWithHeaders(document.url, document.html, .{ .content_security_policy = document.security_policy });
+        try self.engine.navigateHtmlWithHeaders(document.url, document.html, .{
+            .content_security_policy = document.security_policy,
+            .status = document.status,
+            .status_text = document.status_text,
+            .all = document.headers,
+        });
         if (old_root) |path| self.host.gpa.free(path);
         self.traffic.cancel(NotFor{ .document = self.engine.documentId() });
         self.status = document.status;
+        self.seen_document = self.engine.documentId();
+    }
+
+    /// One that comes out of the history can send the user on as well.
+    fn seeDocument(self: *Page) void {
+        const id = self.engine.documentId();
+        if (id == self.seen_document) return;
+        self.seen_document = id;
+        self.is_passing = true;
+    }
+
+    /// What was there before an input.
+    pub const Before = struct { document: u64, wanted: ?[*]const u8 };
+
+    /// For a thread that uses `step`, before each input of a user. Give the answer to `afterInput`.
+    pub fn beforeInput(self: *const Page) Before {
+        return .{ .document = self.engine.documentId(), .wanted = if (self.engine.state.unloaded) |*next| next.url.ptr else null };
+    }
+
+    /// A document that the user leaves stays in the history, even when it was not loaded yet.
+    pub fn afterInput(self: *Page, before: Before) void {
+        self.seeDocument();
+        const now = self.beforeInput();
+        if (now.document == before.document and now.wanted != null and now.wanted != before.wanted) self.is_passing = false;
     }
 
     /// `before` is the document that the person saw when this began. Pages in between leave no history.
@@ -238,18 +289,111 @@ pub const Page = struct {
         }
     }
 
+    /// Begins to go to an address that a person or a program names. `step` does the rest, and the present
+    /// document goes on until then. Another navigation that was under way ends.
+    pub fn start(self: *Page, url: []const u8) !void {
+        self.stop();
+        self.followed = 0;
+        return self.depart(.{ .url = url });
+    }
+
+    /// As `start`, for the document that is there.
+    pub fn startReload(self: *Page) !void {
+        self.stop();
+        self.followed = 0;
+        self.is_replacing = true;
+        return self.depart(.{ .url = self.engine.currentUrl() });
+    }
+
+    /// Goes so many entries back or forward in the history, and ends a navigation that is under way.
+    /// False when there is no such entry; then nothing happens.
+    pub fn go(self: *Page, delta: i32) !bool {
+        const state = self.engine.state;
+        const wanted = @as(i64, @intCast(state.history_index orelse return false)) + delta;
+        if (delta == 0 or wanted < 0 or wanted >= state.history.items.len) return false;
+        self.stop();
+        self.followed = 0;
+        const is_there = try self.engine.go(delta);
+        self.seeDocument();
+        return is_there;
+    }
+
+    /// Gives up a navigation that is under way.
+    pub fn stop(self: *Page) void {
+        self.engine.dropUnloadedNavigation();
+        if (self.loading) |*loading| loading.deinit();
+        self.loading = null;
+        self.is_replacing = false;
+    }
+
+    /// One round of what there is to do, without waiting: timers, answers, navigations. For how many
+    /// milliseconds there is no more of it, or null when only an answer can bring more; `PageOptions.wake`
+    /// tells of those. Not for a page with virtual time.
+    pub fn step(self: *Page) !?u64 {
+        std.debug.assert(self.virtual_ms == null);
+        self.deadline = .none;
+        const fired = try self.engine.tickTimers(0);
+        self.seeDocument();
+        if (self.engine.takeUnloadedNavigation()) |taken| {
+            var next = taken;
+            defer next.deinit(self.host.gpa);
+            if (self.loading != null) {
+                self.stop();
+                try self.engine.failNavigation("net::ERR_ABORTED");
+            }
+            self.is_replacing = self.is_passing;
+            self.followed = if (self.is_passing) self.followed + 1 else 0;
+            if (self.followed > max_followed) try self.giveUp(error.TooManyRedirects) else try self.depart(wantedOf(&next, self.engine.currentUrl()));
+        }
+        self.traffic.cancel(NotFor{ .document = self.engine.documentId() });
+        var delivered: usize = 0;
+        while (delivered < max_fires_per_tick) : (delivered += 1) {
+            const job = try self.traffic.next(null, .{ .duration = .{ .raw = .zero, .clock = .awake } }) orelse break;
+            switch (job.request.purpose) {
+                .file => try page_files.deliver(self, job),
+                .script => try fetches.deliver(self, job),
+                .document => try self.advance(self.loading.?.take(job)),
+            }
+        }
+        const state = self.engine.state;
+        if (!state.loads.is_window_waiting and state.unloaded == null) self.is_passing = false;
+        return if (fired > 0 or delivered > 0) 0 else self.engine.nextDueMs();
+    }
+
+    fn depart(self: *Page, wanted: documents.Wanted) !void {
+        self.navigation_error = null;
+        self.loading = documents.Loading.init(self, wanted) catch |err| return self.giveUp(err);
+        try self.advance(self.loading.?.begin());
+    }
+
+    /// Goes on with `loading` when it has made a step.
+    fn advance(self: *Page, made: anyerror!?documents.Document) !void {
+        const document = (made catch |err| return self.giveUp(err)) orelse return;
+        const is_replacing = self.is_replacing;
+        var loading = self.loading.?;
+        self.loading = null;
+        self.is_replacing = false;
+        defer loading.deinit();
+        const before = self.engine.documentId();
+        self.arrive(&document) catch |err| return if (self.engine.documentId() == before) self.giveUp(err) else err;
+        self.is_passing = true;
+        if (is_replacing) try self.engine.dropPreviousHistoryEntry();
+    }
+
+    /// The document that is there stays, and whoever asked for the other one hears why.
+    fn giveUp(self: *Page, err: anyerror) !void {
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        self.stop();
+        self.navigation_error = err;
+        try self.engine.failNavigation(net_errors.nameOf(err));
+    }
+
     fn follow(self: *Page, next: *const engine_mod.SubmissionRecord, before: u64, count: usize) !void {
         if (count > max_followed) return error.TooManyRedirects;
         const from = try self.host.gpa.dupe(u8, self.engine.currentUrl());
         defer self.host.gpa.free(from);
         const is_passing = self.engine.documentId() != before;
-        try self.open(.{
-            .url = next.url,
-            .from = from,
-            .method = if (next.method == .POST) .POST else .GET,
-            .body = next.body,
-            .content_type = next.content_type,
-        });
+        try self.open(wantedOf(next, from));
         if (is_passing) try self.engine.dropPreviousHistoryEntry();
     }
 
@@ -292,11 +436,22 @@ pub const Page = struct {
     }
 };
 
+/// What the page at `from` asked for itself.
+fn wantedOf(next: *const engine_mod.SubmissionRecord, from: []const u8) documents.Wanted {
+    return .{
+        .url = next.url,
+        .from = from,
+        .method = if (next.method == .POST) .POST else .GET,
+        .body = next.body,
+        .content_type = next.content_type,
+    };
+}
+
 /// Requests of documents that have gone.
 const NotFor = struct {
     document: u64,
 
     pub fn picks(self: NotFor, job: *const traffic_mod.Job) bool {
-        return job.request.document != self.document;
+        return job.request.purpose != .document and job.request.document != self.document;
     }
 };

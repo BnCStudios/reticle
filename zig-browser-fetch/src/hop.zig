@@ -5,6 +5,7 @@
 const std = @import("std");
 const sluice = @import("sluice");
 const net = @import("net");
+const dialing = @import("dialing.zig");
 const headers_mod = @import("headers.zig");
 const request_mod = @import("request.zig");
 const request_url = @import("request_url.zig");
@@ -79,7 +80,7 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
     defer gpa.free(head_buf);
     var receiver: Receiver = .{ .opts = opts, .body = .init(gpa) };
     defer receiver.body.deinit();
-    const reply = sluice.fetch(io, gpa, url, .{
+    const reply = sluice.fetch(dialing.over(io), gpa, url, .{
         .method = switch (hop.method) {
             inline else => |method| @field(@FieldType(sluice.FetchOptions, "method"), @tagName(method)),
         },

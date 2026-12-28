@@ -3,6 +3,7 @@
 //!
 //! - client.zig: `fetch`: redirects, credentials and the cache around single hops
 //! - hop.zig: one request and its answer, over sluice
+//! - dialing.zig: threads for the connections that sluice opens
 //! - network.zig: roots and connections that requests share
 //! - request.zig: options and response
 //! - redirect.zig: what a redirect changes, and who may refuse it

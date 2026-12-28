@@ -1,0 +1,183 @@
+//! Contexts, targets and sessions, as the libraries use them.
+
+const std = @import("std");
+const client_mod = @import("client.zig");
+
+const Client = client_mod.Client;
+const World = client_mod.World;
+const testing = std.testing;
+const io = testing.io;
+
+/// The order in which the events of these names came, with the type of the target.
+fn expectEvents(client: *Client, expected: []const []const u8) !void {
+    for (expected) |line| {
+        const cut = std.mem.indexOfScalar(u8, line, ' ').?;
+        const event = client.events.orderedRemove(for (client.events.items, 0..) |*one, i| {
+            if (std.mem.startsWith(u8, one.method, "Target.")) break i;
+        } else return testing.expectEqualStrings(line, "nothing"));
+        const info = event.params.object.get("targetInfo");
+        errdefer std.debug.print("{s}: {f}\n", .{ event.method, std.json.fmt(event.params, .{}) });
+        try testing.expectEqualStrings(line[0..cut], event.method["Target.".len..]);
+        if (info) |given| try testing.expectEqualStrings(line[cut + 1 ..], given.object.get("type").?.string);
+    }
+}
+
+test "a client that sees a tab first" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const contexts = (try client.call(null, "Target.getBrowserContexts", "{}")).object;
+    try testing.expectEqual(0, contexts.get("browserContextIds").?.array.items.len);
+    _ = try client.call(null, "Target.setDiscoverTargets", "{\"discover\":true,\"filter\":[{}]}");
+    try expectEvents(client, &.{ "targetCreated page", "targetCreated tab" });
+    const attach = "{\"waitForDebuggerOnStart\":true,\"flatten\":true,\"autoAttach\":true,\"filter\":";
+    _ = try client.call(null, "Target.setAutoAttach", attach ++ "[{\"type\":\"page\",\"exclude\":true},{}]}");
+    try expectEvents(client, &.{"attachedToTarget tab"});
+
+    const context = (try client.call(null, "Target.createBrowserContext", "{}")).object.get("browserContextId").?.string;
+    const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"url\":\"about:blank\",\"browserContextId\":\"{s}\"}}", .{context});
+    const target = (try client.call(null, "Target.createTarget", params)).object.get("targetId").?.string;
+    for ([_][]const u8{ "tab", "page" }) |kind| try testing.expectEqualStrings(kind, (try client.event(null, "Target.targetCreated")).params.object.get("targetInfo").?.object.get("type").?.string);
+    const tab = (try client.event(null, "Target.attachedToTarget"));
+    try testing.expect(tab.params.object.get("waitingForDebugger").?.bool);
+    try testing.expectEqualStrings(context, tab.params.object.get("targetInfo").?.object.get("browserContextId").?.string);
+    _ = try client.call(tab.string("sessionId"), "Target.setAutoAttach", attach ++ "[{}]}");
+    const page = (try client.event(tab.string("sessionId"), "Target.attachedToTarget"));
+    try testing.expectEqualStrings(target, page.params.object.get("targetInfo").?.object.get("targetId").?.string);
+    _ = try client.call(tab.string("sessionId"), "Runtime.runIfWaitingForDebugger", "{}");
+    _ = try client.call(page.string("sessionId"), "Runtime.runIfWaitingForDebugger", "{}");
+    _ = try client.call(page.string("sessionId"), "Page.enable", "{}");
+
+    client.events.clearRetainingCapacity();
+    const dispose = try std.fmt.allocPrint(client.arena.allocator(), "{{\"browserContextId\":\"{s}\"}}", .{context});
+    _ = try client.call(null, "Target.disposeBrowserContext", dispose);
+    try expectEvents(client, &.{ "detachedFromTarget page", "targetDestroyed page", "detachedFromTarget tab", "targetDestroyed tab" });
+    try testing.expectEqualStrings("Failed to find browser context with given id", try client.refusal(null, "Target.disposeBrowserContext", dispose));
+    try testing.expectEqualStrings("Session with given id not found.", try client.refusal(page.string("sessionId"), "Page.enable", "{}"));
+}
+
+test "a page waits for the sessions before it goes to its address" {
+    var world: World = undefined;
+    try world.start(&.{.{ "/", .{ .headers = "Content-Type: text/html\r\n", .body = "<script>document.title = first + 'there'</script>" } }}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    _ = try client.call(null, "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}");
+    _ = try client.event(null, "Target.attachedToTarget");
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"url\":\"{s}\"}}", .{url});
+    _ = try client.call(null, "Target.createTarget", params);
+    const session = (try client.event(null, "Target.attachedToTarget")).string("sessionId");
+    _ = try client.call(session, "Page.enable", "{}");
+    _ = try client.call(session, "Page.addScriptToEvaluateOnNewDocument", "{\"source\":\"window.first = '!'\"}");
+    // Time enough for a page that does not wait.
+    _ = try client.call(session, "Runtime.evaluate", "{\"awaitPromise\":true,\"expression\":\"new Promise(done => setTimeout(done, 300))\"}");
+    try testing.expectEqual(0, world.site.count());
+    _ = try client.call(session, "Runtime.runIfWaitingForDebugger", "{}");
+    _ = try client.event(session, "Page.loadEventFired");
+    try testing.expectEqualStrings("!there", (try client.call(session, "Runtime.evaluate", "{\"expression\":\"document.title\"}")).object.get("result").?.object.get("value").?.string);
+}
+
+test "two clients of one page" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const clients = [_]*Client{ try world.client(), try world.client() };
+    defer for (clients) |client| client.close();
+    const target = (try clients[0].call(null, "Target.createTarget", "{\"url\":\"about:blank\"}")).object.get("targetId").?.string;
+    const params = try std.fmt.allocPrint(clients[0].arena.allocator(), "{{\"targetId\":\"{s}\",\"flatten\":true}}", .{target});
+    var sessions: [2][]const u8 = undefined;
+    for (clients, &sessions) |client, *session| {
+        session.* = (try client.call(null, "Target.attachToTarget", params)).object.get("sessionId").?.string;
+        // The second one hears of the context that the first one knows already.
+        _ = try client.call(session.*, "Runtime.enable", "{}");
+        _ = try client.event(session.*, "Runtime.executionContextCreated");
+    }
+    try testing.expectEqual(null, clients[0].seen(sessions[0], "Runtime.executionContextCreated"));
+
+    // Both ask with the same number and wait. The second one is done first.
+    const wait = "{\"awaitPromise\":true,\"returnByValue\":true,\"expression\":\"new Promise(done => window.";
+    try clients[0].sendAs(500, sessions[0], "Runtime.evaluate", wait ++ "one = done)\"}");
+    _ = try clients[0].call(sessions[0], "Runtime.evaluate", "{\"expression\":\"0\"}");
+    try clients[1].sendAs(500, sessions[1], "Runtime.evaluate", wait ++ "two = done)\"}");
+    _ = try clients[1].call(sessions[1], "Runtime.evaluate", "{\"expression\":\"two('second')\"}");
+    _ = try clients[0].call(sessions[0], "Runtime.evaluate", "{\"expression\":\"0\"}");
+    try testing.expect(!clients[0].answers.contains(500));
+    _ = try clients[1].call(sessions[1], "Runtime.evaluate", "{\"expression\":\"one('first')\"}");
+    for (clients, [_][]const u8{ "first", "second" }) |client, expected| {
+        const result = (try client.answer(500)).object.get("result").?.object.get("result").?;
+        try testing.expectEqualStrings(expected, result.object.get("value").?.string);
+    }
+
+    // What one turns off goes on for the other.
+    _ = try clients[1].call(sessions[1], "Runtime.disable", "{}");
+    _ = try clients[1].call(sessions[1], "Page.navigate", "{\"url\":\"data:text/html,x\"}");
+    _ = try clients[0].event(sessions[0], "Runtime.executionContextsCleared");
+    _ = try clients[1].call(sessions[1], "Runtime.evaluate", "{\"expression\":\"0\"}");
+    try testing.expectEqual(null, clients[1].seen(sessions[1], "Runtime.executionContextsCleared"));
+}
+
+test "what a client leaves behind" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const first = try world.client();
+    const page = page: {
+        defer first.close();
+        const page = try first.openPage();
+        _ = page;
+        // The page of the start, which stays, gets a script and a size.
+        const session = (try first.call(null, "Target.attachToTarget", try startParams(first))).object.get("sessionId").?.string;
+        _ = try first.call(session, "Runtime.enable", "{}");
+        _ = try first.call(session, "Page.addScriptToEvaluateOnNewDocument", "{\"source\":\"window.left = 1\"}");
+        _ = try first.call(session, "Emulation.setDeviceMetricsOverride", "{\"width\":300,\"height\":200,\"deviceScaleFactor\":1,\"mobile\":false}");
+        break :page session;
+    };
+    _ = page;
+    const second = try world.client();
+    defer second.close();
+    // The browser hears of the end of a connection in its own time.
+    while ((try second.call(null, "Target.getTargets", "{}")).object.get("targetInfos").?.array.items.len > 1) try std.Io.sleep(io, .fromMilliseconds(5), .awake);
+    const session = (try second.call(null, "Target.attachToTarget", try startParams(second))).object.get("sessionId").?.string;
+    _ = try second.call(session, "Runtime.enable", "{}");
+    _ = try second.event(session, "Runtime.executionContextCreated");
+    _ = try second.call(session, "Page.navigate", "{\"url\":\"data:text/html,x\"}");
+    const left = try second.call(session, "Runtime.evaluate", "{\"expression\":\"typeof left + innerWidth\"}");
+    try testing.expectEqualStrings("undefined1280", left.object.get("result").?.object.get("value").?.string);
+}
+
+/// To attach to the page of the start.
+fn startParams(client: *Client) ![]const u8 {
+    const targets = (try client.call(null, "Target.getTargets", "{}")).object.get("targetInfos").?.array.items;
+    return std.fmt.allocPrint(client.arena.allocator(), "{{\"targetId\":\"{s}\",\"flatten\":true}}", .{targets[0].object.get("targetId").?.string});
+}
+
+test "messages that nobody can answer" {
+    var world: World = undefined;
+    try world.start(&.{}, .{ .browser = .{ .limits = .{ .max_message_bytes = 4096 } } });
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    for ([_][2][]const u8{
+        .{ "{", "Message must be a valid JSON" },
+        .{ "{\"method\":\"Page.enable\"}", "Message must have integer 'id' property" },
+    }) |case| {
+        try client.sendText(case[0]);
+        try testing.expectEqualStrings(case[1], (try client.answer(0)).object.get("error").?.object.get("message").?.string);
+    }
+    try testing.expectEqualStrings("'Browser.nothing' wasn't found", try client.refusal(null, "Browser.nothing", "{}"));
+    try testing.expectEqualStrings("Invalid parameters", try client.refusal(null, "Target.createTarget", "{\"url\":1}"));
+    try testing.expectEqualStrings("Only flat sessions are supported", try client.refusal(null, "Target.setAutoAttach", "{\"autoAttach\":true}"));
+    try testing.expectEqualStrings("No target with given id found", try client.refusal(null, "Target.closeTarget", "{\"targetId\":\"x\"}"));
+
+    const page = try client.openPage();
+    const long: [3000]u8 = comptime @splat('a');
+    // Within the limit of the connection, and so within that of the page.
+    try page.expect("'" ++ &long ++ "'.length + ''", "3000");
+    const longer: [5000]u8 = comptime @splat('a');
+    try client.sendText(&longer);
+    try testing.expectError(error.ClosedForSize, client.answer(-1));
+}

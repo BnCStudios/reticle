@@ -58,8 +58,17 @@ pub const Job = struct {
     }
 };
 
+/// Tells the thread of a page that an answer has come.
+pub const Wake = struct {
+    ctx: *anyopaque,
+    /// Called from the thread of the request.
+    call: *const fn (ctx: *anyopaque) void,
+};
+
 pub const Traffic = struct {
     host: *Host,
+    /// For a thread that does not wait in `next`.
+    wake: ?Wake = null,
     /// Those that wait for their turn and those that run, in the order of the requests.
     jobs: std.ArrayList(*Job) = .empty,
     lock: std.Io.Mutex = .init,
@@ -145,10 +154,13 @@ pub const Traffic = struct {
 
     fn end(self: *Traffic, job: *Job) void {
         const io = self.host.io;
-        self.lock.lockUncancelable(io);
-        defer self.lock.unlock(io);
-        job.is_over = true;
-        self.change.signal(io);
+        {
+            self.lock.lockUncancelable(io);
+            defer self.lock.unlock(io);
+            job.is_over = true;
+            self.change.signal(io);
+        }
+        if (self.wake) |wake| wake.call(wake.ctx);
     }
 
     fn isOver(self: *Traffic, job: *const Job) bool {
