@@ -206,7 +206,7 @@ pub fn setInnerHTML(self: *Dom, target: NodeId, html_fragment: []const u8) !void
 
     var removed_list: std.ArrayList(NodeId) = .empty;
     defer removed_list.deinit(self.allocator);
-    if (self.observers.items.len > 0) {
+    if (self.nodes.observers.items.len > 0) {
         try collectDirectChildren(self, id, &removed_list);
     }
     var added_list = try importChildren(self, &parsed, src_container, id);

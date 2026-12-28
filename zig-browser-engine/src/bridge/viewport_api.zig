@@ -10,6 +10,7 @@ const engine_layout = @import("../engine/layout.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const render_mod = @import("render");
+const visual_viewport = @import("visual_viewport.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -29,6 +30,7 @@ const window: []const members.Member = &.{
     method("scroll", 0, box_metrics.promised(scrollTo)),
     method("scrollTo", 0, box_metrics.promised(scrollTo)),
     method("scrollBy", 0, box_metrics.promised(scrollBy)),
+    members.accessor("visualViewport", visual_viewport.ofWindow, replaceVisualViewport),
 };
 
 const sizes = .{
@@ -68,6 +70,11 @@ pub fn Replaced(comptime name: []const u8) type {
             return .undefined;
         }
     };
+}
+
+fn replaceVisualViewport(it: *Call) !Value {
+    _ = try it.bridge.window_obj.?.defineProperty(it.vm.heap.alloc(), "visualViewport", .assigned(it.arg(0)));
+    return .undefined;
 }
 
 fn sizeOf(bridge: *const Bridge) [2]f64 {

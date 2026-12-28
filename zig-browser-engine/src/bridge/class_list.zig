@@ -111,7 +111,8 @@ const Tokens = struct {
         if (now == null and self.all.items.len == 0) return;
         const joined = try std.mem.join(it.bridge.allocator, " ", self.all.items);
         defer it.bridge.allocator.free(joined);
-        if (now) |same| if (std.mem.eql(u8, same, joined)) return;
+        // Only an observer can tell that it was set again.
+        if (now) |same| if (std.mem.eql(u8, same, joined) and it.dom().nodes.observers.items.len == 0) return;
         try place.store(it, joined);
     }
 };

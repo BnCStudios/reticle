@@ -73,13 +73,13 @@ pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
     }
 
     // As in Chrome, giving an element the text that it has changes nothing while nobody observes.
-    if (self.observers.items.len == 0) if (self.get(n.first_child)) |only| {
+    if (self.nodes.observers.items.len == 0) if (self.get(n.first_child)) |only| {
         if (only.kind == .text and only.next_sibling == none and text.len > 0 and std.mem.eql(u8, only.text, text)) return;
     };
 
     var removed_list: std.ArrayList(NodeId) = .empty;
     defer removed_list.deinit(self.allocator);
-    if (self.observers.items.len > 0) {
+    if (self.nodes.observers.items.len > 0) {
         try collectDirectChildren(self, id, &removed_list);
     }
 

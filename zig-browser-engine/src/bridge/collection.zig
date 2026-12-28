@@ -15,6 +15,7 @@ const bridge_mod = @import("../bridge.zig");
 const dom_exception_mod = @import("dom_exception.zig");
 const event_target_mod = @import("event_target.zig");
 const interfaces_mod = @import("interfaces.zig");
+const mutation_observer_mod = @import("mutation_observer.zig");
 const rejections_mod = @import("rejections.zig");
 const Shared = @import("shared.zig").Shared;
 const style_sheets_mod = @import("style_sheets.zig");
@@ -26,10 +27,17 @@ const Tracer = js_mod.Tracer;
 
 /// What a collection knows of the nodes that have the same root, shadow trees included.
 const Tree = struct {
-    /// The first of its wrappers in `Shared.wrappers` and of its listeners.
+    /// The first of its wrappers in `Shared.wrappers`, of its listeners and in `Shared.watched`.
     wrappers: ?usize = null,
     listeners: ?usize = null,
+    watched: ?usize = null,
     is_reached: bool = false,
+};
+
+/// A node that an observer watches, which script can still hear of while the node is there.
+pub const Watched = struct {
+    observer: *JsObject,
+    place: Place,
 };
 
 pub const Trees = std.AutoHashMapUnmanaged(NodeId, Tree);
@@ -78,7 +86,8 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const shared = sharedOf(ctx);
     const page = shared.page();
     tracer.visit(shared.interned);
-    for (page.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
+    if (shared.mutations.deliver) |deliver| tracer.visit(deliver);
+    for (page.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(.{ timer.callback, timer.arguments });
     for (page.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
     var held = page.devtools.remote_objects.values.valueIterator();
     while (held.next()) |val| tracer.visit(val.*);
@@ -89,6 +98,7 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
         tracer.failed = true;
         return;
     };
+    visitRecords(shared, tracer);
     // The path of an event still leads to nodes that a listener took out of the document.
     if (page.events.dispatch_depth > 0) for (shared.listeners) |*listener| {
         if (listener.in_use) _ = visitTree(shared, listener.place.tree, tracer);
@@ -182,20 +192,38 @@ fn isOver(slot: anytype) bool {
     return if (@TypeOf(slot.ready_state) == u8) slot.ready_state == 2 else slot.ready_state == .closed and !slot.blocked;
 }
 
-/// Notes the tree of every wrapper and listener, with room for each one that is still to be kept.
+/// Notes the tree of every wrapper and listener and of what observers watch, with room for each one
+/// that is still to be kept.
 fn findTrees(shared: *Shared) !void {
     const allocator = shared.page().allocator;
-    var most: usize = shared.wrappers.count() + shared.listener_count;
+    const observed = mutation_observer_mod.nodeCount(shared) + shared.views.count();
+    var most: usize = shared.wrappers.count() + shared.listener_count + observed;
     for (shared.bridges.items) |bridge| {
         most += 2;
         if (bridge.loads) |loads| most += loads.items.items.len + loads.scripts.items.len;
     }
     shared.trees.clearRetainingCapacity();
     try shared.trees.ensureTotalCapacity(allocator, @intCast(most));
+    shared.watched.clearRetainingCapacity();
+    try shared.watched.ensureTotalCapacity(allocator, observed);
+    for (shared.mutations.entries.items.items) |entry| for (entry.native.registrations.keys()) |node| watch(shared, entry.object, node);
+    for (shared.views.entries.items.items) |entry| for (entry.targets.ids()) |node| watch(shared, entry.object, node);
     for (shared.wrappers.keys(), shared.wrappers.values(), 0..) |node, *wrapper, i| wrapper.place = join(shared, node, .wrappers, i);
     for (shared.listeners, 0..) |*listener, i| {
         if (listener.in_use) listener.place = join(shared, listener.node_id, .listeners, i);
     }
+}
+
+/// The records that wait for their observers.
+fn visitRecords(shared: *Shared, tracer: *Tracer) void {
+    for (shared.mutations.entries.items.items) |entry| if (entry.native.pendingCount() > 0) {
+        tracer.visit(entry.object);
+        for (entry.native.records.items) |*record| {
+            for (record.added_nodes) |node| keepNode(shared, node, tracer);
+            for (record.removed_nodes) |node| keepNode(shared, node, tracer);
+            for ([_]NodeId{ record.target, record.previous_sibling, record.next_sibling }) |node| if (node != dom_runtime_mod.none) keepNode(shared, node, tracer);
+        }
+    };
 }
 
 fn treeOf(shared: *const Shared, node: NodeId) NodeId {
@@ -208,6 +236,12 @@ fn treeOf(shared: *const Shared, node: NodeId) NodeId {
         top = dom.getRootNode(n.shadow_host, .{ .composed = true });
     }
     return top;
+}
+
+fn watch(shared: *Shared, observer: *JsObject, node: NodeId) void {
+    // One that was freed is about to go from the observer too.
+    if (shared.page().dom.get(node) == null) return;
+    shared.watched.appendAssumeCapacity(.{ .observer = observer, .place = join(shared, node, .watched, shared.watched.items.len) });
 }
 
 fn keepNode(shared: *Shared, node: NodeId, tracer: *Tracer) void {
@@ -260,6 +294,11 @@ fn visitTree(shared: *Shared, root: NodeId, tracer: *Tracer) bool {
         if (!dom_runtime_mod.isWindow(listener.node_id) and dom.isInert(listener.node_id)) noteDocuments(shared, listener.node_id, tracer);
         next = listener.place.next;
     }
+    next = tree.watched;
+    while (next) |i| {
+        tracer.visit(shared.watched.items[i].observer);
+        next = shared.watched.items[i].place.next;
+    }
     return true;
 }
 
@@ -289,11 +328,19 @@ fn freeNodes(shared: *Shared) void {
     while (trees.next()) |tree| if (tree.value_ptr.is_reached) dom.keepTree(tree.key_ptr.*);
     for (shared.bridges.items) |bridge| if (bridge.host.keep_nodes) |keep| keep(bridge.host.ctx);
     if (dom.freeUnkept() == 0) return;
+    shared.views.forgetGone(dom);
     for (shared.bridges.items) |bridge| {
         // It points to what the nodes held.
         bridge.styles.forget();
         if (bridge.host.nodes_freed) |freed| freed(bridge.host.ctx);
     }
+}
+
+fn forgetObservers(shared: *Shared, tracer: *const Tracer) void {
+    const page = shared.page();
+    shared.iterators.forget(page.dom, page.allocator, tracer);
+    shared.mutations.entries.forget(page.allocator, tracer);
+    shared.views.entries.forget(page.allocator, tracer);
 }
 
 fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
@@ -306,6 +353,7 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
         shared.wrappers.swapRemoveAt(left);
     }
 
+    forgetObservers(shared, tracer);
     for (shared.page().events.listeners.items) |*entry| {
         if (event_target_mod.listenerOf(entry)) |listener| if (!isKept(shared, listener.place)) {
             entry.removed = true;

@@ -277,3 +277,97 @@ test "MutationObserver full options, microtask batching, takeRecords, disconnect
     _ = sess.drainMicrotasks();
     try std.testing.expectEqual(@as(usize, 1), log.batches);
 }
+
+const testing = std.testing;
+
+fn quiet(_: ?*anyopaque, _: []const rt.MutationRecord, _: *rt.MutationObserver) void {}
+
+/// The records as a line of text, which is easier to compare.
+fn linesOf(obs: *rt.MutationObserver, doc: *const rt.Dom, buf: []u8) ![]const u8 {
+    const records = try obs.takeRecords(testing.allocator);
+    defer testing.allocator.free(records);
+    var w: std.Io.Writer = .fixed(buf);
+    for (records) |*r| {
+        defer r.deinit(testing.allocator);
+        try w.print("{s} {s}", .{ @tagName(r.kind), if (doc.get(r.target)) |n| n.tag else "?" });
+        if (r.added_nodes.len + r.removed_nodes.len > 0) try w.print(" +{d}-{d}", .{ r.added_nodes.len, r.removed_nodes.len });
+        if (r.attribute_name) |name| try w.print(" {s}", .{name});
+        if (r.attribute_namespace) |uri| try w.print(" in {s}", .{uri});
+        if (r.old_value) |old| try w.print(" was {s}", .{old});
+        try w.writeAll(";");
+    }
+    return w.buffered();
+}
+
+test "what is taken out of an observed subtree stays observed until the next delivery" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<body><main><p><b></b></p></main></body>", .{});
+    defer doc.deinit();
+    var obs = rt.MutationObserver.init(testing.allocator, quiet, null);
+    defer obs.deinit();
+    const main = doc.get(doc.body_id).?.first_child;
+    const p = doc.get(main).?.first_child;
+    const b = doc.get(p).?.first_child;
+    try obs.observe(&doc, doc.body_id, .{ .attributes = true, .subtree = true });
+    var buf: [512]u8 = undefined;
+
+    _ = try doc.removeChild(main, p);
+    _ = try doc.removeChild(p, b);
+    try doc.setAttribute(p, "a", "");
+    try doc.setAttribute(b, "a", "");
+    try testing.expectEqualStrings("attributes p a;attributes b a;", try linesOf(&obs, &doc, &buf));
+
+    // Observing again starts anew for this node.
+    try obs.observe(&doc, doc.body_id, .{ .attributes = true, .subtree = true });
+    try doc.setAttribute(p, "a", "");
+    try testing.expectEqualStrings("", try linesOf(&obs, &doc, &buf));
+
+    try doc.appendChild(main, p);
+    _ = try doc.removeChild(main, p);
+    try doc.setAttribute(p, "a", "");
+    try testing.expectEqual(1, doc.deliverMutationRecords());
+    try doc.setAttribute(p, "a", "");
+    try testing.expectEqualStrings("", try linesOf(&obs, &doc, &buf));
+
+    // Moving a node back and forth makes nothing grow.
+    for (0..100) |_| {
+        try doc.appendChild(main, p);
+        _ = try doc.removeChild(main, p);
+    }
+    try testing.expectEqual(1, obs.transients.items.len);
+}
+
+test "a filter compares names exactly and leaves out attributes in a namespace" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<body></body>", .{});
+    defer doc.deinit();
+    var obs = rt.MutationObserver.init(testing.allocator, quiet, null);
+    defer obs.deinit();
+    const use = try doc.createElementNs("http://www.w3.org/2000/svg", "use");
+    var buf: [512]u8 = undefined;
+    try obs.observe(&doc, use, .{ .attribute_filter = &.{ "viewBox", "href" }, .attribute_old_value = true });
+    try doc.setAttribute(use, "viewbox", "1");
+    try doc.setAttribute(use, "viewBox", "1");
+    try doc.setAttribute(use, "viewBox", "2");
+    try doc.setAttributeNs(use, "http://www.w3.org/1999/xlink", "xlink:href", "#a");
+    try testing.expectEqualStrings("attributes use viewBox;attributes use viewBox was 1;", try linesOf(&obs, &doc, &buf));
+    try obs.observe(&doc, use, .{ .attributes = true });
+    try doc.setAttributeNs(use, "http://www.w3.org/1999/xlink", "xlink:href", "#b");
+    try testing.expectEqualStrings("attributes use href in http://www.w3.org/1999/xlink;", try linesOf(&obs, &doc, &buf));
+}
+
+test "observing a node does not keep it, and too many records are an error" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<body></body>", .{ .max_mutation_records_per_observer = 3 });
+    defer doc.deinit();
+    var obs = rt.MutationObserver.init(testing.allocator, quiet, null);
+    defer obs.deinit();
+    for (0..100) |_| try obs.observe(&doc, try doc.createElement("i"), .{ .attributes = true });
+    try obs.observe(&doc, doc.body_id, .{ .attributes = true });
+    try testing.expectEqual(100, doc.freeUnkept());
+    try testing.expectEqual(1, obs.registrations.count());
+
+    for (0..3) |_| try doc.setAttribute(doc.body_id, "a", "");
+    try testing.expectError(error.MutationLimitExceeded, doc.setAttribute(doc.body_id, "a", ""));
+    try testing.expect(doc.removeAttribute(doc.body_id, "a"));
+    try testing.expectError(error.MutationLimitExceeded, doc.takeLateError());
+    try doc.takeLateError();
+    try testing.expectEqual(3, obs.pendingCount());
+}

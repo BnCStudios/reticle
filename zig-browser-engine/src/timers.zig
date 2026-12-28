@@ -19,6 +19,8 @@ pub const TimerEntry = struct {
     /// The number of the window that asked for it.
     owner: Owner,
     callback: js_mod.Value,
+    /// An array of what the callback gets, or undefined for nothing.
+    arguments: js_mod.Value = .undefined,
     cancelled: bool = false,
 };
 
@@ -47,6 +49,8 @@ pub const TimerQueue = struct {
     next_raf_id: u32 = 1,
     entries: std.ArrayList(TimerEntry) = .empty,
     raf_entries: std.ArrayList(AnimationFrameEntry) = .empty,
+    /// Whether a frame is due although no callback waits for one.
+    is_frame_asked: bool = false,
 
     pub fn init(allocator: std.mem.Allocator, max_timers: usize, max_fires_per_tick: usize) TimerQueue {
         std.debug.assert(max_timers > 0);
@@ -93,6 +97,7 @@ pub const TimerQueue = struct {
         self.next_frame_ms = self.frame_interval_ms;
         self.next_id = 1;
         self.next_raf_id = 1;
+        self.is_frame_asked = false;
     }
 
     /// Cancels everything of a window. Also good while its timers run.
@@ -132,6 +137,11 @@ pub const TimerQueue = struct {
             if (!e.cancelled) n += 1;
         }
         return n;
+    }
+
+    /// Has the timer that was scheduled last call its callback with the elements of an array.
+    pub fn giveArguments(self: *TimerQueue, arguments: js_mod.Value) void {
+        self.entries.items[self.entries.items.len - 1].arguments = arguments;
     }
 
     fn allocTimerId(self: *TimerQueue) u32 {
@@ -190,13 +200,21 @@ pub const TimerQueue = struct {
         return false;
     }
 
+    /// The next frame is after now, also when there was none for a while.
+    fn alignFrame(self: *TimerQueue) void {
+        const now_ms = self.nowMs();
+        if (self.next_frame_ms <= now_ms) self.next_frame_ms = now_ms +| self.frame_interval_ms;
+    }
+
+    pub fn askForFrame(self: *TimerQueue) void {
+        if (self.is_frame_asked) return;
+        if (self.activeRafCount() == 0) self.alignFrame();
+        self.is_frame_asked = true;
+    }
+
     pub fn scheduleAnimationFrame(self: *TimerQueue, owner: Owner, callback: js_mod.Value) TimerError!u32 {
         if (self.activeRafCount() >= self.max_raf_callbacks) return error.TimerLimitExceeded;
-        // Align next_frame_ms if virtual clock has advanced beyond it while idle.
-        const now_ms = self.nowMs();
-        if (self.next_frame_ms <= now_ms) {
-            self.next_frame_ms = now_ms +| self.frame_interval_ms;
-        }
+        self.alignFrame();
         const id = self.allocRafId();
         try self.raf_entries.append(self.allocator, .{
             .id = id,
@@ -217,7 +235,7 @@ pub const TimerQueue = struct {
     }
 
     pub fn nextRafDueMs(self: *const TimerQueue, target_ms: u64) ?u64 {
-        if (self.activeRafCount() == 0) return null;
+        if (self.activeRafCount() == 0 and !self.is_frame_asked) return null;
         if (self.next_frame_ms <= target_ms) return self.next_frame_ms;
         return null;
     }
@@ -243,6 +261,7 @@ pub const TimerQueue = struct {
             taken += 1;
         }
         self.compactRaf();
+        self.is_frame_asked = false;
         self.next_frame_ms = frame_ms +| self.frame_interval_ms;
         return out.toOwnedSlice(allocator);
     }

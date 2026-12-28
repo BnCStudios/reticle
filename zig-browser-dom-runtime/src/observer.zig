@@ -1,5 +1,8 @@
 const std = @import("std");
 const dom = @import("dom.zig");
+const node_mod = @import("node.zig");
+const NodeTable = @import("node_table.zig").NodeTable;
+const text_limit = @import("text_limit.zig");
 
 pub const MutationType = enum {
     childList,
@@ -20,22 +23,44 @@ pub const MutationObserverInit = struct {
 pub const MutationRecord = struct {
     kind: MutationType,
     target: dom.NodeId,
-    added_nodes: []dom.NodeId = &.{},
-    removed_nodes: []dom.NodeId = &.{},
+    added_nodes: []const dom.NodeId = &.{},
+    removed_nodes: []const dom.NodeId = &.{},
     previous_sibling: dom.NodeId = dom.none,
     next_sibling: dom.NodeId = dom.none,
-    attribute_name: ?[]u8 = null,
-    old_value: ?[]u8 = null,
+    /// Without the prefix.
+    attribute_name: ?[]const u8 = null,
+    attribute_namespace: ?[]const u8 = null,
+    old_value: ?[]const u8 = null,
 
     pub fn deinit(self: *MutationRecord, allocator: std.mem.Allocator) void {
-        if (self.added_nodes.len > 0) allocator.free(self.added_nodes);
-        if (self.removed_nodes.len > 0) allocator.free(self.removed_nodes);
-        if (self.attribute_name) |a| allocator.free(a);
-        if (self.old_value) |v| allocator.free(v);
-        self.added_nodes = &.{};
-        self.removed_nodes = &.{};
-        self.attribute_name = null;
-        self.old_value = null;
+        allocator.free(self.added_nodes);
+        allocator.free(self.removed_nodes);
+        if (self.attribute_name) |name| allocator.free(name);
+        if (self.attribute_namespace) |uri| allocator.free(uri);
+        if (self.old_value) |value| allocator.free(value);
+        self.* = .{ .kind = self.kind, .target = self.target };
+    }
+
+    fn copy(self: *const MutationRecord, allocator: std.mem.Allocator) std.mem.Allocator.Error!MutationRecord {
+        var own: MutationRecord = .{
+            .kind = self.kind,
+            .target = self.target,
+            .previous_sibling = self.previous_sibling,
+            .next_sibling = self.next_sibling,
+        };
+        errdefer own.deinit(allocator);
+        own.added_nodes = try allocator.dupe(dom.NodeId, self.added_nodes);
+        own.removed_nodes = try allocator.dupe(dom.NodeId, self.removed_nodes);
+        if (self.attribute_name) |name| own.attribute_name = try allocator.dupe(u8, name);
+        if (self.attribute_namespace) |uri| own.attribute_namespace = try allocator.dupe(u8, uri);
+        if (self.old_value) |value| own.old_value = try allocator.dupe(u8, value);
+        return own;
+    }
+
+    /// What it takes besides itself, as far as a page can make that long.
+    pub fn bytes(self: *const MutationRecord) usize {
+        const old = if (self.old_value) |value| value.len else 0;
+        return old +| (self.added_nodes.len +| self.removed_nodes.len) *| @sizeOf(dom.NodeId);
     }
 };
 
@@ -49,8 +74,6 @@ pub const MutationError = error{
     InvalidTarget,
     InvalidOptions,
     ObserverLimitExceeded,
-    TargetLimitExceeded,
-    RecordLimitExceeded,
     OutOfMemory,
 };
 
@@ -71,35 +94,38 @@ const ResolvedOptions = struct {
         }
     }
 
-    fn matchesAttribute(self: *const ResolvedOptions, attr_name: []const u8) bool {
+    fn hasAttribute(self: *const ResolvedOptions, change: *const MutationRecord) bool {
         if (!self.attributes) return false;
-        const flt = self.attribute_filter orelse return true;
-        for (flt) |allowed| {
-            if (std.ascii.eqlIgnoreCase(allowed, attr_name)) return true;
-        }
+        const filter = self.attribute_filter orelse return true;
+        if (change.attribute_namespace != null) return false;
+        for (filter) |name| if (std.mem.eql(u8, name, change.attribute_name.?)) return true;
         return false;
     }
 };
 
-const Registration = struct {
-    target: dom.NodeId,
-    options: ResolvedOptions,
-
-    fn deinit(self: *Registration, allocator: std.mem.Allocator) void {
-        self.options.deinit(allocator);
-    }
+/// A node that was taken out of an observed subtree stays observed until the next delivery (DOM,
+/// "transient registered observer").
+const Transient = struct {
+    /// The registration whose options count, or `none` once that is gone.
+    source: dom.NodeId,
+    /// The next one of the same node.
+    next: ?u32,
 };
-
-pub const max_targets_per_observer: usize = 64;
 
 pub const MutationObserver = struct {
     allocator: std.mem.Allocator,
     callback: MutationCallback,
     ctx: ?*anyopaque = null,
-    doc: ?*dom.Dom = null,
-    registrations: std.ArrayList(Registration) = .empty,
+    /// The nodes of the page while this observes any.
+    nodes: ?*NodeTable = null,
+    /// By the node that is observed, which they do not keep.
+    registrations: std.array_hash_map.Auto(dom.NodeId, ResolvedOptions) = .empty,
+    /// The first in `transients` of each node.
+    transient_of: std.AutoHashMapUnmanaged(dom.NodeId, u32) = .empty,
+    transients: std.ArrayList(Transient) = .empty,
     records: std.ArrayList(MutationRecord) = .empty,
-    max_records: usize = 1_024,
+    /// While `Dom.deliverMutationRecords` still has to come to it.
+    is_due: bool = false,
 
     pub fn init(allocator: std.mem.Allocator, callback: MutationCallback, ctx: ?*anyopaque) MutationObserver {
         return .{
@@ -112,6 +138,8 @@ pub const MutationObserver = struct {
     pub fn deinit(self: *MutationObserver) void {
         self.disconnect();
         self.registrations.deinit(self.allocator);
+        self.transient_of.deinit(self.allocator);
+        self.transients.deinit(self.allocator);
         self.records.deinit(self.allocator);
     }
 
@@ -132,9 +160,7 @@ pub const MutationObserver = struct {
         if (opts.character_data_old_value and !eff_character_data) return error.InvalidOptions;
         if (!opts.child_list and !eff_attributes and !eff_character_data) return error.InvalidOptions;
 
-        if (self.doc != null and self.doc.? != doc) {
-            self.disconnect();
-        }
+        if (self.nodes) |known| if (known != doc.nodes) self.disconnect();
 
         var resolved = ResolvedOptions{
             .child_list = opts.child_list,
@@ -160,41 +186,82 @@ pub const MutationObserver = struct {
             resolved.attribute_filter = copy;
         }
 
-        // Attach to document observer registry if not already attached.
-        if (self.doc == null) {
+        if (self.nodes == null) {
             try doc.attachObserver(self);
-            self.doc = doc;
-            self.max_records = doc.limits.max_mutation_records_per_observer;
+            self.nodes = doc.nodes;
+            self.is_due = false;
         }
 
-        // Replace existing registration for the same target, or append a new one.
-        for (self.registrations.items) |*reg| {
-            if (reg.target == target) {
-                reg.options.deinit(self.allocator);
-                reg.options = resolved;
-                return;
-            }
+        const entry = try self.registrations.getOrPut(self.allocator, target);
+        if (entry.found_existing) {
+            entry.value_ptr.deinit(self.allocator);
+            self.forgetTransientsOf(target);
         }
-
-        if (self.registrations.items.len >= max_targets_per_observer) {
-            return error.TargetLimitExceeded;
-        }
-        try self.registrations.append(self.allocator, .{
-            .target = target,
-            .options = resolved,
-        });
+        entry.value_ptr.* = resolved;
     }
 
     pub fn disconnect(self: *MutationObserver) void {
-        if (self.doc) |d| {
-            d.detachObserver(self);
-            self.doc = null;
+        if (self.nodes) |nodes| {
+            const i = std.mem.indexOfScalar(*MutationObserver, nodes.observers.items, self).?;
+            _ = nodes.observers.orderedRemove(i);
+            self.nodes = null;
         }
-        for (self.registrations.items) |*reg| {
-            reg.deinit(self.allocator);
-        }
+        for (self.registrations.values()) |*options| options.deinit(self.allocator);
         self.registrations.clearRetainingCapacity();
+        self.clearTransients();
         self.clearRecords();
+    }
+
+    pub fn clearTransients(self: *MutationObserver) void {
+        self.transients.clearRetainingCapacity();
+        self.transient_of.clearRetainingCapacity();
+    }
+
+    fn forgetTransientsOf(self: *MutationObserver, source: dom.NodeId) void {
+        for (self.transients.items) |*transient| if (transient.source == source) {
+            transient.source = dom.none;
+        };
+    }
+
+    /// To be called before `child` is taken out from under `parent`.
+    pub fn noteRemoval(self: *MutationObserver, doc: *dom.Dom, parent: dom.NodeId, child: dom.NodeId) std.mem.Allocator.Error!void {
+        var cur = parent;
+        while (doc.get(cur)) |node| : (cur = node.parent) {
+            doc.nodes.observer_steps +|= 1;
+            if (self.registrations.getPtr(cur)) |options| if (options.subtree) try self.addTransient(child, cur);
+            var next = self.transient_of.get(cur);
+            while (next) |i| {
+                const transient = self.transients.items[i];
+                doc.nodes.observer_steps +|= 1;
+                if (transient.source != dom.none) try self.addTransient(child, transient.source);
+                next = transient.next;
+            }
+        }
+    }
+
+    fn addTransient(self: *MutationObserver, node: dom.NodeId, source: dom.NodeId) std.mem.Allocator.Error!void {
+        const first = self.transient_of.get(node);
+        var next = first;
+        while (next) |i| : (next = self.transients.items[i].next) if (self.transients.items[i].source == source) return;
+        try self.transients.ensureUnusedCapacity(self.allocator, 1);
+        try self.transient_of.put(self.allocator, node, @intCast(self.transients.items.len));
+        self.transients.appendAssumeCapacity(.{ .source = source, .next = first });
+    }
+
+    /// Drops what is about nodes that are no more.
+    pub fn forgetGone(self: *MutationObserver, doc: *const dom.Dom) void {
+        var left = self.registrations.count();
+        while (left > 0) {
+            left -= 1;
+            const target = self.registrations.keys()[left];
+            if (doc.get(target) != null) continue;
+            self.registrations.values()[left].deinit(self.allocator);
+            self.registrations.swapRemoveAt(left);
+            self.forgetTransientsOf(target);
+        }
+        var known = self.transient_of.keyIterator();
+        while (known.next()) |node| if (doc.get(node.*) != null) return;
+        self.clearTransients();
     }
 
     pub fn takeRecords(self: *MutationObserver, allocator: std.mem.Allocator) std.mem.Allocator.Error![]MutationRecord {
@@ -212,19 +279,8 @@ pub const MutationObserver = struct {
             allocator.free(out);
         }
 
-        for (self.records.items, 0..) |src, idx| {
-            var dst = MutationRecord{
-                .kind = src.kind,
-                .target = src.target,
-                .previous_sibling = src.previous_sibling,
-                .next_sibling = src.next_sibling,
-            };
-            errdefer dst.deinit(allocator);
-            if (src.added_nodes.len > 0) dst.added_nodes = try allocator.dupe(dom.NodeId, src.added_nodes);
-            if (src.removed_nodes.len > 0) dst.removed_nodes = try allocator.dupe(dom.NodeId, src.removed_nodes);
-            if (src.attribute_name) |a| dst.attribute_name = try allocator.dupe(u8, a);
-            if (src.old_value) |v| dst.old_value = try allocator.dupe(u8, v);
-            out[idx] = dst;
+        for (self.records.items, out) |*record, *own| {
+            own.* = try record.copy(allocator);
             built += 1;
         }
         self.clearRecords();
@@ -251,129 +307,49 @@ pub const MutationObserver = struct {
             for (batch.items) |*r| r.deinit(self.allocator);
             batch.deinit(self.allocator);
         }
+        self.clearTransients();
         self.callback(self.ctx, batch.items, self);
         return true;
     }
 
-    /// Internal: evaluate whether `doc` mutation on `target` matches this observer and enqueue a record.
-    pub fn maybeQueueChildList(
-        self: *MutationObserver,
-        doc: *const dom.Dom,
-        target: dom.NodeId,
-        added: []const dom.NodeId,
-        removed: []const dom.NodeId,
-        prev_sibling: dom.NodeId,
-        next_sibling: dom.NodeId,
-    ) std.mem.Allocator.Error!bool {
-        if (added.len == 0 and removed.len == 0) return false;
-        if (!self.matchesNode(doc, target, .childList, null).matched) return false;
-        if (self.records.items.len >= self.max_records) return false;
-
-        var rec = MutationRecord{
-            .kind = .childList,
-            .target = target,
-            .previous_sibling = prev_sibling,
-            .next_sibling = next_sibling,
-        };
-        errdefer rec.deinit(self.allocator);
-
-        if (added.len > 0) rec.added_nodes = try self.allocator.dupe(dom.NodeId, added);
-        if (removed.len > 0) rec.removed_nodes = try self.allocator.dupe(dom.NodeId, removed);
-        try self.records.append(self.allocator, rec);
+    /// Internal: queues a record of `change` if this observes its target. Returns whether it did.
+    pub fn queue(self: *MutationObserver, doc: *dom.Dom, change: MutationRecord) node_mod.DomError!bool {
+        const wants_old = self.interestIn(doc, &change) orelse return false;
+        if (self.records.items.len >= doc.limits.max_mutation_records_per_observer) return error.MutationLimitExceeded;
+        var kept = change;
+        if (!wants_old) kept.old_value = null;
+        try text_limit.reserve(doc, kept.bytes());
+        try self.records.ensureUnusedCapacity(self.allocator, 1);
+        self.records.appendAssumeCapacity(try kept.copy(self.allocator));
         return true;
     }
 
-    pub fn maybeQueueAttribute(
-        self: *MutationObserver,
-        doc: *const dom.Dom,
-        target: dom.NodeId,
-        attr_name: []const u8,
-        old_value: ?[]const u8,
-    ) std.mem.Allocator.Error!bool {
-        const m = self.matchesNode(doc, target, .attributes, attr_name);
-        if (!m.matched) return false;
-        if (self.records.items.len >= self.max_records) return false;
-
-        var rec = MutationRecord{
-            .kind = .attributes,
-            .target = target,
-        };
-        errdefer rec.deinit(self.allocator);
-
-        rec.attribute_name = try self.allocator.dupe(u8, attr_name);
-        if (m.want_old_value) {
-            if (old_value) |ov| {
-                rec.old_value = try self.allocator.dupe(u8, ov);
+    /// Null when it does not want to hear of `change`, otherwise whether it wants the old value.
+    fn interestIn(self: *const MutationObserver, doc: *dom.Dom, change: *const MutationRecord) ?bool {
+        var found: ?bool = null;
+        var cur = change.target;
+        while (doc.get(cur)) |node| : (cur = node.parent) {
+            doc.nodes.observer_steps +|= 1;
+            if (self.registrations.getPtr(cur)) |options| {
+                if (cur == change.target or options.subtree) note(&found, options, change);
+            }
+            var next = self.transient_of.get(cur);
+            while (next) |i| {
+                const transient = self.transients.items[i];
+                doc.nodes.observer_steps +|= 1;
+                if (self.registrations.getPtr(transient.source)) |options| note(&found, options, change);
+                next = transient.next;
             }
         }
-        try self.records.append(self.allocator, rec);
-        return true;
+        return found;
     }
 
-    pub fn maybeQueueCharacterData(
-        self: *MutationObserver,
-        doc: *const dom.Dom,
-        target: dom.NodeId,
-        old_value: []const u8,
-    ) std.mem.Allocator.Error!bool {
-        const m = self.matchesNode(doc, target, .characterData, null);
-        if (!m.matched) return false;
-        if (self.records.items.len >= self.max_records) return false;
-
-        var rec = MutationRecord{
-            .kind = .characterData,
-            .target = target,
+    fn note(found: *?bool, options: *const ResolvedOptions, change: *const MutationRecord) void {
+        const wanted, const wants_old = switch (change.kind) {
+            .childList => .{ options.child_list, false },
+            .attributes => .{ options.hasAttribute(change), options.attribute_old_value },
+            .characterData => .{ options.character_data, options.character_data_old_value },
         };
-        errdefer rec.deinit(self.allocator);
-
-        if (m.want_old_value) {
-            rec.old_value = try self.allocator.dupe(u8, old_value);
-        }
-        try self.records.append(self.allocator, rec);
-        return true;
-    }
-
-    const MatchInfo = struct {
-        matched: bool = false,
-        want_old_value: bool = false,
-    };
-
-    fn matchesNode(
-        self: *const MutationObserver,
-        doc: *const dom.Dom,
-        target: dom.NodeId,
-        kind: MutationType,
-        attr_name: ?[]const u8,
-    ) MatchInfo {
-        var info = MatchInfo{};
-        var cur = target;
-        var steps: usize = 0;
-        while (cur != dom.none and steps <= doc.limits.max_depth) : (steps += 1) {
-            const is_self = (cur == target);
-            for (self.registrations.items) |*reg| {
-                if (reg.target != cur) continue;
-                if (!is_self and !reg.options.subtree) continue;
-                switch (kind) {
-                    .childList => {
-                        if (reg.options.child_list) info.matched = true;
-                    },
-                    .attributes => {
-                        if (reg.options.matchesAttribute(attr_name.?)) {
-                            info.matched = true;
-                            if (reg.options.attribute_old_value) info.want_old_value = true;
-                        }
-                    },
-                    .characterData => {
-                        if (reg.options.character_data) {
-                            info.matched = true;
-                            if (reg.options.character_data_old_value) info.want_old_value = true;
-                        }
-                    },
-                }
-            }
-            const n = doc.get(cur) orelse break;
-            cur = n.parent;
-        }
-        return info;
+        if (wanted) found.* = (found.* orelse false) or wants_old;
     }
 };

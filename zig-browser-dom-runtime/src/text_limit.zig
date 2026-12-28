@@ -39,8 +39,8 @@ fn count(self: *const Dom) usize {
 
 fn countRecords(self: *const Dom) usize {
     var total: usize = 0;
-    for (self.observers.items) |observer| {
-        for (observer.records.items) |record| total +|= lengthOf(record.old_value);
+    for (self.nodes.observers.items) |observer| {
+        for (observer.records.items) |*record| total +|= record.bytes();
     }
     return total;
 }

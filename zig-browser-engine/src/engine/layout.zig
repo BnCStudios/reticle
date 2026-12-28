@@ -13,6 +13,7 @@ const render_html_mod = @import("render_html.zig");
 const scroll_mod = @import("scroll.zig");
 const style_resolver = @import("../style_resolver.zig");
 const used_values = @import("../used_values.zig");
+const visual_viewport = @import("../bridge/visual_viewport.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
@@ -86,6 +87,7 @@ pub fn setViewport(self: *BrowserEngine, width: u32, height: u32) !void {
     }
     st.js.resetInstructionCount();
     st.bridge.dispatchWindowEvent("resize", null) catch |err| try self.noteScriptFailure("resize", err);
+    visual_viewport.dispatchResize(&st.bridge) catch |err| try self.noteScriptFailure("resize", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
     try self.flushPendingNavigation();
 }

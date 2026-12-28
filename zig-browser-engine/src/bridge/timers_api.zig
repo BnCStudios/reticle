@@ -31,7 +31,17 @@ fn jsSetTimeout(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) 
     else
         0;
     const id = try bridge.timers.schedule(bridge.dom.window_id, cb, delay_ms);
+    try giveArguments(bridge, args);
     return .{ .number = @floatFromInt(id) };
+}
+
+/// What comes after the callback and the delay goes to the callback.
+fn giveArguments(bridge: *Bridge, args: []const Value) !void {
+    if (args.len <= 2) return;
+    const heap = &bridge.js.inner.heap;
+    const list = try heap.newArray();
+    try list.items.appendSlice(heap.alloc(), args[2..]);
+    bridge.timers.giveArguments(.{ .array = list });
 }
 
 fn jsClearTimeout(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -55,6 +65,7 @@ fn jsSetInterval(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value)
     else
         1;
     const id = try bridge.timers.scheduleInterval(bridge.dom.window_id, cb, delay_ms);
+    try giveArguments(bridge, args);
     return .{ .number = @floatFromInt(id) };
 }
 

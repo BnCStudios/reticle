@@ -32,8 +32,8 @@ pub const Limits = struct {
     max_depth: usize = 256,
     max_selector_results: usize = 4_096,
     max_not_depth: u8 = 4,
-    max_mutation_observers: usize = 64,
-    max_mutation_records_per_observer: usize = 1_024,
+    max_mutation_observers: usize = 1_024,
+    max_mutation_records_per_observer: usize = 256 * 1024,
     max_focus_dispatch_depth: u8 = 8,
 
     pub fn htmlLimits(self: Limits) html_mod.Limits {
@@ -52,6 +52,7 @@ pub const DomError = error{
     NodeLimitExceeded,
     AttrLimitExceeded,
     TextLimitExceeded,
+    MutationLimitExceeded,
     InvalidNode,
     HierarchyRequestError,
     NotFoundError,

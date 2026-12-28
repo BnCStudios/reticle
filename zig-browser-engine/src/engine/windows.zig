@@ -260,6 +260,7 @@ pub fn close(st: *EngineState) void {
     st.bridge.realm.is_held = false;
     st.loads.is_window_waiting = false;
     st.bridge.rejections.clear();
+    st.bridge.shared.endObservers(&st.bridge);
     fetch_mod.cancelAll(&st.bridge.fetch_host.?);
     const manager = st.shared_storage orelse &st.profile.storage;
     manager.unsubscribeContext(st.context_id);

@@ -70,6 +70,24 @@ test "a style sheet that did not change costs a changed document nothing" {
     try testing.expect(try rounds(&many, change) > 0.9 * least);
 }
 
+test "script pays for finding out who observes a change" {
+    var limits: engine_mod.EngineLimits = .{};
+    limits.js.max_instructions = 300_000;
+    const change = "p.append(e); e.remove()";
+    for ([_][]const u8{
+        "for (var i = 0; i < 200; i++) new MutationObserver(() => {}).observe(document, { attributes: true, subtree: true })",
+        "for (var i = 0; i < 200; i++) { (window.all ??= []).push(document.createNodeIterator(document)); while (all[i].nextNode()); }",
+    }) |many| {
+        var engine = try open(limits, "<!doctype html><p id=p><b id=e></b></p>");
+        defer engine.deinit();
+        const before = try rounds(&engine, change);
+        _ = try engine.evalJs(many);
+        const after = try rounds(&engine, change);
+        errdefer std.debug.print("{s}: {d} and {d} times\n", .{ many, before, after });
+        try testing.expect(before > 1000 and after < before / 5);
+    }
+}
+
 test "a changed style sheet counts at once" {
     var limits: engine_mod.EngineLimits = .{};
     limits.js.heap.stress = true;

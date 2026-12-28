@@ -12,6 +12,9 @@ const Bridge = @import("../bridge.zig").Bridge;
 const collection_mod = @import("collection.zig");
 const event_object_mod = @import("event_object.zig");
 const event_target_mod = @import("event_target.zig");
+const mutation_observer_mod = @import("mutation_observer.zig");
+const traversal_mod = @import("traversal.zig");
+const view_observers_mod = @import("view_observers.zig");
 const wrappers_mod = @import("wrappers.zig");
 
 const JsListener = event_target_mod.JsListener;
@@ -30,6 +33,11 @@ pub const Shared = struct {
     listeners_due: usize = 0,
     /// The trees of the nodes with an object or a listener, for the current collection.
     trees: collection_mod.Trees = .empty,
+    /// The nodes that observers watch, for the current collection.
+    watched: std.ArrayList(collection_mod.Watched) = .empty,
+    mutations: mutation_observer_mod.Table = .{},
+    views: view_observers_mod.Table = .{},
+    iterators: traversal_mod.Table = .{},
     active_event: ?*const event_object_mod.ActiveEvent = null,
     /// `window.name` of the page, which its documents of one origin hand on.
     name: []u8 = &.{},
@@ -51,17 +59,36 @@ pub const Shared = struct {
         self.wrappers.deinit(allocator);
         self.interned.deinit(allocator);
         self.trees.deinit(allocator);
+        self.watched.deinit(allocator);
+        self.mutations.entries.deinit(allocator);
+        self.views.entries.deinit(allocator);
+        self.iterators.entries.deinit(allocator);
         allocator.free(self.name);
         allocator.free(self.listeners);
         allocator.destroy(self);
     }
 
     /// To be called when the heap that the objects are in goes.
-    pub fn clear(self: *Shared) void {
+    pub fn clear(self: *Shared, allocator: std.mem.Allocator, dom: *dom_runtime_mod.Dom) void {
+        self.mutations.clear(allocator);
+        self.views.clear(allocator);
+        self.iterators.clear(dom, allocator);
         self.wrappers.clearRetainingCapacity();
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*listener| listener.in_use = false;
         self.listener_count = 0;
+    }
+
+    /// The observers that this window made hear nothing more, whoever still has them.
+    pub fn endObservers(self: *Shared, window: *const Bridge) void {
+        for (self.mutations.entries.items.items) |own| if (own.window == window) {
+            own.window = null;
+            own.native.disconnect();
+        };
+        for (self.views.entries.items.items) |own| if (own.window == window) {
+            own.window = null;
+            own.targets.clear();
+        };
     }
 
     pub fn page(self: *const Shared) *Bridge {
@@ -94,6 +121,18 @@ pub fn enter(self: *Bridge) *js_mod.Realm {
 
 pub fn leave(self: *Bridge, before: *js_mod.Realm) void {
     _ = self.js.inner.enter(before);
+}
+
+/// The window that what `self` makes for script belongs to: none once it is closed, as it can go while
+/// script still has that.
+pub fn ifOpen(self: *Bridge) ?*Bridge {
+    return if (self.dom.is_closed) null else self;
+}
+
+/// The window of a function, or of an object with one.
+pub fn ofFunction(self: *Bridge, callback: js_mod.Value) *Bridge {
+    const host = self.js.inner.realmOf(callback).host orelse return self;
+    return @ptrCast(@alignCast(host.ctx));
 }
 
 /// Whether the window of a function, or of an object with one, still has its document. Without it the

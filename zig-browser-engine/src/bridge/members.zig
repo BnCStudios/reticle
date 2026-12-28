@@ -15,14 +15,19 @@ const dom_rect = @import("dom_rect.zig");
 const event_object = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
+const intersection_observer = @import("intersection_observer.zig");
 const media_list = @import("media_list.zig");
+const mutation_observer = @import("mutation_observer.zig");
 const node_lists = @import("node_lists.zig");
 const owners = @import("owners.zig");
+const resize_observer = @import("resize_observer.zig");
 const shared = @import("shared.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const strings_mod = @import("strings.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
+const traversal = @import("traversal.zig");
+const visual_viewport = @import("visual_viewport.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const Node = dom_runtime_mod.Node;
@@ -42,7 +47,7 @@ pub const Member = struct {
     call: ?*const Fn = null,
     get: ?*const Fn = null,
     set: ?*const Fn = null,
-    constant: ?u16 = null,
+    constant: ?u32 = null,
     /// Belongs to the constructor, so `this` can be anything.
     is_static: bool = false,
 };
@@ -59,7 +64,7 @@ pub fn accessor(comptime name: []const u8, comptime get: Fn, comptime set: Fn) M
     return .{ .name = name, .get = get, .set = set };
 }
 
-pub fn constant(comptime name: []const u8, comptime val: u16) Member {
+pub fn constant(comptime name: []const u8, comptime val: u32) Member {
     return .{ .name = name, .constant = val };
 }
 
@@ -181,6 +186,19 @@ pub fn number(n: anytype) Value {
     return .{ .number = @floatFromInt(n) };
 }
 
+/// The node that an object of one stands for.
+pub fn nodeOf(val: Value) NodeId {
+    return host_fn_mod.extractNodeId(val).?;
+}
+
+/// What an iterable has, or null for anything else. Can run script.
+pub fn sequence(vm: *Vm, val: Value) !?[]const Value {
+    if (!val.isObjectLike()) return null;
+    const iterate = try vm.getProperty(val, .{ .symbol = vm.sym_iterator });
+    if (iterate.isNullish()) return null;
+    return (try vm.collectWith(val, iterate)).items.items;
+}
+
 pub fn boolean(b: bool) Value {
     return .{ .bool_val = b };
 }
@@ -254,6 +272,16 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .StyleSheetList => sheet_lists.isList(this),
         .MediaList => media_list.isList(this),
         .CSSRuleList => css_rules.isList(this),
+        .IntersectionObserver => intersection_observer.isObserver(this),
+        .IntersectionObserverEntry => intersection_observer.isEntry(this),
+        .ResizeObserver => resize_observer.isObserver(this),
+        .ResizeObserverEntry => resize_observer.isEntry(this),
+        .ResizeObserverSize => resize_observer.isSize(this),
+        .VisualViewport => visual_viewport.isViewport(it.bridge, this),
+        .MutationObserver => mutation_observer.isObserver(this),
+        .MutationRecord => mutation_observer.isRecord(this),
+        .TreeWalker => traversal.isWalker(this),
+        .NodeIterator => traversal.isIterator(this),
         else => if (comptime interface.is(.Event)) event_object.isOf(this, interface) else if (interface.is(.CSSRule)) css_rules.isRule(this, interface) else true,
     };
 }

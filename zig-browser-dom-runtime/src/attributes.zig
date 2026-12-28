@@ -125,7 +125,8 @@ pub fn setAttributeNs(self: *Dom, id: NodeId, namespace: ?[]const u8, name: []co
 
 pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) DomError!void {
     const a = &self.getMut(id).?.attrs.items[index];
-    const plain = a.namespace == null;
+    const namespace = a.uri();
+    const plain = namespace == null;
     var typed = if (plain) try beforeRuleChange(self, id, a.name) else null;
     defer if (typed) |*before| before.deinit(self.allocator);
 
@@ -148,7 +149,7 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
         try afterRuleChange(self, id, typed);
         noteDefaultValue(self, id, attr_name, !std.mem.eql(u8, old_val, value));
     }
-    try notifyAttribute(self, id, attr_name, old_val);
+    try notifyAttribute(self, id, attr_name, namespace, old_val);
 }
 
 /// HTML, "[[CryptographicNonce]]": what the policies of the page compare.
@@ -205,7 +206,7 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
         try afterRuleChange(self, id, typed);
         noteDefaultValue(self, id, new.name, value.len > 0);
     }
-    try notifyAttribute(self, id, new.name, null);
+    try notifyAttribute(self, id, new.name, namespace, null);
 }
 
 pub fn removeAttribute(self: *Dom, id: NodeId, name: []const u8) bool {
@@ -231,6 +232,6 @@ pub fn removeAttributeAt(self: *Dom, id: NodeId, index: usize) bool {
         afterRuleChange(self, id, typed) catch {};
         noteDefaultValue(self, id, old.name, old.value.len > 0);
     }
-    notifyAttribute(self, id, old.name, old.value) catch {};
+    notifyAttribute(self, id, old.name, old.uri(), old.value) catch |err| mutation_notify.noteLateError(self, err);
     return true;
 }

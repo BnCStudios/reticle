@@ -179,9 +179,9 @@ test "FailingAllocator OOM sweep across ShadowRoot, slots, composed events, Data
             _ = try r.cloneContents();
 
             var tw = doc.createTreeWalker(host, rt.WhatToShow.SHOW_ELEMENT, null, null);
-            _ = tw.nextNode();
+            _ = try tw.nextNode();
             var ni = doc.createNodeIterator(host, rt.WhatToShow.SHOW_TEXT, null, null);
-            _ = ni.nextNode();
+            _ = try ni.nextNode();
 
             // MutationObserver
             var obs = rt.MutationObserver.init(allocator, struct {

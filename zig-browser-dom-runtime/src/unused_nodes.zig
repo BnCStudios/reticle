@@ -123,7 +123,6 @@ fn keepOwn(self: *Dom) void {
     while (self.get(script)) |n| : (script = n.script.next) self.keepTree(script);
     var file = self.first_changed_file;
     while (self.get(file)) |n| : (file = n.file.next) self.keepTree(file);
-    for (self.observers.items) |observer| keepNodesIn(self, .{ observer.registrations.items, observer.records.items });
 }
 
 /// Frees every tree that was not kept and that no document with a window needs, and returns how
@@ -131,6 +130,7 @@ fn keepOwn(self: *Dom) void {
 pub fn freeUnkept(self: *Dom) usize {
     keepOwn(self);
     for (self.nodes.windows.values()) |view| if (view != self) keepOwn(view);
+    for (self.nodes.observers.items) |observer| keepNodesIn(self, observer.records.items);
     var held = self.nodes.iterator();
     while (held.next()) |entry| {
         if (entry.id >= self.nodes.held_below) break;
@@ -144,6 +144,7 @@ pub fn freeUnkept(self: *Dom) usize {
     while (all.next()) |entry| {
         if (entry.node.kept) entry.node.kept = false else self.nodes.remove(self.allocator, entry.id);
     }
+    for (self.nodes.observers.items) |observer| observer.forgetGone(self);
     self.nodes.growth = .{};
     return had - self.nodes.count;
 }

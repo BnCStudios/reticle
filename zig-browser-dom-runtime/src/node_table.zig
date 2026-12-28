@@ -5,8 +5,10 @@
 
 const std = @import("std");
 const Dom = @import("dom.zig").Dom;
+const MutationObserver = @import("observer.zig").MutationObserver;
 const node_mod = @import("node.zig");
 const text_limit = @import("text_limit.zig");
+const NodeIterator = @import("traversal.zig").NodeIterator;
 const unused_nodes = @import("unused_nodes.zig");
 const UsedNames = @import("used_names.zig").UsedNames;
 
@@ -50,8 +52,20 @@ pub const NodeTable = struct {
     attribute_changes: u64 = 0,
     /// How many windows had their events sent to a number of their own.
     windows_made: NodeId = 0,
+    /// Those of all windows: one can observe the documents of others too.
+    observers: std.ArrayList(*MutationObserver) = .empty,
+    mutation_microtask_pending: bool = false,
+    /// What finding out who observes a change took, for the host to charge.
+    observer_steps: usize = 0,
+    /// See `Dom.takeLateError`.
+    late_error: ?node_mod.DomError = null,
+    /// Those that move on when nodes are taken out.
+    iterators: std.ArrayList(*NodeIterator) = .empty,
 
     pub fn deinit(self: *NodeTable, allocator: Allocator) void {
+        for (self.observers.items) |observer| observer.nodes = null;
+        self.observers.deinit(allocator);
+        self.iterators.deinit(allocator);
         for (self.in_use.items) |number| {
             const page = &self.pages.items[number];
             for (page.nodes.?, 0..) |*node, i| if (page.live.isSet(i)) node.deinit(allocator);

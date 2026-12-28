@@ -67,7 +67,12 @@ fn dispatchHeld(self: *Bridge, event: *DomEvent, obj: *JsObject) !void {
     _ = try self.events.dispatch(self.dom, self.dom.window_id, event);
 }
 
-pub const Shown = struct { exception: Value, text: []const u8 };
+pub const Shown = struct {
+    exception: Value,
+    text: []const u8,
+    /// False for what the browser itself complains about.
+    is_thrown: bool = true,
+};
 
 /// HTML, "report an exception". `shown` is null when the page may not see it. Returns whether the page
 /// dealt with it. An exception while the window hears of another one only goes to the console, so that
@@ -78,7 +83,7 @@ pub fn dispatchError(self: *Bridge, shown: ?Shown) !bool {
     defer self.is_reporting = false;
     const vm = &self.js.inner;
     const obj = if (shown) |known| obj: {
-        const message = try std.fmt.allocPrint(self.allocator, "Uncaught {s}", .{known.text});
+        const message = try std.fmt.allocPrint(self.allocator, "{s}{s}", .{ if (known.is_thrown) "Uncaught " else "", known.text });
         defer self.allocator.free(message);
         break :obj try event_object_mod.newErrorEvent(self, .{
             .message = try vm.heap.newString(message),

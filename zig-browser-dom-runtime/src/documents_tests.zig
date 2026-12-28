@@ -342,8 +342,8 @@ test "CDATA sections and processing instructions keep their kind" {
         try testing.expectEqualStrings(doc.get(id).?.text[1..], part.text);
     }
     var iterator = doc.createNodeIterator(p, rt.WhatToShow.SHOW_CDATA_SECTION, null, null);
-    try testing.expectEqual(section, iterator.nextNode());
-    try testing.expectEqual(null, iterator.nextNode());
+    try testing.expectEqual(section, try iterator.nextNode());
+    try testing.expectEqual(null, try iterator.nextNode());
 
     // A document takes an instruction, but no text of any kind.
     try testing.expectEqual(null, doc.obstacle(doc.root, instruction, rt.none, rt.none));

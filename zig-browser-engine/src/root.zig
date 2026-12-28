@@ -14,6 +14,7 @@
 //! engine/csp.zig                      Content-Security-Policy of the page and its `<style>` decisions
 //! engine/request_policy.zig           SSRF and CORS checks for the host
 //! engine/ticks.zig                    virtual clock: timers, fetches, animation frames
+//! engine/frame_observers.zig          what a frame tells the observers of sizes and views
 //! engine/style.zig                    computed style, media queries and colour scheme for the host
 //! engine/layout.zig                   layout, painting, hit tests, element boxes
 //! engine/render_html.zig              the document as HTML for the renderer
@@ -92,6 +93,13 @@
 //! bridge/documents.zig                documents without a window, and what each says of its tree
 //! bridge/document_facts.zig           currentScript, forms and other lists, domain, visibility
 //! bridge/font_set.zig                 document.fonts
+//! bridge/numbered.zig                 native state of script objects that a collection may free
+//! bridge/mutation_observer.zig        MutationObserver, MutationRecord
+//! bridge/traversal.zig                TreeWalker, NodeIterator, NodeFilter
+//! bridge/view_observers.zig           what the next two watch
+//! bridge/resize_observer.zig          ResizeObserver
+//! bridge/intersection_observer.zig    IntersectionObserver
+//! bridge/visual_viewport.zig          visualViewport
 //! bridge/cookies.zig                  document.cookie
 //! bridge/focus.zig                    focus, blur
 //! bridge/controls.zig                 state of form controls: checked

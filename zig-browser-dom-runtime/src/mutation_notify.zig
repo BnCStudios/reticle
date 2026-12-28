@@ -1,34 +1,26 @@
+const std = @import("std");
 const observer = @import("observer.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
-const text_limit = @import("text_limit.zig");
+const traversal = @import("traversal.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
 const DomError = node_mod.DomError;
 
 pub fn attachObserver(self: *Dom, obs: *observer.MutationObserver) observer.MutationError!void {
-    for (self.observers.items) |existing| {
+    for (self.nodes.observers.items) |existing| {
         if (existing == obs) return;
     }
-    if (self.observers.items.len >= self.limits.max_mutation_observers) {
+    if (self.nodes.observers.items.len >= self.limits.max_mutation_observers) {
         return error.ObserverLimitExceeded;
     }
-    try self.observers.append(self.allocator, obs);
-}
-
-pub fn detachObserver(self: *Dom, obs: *observer.MutationObserver) void {
-    for (self.observers.items, 0..) |existing, idx| {
-        if (existing == obs) {
-            _ = self.observers.orderedRemove(idx);
-            return;
-        }
-    }
+    try self.nodes.observers.append(self.allocator, obs);
 }
 
 pub fn hasPendingMutationRecords(self: *const Dom) bool {
-    if (self.mutation_microtask_pending) return true;
-    for (self.observers.items) |obs| {
+    if (self.nodes.mutation_microtask_pending) return true;
+    for (self.nodes.observers.items) |obs| {
         if (obs.pendingCount() > 0) return true;
     }
     return false;
@@ -37,28 +29,26 @@ pub fn hasPendingMutationRecords(self: *const Dom) bool {
 /// Delivers queued MutationObserver records in registration order (microtask checkpoint).
 /// Returns the number of observer callbacks invoked.
 pub fn deliverMutationRecords(self: *Dom) usize {
-    self.mutation_microtask_pending = false;
-    if (self.observers.items.len == 0) return 0;
-
-    var snapshot_buf: [64]*observer.MutationObserver = undefined;
-    const count = @min(self.observers.items.len, snapshot_buf.len);
-    @memcpy(snapshot_buf[0..count], self.observers.items[0..count]);
-
+    self.nodes.mutation_microtask_pending = false;
+    for (self.nodes.observers.items) |obs| obs.is_due = true;
     var delivered: usize = 0;
-    for (snapshot_buf[0..count]) |obs| {
-        if (!isObserverAttached(self, obs)) continue;
-        if (obs.deliverPending()) {
-            delivered += 1;
-        }
+    // A callback can take observers away, or add some that are not due.
+    while (nextDue(self)) |obs| {
+        obs.is_due = false;
+        if (obs.deliverPending()) delivered += 1;
     }
     return delivered;
 }
 
-fn isObserverAttached(self: *const Dom, target_obs: *const observer.MutationObserver) bool {
-    for (self.observers.items) |obs| {
-        if (obs == target_obs) return true;
+fn nextDue(self: *const Dom) ?*observer.MutationObserver {
+    for (self.nodes.observers.items) |obs| if (obs.is_due) return obs;
+    return null;
+}
+
+fn notify(self: *Dom, change: observer.MutationRecord) DomError!void {
+    for (self.nodes.observers.items) |obs| {
+        if (try obs.queue(self, change)) self.nodes.mutation_microtask_pending = true;
     }
-    return false;
 }
 
 pub fn notifyChildList(
@@ -69,39 +59,53 @@ pub fn notifyChildList(
     prev_sibling: NodeId,
     next_sibling: NodeId,
 ) DomError!void {
-    if (self.observers.items.len == 0) return;
-    for (self.observers.items) |obs| {
-        if (try obs.maybeQueueChildList(self, target, added, removed, prev_sibling, next_sibling)) {
-            self.mutation_microtask_pending = true;
-        }
-    }
+    if (added.len == 0 and removed.len == 0) return;
+    try notify(self, .{
+        .kind = .childList,
+        .target = target,
+        .added_nodes = added,
+        .removed_nodes = removed,
+        .previous_sibling = prev_sibling,
+        .next_sibling = next_sibling,
+    });
 }
 
-pub fn notifyAttribute(
-    self: *Dom,
-    target: NodeId,
-    attr_name: []const u8,
-    old_value: ?[]const u8,
-) DomError!void {
-    if (self.observers.items.len == 0) return;
-    for (self.observers.items) |obs| {
-        if (try obs.maybeQueueAttribute(self, target, attr_name, old_value)) {
-            self.mutation_microtask_pending = true;
-            try text_limit.reserve(self, text_limit.lengthOf(old_value));
-        }
-    }
+/// `name` can have a prefix if there is a namespace.
+pub fn notifyAttribute(self: *Dom, target: NodeId, name: []const u8, namespace: ?[]const u8, old_value: ?[]const u8) DomError!void {
+    const local = if (namespace == null) name else name[if (std.mem.indexOfScalar(u8, name, ':')) |colon| colon + 1 else 0..];
+    try notify(self, .{ .kind = .attributes, .target = target, .attribute_name = local, .attribute_namespace = namespace, .old_value = old_value });
 }
 
-pub fn notifyCharacterData(
-    self: *Dom,
-    target: NodeId,
-    old_value: []const u8,
-) DomError!void {
-    if (self.observers.items.len == 0) return;
-    for (self.observers.items) |obs| {
-        if (try obs.maybeQueueCharacterData(self, target, old_value)) {
-            self.mutation_microtask_pending = true;
-            try text_limit.reserve(self, old_value.len);
-        }
-    }
+pub fn notifyCharacterData(self: *Dom, target: NodeId, old_value: []const u8) DomError!void {
+    try notify(self, .{ .kind = .characterData, .target = target, .old_value = old_value });
+}
+
+/// To be called before `child` is taken out from under `parent`. What fails is known later, from
+/// `takeLateError`, as taking a node out cannot fail.
+pub fn noteRemoval(self: *Dom, parent: NodeId, child: NodeId) void {
+    for (self.nodes.iterators.items) |iterator| iterator.noteRemoval(self, child);
+    for (self.nodes.observers.items) |obs| obs.noteRemoval(self, parent, child) catch |err| noteLateError(self, err);
+}
+
+pub fn noteLateError(self: *Dom, err: DomError) void {
+    if (self.nodes.late_error == null) self.nodes.late_error = err;
+}
+
+/// Why observers may have missed a change since the last call.
+pub fn takeLateError(self: *Dom) DomError!void {
+    const err = self.nodes.late_error orelse return;
+    self.nodes.late_error = null;
+    return err;
+}
+
+/// From now on `iterator` moves on when its node is taken out. It has to stay where it is.
+pub fn watchIterator(self: *Dom, iterator: *traversal.NodeIterator) DomError!void {
+    try self.nodes.iterators.append(self.allocator, iterator);
+}
+
+pub fn dropIterator(self: *Dom, iterator: *traversal.NodeIterator) void {
+    for (self.nodes.iterators.items, 0..) |known, i| if (known == iterator) {
+        _ = self.nodes.iterators.swapRemove(i);
+        return;
+    };
 }

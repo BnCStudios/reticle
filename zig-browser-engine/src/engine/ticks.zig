@@ -3,6 +3,7 @@ const js_mod = @import("js");
 const engine_mod = @import("../engine.zig");
 const EngineState = engine_mod.EngineState;
 const fetch_mod = @import("../fetch.zig");
+const frame_observers = @import("frame_observers.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
 const frames_mod = @import("frames.zig");
 const timers_mod = @import("../timers.zig");
@@ -110,7 +111,11 @@ pub fn nextDueMs(self: *const BrowserEngine) ?u64 {
     for (st.timers.entries.items) |*timer| if (!timer.cancelled) {
         due = @min(due, timer.due_ms);
     };
-    if (st.timers.nextRafDueMs(never)) |frame| due = @min(due, frame);
+    if (st.timers.nextRafDueMs(never)) |frame| {
+        due = @min(due, frame);
+    } else if (frame_observers.isDue(st)) {
+        due = @min(due, st.timers.nowMs());
+    }
     return if (due == never) null else due -| st.timers.nowMs();
 }
 
@@ -145,6 +150,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
                 next_timer_due = if (next_timer_due) |b| @min(b, e.due_ms) else e.due_ms;
             }
         }
+        if (frame_observers.isDue(st)) st.timers.askForFrame();
         const fetching = nextFetch(self, target_ms);
         const next_fetch_due: ?u64 = if (fetching) |found| found.due_ms else null;
         const next_raf_due = st.timers.nextRafDueMs(target_ms);
@@ -187,6 +193,10 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
                 st.js.drainMicrotasks() catch |err| try window.noteScriptFailure("microtask", err);
                 fired += 1;
             }
+            if (frame_observers.isDue(st)) {
+                try frame_observers.run(self);
+                fired += 1;
+            }
             continue;
         }
 
@@ -195,7 +205,13 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         var window = owner(self, next.owner) orelse continue;
 
         st.js.resetInstructionCount();
-        _ = st.js.inner.callVisible(next.callback, .undefined, &.{}) catch |err| try window.noteScriptFailure("timer", err);
+        // One that ran for the last time is off the list.
+        const held = .{next.arguments};
+        const record = st.js.inner.hold(&held);
+        st.js.inner.holds = &record;
+        defer st.js.inner.holds = record.outer;
+        const arguments: []const js_mod.Value = if (next.arguments == .array) next.arguments.array.items.items else &.{};
+        _ = st.js.inner.callVisible(next.callback, .undefined, arguments) catch |err| try window.noteScriptFailure("timer", err);
         st.js.drainMicrotasks() catch |err| try window.noteScriptFailure("microtask", err);
         fired += 1;
     }

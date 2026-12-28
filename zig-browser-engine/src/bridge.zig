@@ -224,7 +224,7 @@ pub const Bridge = struct {
     }
 
     pub fn clearState(self: *Bridge) void {
-        if (self.has_shared) self.shared.clear();
+        if (self.has_shared) self.shared.clear(self.allocator, self.dom);
         self.decodes.clearRetainingCapacity();
         self.frames.clearRetainingCapacity();
         self.window_handlers = .empty;

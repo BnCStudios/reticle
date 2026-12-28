@@ -28,6 +28,7 @@ pub fn detach(self: *Dom, child_id: NodeId) void {
     const child = self.getMut(child_id) orelse return;
     const old_parent_id = child.parent;
     if (old_parent_id == none) return;
+    mutation_notify.noteRemoval(self, old_parent_id, child_id);
     if (self.nodes.windows.count() > 0) self.nodes.is_frame_due = true;
 
     const prev = child.prev_sibling;
@@ -77,10 +78,7 @@ fn transferFragmentChildrenBefore(
     if (moved.items.len == 0) return;
     for (moved.items) |id| try documents.adopt(self, id, documents.documentOf(self, parent_id));
 
-    // Empty the fragment atomically.
-    const frag_mut = self.getMut(frag_id).?;
-    frag_mut.first_child = none;
-    frag_mut.last_child = none;
+    for (moved.items) |id| detach(self, id);
 
     // Splice moved chain into parent before ref_child (or at end if ref_child == none).
     const prev_sib: NodeId = if (ref_child != none)
@@ -243,9 +241,7 @@ pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child:
         detach(self, old_child);
 
         if (moved.items.len > 0) {
-            const frag_mut = self.getMut(new_child).?;
-            frag_mut.first_child = none;
-            frag_mut.last_child = none;
+            for (moved.items) |id| detach(self, id);
 
             const first_moved = moved.items[0];
             const last_moved = moved.items[moved.items.len - 1];

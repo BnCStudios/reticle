@@ -58,7 +58,7 @@ fn logged(engine: *const BrowserEngine, text: []const u8) usize {
 test "the window hears of promises that nothing handles" {
     for ([_][2][]const u8{
         .{ "Promise.reject(1); Promise.reject(2)", "unhandled 1,unhandled 2" },
-        .{ "new Promise((_, reject) => setTimeout(reject, 1, 1))", "unhandled undefined" },
+        .{ "new Promise((_, reject) => setTimeout(reject, 1, 1))", "unhandled 1" },
         .{ "(async () => { throw 1; })()", "unhandled 1" },
         .{ "Promise.reject(1).then(() => {})", "unhandled 1" },
         .{ "Promise.reject(1).catch(() => { throw 2; })", "unhandled 2" },

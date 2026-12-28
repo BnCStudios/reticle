@@ -165,6 +165,8 @@ pub const EngineState = struct {
     pending_nav: ?PendingNavigation = null,
     flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,
+    /// What the last frame told observers about.
+    observed: ?@import("frame_observers.zig").Key = null,
 
     pub fn of(bridge: *bridge_mod.Bridge) *EngineState {
         return @alignCast(@fieldParentPtr("bridge", bridge));

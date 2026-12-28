@@ -10,6 +10,7 @@ const content_mod = @import("content.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const location = @import("location.zig");
+const mutation_observer = @import("mutation_observer.zig");
 const strings_mod = @import("strings.zig");
 
 const Node = dom_runtime_mod.Node;
@@ -32,13 +33,21 @@ pub const WrapperEntry = struct {
 /// `result` is what the change is about to return. Scripts that it inserted run before that.
 pub fn documentChanged(self: *Bridge, result: Value) !void {
     collection_mod.hurryForNodes(self);
-    if (self.dom.first_changed_script == dom_runtime_mod.none and self.decodes.items.len == 0) return tellHost(self);
+    if (self.dom.first_changed_script == dom_runtime_mod.none and self.decodes.items.len == 0) {
+        try noteObservers(self);
+        return tellHost(self);
+    }
     const vm = &self.js.inner;
     const held = .{result};
     const record = vm.hold(&held);
     vm.holds = &record;
     defer vm.holds = record.outer;
+    try noteObservers(self);
     try tellHost(self);
+}
+
+fn noteObservers(self: *Bridge) !void {
+    mutation_observer.noteChange(self) catch |err| return self.noteFailure(err);
 }
 
 fn tellHost(self: *Bridge) !void {

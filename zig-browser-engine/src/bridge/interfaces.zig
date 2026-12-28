@@ -26,21 +26,26 @@ const host_fn_mod = @import("host_fn.zig");
 const hyperlinks = @import("hyperlinks.zig");
 const image_element = @import("image_element.zig");
 const interface_names = @import("interface_names.zig");
+const intersection_observer = @import("intersection_observer.zig");
 const markup = @import("markup.zig");
 const named_globals = @import("named_globals.zig");
 const media_list = @import("media_list.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
+const mutation_observer = @import("mutation_observer.zig");
 const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
+const resize_observer = @import("resize_observer.zig");
 const script_element = @import("script_element.zig");
 const select_element = @import("select_element.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
+const traversal = @import("traversal.zig");
 const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
+const visual_viewport = @import("visual_viewport.zig");
 
 const Bridge = bridge_mod.Bridge;
 const JsObject = js_mod.value.JsObject;
@@ -55,6 +60,7 @@ pub const Table = struct {
     /// `document.fonts`, and what its `ready` is.
     fonts: ?*JsObject = null,
     fonts_ready: ?*js_mod.value.JsPromise = null,
+    visual_viewport: visual_viewport.Table = .{},
     /// Why modules of the page cannot run, by the number that `engine/module_scripts.zig` gave them.
     module_errors: std.ArrayList(Value) = .empty,
     /// What script made `document.domain`.
@@ -135,7 +141,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,
-        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document,
+        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ traversal.document,
         .DOMImplementation => document.implementation,
         .DOMParser => documents.parser,
         .HTMLTemplateElement => documents.template ++ file_elements.template,
@@ -178,6 +184,16 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .CSSFontPaletteValuesRule => css_rules.font_palette_values,
         .CSSViewTransitionRule => css_rules.view_transition,
         .FontFaceSet => font_set.members,
+        .IntersectionObserver => intersection_observer.members,
+        .IntersectionObserverEntry => intersection_observer.entry_members,
+        .ResizeObserver => resize_observer.members,
+        .ResizeObserverEntry => resize_observer.entry_members,
+        .ResizeObserverSize => resize_observer.size_members,
+        .VisualViewport => visual_viewport.members,
+        .MutationObserver => mutation_observer.observer,
+        .MutationRecord => mutation_observer.record,
+        .NodeIterator => traversal.iterator,
+        .TreeWalker => traversal.walker,
         .HTMLScriptElement => script_element.members,
         .DOMRectReadOnly => dom_rect.read_only,
         .DOMRect => dom_rect.rect_members,
@@ -263,6 +279,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     const constructor = switch (interface) {
         inline else => |known| try js_mod.install.hiddenConstructor(vm, @tagName(known), if (comptime isEvent(known)) event_classes.lengthOf(known) else 0, Constructor(known).call, self, proto),
     };
+    if (takesCallback(interface)) constructor.length = 1;
     const statics = try js_mod.install.statics(vm, constructor);
     if (parent) |p| statics.proto = try js_mod.install.statics(vm, self.interfaces.constructors.get(p).?);
     switch (interface) {
@@ -271,6 +288,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         .Document => try members.add(self, statics, .Document, documents.statics),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),
+        .NodeFilter => try members.add(self, statics, .NodeFilter, traversal.filter_constants),
         inline .Event, .WheelEvent, .KeyboardEvent => |known| try members.add(self, statics, known, event_classes.constantsOf(known)),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
         else => {},
@@ -294,19 +312,28 @@ fn Constructor(comptime interface: Interface) type {
     };
 }
 
+fn takesCallback(interface: Interface) bool {
+    return interface == .MutationObserver or interface == .ResizeObserver or interface == .IntersectionObserver;
+}
+
 fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) anyerror!Value {
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
         .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect => true,
         .BeforeUnloadEvent, .TextEvent => false,
-        else => interface.is(.Event),
+        else => interface.is(.Event) or takesCallback(interface),
     };
     if (new_target == .undefined) {
         if (!has_own and !interface.is(.HTMLElement)) return vm.throwJsError("TypeError", "Illegal constructor");
         return fail(vm, self, failed ++ "Please use the 'new' operator, this DOM object constructor cannot be called as a function.", interface);
     }
     if (!has_own) return fail(vm, self, failed ++ "Illegal constructor", interface);
+
+    if (takesCallback(interface)) {
+        if (args.len == 0) return fail(vm, self, failed ++ "1 argument required, but only 0 present.", interface);
+        if (!args[0].isCallable()) return fail(vm, self, failed ++ "parameter 1 is not of type 'Function'.", interface);
+    }
 
     // Conversions run script, so the prototype is found first.
     const proto = try instances.ownProto(vm, new_target) orelse try prototype(self, interface);
@@ -316,6 +343,9 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
     if (interface == .CSSStyleSheet) return try style_sheets.construct(self, proto, args);
     if (interface.is(.DOMRectReadOnly)) return try dom_rect.construct(vm, proto, args);
+    if (interface == .MutationObserver) return try mutation_observer.construct(self, proto, args[0]);
+    if (interface == .ResizeObserver) return try resize_observer.construct(self, proto, args[0]);
+    if (interface == .IntersectionObserver) return try intersection_observer.construct(self, proto, args);
     if (interface == .DOMParser) return try documents.constructParser(self, proto);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (interface == .Document or args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;

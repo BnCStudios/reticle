@@ -73,6 +73,8 @@ pub const ShadowMode = shadow.ShadowMode;
 
 pub const WhatToShow = traversal.WhatToShow;
 pub const FilterResult = traversal.FilterResult;
+pub const NodeIterator = traversal.NodeIterator;
+pub const TreeWalker = traversal.TreeWalker;
 
 pub const Event = events.Event;
 pub const EventOrigin = events.EventOrigin;
@@ -93,6 +95,7 @@ pub const max_event_path = events.max_event_path;
 pub const MutationType = observer.MutationType;
 pub const MutationRecord = observer.MutationRecord;
 pub const MutationObserver = observer.MutationObserver;
+pub const MutationObserverInit = observer.MutationObserverInit;
 
 pub const MockFetcher = session.MockFetcher;
 pub const PageSession = session.PageSession;

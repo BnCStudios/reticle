@@ -77,8 +77,6 @@ pub const Dom = struct {
     /// point"): the last focused element, pressed place, or fragment target.
     focus_start: NodeId = none,
     focus_dispatch_depth: u8 = 0,
-    observers: std.ArrayList(*observer.MutationObserver) = .empty,
-    mutation_microtask_pending: bool = false,
     first_changed_style: NodeId = none,
     last_changed_style: NodeId = none,
     first_changed_script: NodeId = none,
@@ -202,10 +200,6 @@ pub const Dom = struct {
     }
 
     pub fn deinit(self: *Dom) void {
-        for (self.observers.items) |obs| {
-            obs.doc = null;
-        }
-        self.observers.deinit(self.allocator);
         self.text_events.deinit(self.allocator);
         if (!self.has_nodes) return;
         self.nodes.deinit(self.allocator);
@@ -460,9 +454,11 @@ pub const Dom = struct {
     pub const querySelectorAllIn = query.querySelectorAllIn;
 
     pub const attachObserver = mutation_notify.attachObserver;
-    pub const detachObserver = mutation_notify.detachObserver;
     pub const hasPendingMutationRecords = mutation_notify.hasPendingMutationRecords;
     pub const deliverMutationRecords = mutation_notify.deliverMutationRecords;
+    pub const takeLateError = mutation_notify.takeLateError;
+    pub const watchIterator = mutation_notify.watchIterator;
+    pub const dropIterator = mutation_notify.dropIterator;
 
     pub const tabIndex = focus_mod.tabIndex;
     pub const isElementDisabled = focus_mod.isElementDisabled;

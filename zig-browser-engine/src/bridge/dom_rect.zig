@@ -44,6 +44,10 @@ pub fn new(bridge: *Bridge, rect: Rect) !Value {
     return try Rects.create(&bridge.js.inner, try bridge.interfacePrototype(.DOMRect), rect);
 }
 
+pub fn newReadOnly(bridge: *Bridge, rect: Rect) !Value {
+    return try Rects.create(&bridge.js.inner, try bridge.interfacePrototype(.DOMRectReadOnly), rect);
+}
+
 pub fn newList(bridge: *Bridge, rects: []const Rect) !Value {
     const vm = &bridge.js.inner;
     const proto = try bridge.interfacePrototype(.DOMRectList);
