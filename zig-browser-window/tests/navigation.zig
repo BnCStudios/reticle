@@ -2,7 +2,6 @@
 const std = @import("std");
 const session_mod = @import("session");
 const Fixture = @import("fixture.zig").Fixture;
-const File = @import("server.zig").File;
 const keys = session_mod.keys;
 const testing = std.testing;
 

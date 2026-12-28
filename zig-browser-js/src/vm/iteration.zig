@@ -1,4 +1,3 @@
-const std = @import("std");
 const async_from_sync = @import("async_from_sync.zig");
 const iterators = @import("../builtins/iterators.zig");
 const objects = @import("objects.zig");

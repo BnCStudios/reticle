@@ -1,4 +1,3 @@
-const std = @import("std");
 const dom_rt = @import("dom_runtime");
 const input_types = @import("input_types.zig");
 const input_targets = @import("input_targets.zig");

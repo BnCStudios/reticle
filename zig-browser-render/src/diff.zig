@@ -4,7 +4,6 @@ const transform = @import("transform.zig");
 const stacking = @import("stacking.zig");
 const raster = @import("raster.zig");
 const clip_state = @import("clip_state.zig");
-const blend_mode_mod = @import("blend_mode.zig");
 const page_mod = @import("page.zig");
 const framebuffer = @import("framebuffer.zig");
 const gradient_stops = @import("gradient_stops.zig");

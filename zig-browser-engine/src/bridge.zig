@@ -17,7 +17,6 @@ const host_fn_mod = @import("bridge/host_fn.zig");
 const image_element_mod = @import("bridge/image_element.zig");
 const interfaces_mod = @import("bridge/interfaces.zig");
 const json_mod = @import("bridge/json.zig");
-const location_mod = @import("bridge/location.zig");
 const markup_writing_mod = @import("bridge/markup_writing.zig");
 const messages_mod = @import("bridge/messages.zig");
 const registry_mod = @import("bridge/registry.zig");

@@ -8,7 +8,6 @@ const attribute_nodes = @import("attribute_nodes.zig");
 const dom_exception = @import("dom_exception.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
-const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
 const owners = @import("owners.zig");
 const strings_mod = @import("strings.zig");

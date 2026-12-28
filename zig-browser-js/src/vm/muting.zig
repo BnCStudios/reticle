@@ -2,7 +2,6 @@
 //! not see. As in Chrome the place that threw decides, not the scripts that called it.
 
 const std = @import("std");
-const collect = @import("collect.zig");
 const origins = @import("origins.zig");
 const realms = @import("../realm.zig");
 const value = @import("../value.zig");

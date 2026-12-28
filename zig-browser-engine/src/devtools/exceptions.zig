@@ -1,6 +1,5 @@
 //! `Runtime.ExceptionDetails`: what a script of a client ended with instead of a value.
 
-const std = @import("std");
 const js_mod = @import("js");
 const devtools_mod = @import("devtools");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;

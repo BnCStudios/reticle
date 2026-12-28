@@ -1,6 +1,5 @@
 //! What a redirect changes about the next request, and who may refuse it.
 
-const std = @import("std");
 const Method = @import("request.zig").Method;
 const ParsedUrl = @import("request_url.zig").ParsedUrl;
 

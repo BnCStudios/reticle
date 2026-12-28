@@ -1,6 +1,5 @@
 //! Choosing an option of a `select`. No list is painted, so the choice is made in one step.
 
-const std = @import("std");
 const dom_rt = @import("dom_runtime");
 const input_types = @import("input_types.zig");
 const input_fire = @import("input_fire.zig");

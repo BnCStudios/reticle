@@ -1,7 +1,6 @@
 //! Style sheets as scripts see them: the answers of Chrome, and what follows from changed rules.
 
 const std = @import("std");
-const dom_runtime_mod = @import("dom_runtime");
 const engine_mod = @import("engine");
 const input_support_mod = @import("tests/input_support.zig");
 const recorded_mod = @import("tests/recorded.zig");

@@ -3,7 +3,6 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
-const bridge_mod = @import("../bridge.zig");
 const members_mod = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");

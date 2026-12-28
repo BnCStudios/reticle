@@ -1,7 +1,6 @@
 //! The properties of `<img>` elements, `decode` and `new Image()`. The images themselves are in
 //! `engine/images.zig`.
 
-const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");

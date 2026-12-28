@@ -13,7 +13,6 @@ const host_types = @import("../value/host_types.zig");
 const internal = @import("../value/internal.zig");
 const Module = @import("../modules.zig").Module;
 const realm_mod = @import("../realm.zig");
-const suspended = @import("../value/suspended.zig");
 const units_mod = @import("../vm/units.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");

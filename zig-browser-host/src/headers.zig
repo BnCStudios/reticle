@@ -6,7 +6,6 @@ const storage = @import("storage");
 const engine = @import("engine");
 
 const Url = net.url.Url;
-const Header = @import("fetch").Header;
 
 pub const document_accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/png,image/jpeg,*/*;q=0.8";
 

@@ -1,6 +1,5 @@
 //! Property descriptors as script writes and reads them.
 
-const std = @import("std");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 

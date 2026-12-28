@@ -1,7 +1,5 @@
 //! Whether objects can get, lose or change properties.
 
-const std = @import("std");
-const budget = @import("budget.zig");
 const internal = @import("../value/internal.zig");
 const namespaces = @import("../modules/namespaces.zig");
 const objects = @import("objects.zig");

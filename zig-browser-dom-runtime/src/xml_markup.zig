@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const html_mod = @import("html");
-const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const names = @import("names.zig");
 const node_mod = @import("node.zig");

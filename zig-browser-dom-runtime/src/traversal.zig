@@ -1,4 +1,3 @@
-const std = @import("std");
 const dom = @import("dom.zig");
 
 pub const WhatToShow = struct {

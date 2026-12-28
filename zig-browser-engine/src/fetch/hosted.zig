@@ -15,7 +15,6 @@ const data_url = @import("../engine/data_url.zig");
 const security_mod = @import("../security.zig");
 const abort_mod = @import("abort.zig");
 const body_mod = @import("body.zig");
-const headers_mod = @import("headers.zig");
 const host_mod = @import("host.zig");
 const response_mod = @import("response.zig");
 const state_mod = @import("state.zig");

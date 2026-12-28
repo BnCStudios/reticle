@@ -1,7 +1,4 @@
 const std = @import("std");
-const html_mod = @import("html");
-const css_mod = @import("css");
-const layout_mod = @import("layout");
 const dom_rt = @import("dom_runtime");
 const render_mod = @import("render");
 const js_mod = @import("js");

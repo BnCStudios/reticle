@@ -1,7 +1,6 @@
 //! Building the result of a replacement: ECMA-262 `GetSubstitution`.
 
 const std = @import("std");
-const common = @import("common.zig");
 const regexp = @import("../regexp.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");

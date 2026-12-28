@@ -15,7 +15,6 @@ const images_mod = @import("engine/images.zig");
 const input_glue_mod = @import("engine/input_glue.zig");
 const layout_mod = @import("engine/layout.zig");
 const loads_mod = @import("engine/loads.zig");
-const module_scripts_mod = @import("engine/module_scripts.zig");
 const navigation_mod = @import("engine/navigation.zig");
 const options_mod = @import("engine/options.zig");
 const profile_mod = @import("engine/profile.zig");
@@ -31,7 +30,6 @@ const style_mod = @import("engine/style.zig");
 const submission_mod = @import("engine/submission.zig");
 const ticks_mod = @import("engine/ticks.zig");
 const windows_mod = @import("engine/windows.zig");
-const frames_mod = @import("engine/frames.zig");
 
 const Dom = dom_runtime_mod.Dom;
 

@@ -1,6 +1,5 @@
 //! `Object.prototype.__proto__` and the old methods for accessors.
 
-const std = @import("std");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const objects = @import("../vm/objects.zig");

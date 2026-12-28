@@ -24,7 +24,6 @@
 
 const std = @import("std");
 const dom_rt = @import("dom_runtime");
-const json_rpc = @import("json_rpc.zig");
 const input_types = @import("input_types.zig");
 const input_parse = @import("input_parse.zig");
 const input_keys = @import("input_keys.zig");

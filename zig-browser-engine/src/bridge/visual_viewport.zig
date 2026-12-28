@@ -1,7 +1,6 @@
 //! `visualViewport`. The page is never zoomed by a pinch, so it is as large as the layout viewport and
 //! moves with it.
 
-const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");

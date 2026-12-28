@@ -2,7 +2,6 @@
 //! `Runtime.exceptionThrown`. A page can cause any number of them, so they are the first to go when the
 //! client does not keep up.
 
-const std = @import("std");
 const js_mod = @import("js");
 const devtools_mod = @import("devtools");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;

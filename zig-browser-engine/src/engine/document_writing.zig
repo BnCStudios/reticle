@@ -18,7 +18,6 @@ const markup_writing = @import("../bridge/markup_writing.zig");
 const script_kinds = @import("script_kinds.zig");
 const scripts = @import("scripts.zig");
 const shared = @import("../bridge/shared.zig");
-const state_mod = @import("state.zig");
 const written_nodes = @import("written_nodes.zig");
 
 const Allocator = std.mem.Allocator;

@@ -3,7 +3,6 @@
 const std = @import("std");
 const collect_mod = @import("collect.zig");
 const interactions = @import("interactions.zig");
-const judge = @import("judge.zig");
 const session = @import("session.zig");
 
 const Collector = collect_mod.Collector;

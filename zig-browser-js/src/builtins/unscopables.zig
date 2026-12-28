@@ -1,6 +1,5 @@
 //! What a `with` statement does not take from an object.
 
-const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Vm = vm_mod.Vm;

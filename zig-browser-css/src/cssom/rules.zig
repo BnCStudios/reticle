@@ -3,7 +3,6 @@
 const std = @import("std");
 const block = @import("../specified/block.zig");
 const component = @import("../specified/component.zig");
-const conditions = @import("conditions.zig");
 const serialize = @import("../serialize.zig");
 
 const Allocator = std.mem.Allocator;

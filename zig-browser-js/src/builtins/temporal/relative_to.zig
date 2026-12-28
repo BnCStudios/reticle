@@ -1,7 +1,6 @@
 //! The option `relativeTo` of Temporal.Duration: where a duration starts, which
 //! gives its years, months and weeks a length.
 
-const std = @import("std");
 const civil = @import("../../dates/civil.zig");
 const durations = @import("../../dates/duration.zig");
 const fields_mod = @import("fields.zig");

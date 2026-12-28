@@ -1,6 +1,7 @@
 //! Fails when a package has a build.zig that no root gate runs, when its
-//! registry entry would skip a check the package offers, or when two packages
-//! pin different commits of one repository.
+//! registry entry would skip a check the package offers, when two packages pin
+//! different commits of one repository, or when a package builds on others than
+//! the table in the README says.
 const std = @import("std");
 const registry = @import("audit_registry.zig");
 
@@ -23,9 +24,10 @@ pub fn main(init: std.process.Init) !void {
     const packages = try findPackages(a, init.io, root, if (args.len > 1) args[1] else null);
     var problems: std.Io.Writer.Allocating = .init(a);
     const count = try check(packages, .{ .native = &registry.native, .excluded = &registry.excluded }, &problems.writer) +
-        try checkPins(a, packages, &problems.writer);
+        try checkPins(a, packages, &problems.writer) +
+        try checkTable(a, packages, try root.readFileAlloc(init.io, "README.md", a, .limited(1024 * 1024)), &problems.writer);
     if (count != 0) {
-        std.debug.print("{s}{d} problem(s); the gates are in zig-browser-release-gates/audit_registry.zig, the pins in each build.zig.zon\n", .{ problems.written(), count });
+        std.debug.print("{s}{d} problem(s); the gates are in zig-browser-release-gates/audit_registry.zig, the pins in each build.zig.zon, the table in README.md\n", .{ problems.written(), count });
         std.process.exit(1);
     }
     std.debug.print("{d} packages: {d} gated, {d} excluded\n", .{ packages.len, registry.native.len, registry.excluded.len });
@@ -227,6 +229,75 @@ fn fetches(packages: []const Package, package: Package, depth: usize) bool {
     }
 }
 
+/// Holds each package in the table of the README to exactly what the table says
+/// that it builds on. The other packages are programs for evidence and for the
+/// gates: they may use any package, and none of those in the table may use them.
+/// Writes one line per problem and returns how many there were.
+fn checkTable(a: std.mem.Allocator, packages: []const Package, readme: []const u8, out: *std.Io.Writer) !usize {
+    var count: usize = 0;
+    var rows: usize = 0;
+    for (packages) |package| {
+        const quoted = try std.fmt.allocPrint(a, "`{s}`", .{package.name});
+        if (std.mem.find(u8, readme, quoted) != null) continue;
+        try out.print("{s}: is not in README.md\n", .{package.name});
+        count += 1;
+    }
+    var lines = std.mem.splitScalar(u8, readme, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "| `" ++ registry.prefix)) continue;
+        rows += 1;
+        var cells = std.mem.splitScalar(u8, line[1..], '|');
+        const name = std.mem.trim(u8, cells.first(), " `");
+        _ = cells.next();
+        const listed = cells.next() orelse "";
+        const package = for (packages) |package| {
+            if (std.mem.eql(u8, package.name, name)) break package;
+        } else {
+            try out.print("{s}: is in the table of README.md but has no build.zig\n", .{name});
+            count += 1;
+            continue;
+        };
+        const used = pathDependencies(a, package.manifest) catch |err| switch (err) {
+            // `checkPins` reports it.
+            error.ParseZon => continue,
+            else => return err,
+        };
+        var wanted: std.ArrayList([]const u8) = .empty;
+        var parts = std.mem.tokenizeAny(u8, listed, ", \r");
+        while (parts.next()) |part| try wanted.append(a, try std.mem.concat(a, u8, &.{ registry.prefix, part }));
+        for (used) |other| if (!contains(wanted.items, other)) {
+            try out.print("{s}: build.zig.zon names {s}, but the table in README.md does not\n", .{ name, other });
+            count += 1;
+        };
+        for (wanted.items) |other| if (!contains(used, other)) {
+            try out.print("{s}: the table in README.md names {s}, but build.zig.zon does not\n", .{ name, other });
+            count += 1;
+        };
+    }
+    if (rows == 0) {
+        try out.writeAll("README.md: has no table of packages\n");
+        count += 1;
+    }
+    return count;
+}
+
+fn contains(list: []const []const u8, name: []const u8) bool {
+    for (list) |other| if (std.mem.eql(u8, other, name)) return true;
+    return false;
+}
+
+/// The directories of this repository that a manifest depends on, without
+/// `zig-browser-build`, which every package uses for its build.zig.
+fn pathDependencies(a: std.mem.Allocator, manifest: [:0]const u8) ![]const []const u8 {
+    var found: std.ArrayList([]const u8) = .empty;
+    for (try dependenciesOf(a, manifest)) |dependency| {
+        const path = dependency.path orelse continue;
+        const name = std.mem.cutPrefix(u8, path, "../") orelse path;
+        if (!std.mem.eql(u8, name, registry.prefix ++ "build")) try found.append(a, name);
+    }
+    return found.items;
+}
+
 const Pin = struct {
     package: []const u8,
     repository: []const u8,
@@ -261,9 +332,17 @@ fn checkPins(a: std.mem.Allocator, packages: []const Package, out: *std.Io.Write
 }
 
 fn appendPins(a: std.mem.Allocator, package: Package, pins: *std.ArrayList(Pin)) !void {
+    for (try dependenciesOf(a, package.manifest)) |dependency| {
+        try pins.append(a, try pinOf(a, package.name, dependency.url orelse continue));
+    }
+}
+
+const Dependency = struct { url: ?[]const u8 = null, path: ?[]const u8 = null };
+
+fn dependenciesOf(a: std.mem.Allocator, source: [:0]const u8) ![]const Dependency {
     const zon = std.zon.parse;
     const Node = std.zig.Zoir.Node;
-    const tree = try std.zig.Ast.parse(a, package.manifest, .{ .mode = .zon });
+    const tree = try std.zig.Ast.parse(a, source, .{ .mode = .zon });
     const zoir = try std.zig.ZonGen.generate(a, tree, .{});
     if (zoir.hasCompileErrors()) return error.ParseZon;
     var diagnostics: zon.Diagnostics = undefined;
@@ -275,16 +354,17 @@ fn appendPins(a: std.mem.Allocator, package: Package, pins: *std.ArrayList(Pin))
         .ignore_unknown_fields = true,
     };
     const manifest = try zon.fromZoir(struct { dependencies: ?Node.Index = null }, options);
-    const dependencies = switch ((manifest.dependencies orelse return).get(&zoir)) {
+    const nodes = switch ((manifest.dependencies orelse return &.{}).get(&zoir)) {
         .struct_literal => |literal| literal.vals,
-        .empty_literal => return,
+        .empty_literal => return &.{},
         else => return error.ParseZon,
     };
-    for (0..dependencies.len) |index| {
-        options.node = dependencies.at(@intCast(index));
-        const dependency = try zon.fromZoir(struct { url: ?[]const u8 = null }, options);
-        try pins.append(a, try pinOf(a, package.name, dependency.url orelse continue));
+    const dependencies = try a.alloc(Dependency, nodes.len);
+    for (dependencies, 0..) |*dependency, index| {
+        options.node = nodes.at(@intCast(index));
+        dependency.* = try zon.fromZoir(Dependency, options);
     }
+    return dependencies;
 }
 
 /// Splits `git+URL#COMMIT`, a forge's `URL/archive/COMMIT.tar.gz` or GitHub's
@@ -449,6 +529,43 @@ test "two packages must not pin different commits of one repository" {
     try expectPinProblems("a: pins https://example.org/x/burin at bbb, but a pins it at aaa\n", &.{
         .{ .name = "a", .build = plain_build, .manifest = manifestWith(".one = .{ .url = \"git+https://example.org/x/burin#aaa\" }, .two = .{ .url = \"git+https://example.org/x/burin#bbb\" }") },
     });
+}
+
+test "a package builds on exactly what the table says" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const readme =
+        \\| `zig-browser-net` | URLs | |
+        \\| `zig-browser-fetch` | requests | net |
+        \\| `zig-browser-engine` | the browser | css, net |
+        \\| `zig-browser-gone` | nothing | |
+        \\Evidence: `zig-browser-wpt`, `zig-browser-build`.
+    ;
+    const build = ".browser_build = .{ .path = \"../zig-browser-build\" }";
+    const net = ", .net = .{ .path = \"../zig-browser-net\" }";
+    const engine = ", .engine = .{ .path = \"../zig-browser-engine\" }";
+    const packages = [_]Package{
+        .{ .name = "zig-browser-build", .build = plain_build, .manifest = manifestWith("") },
+        .{ .name = "zig-browser-engine", .build = plain_build, .manifest = manifestWith(build ++ net ++ ", .fetch = .{ .path = \"../zig-browser-fetch\" }") },
+        .{ .name = "zig-browser-fetch", .build = plain_build, .manifest = manifestWith(build ++ net ++ ", .sluice = .{ .url = \"git+https://example.org/x/sluice#ddd\" }") },
+        .{ .name = "zig-browser-net", .build = plain_build, .manifest = manifestWith(build ++ engine) },
+        .{ .name = "zig-browser-new", .build = plain_build, .manifest = manifestWith(build ++ engine) },
+        .{ .name = "zig-browser-wpt", .build = plain_build, .manifest = manifestWith(build ++ engine) },
+    };
+    var out: std.Io.Writer.Allocating = .init(a);
+    const count = try checkTable(a, &packages, readme, &out.writer);
+    try std.testing.expectEqualStrings(
+        \\zig-browser-new: is not in README.md
+        \\zig-browser-net: build.zig.zon names zig-browser-engine, but the table in README.md does not
+        \\zig-browser-engine: build.zig.zon names zig-browser-fetch, but the table in README.md does not
+        \\zig-browser-engine: the table in README.md names zig-browser-css, but build.zig.zon does not
+        \\zig-browser-gone: is in the table of README.md but has no build.zig
+        \\
+    , out.written());
+    try std.testing.expectEqual(5, count);
+    out.clearRetainingCapacity();
+    try std.testing.expectEqual(1, try checkTable(a, &.{}, "# No table", &out.writer));
 }
 
 test "one repository has several spellings" {

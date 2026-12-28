@@ -2,7 +2,6 @@
 //! `tools/manifest/sourcefile.py`.
 
 const std = @import("std");
-const checkout = @import("checkout.zig");
 const markup = @import("markup.zig");
 const meta = @import("meta.zig");
 const reference = @import("reference.zig");

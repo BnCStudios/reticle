@@ -5,10 +5,7 @@ const ScriptState = @import("changed_scripts.zig").ScriptState;
 const Facts = @import("documents.zig").Facts;
 const shadow = @import("shadow.zig");
 const style_sheets = @import("style_sheets.zig");
-const focus_mod = @import("focus.zig");
 const text_edit = @import("text_edit.zig");
-
-const focus = focus_mod.focus;
 
 pub const NodeId = u32;
 pub const none: NodeId = std.math.maxInt(NodeId);

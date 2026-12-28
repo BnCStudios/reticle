@@ -1,6 +1,5 @@
 const std = @import("std");
 const synthetic = @import("synthetic.zig");
-const ttf = @import("ttf.zig");
 const Program = @import("bytecode_glyph.zig").Program;
 const testing = std.testing;
 

@@ -4,7 +4,6 @@
 const std = @import("std");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
-const console_mod = @import("../console.zig");
 const host_fn_mod = @import("host_fn.zig");
 const performance = @import("performance.zig");
 

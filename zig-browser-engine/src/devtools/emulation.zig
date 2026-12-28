@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const css_mod = @import("css");
-const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const Request = @import("request.zig").Request;
 const max_viewport_dim = @import("../engine/options.zig").max_viewport_dim;
 

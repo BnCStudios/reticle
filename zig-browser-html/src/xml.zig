@@ -10,7 +10,6 @@
 //! - xml/references.zig: character references, entities and attribute values
 //! - xml/error_page.zig: what a page shows of its errors
 
-const std = @import("std");
 const error_page = @import("xml/error_page.zig");
 const parser = @import("xml/parser.zig");
 const tree = @import("xml/tree.zig");

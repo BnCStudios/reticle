@@ -8,7 +8,6 @@ const message_mod = @import("message.zig");
 
 const Allocator = std.mem.Allocator;
 const Browser = browser_mod.Browser;
-const Client = @import("client.zig").Client;
 const Message = message_mod.Message;
 const Session = browser_mod.Session;
 

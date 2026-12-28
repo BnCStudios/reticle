@@ -1,6 +1,5 @@
 //! What scripts learn of the browser.
 
-const std = @import("std");
 const Client = @import("cdp_client.zig").Client;
 
 const all = "[navigator.userAgent, navigator.appVersion, navigator.language, JSON.stringify(navigator.languages)].join(' | ')";

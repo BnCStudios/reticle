@@ -16,20 +16,20 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `zig-browser-media` | PNG and JPEG | |
 | `zig-browser-svg` | SVG | |
 | `zig-browser-net` | URLs, cookies, HTTP cache and network policy | |
-| `zig-browser-fetch` | HTTP and HTTPS requests; the only package that opens sockets | net, storage |
+| `zig-browser-fetch` | HTTP and HTTPS requests; the only package that connects to other computers | net, storage |
 | `zig-browser-storage` | cookies, web storage, IndexedDB, Cache API, security policies | |
 | `zig-browser-dom-runtime` | live document, events, focus, forms, observers | html, css, net |
 | `zig-browser-render` | page building, painting, compositing | html, css, font, layout, media, svg |
-| `zig-browser-devtools` | DevTools protocol, input, accessibility tree | dom-runtime, render, js |
-| `zig-browser-engine` | the browser: loading, script bridge, sessions | all of the above |
-| `zig-browser-host` | pages from the network and from files, for the programs below | engine, fetch, storage |
-| `zig-browser-mcp` | lets agents drive the browser over MCP, with turret | host, engine, devtools |
-| `zig-browser-cli` | the program `zig-browser`: pages as HTML, Markdown and pictures, and a server for Puppeteer, Playwright and agents | host, mcp, engine, render |
+| `zig-browser-devtools` | DevTools protocol, input, accessibility tree | html, css, layout, dom-runtime, render, js |
+| `zig-browser-engine` | the browser: loading, script bridge, sessions | html, css, js, layout, media, net, storage, dom-runtime, render, devtools |
+| `zig-browser-host` | pages from the network and from files, for the programs below | net, storage, fetch, engine |
+| `zig-browser-mcp` | lets agents drive the browser over MCP, with turret | media, storage, dom-runtime, devtools, engine, host |
+| `zig-browser-cli` | the program `zig-browser`: pages as HTML, Markdown and pictures, and a server for Puppeteer, Playwright and agents | media, storage, dom-runtime, render, engine, host, mcp |
 | `zig-browser-window` | desktop window on Windows, with Burin | engine, host |
 
 Evidence: `zig-browser-wpt` (authored cases, not upstream WPT), `zig-browser-test262` (original Test262 files, ours and Chrome), `zig-browser-web-tests` (original web platform tests, ours and Chrome), `zig-browser-paired` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).
 
-Each package names the packages it builds on in its own `build.zig.zon`. [`zig-browser-build`](zig-browser-build/build.zig) turns that list, a name and a list of test files into the module and the steps `test`, `check`, `fmt-check` and `freestanding`, which also work inside the package. `zig build check` finds compile errors in the package and its tests without building or running them.
+Each package names the packages it builds on in its own `build.zig.zon`, and `audit` fails when that differs from the table. [`placement.zon`](zig-browser-release-gates/placement.zon) says which packages may open sockets, files and processes. [`zig-browser-build`](zig-browser-build/build.zig) turns that list, a name and a list of test files into the module and the steps `test`, `check`, `fmt-check` and `freestanding`, which also work inside the package. `zig build check` finds compile errors in the package and its tests without building or running them.
 
 An older engine line and its receipts were removed after commit `e4b87dbb`; git history keeps them.
 
@@ -38,7 +38,8 @@ An older engine line and its receipts were removed after commit `e4b87dbb`; git 
 ```sh
 zig build audit-map                       # list every gate
 zig build test-css                        # run one gate
+zig build test-release-gates -Dvendor-dir=DIR # find misplaced code and unused imports, in seconds
 zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every failure
 ```
 
-Gates run offline. Only the packages marked `vendored` in the registry need `DIR` (default `zig-pkg`): a directory with the pinned Sluice, turret and Burin packages, each in a folder named after its hash in `build.zig.zon`. A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig); until it has one, `audit` fails.
+Gates run offline. Only the packages marked `vendored` in the registry need `DIR` (default `zig-pkg`): a directory with the pinned jig, Sluice, turret, Punch and Burin packages, each in a folder named after its hash in `build.zig.zon`. A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig) and one in the table above; until it has both, `audit` fails.

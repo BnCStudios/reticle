@@ -29,7 +29,6 @@ const properties = @import("vm/properties.zig");
 const proxy = @import("vm/proxy.zig");
 const random = @import("random.zig");
 const realm_mod = @import("realm.zig");
-const regexp = @import("regexp.zig");
 const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
 const clock_mod = @import("dates/clock.zig");

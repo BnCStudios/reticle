@@ -4,7 +4,6 @@ const style_mod = @import("style.zig");
 const tree_mod = @import("tree.zig");
 const text_measure = @import("text_measure.zig");
 const float_context = @import("float_context.zig");
-const sizing = @import("sizing.zig");
 const content_width = @import("content_width.zig");
 const flow = @import("flow.zig");
 const bidi_order = @import("bidi_order.zig");

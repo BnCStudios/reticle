@@ -6,12 +6,10 @@ const entries = @import("entries.zig");
 const namespaces = @import("namespaces.zig");
 const references = @import("references.zig");
 const resolving = @import("resolving.zig");
-const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 const Module = @import("../modules.zig").Module;
 
 const Error = vm_mod.Error;
-const Value = value.Value;
 const Vm = vm_mod.Vm;
 
 const Walk = struct {

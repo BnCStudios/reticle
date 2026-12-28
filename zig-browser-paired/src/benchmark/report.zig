@@ -4,7 +4,6 @@
 const std = @import("std");
 const plan = @import("plan.zig");
 const statistics = @import("statistics.zig");
-const Side = @import("../report.zig").Side;
 
 /// A change to what a report means needs a new one.
 pub const format_name = "zig-browser-benchmark/2";

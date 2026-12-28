@@ -1,4 +1,3 @@
-const std = @import("std");
 const turret = @import("turret");
 const host_mod = @import("host");
 const state_mod = @import("state.zig");

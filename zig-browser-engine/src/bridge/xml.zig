@@ -1,7 +1,6 @@
 //! XML in and out of documents: the markup of nodes in a document that is not HTML, `DOMParser` for
 //! those types and `XMLSerializer`.
 
-const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const attribute_nodes = @import("attribute_nodes.zig");

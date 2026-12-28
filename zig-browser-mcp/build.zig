@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = package.modules(b, &.{ "engine", "devtools", "dom_runtime", "layout", "storage" }, target, optimize),
+        .imports = package.modules(b, &.{ "engine", "devtools", "dom_runtime", "storage" }, target, optimize),
     });
     module.addImport("turret", turret.module("turret"));
     module.addImport("host", host);

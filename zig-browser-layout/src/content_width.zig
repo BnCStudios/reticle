@@ -1,6 +1,5 @@
 //! How wide the content box of a box is, from its style, its height and its content.
 
-const std = @import("std");
 const style_mod = @import("style.zig");
 const sizing = @import("sizing.zig");
 const tree_mod = @import("tree.zig");

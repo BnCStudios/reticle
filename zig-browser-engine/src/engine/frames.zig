@@ -15,7 +15,6 @@ const html_mod = @import("html");
 const storage_mod = @import("storage");
 const bridge_frames = @import("../bridge/frames.zig");
 const cross_origin = @import("../bridge/cross_origin.zig");
-const Sandbox = @import("../bridge/sandbox.zig").Sandbox;
 const Bridge = @import("../bridge.zig").Bridge;
 const parse_cost = @import("../bridge/content.zig").parse_cost;
 const contexts_mod = @import("../devtools/contexts.zig");

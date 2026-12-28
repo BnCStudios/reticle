@@ -1,7 +1,6 @@
 //! What style attributes set. It is their text, unless a policy of the page forbids that or script
 //! set something that no text says.
 
-const std = @import("std");
 const changed_styles = @import("changed_styles.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");

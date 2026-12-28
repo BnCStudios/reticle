@@ -25,6 +25,7 @@ pub const Exclusion = struct {
 // them all. To add a package, add one line; `zig build audit-coverage` says what
 // is missing.
 pub const native = [_]Gate{
+    .{ .package = "zig-browser-release-gates", .also = &.{ "fmt-check", "audit" }, .vendored = true },
     .{ .package = "zig-browser-html" },
     .{ .package = "zig-browser-css" },
     .{ .package = "zig-browser-js" },

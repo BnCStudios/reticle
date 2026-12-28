@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const internal = @import("../value/internal.zig");
-const js = @import("../root.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 

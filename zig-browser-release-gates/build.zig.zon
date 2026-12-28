@@ -1,0 +1,21 @@
+.{
+    .name = .zig_browser_release_gates,
+    .version = "0.1.0",
+    .fingerprint = 0x0ad8688dcebf4618,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../zig-browser-build" },
+        .jig = .{
+            .url = "git+https://github.com/William-BnCRocks/jig#1c80ae4ea8431c2c5db875eba9dac11182e4b56f",
+            .hash = "jig-0.1.0-JcSByi07GwCFn2tKDkP0tscgaeZevRUMmk2Ilt4Ck8ki",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "audit_sources.zig",
+        "placement.zon",
+        "placement.allow.zon",
+    },
+}
