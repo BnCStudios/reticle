@@ -23,7 +23,7 @@ zig build -Doptimize=ReleaseSafe
 
 ## Packages
 
-Each package is one directory and offers only what its `src/root.zig` exports. The top of that file says which source file holds what. Work on different packages, or on different files of one package, does not overlap.
+Each package is one directory and offers only what its `src/root.zig` exports. The top of that file sums up its source files, and `zig build audit-map-files` lists every one. Work on different packages, or on different files of one package, does not overlap.
 
 | Package | Holds | Builds on |
 |---|---|---|

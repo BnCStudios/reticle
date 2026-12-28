@@ -4,7 +4,7 @@ Standalone, bounded, pure-Zig 0.17.1 headless automation & Chrome DevTools Proto
 
 ## Modules
 
-The top of `src/root.zig` says what belongs in each file. The main ones:
+The top of `src/root.zig` sums up the files. The main ones:
 
 - `src/json_rpc.zig`: Bounded JSON-RPC 2.0 request parser, response/event serializer, standard CDP error codes, and asynchronous event queue (`Page.loadEventFired`, `Console.messageAdded`, `DOM.documentUpdated`).
 - `src/a11y.zig`: Structured ARIA/semantic accessibility tree builder (`Accessibility.getFullAXTree`) with roles, accessible names, live form values, focusability, bounding boxes, and children.

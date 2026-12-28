@@ -4,7 +4,7 @@ Standalone, bounded pure-Zig 0.17.1 ES2020+ JavaScript engine featuring a stream
 
 ## Modules
 
-The module map at the top of `src/root.zig` says what belongs in each file. Other packages use only what `src/root.zig` exports.
+The top of `src/root.zig` sums up the files. Other packages use only what `src/root.zig` exports.
 
 ## When the budget runs out
 

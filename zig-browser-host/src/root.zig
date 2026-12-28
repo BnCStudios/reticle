@@ -1,19 +1,5 @@
 //! What a program needs around the engine when it has no window: pages from the network and from files,
-//! everything that they load, and the time that they need.
-//!
-//!     var host: Host = try .init(gpa, io, .{});
-//!     defer host.deinit();
-//!     var context: Context = .init(gpa);              // cookies and storage; pages can share it
-//!     defer context.deinit();
-//!     const page: *Page = try .create(&host, &context, .{});
-//!     defer page.destroy();
-//!     _ = try page.goto("https://example.org/", .{});  // `addressOf` makes one out of what a person typed
-//!     // page.engine is a `BrowserEngine`: read it, click, type, render. After something that may have
-//!     // started a request or a navigation:
-//!     _ = try page.settle(.{});
-//!
-//! A thread with several pages, or with something else to wait for, uses `page.start` and `page.step`
-//! instead of `goto` and `settle`.
+//! everything that they load, and the time that they need. `Page` shows the use.
 //!
 //! A page and its context belong to one thread. Only the requests run beside it, and touch neither. So
 //! the allocator has to be safe for several threads, and `io` has to have concurrency.
@@ -22,25 +8,27 @@
 //! than the server that the page came from (`net.policy.AddressSpace`). A public page reaches no private
 //! address, whatever its name resolves to. A file reads only below the directory of the file that was named.
 //!
-//! Module map:
-//! - host.zig: `Host`, `Options`, `Context`: what pages share
-//! - page.zig: `Page`: going to an address, and letting time pass until nothing is left to do
-//! - net_errors.zig: how DevTools clients know the reasons why a document does not come
-//! - documents.zig: getting a document, with its redirects
-//! - page_files.zig: answering the engine's `Loader`
-//! - fetches.zig: answering the engine's `Fetcher`
-//! - origins.zig: what is known about where documents came from
-//! - traffic.zig: requests side by side, each one step without redirects
-//! - intercept.zig: requests that a client of DevTools holds and changes, and what it adds to all
-//! - headers.zig: what the requests of a page say: Referer, Accept, cookies
-//! - local_files.zig: `file:` addresses, and which of them a page may read
-//! - content.zig: what kind of document an answer is, as HTML
-//! - address.zig: `addressOf`
+//! page_files.zig and fetches.zig answer the engine, documents.zig gets documents, traffic.zig sends.
 
 pub const Host = @import("host.zig").Host;
 pub const Options = @import("host.zig").Options;
 pub const SpaceOverride = @import("host.zig").SpaceOverride;
 pub const Context = @import("host.zig").Context;
+/// One page, on one thread:
+///
+///     var host: Host = try .init(gpa, io, .{});
+///     defer host.deinit();
+///     var context: Context = .init(gpa);              // cookies and storage; pages can share it
+///     defer context.deinit();
+///     const page: *Page = try .create(&host, &context, .{});
+///     defer page.destroy();
+///     _ = try page.goto("https://example.org/", .{});  // `addressOf` makes one out of what a person typed
+///     // page.engine is a `BrowserEngine`: read it, click, type, render. After something that may have
+///     // started a request or a navigation:
+///     _ = try page.settle(.{});
+///
+/// A thread with several pages, or with something else to wait for, uses `page.start` and `page.step`
+/// instead of `goto` and `settle`.
 pub const Page = @import("page.zig").Page;
 pub const addressOf = @import("address.zig").addressOf;
 

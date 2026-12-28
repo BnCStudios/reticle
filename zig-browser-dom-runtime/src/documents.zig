@@ -1,16 +1,13 @@
-//! The documents of a page. The shape, for documents without a window and for frames:
-//! - One `Dom` holds the nodes of the page and of every other document it makes, so one limit, one
-//!   budget and one collector are for all of them, and nodes move between documents as they are.
-//! - `Dom.root` is the document of the page. Every other document is a `document` node with `Facts`.
+//! The documents of a page: `Dom.root`, and `document` nodes with `Facts` for those without a window.
+//! - One `Dom` holds the nodes of all of them, so one limit, one budget and one collector are for all,
+//!   and nodes move between documents as they are. Script has one wrapper per node in one heap.
 //! - A node knows its document by `Node.document`; `none` is the page's, so that nothing is paid for
 //!   pages without others. All nodes of a tree with its shadow trees have the same one.
 //! - The content of a `<template>` is a fragment that hangs on the element by `Node.content`. Its
 //!   nodes are in the "template contents owner document", which each document gets when it needs one.
 //! - Inserting a node adopts it. Only what is in the tree of the page has scripts, files, style and
 //!   focus: `isConnected` asks for that, `isInDocument` for any document.
-//! - A node keeps its document, and a document that for the contents of its templates. A document
-//!   does not keep nodes outside of its tree. So a document goes when nothing leads to it.
-//! - Script objects belong to nodes, not to documents: there is one wrapper per node in one heap.
+//! - A node keeps its document, and that keeps the one for its templates, but no nodes outside its tree.
 //! - The document of a frame has a `Dom` of its own for the same nodes: `frame_documents.zig`.
 
 const std = @import("std");

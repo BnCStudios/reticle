@@ -4,15 +4,7 @@
 //! value, its place holds an `Id`: a property of the global object from `global`, or
 //! of another object from `property`. What reads the place makes the value and puts it there,
 //! so script cannot tell the two apart. A write or a delete just ends it.
-//!
-//! To make a built-in lazy:
-//!
-//! 1. Give it an `Id`, and an `Entry` in `entry`. Its `make` returns the value. It
-//!    runs no script, adds no globals and is run again if it runs out of memory.
-//! 2. Give the fields of `Realm` for its prototypes the type `?*JsObject = null`, list
-//!    them in `protos`, and let `make` set them. Native code reads them with
-//!    `proto`; `instances.instanceProto` does so by itself.
-//! 3. Call `global` or `property` where it was made before.
+//! `Id` says how to make a built-in lazy.
 //!
 //! `Vm.find`, `Vm.findOwn`, `Vm.findOwnNear` and `Vm.getGlobal` never return an unmade
 //! value. The searches of `JsObject` that take no `Vm` cannot make one and must not be
@@ -35,6 +27,14 @@ const JsObject = value.JsObject;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
+/// To make a built-in lazy:
+///
+/// 1. Give it an `Id`, and an `Entry` in `entry`. Its `make` returns the value. It
+///    runs no script, adds no globals and is run again if it runs out of memory.
+/// 2. Give the fields of `Realm` for its prototypes the type `?*JsObject = null`, list
+///    them in `protos`, and let `make` set them. Native code reads them with
+///    `proto`; `instances.instanceProto` does so by itself.
+/// 3. Call `global` or `property` where it was made before.
 pub const Id = enum(u8) {
     date,
     temporal,

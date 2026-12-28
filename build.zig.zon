@@ -5,11 +5,13 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},
     .paths = .{
+        "AGENTS.md",
         "LICENSE",
         "README.md",
         "SECURITY.md",
         "build.zig",
         "build.zig.zon",
+        "non_zig_allow.zon",
         "zig-browser-build",
         "zig-browser-cli",
         "zig-browser-css",

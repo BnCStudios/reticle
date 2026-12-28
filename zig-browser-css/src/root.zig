@@ -1,32 +1,13 @@
 //! CSS: parsing, selectors, the cascade and computed values.
 //!
-//! Module map
-//! - tokenizer: tokens and character classes. source_text: brackets, comments and lists in raw text.
-//! - parser: rules, at-rules, layers and `@scope`. nesting: `&` and nested selectors.
-//! - declarations: declaration blocks. keyframe_rules: `@keyframes`. stylesheet: the parsed types.
-//! - media_query, container_query, supports: the conditions of `@media`, `@container` and `@supports`.
-//! - selector: selector types and specificity. selector_parser, selector_match: parsing and matching.
-//! - cascade: origins, winning declarations, inheritance and `var()` per element.
-//! - rule_index: the rules that match an element. style_set: styles that elements share.
-//!   style_cache: parsed style sheets and styles that stay between layouts.
-//! - cascade_layers, cascade_scope: layer order and scope proximity.
-//! - computed_values: what a computed value takes from the parent, the font or another property.
-//! - computed_style: the result and its typed getters. serialize: its values as text for scripts.
-//! - property_table: every property, by family, and the lookups on it.
-//! - logical: the properties that name a side by the direction of the text.
-//!   property_aliases: older names.
-//! - properties/: one file per family with names, `@supports` grammar, shorthands, inheritance and
-//!   initial values. A new property goes into its family file; a new family into property_table too.
-//!   grammar holds what families share.
-//! - specified/: values as authors specify them and declaration blocks that scripts change.
-//!   component: values as trees. syntax, types: value definitions and the data types in them, with
-//!   names, positions, images, color_text and calc for their kinds. grammars: what each longhand
-//!   accepts. shorthands, grid: expansion and joining. specified: one value. block: a whole block.
-//! - cssom/: style sheets as scripts read them, apart from what the cascade uses. rule_parser,
-//!   rules: every rule and its text. selectors, conditions, descriptors: what is in them.
-//! - length_value: lengths. math: `calc()`, `min()`, `max()`, `clamp()`. variables: `var()`.
-//! - color: colour syntax. named_colors: the keywords. color_space: conversion and mixing.
-//! - animation: timing functions, animations and transitions.
+//! - tokenizer, parser, nesting, declarations, stylesheet: text to rules
+//! - media_query, container_query, supports: conditions; selector*: selectors and matching
+//! - cascade*, rule_index, style_set, style_cache: the declarations that win for an element
+//! - computed_values, computed_style, serialize: the result
+//! - property_table, properties/: one file per family. A new property goes into its family file; a new
+//!   family into property_table too.
+//! - specified/: values as authors write them; cssom/: style sheets as scripts read them
+//! - length_value, math, variables, color*, animation: kinds of values
 
 const selector_mod = @import("selector.zig");
 const parser_mod = @import("parser.zig");

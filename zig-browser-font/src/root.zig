@@ -1,17 +1,13 @@
 //! Fonts.
 //!
-//! Module map
 //! - library: chooses and loads fonts; the entry point for text. describe: what a font file calls
 //!   itself. host: the fonts installed on this machine.
 //! - shaper: text to placed glyphs, for measuring and painting. shape: ligatures and kerning tables.
-//! - bidi: which parts of a text run from right to left. bidi_tables: the characters that decide it.
+//! - bidi, bidi_tables: which parts of a text run from right to left.
 //! - ttf: TrueType tables and outlines.
 //! - glyph: one glyph to a coverage mask. cache: masks drawn before. contrast: coverage by text colour.
-//! - hint_metrics, hint_outline, hint_segments, hint_edges, hint_stems, hint_cjk: the automatic hinter.
-//! - bytecode, bytecode_state, bytecode_points: the interpreter of a font's own instructions.
-//!   bytecode_glyph: glyphs fitted by them.
-//! - synthetic: a small font for tests.
-//! - aa_edge, aa_trapezoid, aa_convex, aa_path: exact coverage of lines and curves.
+//! - hint_*: the automatic hinter. bytecode*: the interpreter of a font's own instructions.
+//! - aa_*: exact coverage of lines and curves. synthetic: a small font for tests.
 
 pub const library = @import("library.zig");
 pub const describe = @import("describe.zig");

@@ -21,7 +21,7 @@ forms.fill({ at: seen.at, fields: [{ node: user.node, text: "ana" }] })
 | `forms` | `fill`, `select`, `submit` |
 | `cookies` | `list` |
 
-How to embed it is at the top of [`src/root.zig`](src/root.zig): `serveStdio` for standard input and
+How to embed it is at `Server` in [`src/root.zig`](src/root.zig): `serveStdio` for standard input and
 output, `answer` for the body of an HTTP request. A program that listens for HTTP checks `Host`,
 `Origin` and who asks before it calls `answer`.
 

@@ -1,29 +1,13 @@
 //! Painting: from HTML and CSS to pixels.
 //!
-//! Module map
-//! - pipeline: `buildPage`: styles, box tree, layout and render list. ua_stylesheet: browser defaults.
-//! - viewport: the background and overflow that the root element or the body hand to the viewport.
-//! - page: `PageContext`, options and per-node paint data. page_images: images and inline SVG.
-//!   page_frames: what is in frames.
-//! - box_tree: layout nodes from DOM nodes and form controls.
-//! - text_field: lines, positions, selection and caret of text fields. field_buttons: the buttons
-//!   in number and search fields. notice: the bubble that says what is wrong with a control.
-//!   browser_picture: the pictures that belong to these.
-//! - style_map: computed style to layout style and paint data; style/: one file per property family.
-//! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
-//!   client_rects: where scripts find boxes.
-//! - raster: the command loop with its clip, transform and layer stacks.
-//! - framebuffer, layers, clip_state, box_sdf: pixels, group compositing, clips and rounded boxes.
-//! - pixel_ops: colour arithmetic. aa_fill: coverage of rounded boxes. shape_mask: stored
-//!   coverage for clips, borders and shadows. box_ring, hairline: rounded borders. blur_mask,
-//!   shadow_mask: blurred coverage. folded_mask: a mask with one line for its middle.
-//!   gradient_shader: gradient colours with dither.
-//! - paint_fill, paint_gradient, paint_image, paint_border, paint_shadow, paint_text: one kind of paint each.
-//! - text_measurer: text widths for layout and painting. glyph_paint: glyph masks to pixels.
-//! - bitmap_font: glyphs for pages without a font. png_encode: PNG output.
-//! - Value types and their parsers: corner_radii, border_style, box_shadow, background_image,
-//!   image_fit, text_paint_style, transform, blend_mode, filters; gradient with linear_gradient,
-//!   radial_gradient and gradient_stops. value_tokens: splitting values.
+//! - pipeline: `buildPage`: styles, box tree, layout and render list; page*: its options and data
+//! - ua_stylesheet: browser defaults; style_map, style/: computed style to layout style and paint data
+//! - box_tree, text_field, field_buttons, notice: boxes of nodes and form controls
+//! - stacking, diff, hit, client_rects: paint order, dirty rectangles, hit tests, boxes for scripts
+//! - raster: the command loop; framebuffer, layers, clip_state, box_sdf: pixels, groups and clips
+//! - paint_*: one kind of paint each; pixel_ops, aa_fill, *_mask, gradient_shader: what they share
+//! - text_measurer, glyph_paint, bitmap_font: text; png_encode: PNG output
+//! - the other files: one value type and its parser each
 
 const std = @import("std");
 const font_mod = @import("font");

@@ -1,4 +1,4 @@
-//! Module map:
+//! What an origin keeps, and the policies that guard it:
 //! - origin.zig: origins and same-site checks
 //! - policy.zig: CORS and Content-Security-Policy
 //! - cookie.zig: cookie jar
@@ -6,11 +6,7 @@
 //! - snapshot.zig: saved profiles
 //! - cache.zig: CacheStorage
 //! - indexeddb.zig: databases of an origin: open, delete, begin a transaction
-//! - idb_types.zig: limits, errors, options and results of IndexedDB
-//! - idb_key.zig: keys, key ranges and keys inside JSON values
-//! - idb_store.zig: stored records, indexes, object stores and databases
-//! - idb_schedule.zig: which transactions are alive and which may run
-//! - idb_transaction.zig: every operation inside a transaction
+//! - idb_*.zig: types, keys, stored records, schedule and operations of its transactions
 //! - *_tests.zig: tests of the concern in the name; tests.zig lists them
 
 pub const origin = @import("origin.zig");

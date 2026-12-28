@@ -4,7 +4,7 @@ Standalone, bounded, pure-Zig 0.17.1 interactive web page session, live mutable 
 
 ## Modules
 
-The top of `src/root.zig` says what belongs in each file. The main ones:
+The top of `src/root.zig` sums up the files. The main ones:
 
 - `src/dom.zig`: Mutable DOM loaded from `zig-browser-html` with `getElementById`, `getElementsByTagName`, `getElementsByClassName`, `querySelector`/`querySelectorAll` (backed by `zig-browser-css`), attributes, `classList`, `textContent`, `innerHTML` (get & re-parsed set), tree mutations, and a dirty generation counter.
 - `src/events.zig`: Bounded W3C DOM event dispatcher supporting capture, target, and bubble phases, `stopPropagation`, `stopImmediatePropagation`, `preventDefault`, and `once` listeners.

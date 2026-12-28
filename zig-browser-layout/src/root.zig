@@ -1,24 +1,13 @@
 //! Layout: boxes, their geometry and the display list.
 //!
-//! Module map
-//! - box: limits, ids, rectangles, edges and colours. style: `LayoutStyle` and its value types.
-//! - tree: nodes and the layout tree. text_measure: how text is measured.
-//! - positioning: `layoutTree`; relative, absolute, fixed and sticky boxes, and clips.
-//! - flow: one box and the choice of its formatting context. block_flow: the children of a block
-//!   container. margin_strut: collapsing margins. float_context: floats.
-//! - edges: margins and paddings that depend on the containing block, `auto` margins.
-//! - inline_items: the words and boxes of a paragraph. inline_flow: its lines. bidi_order: lines that run in both directions.
-//! - flex_widths: how wide a flex container is if its items decide.
-//! - static_position: where an absolutely positioned box lies by its alignment.
-//! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
-//!   replaced_size: boxes whose content has a size of its own.
-//! - flex: flexbox.
-//! - grid: grid layout. grid_template: track lists. grid_tracks: track sizes. grid_placement: cells.
-//!   grid_columns: the cells and columns that layout and the widths of the content share.
-//! - table: table layout. table_rows: its rows. table_cells: where the cells are. table_columns: column widths.
-//! - scroll_extents: scrollable size. container: container queries.
-//! - geometry: DOM rectangles and intersection. hit: hit tests and scrolling.
-//! - paint_list: the display list in paint order.
+//! - box, style, tree, text_measure: what layout works on
+//! - positioning: `layoutTree`; relative, absolute, fixed and sticky boxes, and clips
+//! - flow, block_flow, margin_strut, float_context, edges: block layout
+//! - inline_items, inline_flow, bidi_order: paragraphs and their lines
+//! - content_width, intrinsic_width, sizing, replaced_size, static_position: used sizes and places
+//! - flex*, grid*, table*: one formatting context each
+//! - scroll_extents, container, geometry, hit: scrollable size, container queries, rectangles, hit tests
+//! - paint_list: the display list in paint order
 
 const box_mod = @import("box.zig");
 const style = @import("style.zig");

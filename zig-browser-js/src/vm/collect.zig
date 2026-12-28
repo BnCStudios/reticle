@@ -5,16 +5,9 @@
 //! of script has its values in a `Frame` and on the operand stack. The values that
 //! native code has in its own variables cannot be seen, so there is no collection
 //! while such code waits for script (`Vm.blind` counts how often), unless it says
-//! what it holds:
-//!
-//! - `callValue` and `constructValue`: always right, but nothing is freed before
-//!   they return.
-//! - `callHolding`: for a native function that names every value which it uses
-//!   after the call. Nothing else may be needed, neither text nor elements of a
-//!   value that is not named. Not for helpers of a native function, as those do
-//!   not know what their caller holds.
-//! - `callVisible`: for the interpreter and for the host, when nothing at all is
-//!   held that cannot be found.
+//! what it holds. `callValue` and `constructValue` are always right, but nothing is
+//! freed before they return. `callHolding` names what is held. `callVisible` is for
+//! the interpreter and for the host, when nothing at all is held that cannot be found.
 
 const std = @import("std");
 const interpreter = @import("interpreter.zig");
@@ -80,6 +73,9 @@ pub fn hold(self: *Vm, held: anytype) Hold {
 
 /// Call script from a native function that uses nothing after it but `held`, a
 /// tuple of values, pointers to heap objects and lists. See the top of this file.
+/// Nothing else may be needed, neither text nor elements of a value that is not
+/// named. Not for helpers of a native function, as those do not know what their
+/// caller holds.
 pub fn callHolding(self: *Vm, held: anytype, callee: Value, this_val: Value, args: []const Value) Error!Value {
     const record = self.hold(&held);
     self.holds = &record;

@@ -2,14 +2,10 @@
 //! the only package that opens sockets.
 //!
 //! - client.zig: `fetch`: redirects, credentials and the cache around single hops
-//! - hop.zig: one request and its answer, over sluice
-//! - dialing.zig: threads for the connections that sluice opens
-//! - network.zig: roots and connections that requests share
-//! - request.zig: options and response
+//! - hop.zig: one request and its answer, over sluice; cached.zig: the HTTP cache around it
+//! - dialing.zig, network.zig: opening connections, and what requests share
+//! - request.zig, headers.zig, request_url.zig: options, response, headers and URL
 //! - redirect.zig: what a redirect changes, and who may refuse it
-//! - headers.zig: headers of a request and a response
-//! - cached.zig: the HTTP cache around one hop
-//! - request_url.zig: the URL of one request and the target of a redirect
 //! - subresource.zig: forms and subresources of a document
 //! - test_*.zig: servers and certificates for the tests
 

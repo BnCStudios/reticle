@@ -4,7 +4,7 @@ Standalone, bounded pure-Zig 0.17.1 real-web HTML5 tokenizer, entity decoder, tr
 
 ## Modules
 
-The top of `src/root.zig` says what belongs in each file. The main ones:
+The top of `src/root.zig` sums up the files. The main ones:
 
 - `src/entities.zig` - Decimal, hexadecimal, Windows-1252 C1 compat, surrogate/range replacement (`U+FFFD`), legacy semicolon-less rules, and 255+ sorted named HTML5 entities.
 - `src/tokenizer.zig` - Bounded streaming state machine for data, tags, double/single/unquoted attributes (ASCII-lowercased, first-wins duplicate rejection), standard & bogus comments, `<!DOCTYPE>`, CDATA, RAWTEXT (`<script>`, `<style>`, `<noscript>`, `<xmp>`), and RCDATA (`<textarea>`, `<title>`).

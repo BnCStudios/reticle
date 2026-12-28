@@ -3,24 +3,7 @@
 //! `DevToolsSession` and the unified engine both drive this module, so protocol input, native
 //! `click()`/`typeText()` calls, and agent actions all share one event order.
 //!
-//! The `host` argument of every dispatch function must provide:
-//!   inputDom() *Dom
-//!   inputDispatcher() *EventDispatcher
-//!   inputEpoch() u64                      changes whenever the document is replaced
-//!   inputHitTest(x: f32, y: f32) !?NodeId topmost element whose box is at a viewport point
-//!   inputIsRendered(id: NodeId) !bool     whether the element has a visible box
-//!   inputIsVisible(id: NodeId) !bool      the same, but the box may be empty
-//!   inputScrollOffset() [2]f64            current document scroll offset
-//!   inputScroll(dx: f64, dy: f64) !void
-//!   inputFieldView(id: NodeId) !?FieldView the text of a field as it is laid out, until the next change
-//!   inputClipboardRead(allocator, origin) !?[]u8
-//!   inputClipboardWrite(text: []const u8, origin) !void
-//!   inputSettle() !void                   called after each event so script mutations land
-//!   inputMutated() !void                  called after the translator mutates the DOM itself
-//!   inputHumanGesture() void              called only for human-origin activation input
-//!   inputSubmit(form: NodeId, submitter: ?NodeId) !bool
-//!   inputFollowLink(href: []const u8) !bool
-//!   inputFollowPending() !void            runs any navigation that scripts asked for
+//! The `host` argument of every dispatch function must provide what `dispatchMouse` lists.
 
 const std = @import("std");
 const dom_rt = @import("dom_runtime");
@@ -64,6 +47,25 @@ pub const fireTextEvents = input_fire.fireTextEvents;
 pub const isDisabledControl = input_targets.isDisabledControl;
 pub const findActivation = input_targets.findActivation;
 pub const sendClick = input_mouse.sendClick;
+/// The `host` of this and of every other dispatch function must provide:
+///
+///     inputDom() *Dom
+///     inputDispatcher() *EventDispatcher
+///     inputEpoch() u64                      changes whenever the document is replaced
+///     inputHitTest(x: f32, y: f32) !?NodeId topmost element whose box is at a viewport point
+///     inputIsRendered(id: NodeId) !bool     whether the element has a visible box
+///     inputIsVisible(id: NodeId) !bool      the same, but the box may be empty
+///     inputScrollOffset() [2]f64            current document scroll offset
+///     inputScroll(dx: f64, dy: f64) !void
+///     inputFieldView(id: NodeId) !?FieldView the text of a field as it is laid out, until the next change
+///     inputClipboardRead(allocator, origin) !?[]u8
+///     inputClipboardWrite(text: []const u8, origin) !void
+///     inputSettle() !void                   called after each event so script mutations land
+///     inputMutated() !void                  called after the translator mutates the DOM itself
+///     inputHumanGesture() void              called only for human-origin activation input
+///     inputSubmit(form: NodeId, submitter: ?NodeId) !bool
+///     inputFollowLink(href: []const u8) !bool
+///     inputFollowPending() !void            runs any navigation that scripts asked for
 pub const dispatchMouse = input_mouse.dispatchMouse;
 pub const dispatchKey = input_keyboard.dispatchKey;
 pub const insertText = input_edit.insertText;

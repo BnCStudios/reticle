@@ -1,30 +1,11 @@
-//! Pure-Zig 0.17.1 real-web HTML5 tokenizer, entity decoder, bounded tree
-//! builder, fragment parser, Declarative Shadow DOM, streaming parser,
-//! HTML5 serializer, foreign content tables, and resource/form/accessibility
-//! extractor.
+//! HTML and XML to a bounded document tree and back, and what a page refers to.
 //!
-//! Module map:
-//! - tokenizer.zig: text to tokens, and the raw text and attribute states
-//! - entities.zig: decoding of character references
-//! - entity_tables.zig: the named entity tables
-//! - document.zig: nodes, the document and its limits
-//! - elements.zig: which tags belong to which class (void, formatting, special ...)
-//! - foreign.zig: SVG and MathML names, and integration points
-//! - tree.zig: entry points: document, fragment and streaming parse
-//! - open_parser.zig: parsing a document into which its scripts write
+//! - tokenizer.zig, entities.zig, entity_tables.zig: text to tokens
+//! - document.zig, elements.zig, foreign.zig: nodes and their limits, classes of tags, SVG and MathML
+//! - tree.zig, open_parser.zig: entry points: document, fragment, streaming, and scripts that write
+//! - tree_*.zig: the tree builder; mode_*.zig: its insertion modes
 //! - changes.zig: what the parser did to its document, for a tree that follows it
-//! - tree_builder.zig: builder state, mode reset and the choice of the insertion mode
-//! - tree_stack.zig: stack of open elements, scopes and implied end tags
-//! - tree_insert.zig: where and how nodes are inserted, foster parenting, templates and shadow roots
-//! - tree_formatting.zig: active formatting elements and the adoption agency
-//! - tree_foreign.zig: tokens inside SVG and MathML
-//! - mode_head.zig: modes from the start to after the head, and raw text
-//! - mode_body.zig: the in-body mode
-//! - mode_table.zig: table, caption, column, row and cell modes
-//! - mode_select.zig: select and template modes
-//! - mode_after_body.zig: after-body and frameset modes
-//! - serialize.zig: document to HTML
-//! - xml.zig: XML documents, see there
+//! - serialize.zig: document to HTML; xml.zig: XML documents
 //! - extract.zig: resources, forms and accessibility facts of a page
 
 const std = @import("std");

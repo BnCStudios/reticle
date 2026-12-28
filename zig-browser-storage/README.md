@@ -4,7 +4,7 @@ Standalone, bounded, pure-Zig 0.17.1 web storage, security policy, and origin ru
 
 ## Modules
 
-The top of `src/root.zig` says what belongs in each file. The main ones:
+The top of `src/root.zig` sums up the files. The main ones:
 
 - `src/origin.zig`: Strict RFC 6454 `Origin` tuple (`scheme`, `host`, `port`, opaque origin), URL parsing, public suffix / eTLD+1 extraction, same-origin, and schemeful same-site checks.
 - `src/policy.zig`: Fail-closed CORS preflight and actual response validator (including wildcard + credentials rejection) and Content-Security-Policy (CSP) parser, enforcer (`default-src`, `script-src`, `style-src`, `img-src`, `connect-src`, `frame-ancestors`, `'none'`, `'self'`, `'unsafe-inline'`, `'nonce-...'`, scheme/host sources), and violation recorder.

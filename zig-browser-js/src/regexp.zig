@@ -1,15 +1,7 @@
-//! Regular expressions of ECMA-262 on a backtracking matcher.
-//!
-//!   regexp/syntax.zig      pattern to tree
-//!   regexp/escapes.zig     escapes for single characters, group names
-//!   regexp/classes.zig     `[…]`, `\d`, `\s`, `\w`
-//!   regexp/class_sets.zig  `[…]` with the flag `v`
-//!   regexp/properties.zig  `\p{…}`
-//!   regexp/sets.zig        sets of characters
-//!   regexp/casing.zig      comparing without regard to case
-//!   regexp/compile.zig     tree to instructions
-//!   regexp/exec.zig        matching
-//!   regexp/reader.zig      reading characters or units
+//! Regular expressions of ECMA-262 on a backtracking matcher. In regexp/, syntax.zig,
+//! escapes.zig, classes.zig, class_sets.zig and properties.zig turn a pattern into a tree,
+//! compile.zig that into instructions, and exec.zig matches with reader.zig. sets.zig has
+//! sets of characters, casing.zig compares without regard to case.
 //!
 //! Neither parsing, compiling nor matching nests on the native stack. The length
 //! of a pattern bounds the first two; the last counts its steps and limits the
