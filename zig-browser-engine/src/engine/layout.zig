@@ -111,7 +111,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     });
     defer st.allocator.free(serialized);
     // A script that asks for it again and again after small changes pays for it.
-    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.count));
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.walkLength()));
 
     // Images of style sheets, that the policies allow.
     var resources: std.ArrayList(render_mod.ResourceEntry) = .empty;

@@ -88,9 +88,18 @@ pub const Flags = struct {
     }
 };
 
+/// Asked after every `steps` steps whether to give up.
+pub const Pause = struct {
+    ctx: *anyopaque,
+    is_due: *const fn (ctx: *anyopaque) bool,
+    steps: usize,
+};
+
 pub const ExecLimits = struct {
     /// The caller of the matcher sets this to what it can afford.
     max_steps: usize = std.math.maxInt(usize),
+    /// Ends a long match before that, with the same error.
+    pause: ?Pause = null,
     /// The memory for places to go back to. V8 has as much for that.
     /// At any time, also while the lists of what to go back to grow.
     max_backtrack_bytes: usize = 64 * 1024 * 1024,

@@ -212,6 +212,7 @@ pub const serializeDomForRender = engine.serializeDomForRender;
 /// The time of the computer for `EngineOptions.clock`.
 pub const Clock = @import("js").Clock;
 pub const Entropy = @import("js").Entropy;
+pub const Stop = @import("js").Stop;
 pub const realClock = Clock.ofComputer;
 pub const realEntropy = Entropy.ofComputer;
 

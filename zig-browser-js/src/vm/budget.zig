@@ -39,6 +39,24 @@ pub const native_call_cost = 16;
 /// What finding out that an object is alive costs in a collection, in elements.
 const live_object_cost = 12;
 
+/// How many instructions there are between two questions to `Limits.stop`.
+pub const look_interval = 1 << 14;
+/// How many steps of one match.
+const look_steps = look_interval * elements_per_instruction / regexp_step_cost;
+
+/// Asks whether the task has to end now, and uses up its instructions if so.
+pub noinline fn lookAtStop(self: *Vm) void {
+    const stop = self.limits.stop orelse {
+        self.next_look = std.math.maxInt(usize);
+        return;
+    };
+    self.next_look = self.instruction_count +| look_interval;
+    // Work that has begun is not left halfway.
+    if (self.raised_by > 0 or !stop.is_due(stop.ctx)) return;
+    if (self.instruction_count < self.limits.max_instructions) self.was_stopped = true;
+    self.instruction_count = @max(self.instruction_count, self.limits.max_instructions +| 1);
+}
+
 /// Charge size-dependent BigInt work against the instruction budget. Call
 /// before doing the work, so an over-budget operation never runs.
 pub fn chargeBigInt(self: *Vm, units: usize) Error!void {
@@ -230,8 +248,9 @@ fn addLastIndex(self: *Vm, re: *value.JsRegExp) Error!void {
 /// The caller frees the match with `vm.backing`.
 pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
     const affordable = (self.limits.max_instructions -| self.instruction_count) *| (elements_per_instruction / regexp_step_cost);
-    const heap_bytes = self.limits.heap.max_heap_bytes -| self.heap.cells.held_bytes;
+    const heap_bytes = self.limits.heap.max_heap_bytes -| self.heap.cells.held_bytes -| self.heap.cells.temporary_bytes;
     var limits: regexp.ExecLimits = .{ .max_steps = affordable };
+    if (self.limits.stop) |stop| limits.pause = .{ .ctx = stop.ctx, .is_due = stop.is_due, .steps = look_steps };
     const heap_is_short = heap_bytes < limits.max_backtrack_bytes;
     if (heap_is_short) limits.max_backtrack_bytes = heap_bytes;
     var steps: usize = 0;
@@ -243,6 +262,7 @@ pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Unit
     return result catch |err| switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.RegExpBudgetExceeded => {
+            if (steps < affordable) self.was_stopped = true;
             self.instruction_count = @max(self.instruction_count, self.limits.max_instructions +| 1);
             return error.InstructionLimitExceeded;
         },
@@ -253,6 +273,10 @@ pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Unit
 pub fn chargeElements(self: *Vm, count: usize) Error!void {
     if (count == 0) return;
     self.noteElements(count);
+    if (self.instruction_count >= self.next_look) {
+        @branchHint(.unlikely);
+        self.lookAtStop();
+    }
     if (self.instruction_count > self.limits.max_instructions) return error.InstructionLimitExceeded;
 }
 

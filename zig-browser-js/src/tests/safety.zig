@@ -379,6 +379,22 @@ test "a change that runs out of budget does not stop halfway" {
     try std.testing.expectEqual(0, failed);
 }
 
+test "the embedder ends no change that has begun" {
+    const always = struct {
+        fn isDue(_: *anyopaque) bool {
+            return true;
+        }
+    };
+    var nothing: u8 = 0;
+    var vm = try Vm.init(gpa, .{ .stop = .{ .ctx = &nothing, .is_due = always.isDue } });
+    defer vm.deinit();
+    try vm.begin(10);
+    try vm.chargeElements(1);
+    vm.finish();
+    vm.next_look = 0;
+    try std.testing.expectError(error.InstructionLimitExceeded, vm.chargeElements(1));
+}
+
 test "a change that has begun can go on for what it costs" {
     var vm = try Vm.init(gpa, .{ .max_instructions = 100 });
     defer vm.deinit();

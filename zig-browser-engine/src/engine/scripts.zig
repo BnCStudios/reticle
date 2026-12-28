@@ -80,7 +80,10 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
             try st.bridge.adoptBodyHandlers();
         }
         if (st.csp) |*csp| csp.position = sid;
-        if (executed >= max_scripts_per_page) break;
+        if (executed >= max_scripts_per_page) {
+            st.console.push(.err, "too many scripts: the rest of the markup's do not run") catch {};
+            break;
+        }
         try self.startParsedFiles(sid, .before_script);
         const ran = ran: {
             st.writers.script = sid;
@@ -192,7 +195,7 @@ pub fn prepareAt(self: *BrowserEngine, id: NodeId, was_placed: bool) !bool {
             return false;
         }
         if (kind == .classic) {
-            try runClassic(self, id, text, base, is_opaque, rules);
+            try runClassic(self, id, text, base, has_file, is_opaque, rules);
             return true;
         }
         if (is_parsed and !is_async) {
@@ -280,7 +283,7 @@ fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []c
     {
         self.state.writers.ignoring += 1;
         defer self.state.writers.ignoring -|= 1;
-        try runClassic(self, id, script_kinds.withoutMark(file.body), file.url, file.is_opaque, rules);
+        try runClassic(self, id, script_kinds.withoutMark(file.body), file.url, true, file.is_opaque, rules);
     }
     try tell(self, id, .load);
 }
@@ -306,17 +309,17 @@ pub fn tell(self: *BrowserEngine, id: NodeId, event_type: enum { load, @"error" 
 
 /// Runs `source` as the script `id`, also while another script waits for that. The page does not learn
 /// what goes wrong in an opaque one. What it imports is resolved against `url`, which an opaque one
-/// would give away by that.
-fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const u8, is_opaque: bool, rules: Rules) !void {
+/// would give away by that. `is_file` says whether it came from there.
+fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const u8, is_file: bool, is_opaque: bool, rules: Rules) !void {
     const st = self.state;
-    const place = try st.modules.placeOfClassic(st.allocator, if (is_opaque) "about:blank" else url, trustOf(self, id, rules));
+    const place = try st.modules.placeOfClassic(st.allocator, if (is_opaque) "about:blank" else url, is_file, trustOf(self, id, rules));
     const origin: js_mod.ScriptOrigin = .{ .host = place, .has_muted_errors = is_opaque };
     const outer = st.bridge.current_script;
     st.bridge.current_script = if (st.dom.get(st.dom.getRootNode(id, .{})).?.shadow_host == none) id else none;
     defer st.bridge.current_script = outer;
     if (!st.js.inner.isRunning()) {
         _ = runScript(self, source, origin) catch |err| {
-            try report(self, "script", err);
+            try report(self, "script", asThrown(self, err, place));
             st.js.drainMicrotasks() catch |failure| try self.noteScriptFailure("microtask", failure);
         };
         return;
@@ -326,10 +329,19 @@ fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const
     vm.call_depth += 1;
     defer vm.call_depth -= 1;
     _ = st.js.evalFrom(source, origin) catch |err| switch (err) {
-        error.JsException, error.InvalidSyntax, error.CompileError => try self.noteScriptFailure("script", err),
+        error.JsException, error.InvalidSyntax, error.CompileError => try self.noteScriptFailure("script", asThrown(self, err, place)),
         // The budget and the memory are those of the script that waits.
         else => return err,
     };
+}
+
+/// Makes an error in the syntax of the script at `place` one that it throws.
+fn asThrown(self: *BrowserEngine, err: anyerror, place: usize) anyerror {
+    if (err != error.InvalidSyntax and err != error.CompileError) return err;
+    const vm = &self.state.js.inner;
+    const failure = vm.throwJsError("SyntaxError", "Invalid or unexpected code");
+    vm.leaving = .{ .val = vm.thrown orelse .undefined, .is_muted = false, .thrower = .{ .realm = self.state.bridge.realm.id, .host = place } };
+    return failure;
 }
 
 /// `noteScriptFailure` while the script still counts as running, so that microtasks wait.
@@ -356,7 +368,7 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
             const vm = &st.js.inner;
             const failure = vm.throwJsError("SyntaxError", "Invalid or unexpected code");
             // Not of the script that waits for this one.
-            vm.leaving = .{ .val = vm.thrown orelse .undefined, .is_muted = false };
+            vm.leaving = .{ .val = vm.thrown orelse .undefined, .is_muted = false, .thrower = .{ .realm = st.bridge.realm.id } };
             return st.bridge.reportException(failure);
         },
         else => {},
@@ -364,7 +376,7 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
     const message = try std.fmt.allocPrint(st.allocator, "{s} error: {s}", .{ source, @errorName(err) });
     defer st.allocator.free(message);
     try st.console.push(.err, message);
-    try page_events_mod.exceptionThrown(self, &st.bridge, .{ .stopped = err });
+    try page_events_mod.exceptionThrown(self, &st.bridge, .{ .stopped = err }, null);
 }
 
 /// Runs a script, then any navigation it asked for. The result is `undefined` when that

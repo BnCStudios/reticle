@@ -12,45 +12,80 @@ fn run(vm: *Vm, source: []const u8) vm_mod.Error!void {
     try vm.drainMicrotasks();
 }
 
+const endless = [_][]const u8{
+    "for (;;);",
+    "while (true) try { while (true); } catch (e) {} finally { continue; }",
+    "function f(n) { try { if (n) f(n - 1); } finally { if (n) f(n - 1); } } for (;;) f(9);",
+    "({ get x() { for (;;); } }).x",
+    "for (;;) ({ get x() { return 1; } }).x",
+    "new Proxy({}, { get() { for (;;); } }).x",
+    "const p = new Proxy({}, { has() { return true; } }); for (;;) 'x' in p;",
+    "'' + { toString() { for (;;); } }",
+    "+{ valueOf() { for (;;); } }",
+    "some.sort(() => { for (;;); })",
+    "for (;;) some.sort(() => 1);",
+    "some.map(() => { for (;;); })",
+    "[...{ [Symbol.iterator]() { return { next: () => ({ value: 1, done: false }) }; } }]",
+    "Array.from({ length: 2 ** 50 }, () => 1)",
+    "Array.prototype.indexOf.call({ length: 2 ** 50 }, 1)",
+    "(function* () { for (;;) yield 1; })().forEach(() => {})",
+    "/(a+)+$/.test('a'.repeat(60) + '!')",
+    "'a'.replace(/a/, () => { for (;;); })",
+    "for (;;) 'aaa'.replace(/a/g, 'b');",
+    "JSON.stringify({ toJSON() { for (;;); } })",
+    "JSON.parse('[1]', () => { for (;;); })",
+    "structuredClone({ get x() { for (;;); } })",
+    "class A { static { for (;;); } }",
+    "for (;;) new Function('a', 'return a');",
+    "eval('for (;;);')",
+    "(function again() { Promise.resolve().then(again); })()",
+    "Promise.resolve().then(() => { for (;;); })",
+    "Promise.resolve({ get then() { for (;;); } })",
+    "Promise.resolve({ then(done) { done(this); } })",
+    "(async () => { for (;;) await 1; })()",
+    "(async () => { async function* g() { for (;;) yield 1; } for await (const x of g()); })()",
+    "(async () => { for await (const x of { [Symbol.asyncIterator]() { return { next: async () => ({ done: false }) }; } }); })()",
+};
+
+test "the embedder can end a script before its instructions are used up" {
+    const Waiting = struct {
+        left: usize = std.math.maxInt(usize),
+
+        fn isDue(ctx: *anyopaque) bool {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.left -|= 1;
+            return self.left == 0;
+        }
+    };
+    var waiting: Waiting = .{};
+    var vm = try Vm.init(testing.allocator, .{ .max_instructions = 1 << 26, .min_instructions = 1000, .stop = .{ .ctx = &waiting, .is_due = Waiting.isDue } });
+    defer vm.deinit();
+    vm.realm.code_policy = .always;
+    _ = try vm.eval("var some = [3, 1, 2];");
+    for (endless ++ [_][]const u8{ "/(a*)*b/.test('a'.repeat(1000))", "[3, 1, 2].sort(() => { for (;;); })" }) |source| {
+        errdefer std.debug.print("{s}\n", .{source});
+        waiting.left = 5;
+        vm.resetInstructionCount();
+        try testing.expectError(error.InstructionLimitExceeded, run(&vm, source));
+        // It is asked every few milliseconds. When it is time, a short task still comes to its end.
+        try testing.expectEqual(0, waiting.left);
+        vm.resetInstructionCount();
+        try testing.expectEqual(3, (try vm.eval("1 + 2")).number);
+        try testing.expectError(error.InstructionLimitExceeded, run(&vm, "for (;;);"));
+        waiting.left = std.math.maxInt(usize);
+        vm.resetInstructionCount();
+        try testing.expectEqual(3, (try vm.eval("1 + 2")).number);
+    }
+    // The tasks did not use up what they had, so the next one gets as much as the first.
+    try testing.expectEqual(0, vm.task_start);
+}
+
 test "every script without end ends, and the next task runs" {
     var vm = try Vm.init(testing.allocator, .{});
     defer vm.deinit();
     vm.realm.code_policy = .always;
     _ = try vm.eval("var some = [3, 1, 2];");
-    for ([_][]const u8{
-        "for (;;);",
-        "while (true) try { while (true); } catch (e) {} finally { continue; }",
-        "function f(n) { try { if (n) f(n - 1); } finally { if (n) f(n - 1); } } for (;;) f(9);",
-        "({ get x() { for (;;); } }).x",
-        "for (;;) ({ get x() { return 1; } }).x",
-        "new Proxy({}, { get() { for (;;); } }).x",
-        "const p = new Proxy({}, { has() { return true; } }); for (;;) 'x' in p;",
-        "'' + { toString() { for (;;); } }",
-        "+{ valueOf() { for (;;); } }",
-        "some.sort(() => { for (;;); })",
-        "for (;;) some.sort(() => 1);",
-        "some.map(() => { for (;;); })",
-        "[...{ [Symbol.iterator]() { return { next: () => ({ value: 1, done: false }) }; } }]",
-        "Array.from({ length: 2 ** 50 }, () => 1)",
-        "Array.prototype.indexOf.call({ length: 2 ** 50 }, 1)",
-        "(function* () { for (;;) yield 1; })().forEach(() => {})",
-        "/(a+)+$/.test('a'.repeat(60) + '!')",
-        "'a'.replace(/a/, () => { for (;;); })",
-        "for (;;) 'aaa'.replace(/a/g, 'b');",
-        "JSON.stringify({ toJSON() { for (;;); } })",
-        "JSON.parse('[1]', () => { for (;;); })",
-        "structuredClone({ get x() { for (;;); } })",
-        "class A { static { for (;;); } }",
-        "for (;;) new Function('a', 'return a');",
-        "eval('for (;;);')",
-        "(function again() { Promise.resolve().then(again); })()",
-        "Promise.resolve().then(() => { for (;;); })",
-        "Promise.resolve({ get then() { for (;;); } })",
-        "Promise.resolve({ then(done) { done(this); } })",
-        "(async () => { for (;;) await 1; })()",
-        "(async () => { async function* g() { for (;;) yield 1; } for await (const x of g()); })()",
-        "(async () => { for await (const x of { [Symbol.asyncIterator]() { return { next: async () => ({ done: false }) }; } }); })()",
-    }) |source| {
+    for (endless) |source| {
         errdefer std.debug.print("{s}\n", .{source});
         vm.resetInstructionCount();
         try testing.expectError(error.InstructionLimitExceeded, run(&vm, source));

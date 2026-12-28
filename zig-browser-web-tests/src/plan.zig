@@ -157,7 +157,7 @@ pub fn classify(arena: std.mem.Allocator, files: Files, path: []const u8, text: 
             .url = if (page.variants.len == 0) url else try std.mem.concat(arena, u8, &.{ url, page.variants[i] }),
             .kind = .testharness,
             .long = page.long,
-            .allows_uncaught = std.mem.indexOf(u8, text, "allow_uncaught_exception") != null,
+            .allows_uncaught = try allowsUncaught(arena, files, url, text, page.scripts),
             .unsupported = try obstacle(arena, files, url, text, page.scripts),
         };
         return .{ .tests = tests };
@@ -202,7 +202,7 @@ fn scriptTests(arena: std.mem.Allocator, files: Files, path: []const u8, text: [
     var out: std.ArrayList(Test) = .empty;
     const url = try std.mem.concat(arena, u8, &.{ "/", path });
     const blocked = try obstacle(arena, files, url, text, scripts.items);
-    const base: Test = .{ .url = "", .kind = .testharness, .long = long, .allows_uncaught = std.mem.indexOf(u8, text, "allow_uncaught_exception") != null, .unsupported = blocked };
+    const base: Test = .{ .url = "", .kind = .testharness, .long = long, .allows_uncaught = try allowsUncaught(arena, files, url, text, scripts.items), .unsupported = blocked };
     if (name.has("any")) {
         // Upstream drops `.any` wherever it is and adds it again at the end.
         const plain = try std.mem.replaceOwned(u8, arena, url, ".any.", ".");
@@ -328,11 +328,27 @@ fn obstacle(arena: std.mem.Allocator, files: Files, url: []const u8, text: []con
     for (scripts) |src| {
         const target = try urls.resolve(arena, url, src);
         if (std.mem.startsWith(u8, target, "/resources/testdriver")) return Reason.testdriver;
-        if (target[0] != '/' or isAny(target, &.{ "/resources/testharness.js", "/resources/testharnessreport.js" })) continue;
-        const script = try files.read(arena, urls.split(target).path[1..]) orelse continue;
+        const script = try readScript(arena, files, target) orelse continue;
         found = found orelse needs(script);
     }
     return found;
+}
+
+/// Whether the page or a script that it names says that errors nobody catches are part of the test.
+fn allowsUncaught(arena: std.mem.Allocator, files: Files, url: []const u8, text: []const u8, scripts: []const []const u8) !bool {
+    const setting = "allow_uncaught_exception";
+    if (std.mem.indexOf(u8, text, setting) != null) return true;
+    for (scripts) |src| {
+        const script = try readScript(arena, files, try urls.resolve(arena, url, src)) orelse continue;
+        if (std.mem.indexOf(u8, script, setting) != null) return true;
+    }
+    return false;
+}
+
+/// Null for the harness itself and for what is not in the checkout.
+fn readScript(arena: std.mem.Allocator, files: Files, target: []const u8) !?[]const u8 {
+    if (target[0] != '/' or isAny(target, &.{ "/resources/testharness.js", "/resources/testharnessreport.js" })) return null;
+    return files.read(arena, urls.split(target).path[1..]);
 }
 
 fn needs(text: []const u8) ?[]const u8 {

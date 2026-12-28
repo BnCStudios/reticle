@@ -29,13 +29,14 @@ pub fn consoleCalled(engine: *BrowserEngine, bridge: *Bridge, kind: Kind, args: 
     try push(engine, "Runtime.consoleAPICalled", &w);
 }
 
-pub fn exceptionThrown(engine: *BrowserEngine, bridge: *Bridge, failure: exceptions.Failure) !void {
+/// Without a `file` the script is one in the document, or it is not known.
+pub fn exceptionThrown(engine: *BrowserEngine, bridge: *Bridge, failure: exceptions.Failure, file: ?[]const u8) !void {
     const st = engine.state;
     if (!st.devtools.runtime_enabled) return;
     var w = Writer.init(st.allocator);
     defer w.deinit();
     try w.buf.print(w.allocator, "{{\"timestamp\":{d},\"exceptionDetails\":", .{engine.epochMs()});
-    exceptions.writeDetails(engine, &w, failure, bridge) catch |err| return if (err == error.TooManyRemoteObjects) {} else err;
+    exceptions.writeDetails(engine, &w, failure, .{ .bridge = bridge, .file = file orelse st.current_url }) catch |err| return if (err == error.TooManyRemoteObjects) {} else err;
     try w.byte('}');
     try push(engine, "Runtime.exceptionThrown", &w);
 }

@@ -255,3 +255,31 @@ test "the host of each realm hears of the promises of that realm" {
     try testing.expectEqualSlices(f64, &.{4}, heard[0].handled.items);
     try testing.expectEqualSlices(f64, &.{3}, heard[1].handled.items);
 }
+
+test "which script threw something is known by its realm, as long as that is there" {
+    var vm = try start(false);
+    defer vm.deinit();
+    const other = try addOther(&vm);
+    {
+        const before = vm.enter(other);
+        defer _ = vm.enter(before);
+        _ = try vm.evalFrom("var fail = () => { throw 1 }, call = f => f()", .{ .host = 7 });
+    }
+    _ = try vm.evalFrom("var fail = () => { throw 1 }", .{ .host = 3 });
+    for ([_]struct { []const u8, js.Thrower }{
+        .{ "other.fail()", .{ .realm = other.id, .host = 7 } },
+        .{ "other.call(fail)", .{ .realm = 0, .host = 3 } },
+        .{ "throw 1", .{ .realm = 0, .host = 5 } },
+    }) |case| {
+        try testing.expectError(error.JsException, vm.evalFrom(case[0], .{ .host = 5 }));
+        try testing.expectEqual(case[1], vm.throwerOf(vm.thrown.?));
+    }
+    try testing.expectError(error.JsException, vm.eval("{ const { fail } = other; other = null; fail() }"));
+    const id = other.id;
+    other.is_held = false;
+    vm.collect();
+    try testing.expectEqual(null, vm.realms.items[id]);
+    // Its number is that of another realm now.
+    try testing.expectEqual(id, (try vm.newRealm()).id);
+    try testing.expectEqual(js.Thrower{ .realm = 0 }, vm.throwerOf(.{ .number = 1 }));
+}

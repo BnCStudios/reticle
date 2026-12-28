@@ -131,6 +131,6 @@ fn log(self: *Bridge, promise: *const JsPromise) !void {
     const message = try std.fmt.allocPrint(self.allocator, "script error: Uncaught (in promise) {s}", .{reason});
     defer self.allocator.free(message);
     try self.console.push(.err, message);
-    if (self.host.exception_thrown) |tell| try tell(self.host.ctx, self, .{ .rejected = promise.result });
+    if (self.host.exception_thrown) |tell| try tell(self.host.ctx, self, .{ .rejected = promise.result }, null);
     try self.js.inner.chargeElements(reason.len);
 }

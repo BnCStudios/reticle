@@ -52,13 +52,13 @@ pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
     }, from, request.url);
     if (!request.is_blocking) return .later;
     while (true) {
-        const done = page.traffic.next(job, page.deadline) catch |err| held: {
+        const done = page.traffic.next(job, page.nextLook()) catch |err| {
             if (err != error.Held) return err;
             if (try page.waitForClient()) continue;
-            break :held null;
+            return giveUp(page, job);
         } orelse {
-            page.traffic.cancel(Only{ .job = job });
-            return .failed;
+            if (!page.isLate() and !page.isAskedToStop()) continue;
+            return giveUp(page, job);
         };
         switch (try goOn(page, done, request.redirects)) {
             .again => |next| job = next,
@@ -69,6 +69,11 @@ pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
             },
         }
     }
+}
+
+fn giveUp(page: *Page, job: *const Job) loads.Reply {
+    page.traffic.cancel(Only{ .job = job });
+    return .failed;
 }
 
 const Only = struct {

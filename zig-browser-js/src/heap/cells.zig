@@ -8,7 +8,7 @@ const Alignment = std.mem.Alignment;
 const Allocator = std.mem.Allocator;
 
 /// Blocks start at multiples of this, which is also the size of most.
-const page_len = 32 * 1024;
+pub const page_len = 32 * 1024;
 const min_cell = 16;
 const max_words = page_len / min_cell / 64;
 /// Multiples of 16 that fill a block well.
@@ -24,8 +24,9 @@ const class_of_units = blk: {
     }
     break :blk table;
 };
-/// Blocks without a live cell that a sweep always keeps for reuse.
-const min_spare = 128;
+/// Blocks without a live cell that a sweep always keeps for reuse: what a script fills with garbage
+/// before the first collection. General allocators do not always give back again what goes to and fro.
+const min_spare = 288;
 
 const Block = struct {
     /// Address of the first cell.
@@ -110,6 +111,12 @@ pub const Cells = struct {
     spare_count: usize = 0,
     /// Memory taken from `child` for blocks in use.
     held_bytes: usize = 0,
+    /// Memory taken from `child` through `temporary`.
+    temporary_bytes: usize = 0,
+    /// How much both may be together.
+    max_bytes: usize = std.math.maxInt(usize),
+    /// Whether something had no room because of that.
+    has_refused: bool = false,
     /// Length of all cells in use, garbage included.
     used_bytes: usize = 0,
     /// How many cells were ever handed out.
@@ -118,6 +125,7 @@ pub const Cells = struct {
     serials: u64 = 0,
 
     pub fn deinit(self: *Cells) void {
+        std.debug.assert(self.temporary_bytes == 0);
         for (self.blocks.items) |block| self.giveBack(block);
         while (self.spare) |block| {
             self.spare = block.next;
@@ -130,6 +138,48 @@ pub const Cells = struct {
 
     pub fn allocator(self: *Cells) Allocator {
         return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    /// Memory outside the cells, which counts with them until it is freed.
+    pub fn temporary(self: *Cells) Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = allocTemporary, .resize = resizeTemporary, .remap = remapTemporary, .free = freeTemporary } };
+    }
+
+    /// Whether `len` more bytes keep to `max_bytes`.
+    fn hasRoom(self: *Cells, len: usize) bool {
+        if (self.held_bytes +| self.temporary_bytes +| len <= self.max_bytes) return true;
+        self.has_refused = true;
+        return false;
+    }
+
+    fn allocTemporary(ctx: *anyopaque, len: usize, alignment: Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *Cells = @ptrCast(@alignCast(ctx));
+        if (!self.hasRoom(len)) return null;
+        const memory = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        self.temporary_bytes += len;
+        return memory;
+    }
+
+    fn resizeTemporary(ctx: *anyopaque, memory: []u8, alignment: Alignment, len: usize, ret_addr: usize) bool {
+        const self: *Cells = @ptrCast(@alignCast(ctx));
+        if (len > memory.len and !self.hasRoom(len - memory.len)) return false;
+        if (!self.child.rawResize(memory, alignment, len, ret_addr)) return false;
+        self.temporary_bytes = self.temporary_bytes - memory.len + len;
+        return true;
+    }
+
+    fn remapTemporary(ctx: *anyopaque, memory: []u8, alignment: Alignment, len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *Cells = @ptrCast(@alignCast(ctx));
+        if (len > memory.len and !self.hasRoom(len - memory.len)) return null;
+        const moved = self.child.rawRemap(memory, alignment, len, ret_addr) orelse return null;
+        self.temporary_bytes = self.temporary_bytes - memory.len + len;
+        return moved;
+    }
+
+    fn freeTemporary(ctx: *anyopaque, memory: []u8, alignment: Alignment, ret_addr: usize) void {
+        const self: *Cells = @ptrCast(@alignCast(ctx));
+        self.temporary_bytes -= memory.len;
+        self.child.rawFree(memory, alignment, ret_addr);
     }
 
     fn alloc(ctx: *anyopaque, len: usize, alignment: Alignment, _: usize) ?[*]u8 {
@@ -167,6 +217,7 @@ pub const Cells = struct {
             }
             self.open[class] = block.next;
         }
+        if (!self.hasRoom(page_len)) return null;
         self.blocks.ensureUnusedCapacity(self.child, 1) catch return null;
         const block = self.spareBlock() orelse self.newBlock(page_len) orelse return null;
         const cell = sizes[class];
@@ -189,6 +240,7 @@ pub const Cells = struct {
         if (alignment.toByteUnits() > 64) return null;
         const total = std.math.add(usize, len, large_header_len + 4095) catch return null;
         const block_len = std.mem.alignBackward(usize, total, 4096);
+        if (!self.hasRoom(block_len)) return null;
         self.blocks.ensureUnusedCapacity(self.child, 1) catch return null;
         const block = self.newBlock(block_len) orelse return null;
         block.* = .{

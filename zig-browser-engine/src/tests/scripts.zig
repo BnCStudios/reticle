@@ -180,10 +180,46 @@ test "a script comes back to where the parser puts it, or stays away" {
         \\second.remove(); document.createElement('p').append(third);
         \\</script><script>note(document.currentScript.nextSibling.nodeName)</script><b></b><script>note(document.currentScript.previousSibling.nodeName)</script></div>
     , "B,B");
+    // What came next has gone too, but not all that came after it.
+    try expectPage(
+        \\<div id=a><script>
+        \\const a = document.getElementById('a'), [, second] = a.querySelectorAll('script');
+        \\second.remove(); a.querySelector('b').remove(); a.insertBefore(document.createElement('u'), a.querySelector('i')); a.append(document.createElement('s'));
+        \\</script><script>note(document.currentScript.nextSibling.nodeName + document.currentScript.previousSibling.nodeName)</script><b></b><i></i></div>
+    , "IU");
     // A tree that has no place for it any more.
     try expectPage(
         \\<div id=a><script>const a = document.getElementById('a'), p = a.querySelector('p'); a.remove(); p.remove(); p.append(a);</script><p><script>note('ran')</script></p></div><script>note('end')</script>
     , "end");
+}
+
+test "the console tells of scripts that are too many to run" {
+    var host: Host = .{ .has_stress = false };
+    defer host.deinit();
+    for ([_]struct { usize, usize }{ .{ 127, 0 }, .{ 128, 1 }, .{ 200, 1 } }) |case| {
+        const html = try testing.allocator.alloc(u8, "<script>note(1)</script>".len * case[0]);
+        defer testing.allocator.free(html);
+        for (0..case[0]) |i| @memcpy(html[i * "<script>note(1)</script>".len ..][0.."<script>note(1)</script>".len], "<script>note(1)</script>");
+        var engine = try host.open(html);
+        defer engine.deinit();
+        // The first script is that of `start`.
+        try testing.expectEqual(@min(case[0], 127), (try engine.evalJs("log.length")).number);
+        const ring = engine.consoleRing();
+        var told: usize = 0;
+        for (0..ring.len()) |i| told += @intFromBool(std.mem.indexOf(u8, ring.get(i).?.message, "too many scripts") != null);
+        try testing.expectEqual(case[1], told);
+    }
+}
+
+test "every import() of a file hears when the engine cannot run it" {
+    const deep = @as([1000]u8, @splat('(')) ++ "1" ++ @as([1000]u8, @splat(')'));
+    var host: Host = .{ .files = &.{.{ "late.js", deep }} };
+    defer host.deinit();
+    var engine = try host.open("<script>for (let i = 0; i < 3; i++) import('./late.js').then(() => note('ran'), (e) => note(i + e.name + e.message));</script>");
+    defer engine.deinit();
+    try engine.finishLoad(host.waiting.items[0].id, .{ .body = deep, .headers = &.{.{ .name = "content-type", .value = "text/javascript" }} });
+    _ = try engine.tickTimers(0);
+    try expectLog(&engine, "0ErrorMaxDepthExceeded,1ErrorMaxDepthExceeded,2ErrorMaxDepthExceeded");
 }
 
 test "files that script asks for run as they come, unless they are not async" {
@@ -347,13 +383,19 @@ test "integrity decides whether a file runs" {
     }
 }
 
+/// What both kinds of listener hear of the error in `file`.
+fn shownIn(comptime file: []const u8) []const u8 {
+    const text = "ReferenceError: alice_9120 is not defined";
+    return "Uncaught " ++ text ++ "|" ++ file ++ "|0|0|" ++ text ++ ",Uncaught " ++ text ++ "/" ++ file ++ "/0/0/" ++ text;
+}
+
 test "the page does not learn what goes wrong in a script of another origin" {
     const listen =
         \\<script>onerror = (...all) => { note(all.join('|')); };
         \\addEventListener('error', (e) => { if (e instanceof ErrorEvent) note([e.message, e.filename, e.lineno, e.colno, e.error].join('/')); });</script>
     ;
     const muted = "Script error.||0|0|,Script error.//0/0/";
-    const shown = "Uncaught ReferenceError: alice_9120 is not defined|https://site.example/dir/page|0|0|ReferenceError: alice_9120 is not defined,Uncaught ReferenceError: alice_9120 is not defined/https://site.example/dir/page/0/0/ReferenceError: alice_9120 is not defined";
+    const shown = comptime shownIn("https://site.example/dir/page");
     const files = [_]File{
         .{ "secret.txt", "alice_9120" },
         .{ "shared.js", "alice_9120" },
@@ -375,12 +417,12 @@ test "the page does not learn what goes wrong in a script of another origin" {
         .{ "<script src=" ++ other ++ "listener.js></script>", muted },
         .{ "<script src=" ++ other ++ "handler.js></script>", muted },
         .{ "<script>document.body.append(Object.assign(document.createElement('script'), { src: '" ++ other ++ "secret.txt' }))</script>", muted },
-        .{ "<script src=secret.txt></script>", shown },
-        .{ "<script src=timer.js></script>", shown },
-        .{ "<script crossorigin src=" ++ other ++ "shared.js></script>", shown },
+        .{ "<script src=secret.txt></script>", comptime shownIn("https://site.example/dir/secret.txt") },
+        .{ "<script src=timer.js></script>", comptime shownIn("https://site.example/dir/timer.js") },
+        .{ "<script crossorigin src=" ++ other ++ "shared.js></script>", comptime shownIn(other ++ "shared.js") },
         .{ "<script src=" ++ other ++ "shared.js></script>", muted },
         .{ "<script src=" ++ other ++ "library.js></script><script>call(() => alice_9120)</script>", shown },
-        .{ "<script src='data:text/javascript,alice_9120'></script>", shown },
+        .{ "<script src='data:text/javascript,alice_9120'></script>", comptime shownIn("data:text/javascript,alice_9120") },
     }) |case| {
         errdefer std.debug.print("{s}\n", .{case[0]});
         var host: Host = .{ .files = &files };
@@ -391,6 +433,47 @@ test "the page does not learn what goes wrong in a script of another origin" {
         defer engine.deinit();
         for (0..3) |_| _ = try engine.tickTimers(20);
         _ = try engine.stepAnimationFrame();
+        try expectLog(&engine, case[1]);
+    }
+}
+
+test "an error names the file of the script that threw it" {
+    const files = [_]File{
+        .{ "a.js", "nope" },
+        .{ "bad.js", "let let" },
+        .{ "lib.js", "var fail = () => nope, call = (f) => f(), later = async () => { await 1; nope; }" },
+        .{ "m.js", "nope" },
+        .{ "badm.js", "let let" },
+        .{ "uses.js", "import './badm.js'" },
+    };
+    const base = "<script>document.head.append(Object.assign(document.createElement('base'), { href: '/lib/a.js' }))</script>";
+    for ([_][2][]const u8{
+        .{ "<script>nope</script>", "page" },
+        .{ "<script src=a.js></script>", "dir/a.js" },
+        .{ "<script src=a.js?x#y></script>", "dir/a.js?x#y" },
+        .{ "<script src=bad.js></script>", "dir/bad.js" },
+        .{ "<script>document.head.append(Object.assign(document.createElement('script'), { src: 'bad.js' }))</script>", "dir/bad.js" },
+        .{ "<script>let let</script>", "page" },
+        .{ "<script type=module src=m.js></script>", "dir/m.js" },
+        .{ "<script type=module src=badm.js></script>", "dir/badm.js" },
+        .{ "<script type=module src=uses.js></script>", "dir/badm.js" },
+        .{ "<script type=module>nope</script>", "page" },
+        .{ "<script src=lib.js></script><script>setTimeout(fail)</script>", "dir/lib.js" },
+        .{ "<script src=lib.js></script><script>call(() => nope)</script>", "page" },
+        .{ "<script src=lib.js></script><body onclick='nope'><script>document.body.click()</script>", "page" },
+        // The address that relative ones start from is not that of a script in the markup.
+        .{ base ++ "<script>nope</script><script src=a.js></script>", "page,lib/a.js" },
+        .{ base ++ "<script type=module>nope</script>", "page" },
+        .{ "<script src='data:text/javascript,nope'></script>", "data:text/javascript,nope" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var host: Host = .{ .files = &files };
+        defer host.deinit();
+        const html = try std.mem.concat(testing.allocator, u8, &.{ "<script>onerror = (_, file) => { note(file === location.href ? 'page' : file.replace('https://site.example/', '')); return true; };</script>", case[0] });
+        defer testing.allocator.free(html);
+        var engine = try host.open(html);
+        defer engine.deinit();
+        for (0..2) |_| _ = try engine.tickTimers(20);
         try expectLog(&engine, case[1]);
     }
 }

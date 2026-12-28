@@ -347,7 +347,7 @@ fn freeNodes(shared: *Shared) void {
     const dom = page.dom;
     const inner = &page.js.inner;
     if (!dom.isWorthFreeing() and !inner.heap.limits.stress) return;
-    if (!inner.heap.limits.stress) inner.noteElements(dom.nodes.count);
+    if (!inner.heap.limits.stress) inner.noteElements(dom.nodes.walkLength());
     var trees = shared.trees.iterator();
     while (trees.next()) |tree| if (tree.value_ptr.is_reached) dom.keepTree(tree.key_ptr.*);
     for (shared.bridges.items) |bridge| if (bridge.host.keep_nodes) |keep| keep(bridge.host.ctx);

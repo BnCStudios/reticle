@@ -74,6 +74,9 @@ pub const HeapError = error{
 /// whole suite that way, change it for that run.
 const stress_everywhere = false;
 
+/// Memory is taken in blocks, so what `Heap.checkRoom` allows can be a few of them more.
+const slack = 4 * cells_mod.page_len;
+
 /// How much may be made before the first collection.
 const first_bytes = 8 * 1024 * 1024;
 const first_objects = 100_000;
@@ -109,7 +112,7 @@ pub const Heap = struct {
 
     pub fn init(backing: std.mem.Allocator, limits: HeapLimits) std.mem.Allocator.Error!Heap {
         const cells = try backing.create(Cells);
-        cells.* = .{ .child = backing };
+        cells.* = .{ .child = backing, .max_bytes = limits.max_heap_bytes +| slack };
         return .{ .cells = cells, .limits = limits, .due_at = dueAfter(limits, .{ .memory = 0, .objects = 0, .text = 0, .buffers = 0 }) };
     }
 
@@ -121,8 +124,21 @@ pub const Heap = struct {
     }
 
     /// Memory that is there until nothing leads to it any more. Freeing it does nothing.
+    /// Without room for it there is `error.OutOfMemory`; see `reasonFor`.
     pub fn alloc(self: *Heap) std.mem.Allocator {
+        self.keepLimit();
         return self.cells.allocator();
+    }
+
+    fn keepLimit(self: *Heap) void {
+        self.cells.max_bytes = self.limits.max_heap_bytes +| slack;
+    }
+
+    /// `err`, or what is behind it: `error.OutOfMemory` can mean that the limit is reached.
+    pub fn reasonFor(self: *Heap, err: anytype) @TypeOf(err) {
+        if (err != error.OutOfMemory or !self.cells.has_refused) return err;
+        self.cells.has_refused = false;
+        return self.full(error.HeapLimitExceeded);
     }
 
     /// Whether enough was made since the last collection for another.
@@ -213,7 +229,7 @@ pub const Heap = struct {
 
     /// `checkGrowth` for `bytes` that are about to be taken at once.
     pub fn checkRoom(self: *Heap, bytes: usize) HeapError!void {
-        if (self.cells.held_bytes +| bytes > self.limits.max_heap_bytes) return self.full(error.HeapLimitExceeded);
+        if (self.cells.held_bytes +| self.cells.temporary_bytes +| bytes > self.limits.max_heap_bytes) return self.full(error.HeapLimitExceeded);
     }
 
     /// A string of the characters in `bytes`, which are UTF-8 or WTF-8. What is not

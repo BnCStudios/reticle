@@ -67,10 +67,8 @@ fn meaningOf(worker: *const Worker, page: *ServedPage, order: Order) union(enum)
     /// Something about requests, for this page.
     word: *ServedPage,
 } {
+    if (order.endingOf(&page.name) != null) return .leaves;
     switch (order) {
-        .stop => return .leaves,
-        .close => |name| return if (std.mem.eql(u8, &name, &page.name)) .leaves else .later,
-        .go => |go| return if (std.mem.eql(u8, &go.page, &page.name)) .leaves else .later,
         .detach => |it| if (std.mem.eql(u8, &it.page, &page.name)) {
             const attached = page.find(it.client, it.session) orelse return .later;
             if (attached.hears.fetch) return .{ .goes = attached };
@@ -78,11 +76,8 @@ fn meaningOf(worker: *const Worker, page: *ServedPage, order: Order) union(enum)
         .message => |message| {
             const method = message.passed.message.method;
             if (std.mem.startsWith(u8, method, "Fetch.")) return if (worker.find(message.page)) |of| .{ .word = of } else .later;
-            if (std.mem.eql(u8, &message.page, &page.name)) for ([_][]const u8{ "Page.navigate", "Page.reload", "Page.navigateToHistoryEntry", "Page.stopLoading", "Page.close" }) |leaving| {
-                if (std.mem.eql(u8, method, leaving)) return .leaves;
-            };
         },
-        .open, .attach, .of_context, .resize => {},
+        .open, .close, .go, .attach, .of_context, .resize, .stop => {},
     }
     return .later;
 }

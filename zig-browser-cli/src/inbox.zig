@@ -31,6 +31,14 @@ pub fn Inbox(comptime Item: type) type {
             self.change.signal(io);
         }
 
+        /// Whether something waits in it that `search` sees.
+        pub fn holds(self: *Self, io: Io, search: anytype) bool {
+            self.lock.lockUncancelable(io);
+            defer self.lock.unlock(io);
+            for (self.items.items) |*item| if (search.sees(item)) return true;
+            return false;
+        }
+
         /// Ends a wait in `take`, or the next one.
         pub fn wake(self: *Self, io: Io) void {
             self.lock.lockUncancelable(io);

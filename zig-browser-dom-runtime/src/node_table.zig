@@ -208,6 +208,11 @@ pub const NodeTable = struct {
         }
     };
 
+    /// How much `iterator` goes through: the nodes, and the pages that have gone.
+    pub fn walkLength(self: *const NodeTable) usize {
+        return self.count + (self.pages.items.len - self.in_use.items.len);
+    }
+
     /// All nodes in the order in which they were made. Removing one on the way is fine.
     pub fn iterator(self: *const NodeTable) Iterator {
         return self.iteratorFrom(0);

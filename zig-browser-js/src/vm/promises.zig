@@ -253,7 +253,7 @@ fn runJobs(self: *Vm) Error!void {
         // Its values stay on the list until it is over.
         const task = list.items[done.*];
         self.safePoint();
-        try run(self, task);
+        run(self, task) catch |err| return self.heap.reasonFor(err);
         done.* += 1;
         if (done.* * 2 >= list.items.len) {
             list.replaceRangeAssumeCapacity(0, done.*, &.{});

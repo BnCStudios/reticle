@@ -69,6 +69,9 @@ test "files are kinds of tests by upstream's rules" {
         .{ "dom/python.html", harness ++ "<script>fetch('resources/echo.py?x')</script>" },
         .{ "dom/by-library.html", harness ++ "<script src='resources/lib.js'></script>" },
         .{ "dom/resources/lib.js", "var u = 'inspect-headers.py';" },
+        .{ "dom/resources/errors.js", "setup({ allow_uncaught_exception: true });" },
+        .{ "dom/errors.html", harness ++ "<script src='resources/errors.js?x'></script>" },
+        .{ "dom/errors.window.js", "// META: script=resources/errors.js\n" },
         .{ "dom/s.https.html", harness },
         .{ "dom/a-manual.html", harness },
         .{ "dom/b-crash.html", "<p>" },
@@ -88,6 +91,8 @@ test "files are kinds of tests by upstream's rules" {
         .{ "dom/s.https.html", plan.Reason.tls },
         .{ "dom/a-manual.html", plan.Reason.person },
     }) |case| try testing.expectEqualStrings(case[1], (try classify(arena, &fixture, case[0]))[0].unsupported.?);
+    try testing.expect(!a[0].allows_uncaught);
+    for ([_][]const u8{ "dom/errors.html", "dom/errors.window.js" }) |path| try testing.expect((try classify(arena, &fixture, path))[0].allows_uncaught);
     try testing.expectEqual(plan.Kind.crashtest, (try classify(arena, &fixture, "dom/b-crash.html"))[0].kind);
     try testing.expectEqual(0, (try classify(arena, &fixture, "dom/commented.html")).len);
     try testing.expect(plan.isSupport("dom/resources/lib.js") and !plan.isSupport("dom/a.any.js"));

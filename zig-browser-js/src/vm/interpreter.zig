@@ -129,7 +129,8 @@ pub fn runCode(
                 self.stack.items.len = base_stack;
                 return ret_val;
             }
-        } else |err| {
+        } else |raw| {
+            const err = self.heap.reasonFor(raw);
             if (self.handlerFor(err, &try_stack)) |handler| {
                 self.stack.items.len = handler.stack_height;
                 env.* = handler.env;

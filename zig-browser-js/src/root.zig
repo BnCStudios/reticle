@@ -207,11 +207,13 @@ pub const Limits = vm.Limits;
 pub const Zone = @import("dates/time_value.zig").Zone;
 pub const date_format = @import("dates/date_format.zig");
 pub const Clock = @import("dates/clock.zig").Clock;
+pub const Stop = vm.Stop;
 pub const Since = @import("dates/clock.zig").Since;
 pub const Entropy = @import("random.zig").Entropy;
 pub const Slot = internal.Slot;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;
+pub const Thrower = @import("vm/muting.zig").Thrower;
 pub const ScriptOrigin = @import("bytecode.zig").Origin;
 pub const CodePolicy = vm.CodePolicy;
 

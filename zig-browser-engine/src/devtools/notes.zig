@@ -229,9 +229,11 @@ pub fn noteCspViolation(
     epoch_s: i64,
     virtual_ms: u64,
     directive: storage_mod.policy.Directive,
-    blocked_uri: []const u8,
+    blocked: []const u8,
 ) !void {
     self.csp_blocks += 1;
+    const blocked_uri = try storage_mod.policy.strippedUrl(self.allocator, blocked);
+    defer self.allocator.free(blocked_uri);
     try self.trace.record(epoch_s, virtual_ms, .security, "csp.violation", blocked_uri);
     if (self.security_enabled) {
         var w = json_rpc.JsonWriter.init(self.allocator);

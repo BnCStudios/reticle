@@ -131,6 +131,8 @@ fn finish(it: Request, held: *Held, first: anyerror!Value) ![]u8 {
             return it.allocator.dupe(u8, "");
         };
     };
+    // In the words of Chrome.
+    if (outcome == .failure and outcome.failure == .stopped and js.inner.was_stopped) return it.refuse("Execution was terminated");
     return report(it, outcome, mode);
 }
 

@@ -440,13 +440,97 @@ test "running out of memory while collecting loses nothing" {
     defer vm.deinit();
     _ = try vm.eval("var o = { list: [1, 2, 3].map(v => ({ v })) }; for (let i = 0; i < 50; i++) ({ i });");
     const objects = vm.heap.object_count;
-    vm.backing = testing.failing_allocator;
+    const memory = vm.heap.cells.child;
+    vm.heap.cells.child = testing.failing_allocator;
     vm.collect();
-    vm.backing = gpa;
+    vm.heap.cells.child = memory;
     try testing.expectEqual(objects, vm.heap.object_count);
     try testing.expectEqual(0, vm.heap.collections);
     try expectText(&vm, "o.list.map(x => x.v).join()", "1,2,3");
     vm.collect();
     try testing.expect(vm.heap.object_count < objects);
     try expectText(&vm, "o.list.map(x => x.v).join()", "1,2,3");
+}
+
+/// Counts what is taken from another allocator.
+const Counted = struct {
+    now: usize = 0,
+    most: usize = 0,
+
+    fn allocator(self: *Counted) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = std.mem.Allocator.noResize, .remap = std.mem.Allocator.noRemap, .free = free } };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *Counted = @ptrCast(@alignCast(ctx));
+        const memory = std.heap.page_allocator.rawAlloc(len, alignment, ret_addr) orelse return null;
+        self.now += len;
+        self.most = @max(self.most, self.now);
+        return memory;
+    }
+
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *Counted = @ptrCast(@alignCast(ctx));
+        self.now -= memory.len;
+        std.heap.page_allocator.rawFree(memory, alignment, ret_addr);
+    }
+};
+
+test "no function takes more memory than the heap may have" {
+    const max = 16 * 1024 * 1024;
+    for ([_][]const u8{
+        "Object.entries(text)",
+        "Object.values(text)",
+        "Object.keys(text)",
+        "Object.assign({}, text)",
+        "Object.getOwnPropertyDescriptors(text)",
+        "Object.getOwnPropertyNames(text)",
+        "new String(text)",
+        "({ ...text })",
+        "(({ ...rest }) => rest)(text)",
+        "for (const k in text);",
+        "[...text]",
+        "Math.max(...text)",
+        "Array.from(text)",
+        "Array.from({ length: 4e6 })",
+        "text.split('')",
+        "text.split('x')",
+        "text.split(/x/)",
+        "text.match(/x/g)",
+        "[...text.matchAll(/x/g)]",
+        "text.replace(/x/g, () => 'y')",
+        "text.replace(/(x)/g, (all, one) => one)",
+        "Object.fromEntries([...Array(1e5).keys()].map((k) => [k, k]))",
+        "Object.groupBy(text, () => 'a')",
+        "text[Symbol.iterator]().toArray()",
+        "Reflect.ownKeys(bytes)",
+        "Object.entries(bytes)",
+        "({ ...bytes })",
+        "[...bytes]",
+        "structuredClone(list)",
+        "list.concat(list, list, list)",
+        "Array(100).fill(list).flat()",
+        "list.toSorted((a, b) => b - a)",
+        "[list].flatMap((l) => [...l, ...l, ...l])",
+        "JSON.parse('[' + '[],'.repeat(6e5) + '0]')",
+        "(function f(...all) { f(...all); })(...list)",
+        "(function f() { [2, 1, ...Array(5e4).fill(0)].sort(f); })()",
+        "for (let i = 0; ; i++) Symbol.for('k' + i)",
+        "const all = []; for (;;) all.push(list.slice())",
+    }) |source| {
+        var counted: Counted = .{};
+        var vm = try Vm.init(counted.allocator(), .{ .max_instructions = 1 << 40, .heap = .{ .max_heap_bytes = max, .max_string_bytes = max, .stress = false } });
+        defer vm.deinit();
+        errdefer std.debug.print("{s}\n", .{source});
+        _ = try vm.eval("var text = 'x'.repeat(4e6), bytes = new Uint8Array(4e6), list = Array(3e5).fill(0)");
+        vm.resetInstructionCount();
+        counted.most = counted.now;
+        try testing.expectError(error.HeapLimitExceeded, vm.eval(source));
+        try testing.expect(counted.most <= max + 1024 * 1024);
+        // There is room again once that is over.
+        vm.resetInstructionCount();
+        try expectText(&vm, "text = bytes = list = null; 1", "1");
+        vm.collect();
+        try expectText(&vm, "Array(3e5).fill(0).slice().length", "300000");
+    }
 }

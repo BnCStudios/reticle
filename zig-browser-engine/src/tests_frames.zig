@@ -29,6 +29,10 @@ const files = [_]File{
     .{ .url = "https://site.example/dir/denied.html", .body = "<script>top.ran = 'denied'</script>", .headers = &.{.{ .name = "X-Frame-Options", .value = "DENY" }} },
     .{ .url = "https://site.example/dir/ancestors.html", .body = "<script>top.ran = 'ancestors'</script>", .headers = &.{.{ .name = "content-security-policy", .value = "default-src *; Frame-Ancestors 'none'" }} },
     .{ .url = "https://site.example/dir/policy.html", .body = "<script>top.ran = 'policy'</script><p>", .headers = &.{.{ .name = "content-security-policy", .value = "script-src 'none'" }} },
+    .{ .url = "https://site.example/dir/t.html", .body = "<body><script src=t.js></script><script>var inline = () => { throw 'inline' }</script>" },
+    .{ .url = "https://site.example/dir/t.js", .body = "var fail = () => { throw 'file' }, make = w => w.eval(\"() => { throw 'made' }\"), leave = () => { const f = frameElement; f.remove(); throw 'left' }", .headers = &script_type },
+    .{ .url = "https://site.example/dir/muted.html", .body = "<script src=https://other.example/x.js></script>" },
+    .{ .url = "https://other.example/x.js", .body = "var secret = () => { throw 'secret' }, refuse = () => { Promise.reject('secret') }, later = async () => { throw 'secret' }", .headers = &script_type },
     .{ .url = "https://other.example/page.html", .body = "<title>secret</title><script>try { top.ran = 'other' } catch (e) {}</script>" },
 };
 
@@ -174,6 +178,48 @@ test "code imports into the window that it is made for, from where the script is
         // The other way round, also when the window of the script is gone.
         .{ "add({ src: 'deep/d.html' }, f => { const g = new f.contentWindow.Function('w', 'return w.eval(`() => import(\"./m.js\")`)')(window); note(typeof g); f.remove(); for (let i = 0; i < 40; i++) add({}).remove(); setTimeout(() => g().then(v => note(v.at, ran), e => note(String(e))), 5) })", "function,/dir/page.html,https://site.example/dir/m.js" },
     });
+}
+
+test "a window hears where a script of another one is from" {
+    const hear = "const hear = w => { w.onerror = (m, file) => (note(m, file), true) }; hear(window); const load = (src, then) => { const s = document.createElement('script'); s.src = src; s.onload = then; document.body.append(s) }; ";
+    inline for (.{
+        // The script is that of the frame, the window that of the page.
+        .{ "add({ src: 't.html' }, f => { const w = f.contentWindow; setTimeout(w.fail); setTimeout(w.inline); document.body.addEventListener('x', w.fail); hear(w) })", "Uncaught file,https://site.example/dir/t.js,Uncaught inline,https://site.example/dir/t.html" },
+        // The other way round. The frame has no scripts of its own.
+        .{ "load('t.js', () => { const w = add({}).contentWindow; hear(w); w.setTimeout(fail); w.setTimeout(() => { throw 'inline' }) })", "Uncaught file,https://site.example/dir/t.js,Uncaught inline,https://site.example/dir/page.html" },
+        // Made for the frame by a script of the page.
+        .{ "load('t.js', () => { const w = add({}).contentWindow; setTimeout(make(w)); setTimeout(w.eval(\"() => { throw 'made' }\")) })", "Uncaught made,https://site.example/dir/t.js,Uncaught made,about:blank" },
+        // The frame is gone, and its number may be that of another window.
+        .{ "add({ src: 't.html' }, f => { const w = f.contentWindow; setTimeout(w.fail, 5); setTimeout(w.inline, 6); f.remove(); for (let i = 0; i < 40; i++) add({}).remove() })", "Uncaught file,https://site.example/dir/t.js,Uncaught inline,https://site.example/dir/t.html" },
+        .{ "add({ src: 't.html' }, f => { setTimeout(f.contentWindow.leave) })", "Uncaught left,https://site.example/dir/t.js" },
+        .{ "add({ src: 't.html' }, f => { const g = f.contentWindow.fail; f.src = 'b.html'; f.onload = () => setTimeout(g) })", "Uncaught file,https://site.example/dir/t.js" },
+        // What the page may not see stays so in every window.
+        .{ "add({ src: 'muted.html' }, f => { const w = f.contentWindow; hear(w); setTimeout(w.secret); w.setTimeout(w.secret); setTimeout(() => w.secret()) })", "Script error.,,Script error.,,Script error.," },
+        .{ "load('https://other.example/x.js', () => { const w = add({}).contentWindow; hear(w); w.setTimeout(secret); w.setTimeout(new w.Function('f', 'return () => f()')(secret)) })", "Script error.,,Script error.," },
+        .{ "add({ src: 'muted.html' }, f => { const w = f.contentWindow; setTimeout(w.secret, 5); f.remove() })", "Script error.," },
+        .{ "add({ src: 'muted.html' }, f => { const w = f.contentWindow; for (const v of [w, window]) v.onunhandledrejection = e => note(e.reason); setTimeout(w.refuse); w.setTimeout(w.refuse); setTimeout(w.later); setTimeout(() => { Promise.reject('mine') }) })", "mine" },
+    }) |case| try expectAll(&.{.{ hear ++ case[0], case[1] }});
+}
+
+test "what the parser makes later comes back into its place in every window" {
+    const order = "note([...box.children].map(e => e.localName).join(' '))";
+    const change = "const at = id => document.getElementById(id); const [two, b, u] = ['two', 'b', 'u'].map(at); ";
+    inline for (.{
+        // Among nodes that were there before the document, and some that script has made since.
+        .{ "two.remove(); b.remove(); box.prepend(mine); box.insertBefore(document.createElement('i'), u)", "p script i script u" },
+        .{ "two.remove(); b.remove(); u.remove(); box.prepend(mine); box.append(document.createElement('i'))", "p script i script" },
+        // The document of a frame has its numbers after those of the one around it.
+        .{ "two.remove(); b.remove(); u.remove(); box.append(document.createElement('iframe'))", "script iframe script" },
+    }) |case| {
+        const inner = "<body><div id=box><script>var note = parent.note, mine = parent.old; " ++ change ++ case[0] ++ "<\\/script><script id=two>" ++ order ++ "<\\/script><b id=b></b><u id=u></u></div>";
+        try expectAll(&.{.{ "var old = document.createElement('p'); add({ srcdoc: `" ++ inner ++ "` })", case[1] }});
+    }
+    var site: Site = .{};
+    defer site.deinit();
+    // Both frames get their documents while the second script waits.
+    var engine = try site.open("<!doctype html><script>var seen = [], note = v => seen.push(v)</script><body><div id=box><iframe srcdoc='&lt;p>&lt;script>parent.note(1)&lt;/script>'></iframe><script>var f = box.firstChild, two = document.getElementById('two'); two.remove(); two.b = document.getElementById('b'); two.b.remove(); document.getElementById('u').remove(); const g = document.createElement('iframe'); g.srcdoc = '<p>'; box.append(g); g.contentDocument.body.append(f.nextSibling)</script><script src=/m.js></script><script id=two>" ++ order ++ "</script><b id=b></b><u id=u></u></div>", .{}, false);
+    defer engine.deinit();
+    try testing.expectEqualStrings("iframe script iframe script,1", (try engine.evalJs("String(seen)")).string.bytes);
 }
 
 test "code that imports can be made for a window without scripts" {

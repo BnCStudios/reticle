@@ -160,6 +160,93 @@ test "a page that computes does not hold up another context" {
     try testing.expectEqualStrings("done", (try client.answer(id)).object.get("result").?.object.get("result").?.object.get("value").?.string);
 }
 
+test "a client gets at a page whose script does not end" {
+    const endless = "for (let i = 0; ; i++) Math.abs(i)";
+    var world: World = undefined;
+    try world.start(&.{
+        .{ "/", .{ .headers = html, .body = "<title>Waits</title><script src=/a.js></script><script src=/b.js></script>" } },
+        .{ "/a.js", .{ .body = "", .delay_ms = 1_000_000 } },
+        .{ "/b.js", .{ .body = "", .delay_ms = 1_000_000 } },
+    }, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const arena = client.arena.allocator();
+    const page = try client.openPage();
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    const gone = try client.send(page.session, "Page.navigate", try std.fmt.allocPrint(arena, "{{\"url\":\"{s}\"}}", .{url}));
+    while (world.site.count() < 2) try std.Io.sleep(io, .fromMilliseconds(5), .awake);
+    // The files take longer than a request may.
+    var before = std.Io.Clock.awake.now(io);
+    _ = try page.call("Page.stopLoading", "{}");
+    try testing.expect((try client.answer(gone)).object.contains("result"));
+    try page.expect("document.title", "Waits");
+    try testing.expect(msSince(before) < 15_000);
+
+    // A small part of what the limits let a script do.
+    before = std.Io.Clock.awake.now(io);
+    try page.expect("for (let i = 0; i < 1e5; i++) Math.abs(i); 'part'", "part");
+    const soon_ms = 10 * msSince(before) + 200;
+
+    const terminated = "Execution was terminated";
+    try testing.expectEqualStrings(terminated, try client.refusal(page.session, "Runtime.evaluate", "{\"timeout\":20,\"expression\":\"" ++ endless ++ "\"}"));
+    try testing.expectEqualStrings(terminated, try client.refusal(page.session, "Runtime.evaluate", "{\"timeout\":20,\"expression\":\"/(a*)*(a*)*b/.test('a'.repeat(5000))\"}"));
+    // The next one has no such end, and the page is as it was.
+    try page.expect("const end = Date.now() + 50; while (Date.now() < end); 'fine'", "fine");
+    // What waits behind the script ends it, also when there are two.
+    for ([_][]const u8{ "Page.stopLoading", "Runtime.terminateExecution" }) |method| {
+        var ids: [2]i64 = undefined;
+        for (&ids) |*id| id.* = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"" ++ endless ++ "\"}");
+        _ = try page.call(method, "{}");
+        for (ids) |id| try testing.expectEqualStrings(terminated, try refusalOf(try client.answer(id)));
+        try page.expect("'here'", "here");
+    }
+
+    // A page that is left gives its scripts a little time.
+    for ([_][2][]const u8{ .{ "Page.navigate", "{\"url\":\"about:blank\"}" }, .{ "Page.reload", "{}" } }) |leaving| {
+        const short = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"{ const end = Date.now() + 100; while (Date.now() < end); 'short' }\"}");
+        const left = try client.send(page.session, leaving[0], leaving[1]);
+        try testing.expectEqualStrings("short", ((try client.answer(short)).object.get("result") orelse return error.Refused).object.get("result").?.object.get("value").?.string);
+        _ = try client.answer(left);
+        // The limits can end one before that, but not all of them.
+        var hanging: i64 = undefined;
+        for (0..4) |_| hanging = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"" ++ endless ++ "\"}");
+        _ = try page.call(leaving[0], leaving[1]);
+        try testing.expectEqualStrings(terminated, try refusalOf(try client.answer(hanging)));
+    }
+
+    // It is for one page, also when another one has the same thread.
+    const beside = try std.fmt.allocPrint(arena, "{{\"url\":\"about:blank\",\"browserContextId\":\"{s}\"}}", .{page.context});
+    const other = (try client.call(null, "Target.createTarget", beside)).object.get("targetId").?.string;
+    const long = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"const until = Date.now() + 100; while (Date.now() < until); 'done'\"}");
+    _ = try client.call(null, "Target.closeTarget", try std.fmt.allocPrint(arena, "{{\"targetId\":\"{s}\"}}", .{other}));
+    try testing.expectEqualStrings("done", ((try client.answer(long)).object.get("result") orelse return error.Refused).object.get("result").?.object.get("value").?.string);
+
+    // A script of the page itself: its timer is due before the page looks for messages again.
+    const timer = "{\"expression\":\"setTimeout(() => { " ++ endless ++ " }); const late = Date.now() + 20; while (Date.now() < late);\"}";
+    _ = try page.call("Runtime.evaluate", timer);
+    before = std.Io.Clock.awake.now(io);
+    _ = try page.call("Page.stopLoading", "{}");
+    const stopped_ms = msSince(before);
+    // The other pages of the context get their thread back when the one that hangs is closed.
+    for (0..4) |_| _ = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"" ++ endless ++ "\"}");
+    before = std.Io.Clock.awake.now(io);
+    _ = try client.call(null, "Target.closeTarget", try std.fmt.allocPrint(arena, "{{\"targetId\":\"{s}\"}}", .{page.target}));
+    _ = try client.call(null, "Storage.getCookies", try std.fmt.allocPrint(arena, "{{\"browserContextId\":\"{s}\"}}", .{page.context}));
+    const closed_ms = msSince(before);
+    errdefer std.debug.print("stopped after {d} ms, closed after {d}, not {d}\n", .{ stopped_ms, closed_ms, soon_ms });
+    try testing.expect(stopped_ms < soon_ms and closed_ms < soon_ms);
+}
+
+fn msSince(before: std.Io.Timestamp) i64 {
+    return before.durationTo(std.Io.Clock.awake.now(io)).toMilliseconds();
+}
+
+fn refusalOf(answer: std.json.Value) ![]const u8 {
+    return (answer.object.get("error") orelse return error.NotRefused).object.get("message").?.string;
+}
+
 test "cookies of a context" {
     var world: World = undefined;
     try world.start(&.{.{ "/", .{ .headers = html ++ "Set-Cookie: theirs=1; HttpOnly\r\n", .body = "x" } }}, .{});

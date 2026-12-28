@@ -347,6 +347,7 @@ pub const SourceExpr = union(enum) {
 
 pub const CspViolation = struct {
     directive: Directive,
+    /// As `strippedUrl` gives it, or `inline` or `eval`.
     blocked_uri: []u8,
 
     pub fn deinit(self: *CspViolation, allocator: std.mem.Allocator) void {
@@ -567,7 +568,7 @@ pub const CspPolicy = struct {
     ) !bool {
         if (self.allows(directive, document_origin, target_url, nonce)) return true;
         if (self.violations.items.len < max_violations) {
-            const uri = try self.allocator.dupe(u8, target_url orelse "inline");
+            const uri = try strippedUrl(self.allocator, target_url orelse "inline");
             errdefer self.allocator.free(uri);
             try self.violations.append(self.allocator, .{
                 .directive = directive,
@@ -744,11 +745,35 @@ pub const CspList = struct {
 
     fn record(self: *CspList, directive: Directive, blocked: []const u8) !void {
         if (self.violations.items.len >= max_violations) return;
-        const uri = try self.allocator.dupe(u8, blocked);
+        const uri = try strippedUrl(self.allocator, blocked);
         errdefer self.allocator.free(uri);
         try self.violations.append(self.allocator, .{ .directive = directive, .blocked_uri = uri });
     }
 };
+
+/// CSP, "strip URL for use in reports": only the scheme of what is not HTTP, such as a `data:` URL, and no
+/// name, password or fragment. What is no URL stays. An address that is too long to be asked for is cut.
+pub fn strippedUrl(allocator: std.mem.Allocator, url: []const u8) ![]u8 {
+    const colon = std.mem.indexOfScalar(u8, url, ':') orelse return allocator.dupe(u8, cut(url, origin_mod.max_url_bytes));
+    const scheme = url[0..@min(colon, origin_mod.max_scheme_bytes)];
+    if (!std.ascii.eqlIgnoreCase(scheme, "http") and !std.ascii.eqlIgnoreCase(scheme, "https")) return allocator.dupe(u8, scheme);
+    var rest = cut(url, origin_mod.max_url_bytes)[colon + 1 ..];
+    rest = rest[0 .. std.mem.indexOfScalar(u8, rest, '#') orelse rest.len];
+    const slashes = "//";
+    if (!std.mem.startsWith(u8, rest, slashes)) return std.mem.concat(allocator, u8, &.{ scheme, ":", rest });
+    rest = rest[slashes.len..];
+    const authority = rest[0 .. std.mem.indexOfAny(u8, rest, "/?\\") orelse rest.len];
+    if (std.mem.lastIndexOfScalar(u8, authority, '@')) |at| rest = rest[at + 1 ..];
+    return std.mem.concat(allocator, u8, &.{ scheme, "://", rest });
+}
+
+/// The start of `text`, without a part of a character at its end.
+fn cut(text: []const u8, max: usize) []const u8 {
+    if (text.len <= max) return text;
+    var end = max;
+    while (end > 0 and text[end] & 0xc0 == 0x80) end -= 1;
+    return text[0..end];
+}
 
 /// A scheme also allows its secure version.
 fn schemeMatches(allowed: []const u8, scheme: []const u8) bool {

@@ -5,6 +5,7 @@ const bridge_mod = @import("../bridge.zig");
 const event_object_mod = @import("event_object.zig");
 const handlers_mod = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
+const strings_mod = @import("strings.zig");
 const style_api_mod = @import("style_api.zig");
 
 const Value = js_mod.Value;
@@ -70,6 +71,8 @@ fn dispatchHeld(self: *Bridge, event: *DomEvent, obj: *JsObject) !void {
 pub const Shown = struct {
     exception: Value,
     text: []const u8,
+    /// Where the script that threw it is from.
+    file: []const u8,
     /// False for what the browser itself complains about.
     is_thrown: bool = true,
 };
@@ -87,13 +90,21 @@ pub fn dispatchError(self: *Bridge, shown: ?Shown) !bool {
         defer self.allocator.free(message);
         break :obj try event_object_mod.newErrorEvent(self, .{
             .message = try vm.heap.newString(message),
-            .filename = try vm.heap.newString(self.current_url.*),
+            .filename = try strings_mod.newCharged(vm, known.file),
             .@"error" = known.exception,
         });
     } else try event_object_mod.newErrorEvent(self, .{ .message = try vm.heap.newString("Script error."), .filename = try vm.heap.newString("") });
     var event: DomEvent = .{ .type_name = "error", .bubbles = false, .is_trusted = true, .script_object = obj };
     try dispatchHeld(self, &event, obj);
     return event.default_prevented;
+}
+
+/// The address of the file of a script, or that of its document for one in the markup. Its own window
+/// knows, also when that is closed.
+pub fn fileOf(self: *const Bridge, thrower: js_mod.Thrower) []const u8 {
+    const its: *const Bridge = @ptrCast(@alignCast(self.js.inner.realmAt(thrower.realm).host.?.ctx));
+    if (thrower.host) |script| if (its.host.script_file) |ask| if (ask(its.host.ctx, script)) |file| return file;
+    return its.current_url.*;
 }
 
 /// Tells the window of a rejected promise. Returns whether the page says that it dealt with it.

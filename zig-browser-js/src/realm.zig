@@ -14,6 +14,7 @@ const eval_mod = @import("vm/eval.zig");
 const globals = @import("vm/globals.zig");
 const lazy = @import("builtins/lazy.zig");
 const modules_mod = @import("modules.zig");
+const muting = @import("vm/muting.zig");
 const regexp_statics = @import("builtins/regexp_statics.zig");
 const trace = @import("heap/trace.zig");
 const value = @import("value.zig");
@@ -332,6 +333,7 @@ pub fn visitRoots(vm: *Vm, tracer: *trace.Tracer) void {
 pub fn sweep(vm: *Vm) void {
     for (vm.realms.items) |*known| if (known.*) |realm| {
         if (realm.is_used) continue;
+        muting.forgetRealm(vm, realm.id);
         vm.backing.destroy(realm);
         known.* = null;
     };

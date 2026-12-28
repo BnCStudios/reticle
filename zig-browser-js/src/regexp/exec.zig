@@ -46,17 +46,30 @@ fn Matcher(comptime Text: type) type {
         max_bytes: usize,
         steps: *usize,
         max_steps: usize,
+        /// Where the steps stop for `pause`, or for good.
+        steps_end: usize,
+        pause: ?regexp.Pause,
         frames: std.ArrayListUnmanaged(Frame) = .empty,
         undos: std.ArrayListUnmanaged(Undo) = .empty,
 
         const Self = @This();
 
         fn count(self: *Self, steps: usize) ExecError!void {
+            if (steps > self.steps_end - self.steps.*) {
+                @branchHint(.unlikely);
+                try self.goOn(steps);
+            }
+            self.steps.* += steps;
+        }
+
+        noinline fn goOn(self: *Self, steps: usize) ExecError!void {
             if (steps > self.max_steps - self.steps.*) {
                 self.steps.* = self.max_steps;
                 return error.RegExpBudgetExceeded;
             }
-            self.steps.* += steps;
+            const pause = self.pause.?;
+            if (pause.is_due(pause.ctx)) return error.RegExpBudgetExceeded;
+            self.steps_end = @min(self.max_steps, self.steps.* +| steps +| pause.steps);
         }
 
         inline fn set(self: *Self, reg: u32, val: usize) ExecError!void {
@@ -455,6 +468,8 @@ fn execIn(
         .max_bytes = @min(limits.max_backtrack_bytes, unset),
         .steps = steps,
         .max_steps = limits.max_steps,
+        .steps_end = if (limits.pause) |pause| @min(limits.max_steps, pause.steps) else limits.max_steps,
+        .pause = limits.pause,
     };
     defer matcher.frames.deinit(allocator);
     defer matcher.undos.deinit(allocator);

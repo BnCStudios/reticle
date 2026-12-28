@@ -78,6 +78,11 @@ fn hostImageFacts(ctx: ?*anyopaque, node: NodeId) images_mod.Facts {
     return images_mod.factsOf(&eng, node);
 }
 
+fn hostScriptFile(ctx: ?*anyopaque, script: usize) ?[]const u8 {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    return st.modules.fileOf(script);
+}
+
 /// What came with the markup is decided for the place of the element, as only the markup before it has
 /// a say there; what script sets, by the policies of this moment.
 fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8, source: bridge_mod.HandlerSource) anyerror!bool {
@@ -177,6 +182,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .layout_page = hostLayoutPage,
         .scroll_box = hostScrollBox,
         .allows_handler = hostAllowsHandler,
+        .script_file = hostScriptFile,
         .image_facts = hostImageFacts,
         .console_called = hostConsoleCalled,
         .exception_thrown = hostExceptionThrown,
@@ -198,9 +204,9 @@ fn hostConsoleCalled(ctx: ?*anyopaque, bridge: *Bridge, kind: console_api_mod.Ki
     try page_events_mod.consoleCalled(&eng, bridge, kind, args);
 }
 
-fn hostExceptionThrown(ctx: ?*anyopaque, bridge: *Bridge, failure: exceptions_mod.Failure) anyerror!void {
+fn hostExceptionThrown(ctx: ?*anyopaque, bridge: *Bridge, failure: exceptions_mod.Failure, file: ?[]const u8) anyerror!void {
     var eng = engineFromCtx(ctx);
-    try page_events_mod.exceptionThrown(&eng, bridge, failure);
+    try page_events_mod.exceptionThrown(&eng, bridge, failure, file);
 }
 
 fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {

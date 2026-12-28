@@ -42,6 +42,8 @@ pub const PageOptions = struct {
     is_random: bool = true,
     /// For a thread that has more to do than this page and calls `step`.
     wake: ?traffic_mod.Wake = null,
+    /// Whether a script of the page has to end now. Asked again and again while one runs.
+    stop: ?engine_mod.Stop = null,
     /// How the page gets the word of a client of DevTools while a script waits for a file that the
     /// client holds. Without it such a file fails.
     client: ?ClientWait = null,
@@ -55,8 +57,10 @@ pub const ClientWait = struct {
     call: *const fn (ctx: *anyopaque) anyerror!bool,
 };
 
+const look_ms = 50;
+
 pub const SettleOptions = struct {
-    /// Real time. A script that runs is not stopped by it, only by `limits`.
+    /// Real time. It ends a script that runs, as `limits` do; the page and its other scripts stay.
     timeout_ms: u64 = 30_000,
     /// A page that still has timers is settled after so long without a request, or before that when none
     /// of them is due by then.
@@ -92,6 +96,12 @@ pub const Page = struct {
     /// Why the last navigation that the page asked for itself did not happen, since `goto` or `settle`.
     navigation_error: ?anyerror = null,
     deadline: Io.Timeout = .none,
+    /// Whether a `goto`, `reload` or `settle` waits for the page.
+    is_awaited: bool = false,
+    /// `PageOptions.stop`
+    asked_stop: ?engine_mod.Stop,
+    /// When a script of the caller has to end.
+    script_end: Io.Timeout = .none,
     client: ?ClientWait,
     /// The document that `step` waits for.
     loading: ?documents.Loading = null,
@@ -124,6 +134,7 @@ pub const Page = struct {
             .traffic = .{ .host = host, .page = self, .wake = options.wake },
             .client = options.client,
             .virtual_ms = if (options.time == .virtual) 0 else null,
+            .asked_stop = options.stop,
         };
         const id = context.next_page;
         context.next_page += 1;
@@ -133,6 +144,7 @@ pub const Page = struct {
             .fonts = options.fonts,
             .time_zone = options.time_zone,
             .limits = options.limits,
+            .stop = .{ .ctx = self, .is_due = mustStop },
             .clock = if (options.time == .real) engine_mod.realClock(&host.io) else null,
             .initial_epoch_ms = if (options.time == .virtual) options.time.virtual else 0,
             .entropy = if (options.is_random) engine_mod.realEntropy(&host.io) else null,
@@ -162,6 +174,7 @@ pub const Page = struct {
     /// When this fails for another reason than memory, the page before it is still there.
     pub fn goto(self: *Page, url: []const u8, options: GotoOptions) !Visit {
         self.begin(options.timeout_ms);
+        defer self.is_awaited = false;
         const before = self.engine.documentId();
         self.stop();
         try self.open(.{ .url = url });
@@ -171,6 +184,7 @@ pub const Page = struct {
     /// Gets the document again, in place of the one that is there.
     pub fn reload(self: *Page, options: GotoOptions) !Visit {
         self.begin(options.timeout_ms);
+        defer self.is_awaited = false;
         const url = try self.host.gpa.dupe(u8, self.engine.currentUrl());
         defer self.host.gpa.free(url);
         const before = self.engine.documentId();
@@ -183,22 +197,48 @@ pub const Page = struct {
     /// Lets the page do what it has to do, for example after a click: answers, timers, navigations.
     pub fn settle(self: *Page, options: SettleOptions) !Settled {
         self.begin(options.timeout_ms);
+        defer self.is_awaited = false;
         return self.run(self.engine.documentId(), options.quiet_ms);
     }
 
     fn begin(self: *Page, timeout_ms: u64) void {
         self.navigation_error = null;
-        const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(std.math.cast(i64, timeout_ms) orelse std.math.maxInt(i32)), .clock = .awake } };
-        self.deadline = timeout.toDeadline(self.host.io);
+        self.is_awaited = true;
+        self.deadline = self.after(timeout_ms);
+    }
+
+    fn after(self: *const Page, ms: u64) Io.Timeout {
+        const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(std.math.cast(i64, ms) orelse std.math.maxInt(i32)), .clock = .awake } };
+        return timeout.toDeadline(self.host.io);
+    }
+
+    /// Lets scripts end after so long, until `script_end` is changed again.
+    pub fn limitScripts(self: *Page, ms: u64) void {
+        self.script_end = self.after(ms);
     }
 
     /// Whether the time of the last `goto` or `settle` is over.
     pub fn isLate(self: *const Page) bool {
-        return self.leftMs() == 0;
+        return self.leftMs(self.deadline) == 0;
     }
 
-    fn leftMs(self: *const Page) u64 {
-        const left = self.deadline.toDurationFromNow(self.host.io) orelse return std.math.maxInt(u64);
+    fn mustStop(ctx: *anyopaque) bool {
+        const self: *const Page = @ptrCast(@alignCast(ctx));
+        if (self.is_awaited and self.isLate() or self.leftMs(self.script_end) == 0) return true;
+        return self.isAskedToStop();
+    }
+
+    pub fn isAskedToStop(self: *const Page) bool {
+        return if (self.asked_stop) |asked| asked.is_due(asked.ctx) else false;
+    }
+
+    /// When a wait for a file is to ask `isAskedToStop` again.
+    pub fn nextLook(self: *const Page) Io.Timeout {
+        return if (self.asked_stop == null) self.deadline else self.after(@min(look_ms, self.leftMs(self.deadline)));
+    }
+
+    fn leftMs(self: *const Page, deadline: Io.Timeout) u64 {
+        const left = deadline.toDurationFromNow(self.host.io) orelse return std.math.maxInt(u64);
         return std.math.lossyCast(u64, left.raw.toMilliseconds());
     }
 
@@ -419,7 +459,7 @@ pub const Page = struct {
     /// The end of a wait of `ms`, or of everything if that comes first.
     fn atMost(self: *const Page, ms: ?u64) Io.Timeout {
         const wanted = ms orelse return self.deadline;
-        const short = @min(wanted, self.leftMs());
+        const short = @min(wanted, self.leftMs(self.deadline));
         const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromMilliseconds(std.math.cast(i64, short) orelse return self.deadline), .clock = .awake } };
         return timeout.toDeadline(self.host.io);
     }

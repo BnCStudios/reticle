@@ -75,7 +75,8 @@ pub fn throwRestricted(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, _: []con
     return vm.throwJsError("TypeError", "This property cannot be accessed in strict mode");
 }
 
-pub fn mapNativeError(self: *Vm, err: anyerror) Error {
+pub fn mapNativeError(self: *Vm, native: anyerror) Error {
+    const err = self.heap.reasonFor(native);
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.HeapLimitExceeded => error.HeapLimitExceeded,

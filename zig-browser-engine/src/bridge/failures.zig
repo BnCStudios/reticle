@@ -29,6 +29,9 @@ pub fn reportException(self: *Bridge, err: anyerror) !void {
     const vm = &self.js.inner;
     const exception: Value = vm.thrown orelse .undefined;
     const is_muted = vm.isMuted(exception);
+    // Its window can be another one, and gone after the next collection.
+    const file = try self.allocator.dupe(u8, window.fileOf(self, vm.throwerOf(exception)));
+    defer self.allocator.free(file);
     vm.thrown = null;
     const held = .{exception};
     const record = vm.hold(&held);
@@ -39,13 +42,13 @@ pub fn reportException(self: *Bridge, err: anyerror) !void {
     const message = try std.fmt.allocPrint(self.allocator, "{s}script error: {s}", .{ if (self.main().parent == null) "" else "frame: ", thrown });
     defer self.allocator.free(message);
     // The page hears nothing of an isolated world.
-    const is_handled = self.world == 0 and window.dispatchError(self, if (is_muted) null else .{ .exception = exception, .text = thrown }) catch |failure| {
+    const is_handled = self.world == 0 and window.dispatchError(self, if (is_muted) null else .{ .exception = exception, .text = thrown, .file = file }) catch |failure| {
         try self.console.push(.err, message);
         return failure;
     };
     if (is_handled) return;
     try self.console.push(.err, message);
-    if (self.host.exception_thrown) |tell| try tell(self.host.ctx, self, .{ .thrown = exception });
+    if (self.host.exception_thrown) |tell| try tell(self.host.ctx, self, .{ .thrown = exception }, if (is_muted) null else file);
 }
 
 /// Makes the dispatch in progress fail with `err`, also when script catches the error that a

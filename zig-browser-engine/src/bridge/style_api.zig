@@ -101,7 +101,7 @@ fn inputNow(asking: *Bridge) !style_resolver.Input {
     try vm.chargeElements(style_cost);
     const media = bridgeMediaContext(bridge);
     try style_sheets.flush(bridge, media);
-    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.count));
+    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.walkLength()));
     return .{
         .dom = bridge.dom,
         .decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null,

@@ -322,6 +322,19 @@ test "policies stop files before the host hears of them" {
     try expectJs(&engine, "take()", "i load,l error");
     try host.expectAsked("x.svg");
     try testing.expectEqual(4, engine.cspViolations().len);
+
+    // Of a data: URL only the scheme is told.
+    testing.allocator.free(try engine.devtoolsDispatch(testing.allocator, "{\"id\":1,\"method\":\"Security.enable\"}"));
+    try run(&engine, "i.src = 'data:image/png;base64,' + 'A'.repeat(100000)");
+    try testing.expectEqualStrings("data", engine.cspViolations()[4].blocked_uri);
+    var has_event = false;
+    while (engine.popDevToolsEvent()) |event| {
+        defer testing.allocator.free(event);
+        if (std.mem.indexOf(u8, event, "Security.cspViolation") == null) continue;
+        has_event = true;
+        try testing.expect(std.mem.indexOf(u8, event, "\"blockedUri\":\"data\"") != null);
+    }
+    try testing.expect(has_event);
 }
 
 test "policies stop what is loaded in advance too" {

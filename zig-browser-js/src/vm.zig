@@ -62,12 +62,21 @@ pub const Limits = struct {
     initial_now_ms: i64 = 0,
     /// Lets `initial_now_ms` go on by itself. Without it time stands still.
     clock: ?clock_mod.Clock = null,
+    /// Ends what runs before its instructions are used up.
+    stop: ?Stop = null,
     time_zone: time_value.Zone = .{},
     /// What `Math.random` starts with when there is no `entropy`.
     random_seed: u64 = 0,
     entropy: ?random.Entropy = null,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
+};
+
+/// What the embedder is asked while script runs, every few milliseconds. With a clock in it,
+/// the same page no longer ends at the same place.
+pub const Stop = struct {
+    ctx: *anyopaque,
+    is_due: *const fn (ctx: *anyopaque) bool,
 };
 
 pub const Error = parser.Error || compiler.Error || value.HeapError || error{
@@ -85,6 +94,7 @@ pub const SymbolRegistryEntry = struct {
 };
 
 pub const Vm = struct {
+    /// For what is freed as soon as it is not needed. It counts against the limit of the heap.
     backing: std.mem.Allocator,
     limits: Limits,
     heap: value.Heap,
@@ -124,6 +134,10 @@ pub const Vm = struct {
     task_start: usize = 0,
     /// How many tasks used up their instructions.
     stopped_tasks: u6 = 0,
+    /// When `Limits.stop` is asked again.
+    next_look: usize = 0,
+    /// Whether it ended the task, which then did not use up its instructions itself.
+    was_stopped: bool = false,
     /// Elements that native loops visited, not yet turned into instructions.
     element_debt: usize = 0,
     call_depth: usize = 0,
@@ -173,6 +187,7 @@ pub const Vm = struct {
     pub const runCode = interpreter.runCode;
     pub const execInstruction = interpreter.execInstruction;
 
+    pub const lookAtStop = budget_mod.lookAtStop;
     pub const chargeBigInt = budget_mod.chargeBigInt;
     pub const noteElements = budget_mod.noteElements;
     pub const noteCollection = budget_mod.noteCollection;
@@ -279,6 +294,7 @@ pub const Vm = struct {
     pub const mapNativeError = errors_mod.mapNativeError;
 
     pub const isMuted = muting.isMuted;
+    pub const throwerOf = muting.throwerOf;
 
     pub const hold = collect_mod.hold;
     pub const callHolding = collect_mod.callHolding;
@@ -337,10 +353,10 @@ pub const Vm = struct {
         const return_marker = try heap.newSymbol(null);
 
         var vm = Vm{
-            .backing = backing,
+            .backing = heap.cells.temporary(),
             .limits = limits,
             .heap = heap,
-            .units = .{ .allocator = backing },
+            .units = .{ .allocator = heap.cells.temporary() },
             .virtual_now_ms = limits.initial_now_ms,
             .since_now = .start(limits.clock),
             .sym_iterator = sym_iterator,
@@ -393,13 +409,16 @@ pub const Vm = struct {
     pub fn resetInstructionCount(self: *Vm) void {
         if (self.isRunning()) return;
         const max = self.limits.max_instructions;
-        if (self.instruction_count >= max) self.stopped_tasks +|= 1;
+        if (self.instruction_count >= max and !self.was_stopped) self.stopped_tasks +|= 1;
+        self.was_stopped = false;
         // A page can have hundreds of endless timers and scripts. Each time that one is
         // stopped the next task gets half as much, so that together they take little
         // longer than two do.
         const left = @max(max >> self.stopped_tasks, @min(max, self.limits.min_instructions));
         self.task_start = max - left;
         self.instruction_count = self.task_start;
+        // A short task gets to its end, also when it comes late.
+        self.next_look = self.task_start +| budget_mod.look_interval;
     }
 
     /// Whether script used more than half of what it may do before the host gets control back.
@@ -477,7 +496,7 @@ pub const Vm = struct {
             error.InvalidSyntax, error.CompileError => {
                 if (!origin.has_muted_errors) return err;
                 const failure = self.throwJsError("SyntaxError", "Invalid or unexpected code");
-                self.leaving = .{ .val = self.thrown orelse .undefined, .is_muted = true };
+                self.leaving = .{ .val = self.thrown orelse .undefined, .is_muted = true, .thrower = null };
                 return failure;
             },
             else => err,

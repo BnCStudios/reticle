@@ -32,6 +32,8 @@ const Entry = struct {
     /// What its own imports are resolved against.
     url: []u8,
     kind: Kind,
+    /// Whether `url` is where it came from. For one in the markup it is not.
+    is_file: bool,
     /// Of the script that first wanted it. The nonce is the entry's own.
     trust: Trust,
     module: ?*Module = null,
@@ -69,29 +71,29 @@ pub const Map = struct {
         self.places.deinit(allocator);
     }
 
-    fn add(self: *Map, allocator: std.mem.Allocator, kind: Kind, url: []const u8, trust: Trust) !usize {
+    fn add(self: *Map, allocator: std.mem.Allocator, kind: Kind, url: []const u8, is_file: bool, trust: Trust) !usize {
         try self.entries.ensureUnusedCapacity(allocator, 1);
         const own_url = try allocator.dupe(u8, url);
         errdefer allocator.free(own_url);
         const nonce = if (trust.nonce) |given| try allocator.dupe(u8, given) else null;
-        self.entries.appendAssumeCapacity(.{ .url = own_url, .kind = kind, .trust = .{ .nonce = nonce, .is_by_script = trust.is_by_script, .cors = trust.cors } });
+        self.entries.appendAssumeCapacity(.{ .url = own_url, .kind = kind, .is_file = is_file, .trust = .{ .nonce = nonce, .is_by_script = trust.is_by_script, .cors = trust.cors } });
         return self.entries.items.len - 1;
     }
 
     /// The entry of a file, made if there is none.
     fn placeOf(self: *Map, allocator: std.mem.Allocator, kind: Kind, url: []const u8, trust: Trust) !usize {
-        return self.placeUnder(allocator, try std.fmt.allocPrint(allocator, "{t} {s}", .{ kind, url }), kind, url, trust);
+        return self.placeUnder(allocator, try std.fmt.allocPrint(allocator, "{t} {s}", .{ kind, url }), kind, url, true, trust);
     }
 
     /// The entry of a classic script whose imports are resolved against `url`. Those that do not differ
     /// in this share it.
-    pub fn placeOfClassic(self: *Map, allocator: std.mem.Allocator, url: []const u8, trust: Trust) !usize {
-        const key = try std.fmt.allocPrint(allocator, "classic {t} {} {} {d} {s} {s}", .{ trust.cors, trust.is_by_script, trust.nonce != null, url.len, url, trust.nonce orelse "" });
-        return self.placeUnder(allocator, key, .script, url, trust);
+    pub fn placeOfClassic(self: *Map, allocator: std.mem.Allocator, url: []const u8, is_file: bool, trust: Trust) !usize {
+        const key = try std.fmt.allocPrint(allocator, "classic {} {t} {} {} {d} {s} {s}", .{ is_file, trust.cors, trust.is_by_script, trust.nonce != null, url.len, url, trust.nonce orelse "" });
+        return self.placeUnder(allocator, key, .script, url, is_file, trust);
     }
 
     /// Takes `key`.
-    fn placeUnder(self: *Map, allocator: std.mem.Allocator, key: []u8, kind: Kind, url: []const u8, trust: Trust) !usize {
+    fn placeUnder(self: *Map, allocator: std.mem.Allocator, key: []u8, kind: Kind, url: []const u8, is_file: bool, trust: Trust) !usize {
         errdefer allocator.free(key);
         const slot = try self.places.getOrPut(allocator, key);
         if (slot.found_existing) {
@@ -99,8 +101,13 @@ pub const Map = struct {
             return slot.value_ptr.*;
         }
         errdefer _ = self.places.remove(key);
-        slot.value_ptr.* = try self.add(allocator, kind, url, trust);
+        slot.value_ptr.* = try self.add(allocator, kind, url, is_file, trust);
         return slot.value_ptr.*;
+    }
+
+    pub fn fileOf(self: *const Map, place: usize) ?[]const u8 {
+        const entry = &self.entries.items[place];
+        return if (entry.is_file) entry.url else null;
     }
 };
 
@@ -146,7 +153,7 @@ fn evaluate(self: *BrowserEngine, source: Source, trust: Trust) !void {
     const module = switch (source) {
         .file => |file| try make(self, try map.placeOf(st.allocator, .script, file.asked, trust), file.response),
         .text => |given| made: {
-            const place = try map.add(st.allocator, .script, given.url, trust);
+            const place = try map.add(st.allocator, .script, given.url, false, trust);
             const made = try st.js.makeModule(given.text, place);
             map.entries.items[place].module = made;
             break :made made;
@@ -173,7 +180,7 @@ fn adopt(ctx: *anyopaque, owner: *anyopaque, host: usize) js_mod.Error!?usize {
     const entry = its.modules.entries.items[host];
     const vm = &st.js.inner;
     try vm.chargeBytes(entry.url.len);
-    return st.modules.placeOfClassic(st.allocator, entry.url, entry.trust) catch |err| vm.mapNativeError(err);
+    return st.modules.placeOfClassic(st.allocator, entry.url, entry.is_file, entry.trust) catch |err| vm.mapNativeError(err);
 }
 
 fn find(ctx: *anyopaque, asked: *JsLoad) js_mod.Error!void {
@@ -193,7 +200,7 @@ fn findFor(self: *BrowserEngine, asked: *JsLoad) !void {
     if (asked.type != null and kind == .script) return refuse(self, "\"{s}\" is not a valid module type.", asked.type.?);
 
     const importer = asked.host;
-    if (importer) |i| if (asked.waiting != .import) if (map.entries.items[i].failure) |failure| return again(self, failure);
+    if (importer) |i| if (asked.waiting != .import) if (map.entries.items[i].failure != null) return again(self, i);
     const base = if (importer) |i| try allocator.dupe(u8, map.entries.items[i].url) else try scripts.documentBase(self);
     defer allocator.free(base);
     const url = try resolve(allocator, base, asked.specifier) orelse {
@@ -230,12 +237,18 @@ fn imported(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     entry.waiting = .empty;
     defer waiting.deinit(st.allocator);
     st.modules.is_file_missing = false;
+    // Each promise is settled, whatever the engine ran out of.
+    var first_failure: ?anyerror = null;
     for (waiting.items) |asked| {
         // Only a file that did not come fails with a new error each time.
         const result: js_mod.modules.Loaded = if (make(self, load.tag, if (load.response) |*response| response else null)) |module|
             .{ .module = module }
         else |err| failed: {
-            if (err != error.JsException) return err;
+            if (err != error.JsException) {
+                first_failure = first_failure orelse err;
+                vm.thrown = null;
+                if (vm.throwJsError("Error", @errorName(err)) != error.JsException) vm.thrown = null;
+            }
             break :failed .{ .failed = vm.thrown orelse .undefined };
         };
         vm.thrown = null;
@@ -243,15 +256,18 @@ fn imported(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
         const record = vm.hold(&held);
         vm.holds = &record;
         defer vm.holds = record.outer;
-        try st.js.finishLoad(asked, result);
+        st.js.finishLoad(asked, result) catch |err| {
+            first_failure = first_failure orelse err;
+        };
     }
+    if (first_failure) |err| return err;
 }
 
 fn make(self: *BrowserEngine, place: usize, response: ?*const loads_mod.Response) !*Module {
     const st = self.state;
     const entry = st.modules.entries.items[place];
     if (entry.module) |known| return known;
-    if (entry.failure) |failure| return again(self, failure);
+    if (entry.failure != null) return again(self, place);
     const answer = response orelse return missing(self, entry.url);
     const has_type = switch (entry.kind) {
         .script => script_kinds.isScriptType(answer, .module),
@@ -282,11 +298,14 @@ fn remember(self: *BrowserEngine, place: usize, err: anyerror) anyerror {
     const errors = &st.bridge.interfaces.module_errors;
     try errors.append(vm.heap.alloc(), vm.thrown orelse .undefined);
     st.modules.entries.items[place].failure = errors.items.len - 1;
-    return err;
+    return again(self, place);
 }
 
-fn again(self: *BrowserEngine, failure: usize) anyerror {
-    self.state.js.inner.thrown = self.state.bridge.interfaces.module_errors.items[failure];
+fn again(self: *BrowserEngine, place: usize) anyerror {
+    const vm = &self.state.js.inner;
+    const thrown = self.state.bridge.interfaces.module_errors.items[self.state.modules.entries.items[place].failure.?];
+    vm.thrown = thrown;
+    vm.leaving = .{ .val = thrown, .is_muted = false, .thrower = .{ .realm = self.state.bridge.realm.id, .host = place } };
     return error.JsException;
 }
 

@@ -36,17 +36,19 @@ pub fn write(engine: *BrowserEngine, w: *Writer, failure: Failure) !void {
     try writeDetails(engine, w, failure, null);
 }
 
+pub const Where = struct { bridge: *Bridge, file: []const u8 };
+
 /// `where` is for what no client asked for: it hears where that happened.
-pub fn writeDetails(engine: *BrowserEngine, w: *Writer, failure: Failure, where: ?*Bridge) !void {
+pub fn writeDetails(engine: *BrowserEngine, w: *Writer, failure: Failure, where: ?Where) !void {
     const devtools = engine.state.devtools;
     devtools.exception_count += 1;
     try w.buf.print(w.allocator, "{{\"exceptionId\":{d},\"text\":\"{s}\",\"lineNumber\":0,\"columnNumber\":0,", .{
         devtools.exception_count,
         if (failure == .rejected) "Uncaught (in promise)" else "Uncaught",
     });
-    if (where) |bridge| {
-        try w.buf.print(w.allocator, "\"executionContextId\":{d},\"url\":", .{contexts.numberOf(bridge)});
-        try w.string(engine.state.current_url);
+    if (where) |known| {
+        try w.buf.print(w.allocator, "\"executionContextId\":{d},\"url\":", .{contexts.numberOf(known.bridge)});
+        try w.string(known.file);
         try w.byte(',');
     }
     try w.raw("\"exception\":");

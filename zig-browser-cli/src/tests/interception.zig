@@ -76,6 +76,42 @@ test "only one session decides, and its end lets the requests go" {
     _ = try second.call(other, "Fetch.enable", "{}");
 }
 
+test "what ends a script ends its wait for a client as well" {
+    const endless = "{\"expression\":\"for (let i = 0; ; i++) Math.abs(i)\"}";
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const arena = client.arena.allocator();
+    for ([_][]const u8{ "Page.stopLoading", "Runtime.terminateExecution" }) |method| {
+        _ = try hold(&world, page);
+        _ = try page.call(method, "{}");
+        // Neither file came.
+        try page.expect("out + document.title", "first");
+        // The other one was held as well.
+        client.events.clearRetainingCapacity();
+    }
+    // The order for a page beside the one that waits comes out of the inbox before its script begins.
+    const params = try std.fmt.allocPrint(arena, "{{\"url\":\"about:blank\",\"browserContextId\":\"{s}\"}}", .{page.context});
+    const other = (try client.call(null, "Target.createTarget", params)).object.get("targetId").?.string;
+    const beside = while (true) {
+        const attached = try client.event(null, "Target.attachedToTarget");
+        if (std.mem.eql(u8, attached.params.object.get("targetInfo").?.object.get("targetId").?.string, other)) break attached.string("sessionId");
+    };
+    const first = try hold(&world, page);
+    const hanging = try client.send(beside, "Runtime.evaluate", endless);
+    const ending = try client.send(beside, "Runtime.terminateExecution", "{}");
+    _ = try page.call("Fetch.continueRequest", try about(client, first, ""));
+    const second = try client.event(page.session, "Fetch.requestPaused");
+    _ = try page.call("Fetch.continueRequest", try about(client, second, ""));
+    const refusal = (try client.answer(hanging)).object.get("error") orelse return error.NotRefused;
+    try testing.expectEqualStrings("Execution was terminated", refusal.object.get("message").?.string);
+    try testing.expect((try client.answer(ending)).object.contains("result"));
+    try page.expect("out + document.title", "abfirst");
+}
+
 test "a page whose script waits can be left and closed" {
     var world: World = undefined;
     try world.start(&routes, .{});

@@ -9,7 +9,8 @@ const message_mod = @import("message.zig");
 const Browser = @import("browser.zig").Browser;
 const Client = @import("client.zig").Client;
 const Inbox = @import("inbox.zig").Inbox;
-const ServedPage = @import("served_page.zig").ServedPage;
+const served_page = @import("served_page.zig");
+const ServedPage = served_page.ServedPage;
 
 const Allocator = std.mem.Allocator;
 const Id = message_mod.Id;
@@ -31,6 +32,15 @@ pub const Passed = struct {
     }
 };
 
+/// What an order does to the scripts that run or wait for a file.
+pub const Ending = enum {
+    now,
+    /// The page is left. A script that runs still gets `leave_ms`.
+    leaves,
+};
+
+const leave_ms = 1000;
+
 pub const Order = union(enum) {
     open: struct { page: Id, width: u32, height: u32 },
     close: Id,
@@ -41,6 +51,27 @@ pub const Order = union(enum) {
     resize: struct { page: Id, width: u32, height: u32 },
     go: struct { page: Id, url: []u8 },
     stop,
+
+    /// Null for one that waits for its turn.
+    fn ending(order: *const Order) ?Ending {
+        return switch (order.*) {
+            .stop, .close => .now,
+            .go => .leaves,
+            .message => |*it| served_page.ends_scripts.get(it.passed.message.method),
+            else => null,
+        };
+    }
+
+    /// What it means for the scripts of `page`.
+    pub fn endingOf(order: *const Order, page: *const Id) ?Ending {
+        const found = order.ending() orelse return null;
+        const name = switch (order.*) {
+            .close => |*name| name,
+            inline .go, .message => |*it| &it.page,
+            else => return found,
+        };
+        return if (std.mem.eql(u8, name, page)) found else null;
+    }
 
     fn drop(order: Order, gpa: Allocator) void {
         switch (order) {
@@ -53,11 +84,27 @@ pub const Order = union(enum) {
     }
 };
 
+/// Looks for the order that ends the scripts of `page` soonest.
+const Search = struct {
+    page: *const Id,
+    found: ?Ending = null,
+
+    /// Whether there is nothing more to look for.
+    pub fn sees(self: *Search, order: *const Order) bool {
+        self.found = order.endingOf(self.page) orelse return false;
+        return self.found == .now;
+    }
+};
+
 pub const Worker = struct {
     gpa: Allocator,
     io: Io,
     browser: *Browser,
     inbox: Inbox(Order) = .{},
+    /// How many orders with an `ending` still wait.
+    urgent: std.atomic.Value(usize) = .init(0),
+    /// No order says so, because `end` has to work without memory.
+    is_ending: std.atomic.Value(bool) = .init(false),
     task: Io.Future(void) = undefined,
     // From here on only the thread of the worker.
     context: host_mod.Context,
@@ -81,53 +128,68 @@ pub const Worker = struct {
         return self;
     }
 
-    /// Waits for what the thread is doing, which can only be a script that runs.
+    /// Waits for the thread, which a running script does not hold up.
     pub fn destroy(self: *Worker) void {
         const gpa = self.gpa;
         self.end();
         var left: std.ArrayList(Order) = .empty;
         self.inbox.close(self.io, &left);
-        for (left.items) |order| order.drop(gpa);
+        for (left.items) |order| {
+            self.countDown(&order);
+            order.drop(gpa);
+        }
         left.deinit(gpa);
+        std.debug.assert(self.urgent.load(.monotonic) == 0);
         self.inbox.deinit(gpa);
         gpa.destroy(self);
     }
 
+    /// Ends the script that runs as well.
     fn end(self: *Worker) void {
+        self.is_ending.store(true, .monotonic);
         self.inbox.shut(self.io);
         self.task.cancel(self.io);
     }
 
     // From the thread of the browser.
 
+    fn put(self: *Worker, order: Order) !void {
+        const is_urgent = order.ending() != null;
+        if (is_urgent) _ = self.urgent.fetchAdd(1, .monotonic);
+        errdefer if (is_urgent) {
+            _ = self.urgent.fetchSub(1, .monotonic);
+        };
+        try self.inbox.put(self.gpa, self.io, order);
+    }
+
     pub fn openPage(self: *Worker, page: Id, width: u32, height: u32) !void {
-        try self.inbox.put(self.gpa, self.io, .{ .open = .{ .page = page, .width = width, .height = height } });
+        try self.put(.{ .open = .{ .page = page, .width = width, .height = height } });
     }
 
     pub fn attach(self: *Worker, page: Id, client: *Client, session: ?Id) !void {
         errdefer client.release();
-        try self.inbox.put(self.gpa, self.io, .{ .attach = .{ .page = page, .client = client.retain(), .session = session } });
+        try self.put(.{ .attach = .{ .page = page, .client = client.retain(), .session = session } });
     }
 
     pub fn pass(self: *Worker, page: Id, session: ?Id, client: *Client, message: Message, text: []u8) !void {
         const passed: Passed = .{ .session = session, .client = client.retain(), .message = message, .text = text };
         errdefer client.release();
-        try self.inbox.put(self.gpa, self.io, .{ .message = .{ .page = page, .passed = passed } });
+        try self.put(.{ .message = .{ .page = page, .passed = passed } });
     }
 
     pub fn passToContext(self: *Worker, session: ?Id, client: *Client, message: Message, text: []u8) !void {
         const passed: Passed = .{ .session = session, .client = client.retain(), .message = message, .text = text };
         errdefer client.release();
-        try self.inbox.put(self.gpa, self.io, .{ .of_context = passed });
+        try self.put(.{ .of_context = passed });
     }
 
     pub fn resize(self: *Worker, page: Id, width: u32, height: u32) !void {
-        try self.inbox.put(self.gpa, self.io, .{ .resize = .{ .page = page, .width = width, .height = height } });
+        try self.put(.{ .resize = .{ .page = page, .width = width, .height = height } });
     }
 
     /// Takes over the address.
     pub fn goTo(self: *Worker, page: Id, url: []u8) void {
-        self.inbox.put(self.gpa, self.io, .{ .go = .{ .page = page, .url = url } }) catch self.gpa.free(url);
+        self.put(.{ .go = .{ .page = page, .url = url } }) catch self.gpa.free(url);
     }
 
     pub fn detach(self: *Worker, page: Id, client: *Client, session: ?Id) void {
@@ -145,14 +207,14 @@ pub const Worker = struct {
 
     /// Without memory for the order the context cannot go on as the browser believes it does.
     fn orderOrCancel(self: *Worker, order: Order) void {
-        self.inbox.put(self.gpa, self.io, order) catch self.end();
+        self.put(order) catch self.end();
     }
 
     // The thread.
 
     fn run(self: *Worker) void {
         self.serve() catch {};
-        for (self.orders.items[self.next_order..]) |order| order.drop(self.gpa);
+        for (self.orders.items[self.next_order..]) |order| self.drop(order);
         self.orders.deinit(self.gpa);
         for (self.pages.items) |page| page.destroy();
         self.pages.deinit(self.gpa);
@@ -168,6 +230,7 @@ pub const Worker = struct {
             while (self.next_order < self.orders.items.len) {
                 const order = self.orders.items[self.next_order];
                 self.next_order += 1;
+                self.noteBegun(&order);
                 self.obey(order) catch |err| return if (err == error.Canceled) error.Canceled;
                 if (self.is_canceled) return error.Canceled;
             }
@@ -197,9 +260,40 @@ pub const Worker = struct {
         defer fresh.deinit(self.gpa);
         try self.inbox.take(self.io, &fresh, pause);
         self.orders.appendSlice(self.gpa, fresh.items) catch |err| {
-            for (fresh.items) |order| order.drop(self.gpa);
+            for (fresh.items) |order| self.drop(order);
             return err;
         };
+    }
+
+    fn countDown(self: *Worker, order: *const Order) void {
+        if (order.ending() != null) _ = self.urgent.fetchSub(1, .monotonic);
+    }
+
+    /// To be called once for every order out of the inbox, before it is obeyed or dropped.
+    fn noteBegun(self: *Worker, order: *const Order) void {
+        self.countDown(order);
+        for (self.pages.items) |page| if (order.endingOf(&page.name) != null) {
+            page.leave_by = .none;
+        };
+    }
+
+    /// For an order that is not obeyed.
+    fn drop(self: *Worker, order: Order) void {
+        self.noteBegun(&order);
+        order.drop(self.gpa);
+    }
+
+    /// For the scripts of a page, from its own thread. The clients have to get at a page that never ends.
+    pub fn mustStop(self: *Worker, page: *ServedPage) bool {
+        if (self.is_canceled or self.is_ending.load(.monotonic)) return true;
+        if (self.urgent.load(.monotonic) == 0) return false;
+        var search: Search = .{ .page = &page.name };
+        const is_over = for (self.orders.items[self.next_order..]) |*order| {
+            if (search.sees(order)) break true;
+        } else self.inbox.holds(self.io, &search);
+        if (is_over or search.found == null) return is_over;
+        if (page.leave_by == .none) page.leave_by = (Io.Timeout{ .duration = .{ .raw = .fromMilliseconds(leave_ms), .clock = .awake } }).toDeadline(self.io);
+        return page.leave_by.toDurationFromNow(self.io).?.raw.toMilliseconds() <= 0;
     }
 
     fn obey(self: *Worker, order: Order) error{ Stopped, Canceled }!void {

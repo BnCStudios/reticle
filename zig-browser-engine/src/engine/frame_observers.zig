@@ -118,7 +118,7 @@ fn tellSizes(bridge: *Bridge) !void {
             bridge.shared.views.is_asked = true;
             const before = bridge.enter();
             defer bridge.leave(before);
-            _ = try window_mod.dispatchError(bridge, .{ .exception = .null_val, .text = "ResizeObserver loop completed with undelivered notifications.", .is_thrown = false });
+            _ = try window_mod.dispatchError(bridge, .{ .exception = .null_val, .text = "ResizeObserver loop completed with undelivered notifications.", .file = bridge.current_url.*, .is_thrown = false });
             return;
         };
         const observers = try snapshot(bridge);

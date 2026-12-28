@@ -159,6 +159,13 @@ test "a page without an end is left at the deadline" {
     defer page.destroy();
     const visit = try page.goto("data:text/html,<script>(function f() { requestAnimationFrame(f) })()</script>", .{ .timeout_ms = 100, .quiet_ms = 60_000 });
     try testing.expectEqual(.timeout, visit.end);
+    // A script does not hold it up, whether it runs from the markup, a timer or after another one.
+    const began: std.Io.Timestamp = .now(testing.io, .awake);
+    const endless = try page.goto("data:text/html,<title>a</title><script>for (;;) document.implementation.createHTMLDocument()</script><script>setTimeout(() => { for (;;) /(a*)*b/.exec('a'.repeat(30)) })</script>", .{ .timeout_ms = 200 });
+    try testing.expectEqual(.timeout, endless.end);
+    try testing.expect(began.untilNow(testing.io, .awake).toMilliseconds() < 1_500);
+    // The caller's own scripts have their time.
+    try expectJs(page, "var n = 0; while (n < 100000) n++; document.title + n", "a100000");
     // One timer that is far away is no reason to wait.
     const other = try page.goto("data:text/html,<script>setTimeout(() => {}, 50000)</script>", .{ .timeout_ms = 60_000 });
     try testing.expectEqual(.settled, other.end);

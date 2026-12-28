@@ -13,6 +13,8 @@ test "numbers are never used again, and what is gone takes no memory" {
     }
     try std.testing.expectEqual(6, table.count);
     try std.testing.expect(table.in_use.items.len <= 3);
+    // Going through the nodes passes what is left of the others.
+    try std.testing.expectEqual(6 + 10_000 / 16 - table.in_use.items.len, table.walkLength());
     try std.testing.expectEqual(address, table.at(kept));
     try std.testing.expectEqual(null, table.get(500));
     try std.testing.expectEqual(null, table.get(10_000));

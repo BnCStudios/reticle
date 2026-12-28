@@ -1,6 +1,7 @@
 //! What a client hears of the scripts of a page, and its search in the document.
 
 const std = @import("std");
+const engine_mod = @import("engine");
 const Client = @import("cdp_client.zig").Client;
 
 const testing = std.testing;
@@ -208,4 +209,34 @@ test "a client hears of the new frame before its document" {
         if (std.mem.indexOf(u8, event, "DOM.documentUpdated") != null) updated = i;
     }
     try testing.expectEqual(std.math.Order.lt, std.math.order(navigated.?, updated.?));
+}
+
+fn loadFile(_: ?*anyopaque, request: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
+    const script: []const engine_mod.FetchHeader = &.{.{ .name = "content-type", .value = "text/javascript" }};
+    if (std.mem.endsWith(u8, request.url, "/f.js")) return .{ .answer = .{ .url = request.url, .headers = script, .body = "heard = 0; onerror = () => { heard++ }; setTimeout(() => { throw 'file' }, 1); addEventListener('go', () => { throw 'told' })" } };
+    if (std.mem.endsWith(u8, request.url, "/x.js")) return .{ .answer = .{ .url = request.url, .headers = script, .body = "throw 'far'" } };
+    if (std.mem.endsWith(u8, request.url, "/in.html")) return .{ .answer = .{ .url = request.url, .body = "<script src=/f.js></script>" } };
+    return .failed;
+}
+
+test "a client hears where an exception is from, in every world" {
+    for ([_]bool{ false, true }) |stress| {
+        var c: Client = try .init(.{ .loader = .{ .load = loadFile }, .limits = .{ .js = .{ .heap = .{ .stress = stress } } } });
+        defer c.deinit();
+        _ = try c.send("Runtime.enable");
+        _ = try c.send("Page.addScriptToEvaluateOnNewDocument {\"source\":\"addEventListener('go', () => { throw 'world' })\",\"worldName\":\"util\"}");
+        try c.engine.navigateHtml(url, "<!doctype html><script src=/f.js></script><script>setTimeout(() => { throw 'inline' }, 2)</script><script src=https://other.example/x.js></script>");
+        _ = try c.engine.tickTimers(5);
+        try testing.expectEqualStrings("Uncaught far at " ++ url ++ "\nUncaught file at " ++ url ++ "f.js\nUncaught inline at " ++ url ++ "\n", try told(&c));
+        // The world of the page and that of a frame, where a script of the page starts the events.
+        try c.value("{ const f = document.createElement('iframe'); f.src = 'in.html'; document.body.append(f) } 'x'", "x");
+        for (0..4) |_| _ = try c.engine.tickTimers(10);
+        try testing.expectEqualStrings("Uncaught file at " ++ url ++ "f.js\n", try told(&c));
+        try c.value("heard = frames[0].heard = 0; dispatchEvent(new Event('go')); 'x'", "x");
+        try testing.expectEqualStrings("Uncaught world at " ++ url ++ "\nUncaught told at " ++ url ++ "f.js\n", try told(&c));
+        try c.value("frames[0].dispatchEvent(new Event('go')); 'x'", "x");
+        try testing.expectEqualStrings("Uncaught world at " ++ url ++ "in.html\nUncaught told at " ++ url ++ "f.js\n", try told(&c));
+        // One of the scripts of each window, and none of a world.
+        try c.value("[heard, frames[0].heard].join()", "1,1");
+    }
 }

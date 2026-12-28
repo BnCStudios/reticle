@@ -584,3 +584,36 @@ test "CSP for resource hints: any directive for files can allow what default-src
         try std.testing.expectEqual(@intFromBool(!case[1]), list.violations.items.len);
     }
 }
+
+test "what a policy blocked is reported without what others must not see, and in little memory" {
+    const allocator = std.testing.allocator;
+    const long = "https://evil.test/" ++ @as([3 * s.origin.max_url_bytes]u8, @splat('A'));
+    for ([_][2][]const u8{
+        .{ "data:image/png;base64," ++ long, "data" },
+        .{ "blob:https://evil.test/1", "blob" },
+        .{ "wss://evil.test/x", "wss" },
+        .{ "https://evil.test/a?b=c:d@e#f", "https://evil.test/a?b=c:d@e" },
+        .{ "HTTPS://me:se@cret@evil.test:81/a@b", "HTTPS://evil.test:81/a@b" },
+        .{ "http://me@evil.test", "http://evil.test" },
+        .{ "inline", "inline" },
+        .{ "", "" },
+        .{ long, long[0..s.origin.max_url_bytes] },
+    }) |case| {
+        const stripped = try s.policy.strippedUrl(allocator, case[0]);
+        defer allocator.free(stripped);
+        try std.testing.expectEqualStrings(case[1], stripped);
+    }
+    var list = s.policy.CspList.init(allocator);
+    defer list.deinit();
+    try list.addHeader("img-src 'none'");
+    var origin = try s.Origin.fromUrl(allocator, "https://app.test/");
+    defer origin.deinit(allocator);
+    try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .img_src, .url = "data:image/png;base64," ++ long }));
+    try std.testing.expect(!try list.enforce(.img_src, &origin, "https://me:secret@evil.test/#f", null, null));
+    try std.testing.expectEqualStrings("data", list.violations.items[0].blocked_uri);
+    try std.testing.expectEqualStrings("https://evil.test/", list.violations.items[1].blocked_uri);
+    var policy = try s.CspPolicy.parse(allocator, "img-src 'none'");
+    defer policy.deinit();
+    try std.testing.expect(!try policy.enforce(.img_src, &origin, "https://me:secret@evil.test/#f", null));
+    try std.testing.expectEqualStrings("https://evil.test/", policy.violations.items[0].blocked_uri);
+}

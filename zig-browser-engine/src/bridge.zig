@@ -85,6 +85,8 @@ pub const HostCallbacks = struct {
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
     /// Whether the policies of the page let the text of an attribute such as `onclick` of an element run.
     allows_handler: ?*const fn (?*anyopaque, NodeId, []const u8, HandlerSource) anyerror!bool = null,
+    /// The address of the file that the script with this number came in, or null for one in the markup.
+    script_file: ?*const fn (?*anyopaque, usize) ?[]const u8 = null,
     /// The address that a text stands for in the document, which the caller frees, or null when it is none.
     resolve_url: ?*const fn (?*anyopaque, []const u8) anyerror!?[]u8 = null,
     /// The box of an element after layout, or null when it has none.
@@ -98,7 +100,7 @@ pub const HostCallbacks = struct {
     /// Tells a client that listens what the page says to its console.
     console_called: ?*const fn (?*anyopaque, *Bridge, console_api_mod.Kind, []const js_mod.Value) anyerror!void = null,
     /// Tells a client that listens of an exception that nothing caught.
-    exception_thrown: ?*const fn (?*anyopaque, *Bridge, exceptions_mod.Failure) anyerror!void = null,
+    exception_thrown: ?*const fn (?*anyopaque, *Bridge, exceptions_mod.Failure, file: ?[]const u8) anyerror!void = null,
 };
 
 pub const Bridge = struct {

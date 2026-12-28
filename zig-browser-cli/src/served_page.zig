@@ -60,8 +60,18 @@ const own = std.StaticStringMap(*const fn (*ServedPage, *const Passed) anyerror!
     .{ "Page.navigateToHistoryEntry", history.goTo },
     .{ "Page.reload", reload },
     .{ "Page.stopLoading", stopLoading },
+    .{ "Runtime.terminateExecution", ServedPage.done },
     // There is no cache.
     .{ "Network.setCacheDisabled", ServedPage.done },
+});
+
+/// The methods that end what the scripts of the page do, or wait for, when they come.
+pub const ends_scripts: std.StaticStringMap(worker_mod.Ending) = .initComptime(.{
+    .{ "Page.stopLoading", .now },
+    .{ "Runtime.terminateExecution", .now },
+    .{ "Page.navigate", .leaves },
+    .{ "Page.navigateToHistoryEntry", .leaves },
+    .{ "Page.reload", .leaves },
 });
 
 pub const Attached = struct {
@@ -95,6 +105,8 @@ pub const ServedPage = struct {
     /// What the browser knows of the page.
     url: []u8 = &.{},
     title: []u8 = &.{},
+    /// When the scripts of a page that a client wants to leave have to end.
+    leave_by: std.Io.Timeout = .none,
 
     pub fn create(worker: *Worker, name: Id, width: u32, height: u32) !*ServedPage {
         const gpa = worker.gpa;
@@ -106,6 +118,7 @@ pub const ServedPage = struct {
             .height = height,
             .fonts = if (worker.fonts) |fonts| &fonts.library else null,
             .wake = .{ .ctx = worker, .call = Worker.wake },
+            .stop = .{ .ctx = self, .is_due = mustStop },
             .client = .{ .ctx = self, .call = interception.wait },
         }) };
         const state = self.page.engine.state;
@@ -113,6 +126,11 @@ pub const ServedPage = struct {
         state.devtools.max_message_bytes = worker.browser.options.limits.max_message_bytes +| 1024;
         state.devtools.events.max_events = max_events;
         return self;
+    }
+
+    fn mustStop(ctx: *anyopaque) bool {
+        const self: *ServedPage = @ptrCast(@alignCast(ctx));
+        return self.worker.mustStop(self);
     }
 
     /// They all leave after each message and each step.
@@ -233,6 +251,10 @@ pub const ServedPage = struct {
         const text = try passed.message.renumbered(gpa, number);
         const given = given: {
             defer gpa.free(text);
+            // The script of another message can be waiting for this one.
+            const before = self.page.script_end;
+            defer self.page.script_end = before;
+            if (try timeoutOf(gpa, &passed.message)) |ms| self.page.limitScripts(ms);
             break :given self.page.engine.devtoolsDispatch(gpa, text) catch |err| {
                 if (err == error.OutOfMemory) return err;
                 return self.fail(passed, .server_error, @errorName(err));
@@ -244,6 +266,14 @@ pub const ServedPage = struct {
         // Chrome tells first what happened.
         try self.flush(only);
         if (given.len > 0) passed.client.sendMade(message_mod.relay(gpa, attached.name(), passed.message.id, given));
+    }
+
+    /// How long a client gives its script.
+    fn timeoutOf(gpa: Allocator, message: *const message_mod.Message) !?u64 {
+        if (!std.mem.eql(u8, message.method, "Runtime.evaluate") or std.mem.indexOf(u8, message.params, "\"timeout\"") == null) return null;
+        const parsed = std.json.parseFromSlice(struct { timeout: ?f64 = null }, gpa, message.params, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else null;
+        defer parsed.deinit();
+        return std.math.lossyCast(u64, parsed.value.timeout orelse return null);
     }
 
     fn noteScript(gpa: Allocator, attached: *Attached, given: []const u8) !void {

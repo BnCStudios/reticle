@@ -148,6 +148,37 @@ test "a server for agents stops while a client holds a script of a page" {
     }
 }
 
+test "a server stops while the script of a page does not end" {
+    var guard: Guard = .{};
+    try guard.start();
+    defer guard.stop();
+    for ([_]Allocator{ testing.allocator, Deaf.allocator }) |gpa| {
+        var world: World = undefined;
+        try world.startWith(gpa, &.{}, .{});
+        var is_running = true;
+        defer if (is_running) world.stop();
+        const client = try world.client();
+        defer client.close();
+        // In the context of the browser, which does not go with its client.
+        _ = try client.call(null, "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+        _ = try client.call(null, "Target.createTarget", "{\"url\":\"about:blank\"}");
+        const session = (try client.event(null, "Target.attachedToTarget")).string("sessionId");
+        _ = try client.call(session, "Runtime.enable", "{}");
+        const endless = "{\"expression\":\"console.log('begun'); while (true);\"}";
+        // The limits end one some day, and that has to take longer than the end of the server.
+        const before = Io.Clock.awake.now(io);
+        _ = try client.call(session, "Runtime.evaluate", endless);
+        const limit = before.untilNow(io, .awake);
+        _ = try client.event(session, "Runtime.consoleAPICalled");
+        for (0..4) |_| _ = try client.send(session, "Runtime.evaluate", endless);
+        _ = try client.event(session, "Runtime.consoleAPICalled");
+        const stopped = Io.Clock.awake.now(io);
+        is_running = false;
+        world.stop();
+        try testing.expect(stopped.untilNow(io, .awake).nanoseconds < limit.nanoseconds);
+    }
+}
+
 /// What runs until `stop`, with the memory of `Deaf` for the threads or for what they do.
 const Running = struct {
     host: host_mod.Host,

@@ -71,6 +71,8 @@ pub const EngineOptions = struct {
     /// For `crypto` and the start of `Math.random`. Without it `crypto` fails, and `Math.random` gives
     /// each document the same numbers, by `limits.js.random_seed`.
     entropy: ?js_mod.Entropy = null,
+    /// Whether scripts have to end now. Without it only `limits` ends them.
+    stop: ?js_mod.Stop = null,
     /// The local time of scripts. Its name has to outlive the engine.
     time_zone: js_mod.Zone = .{},
     context_id: u64 = 1,
@@ -86,6 +88,7 @@ pub const EngineOptions = struct {
         limits.initial_now_ms = epoch_ms;
         limits.clock = self.clock;
         limits.entropy = self.entropy;
+        limits.stop = self.stop;
         limits.time_zone = self.time_zone;
         return limits;
     }

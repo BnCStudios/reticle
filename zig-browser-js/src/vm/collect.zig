@@ -96,8 +96,12 @@ pub fn keepDuringJob(self: *Vm, val: Value) Error!void {
     try self.kept_during_job.append(self.backing, val);
 }
 
-/// To be called wherever a collection is possible.
+/// To be called wherever a collection is possible, in every loop of script.
 pub inline fn safePoint(self: *Vm) void {
+    if (self.instruction_count >= self.next_look) {
+        @branchHint(.unlikely);
+        self.lookAtStop();
+    }
     if (self.heap.isDue() and self.blind == 0) {
         @branchHint(.unlikely);
         collect(self);
@@ -107,7 +111,7 @@ pub inline fn safePoint(self: *Vm) void {
 /// Free everything that cannot be reached. Only for a safe point.
 pub noinline fn collect(self: *Vm) void {
     std.debug.assert(self.blind == 0);
-    var tracer: Tracer = .{ .allocator = self.backing, .cells = self.heap.cells, .units = &self.units, .chunks = self.chunks.items, .realms = self.realms.items };
+    var tracer: Tracer = .{ .allocator = self.heap.cells.child, .cells = self.heap.cells, .units = &self.units, .chunks = self.chunks.items, .realms = self.realms.items };
     defer tracer.deinit();
     // These hold nothing but room for variables.
     self.spare_frames.clearRetainingCapacity();
