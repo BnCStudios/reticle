@@ -9,6 +9,7 @@ const navigation_mod = @import("../devtools/navigation.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
 const fragment_mod = @import("fragment.zig");
+const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
 const state_mod = @import("state.zig");
 
@@ -83,6 +84,10 @@ fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8, source: b
 /// that one call inserts do not apply to the styles that it inserts.
 fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
     var eng = engineFromCtx(ctx);
+    try frames_mod.closeLeft(&eng);
+    if (eng.state.dom.is_closed) return;
+    const before = eng.state.bridge.enter();
+    defer eng.state.bridge.leave(before);
     try eng.decideStyles();
     try notePolicies(&eng);
     try eng.updateFiles();

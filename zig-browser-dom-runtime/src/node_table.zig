@@ -4,7 +4,10 @@
 //! node is a byte.
 
 const std = @import("std");
+const Dom = @import("dom.zig").Dom;
 const node_mod = @import("node.zig");
+const text_limit = @import("text_limit.zig");
+const unused_nodes = @import("unused_nodes.zig");
 
 const Allocator = std.mem.Allocator;
 const Node = node_mod.Node;
@@ -28,6 +31,22 @@ pub const NodeTable = struct {
     /// How many nodes there ever were, which is the number of the next.
     made: NodeId = 0,
     count: usize = 0,
+    growth: unused_nodes.Growth = .{},
+    texts: text_limit.Texts = .{},
+    /// No node with a smaller number is freed.
+    held_below: NodeId = 0,
+    /// The document that `Node.document` leaves out: the page's, or the only one there is.
+    page: NodeId = node_mod.none,
+    /// The documents that have a window beside others. Without frames there is none here.
+    windows: std.AutoArrayHashMapUnmanaged(NodeId, *Dom) = .empty,
+    /// Whether a frame can have been taken out of its document since the host last cleared this.
+    is_frame_due: bool = false,
+    /// `Dom.generation` and `Dom.attribute_changes` of all documents together, for what goes with a node
+    /// from one to another.
+    generation: u64 = 1,
+    attribute_changes: u64 = 0,
+    /// How many windows had their events sent to a number of their own.
+    windows_made: NodeId = 0,
 
     pub fn deinit(self: *NodeTable, allocator: Allocator) void {
         for (self.in_use.items) |number| {
@@ -35,6 +54,7 @@ pub const NodeTable = struct {
             for (page.nodes.?, 0..) |*node, i| if (page.live.isSet(i)) node.deinit(allocator);
             allocator.destroy(page.nodes.?);
         }
+        self.windows.deinit(allocator);
         self.in_use.deinit(allocator);
         self.pages.deinit(allocator);
         self.* = undefined;
@@ -54,7 +74,7 @@ pub const NodeTable = struct {
 
     /// Takes what `node` owns, unless it fails.
     pub fn add(self: *NodeTable, allocator: Allocator, node: Node) (Allocator.Error || error{NodeLimitExceeded})!NodeId {
-        if (self.made == node_mod.window) return error.NodeLimitExceeded;
+        if (self.made >= node_mod.first_window) return error.NodeLimitExceeded;
         const id = self.made;
         if (id / page_len == self.pages.items.len) try self.addPage(allocator);
         const page = &self.pages.items[id / page_len];

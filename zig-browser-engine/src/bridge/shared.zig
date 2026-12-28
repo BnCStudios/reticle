@@ -1,0 +1,121 @@
+//! What the window of a page and those of its frames have in common, as script can take a node, a
+//! function or an event from one to another.
+//!
+//! Each window has a `Bridge` with a realm and the `Dom` of its document. Which one a node belongs to
+//! is for its document to say: `at` finds it. A function goes with the window it was made for, so
+//! most calls are at the right one from the start.
+
+const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
+const js_mod = @import("js");
+const Bridge = @import("../bridge.zig").Bridge;
+const collection_mod = @import("collection.zig");
+const event_object_mod = @import("event_object.zig");
+const event_target_mod = @import("event_target.zig");
+const wrappers_mod = @import("wrappers.zig");
+
+const JsListener = event_target_mod.JsListener;
+const JsString = js_mod.value.JsString;
+const NodeId = dom_runtime_mod.NodeId;
+
+pub const Shared = struct {
+    /// That of the page, and then those of the frames that have or had a document. One whose window is
+    /// gone stays for as long as script has something of its realm.
+    bridges: std.ArrayList(*Bridge) = .empty,
+    /// The object of each node that script has seen.
+    wrappers: std.array_hash_map.Auto(NodeId, wrappers_mod.WrapperEntry) = .empty,
+    listeners: []JsListener,
+    listener_count: usize = 0,
+    /// How many there may be before a collection has to make room.
+    listeners_due: usize = 0,
+    /// The trees of the nodes with an object or a listener, for the current collection.
+    trees: collection_mod.Trees = .empty,
+    active_event: ?*const event_object_mod.ActiveEvent = null,
+    /// `window.name` of the page, which its documents of one origin hand on.
+    name: []u8 = &.{},
+    /// Short strings that events repeat, such as type names and keys.
+    interned: std.StringHashMapUnmanaged(*JsString) = .empty,
+
+    pub fn create(allocator: std.mem.Allocator, max_listeners: usize) !*Shared {
+        std.debug.assert(max_listeners > 0);
+        const self = try allocator.create(Shared);
+        errdefer allocator.destroy(self);
+        const listeners = try allocator.alloc(JsListener, max_listeners);
+        @memset(listeners, .{ .bridge = undefined, .node_id = dom_runtime_mod.none, .callback = .undefined });
+        self.* = .{ .listeners = listeners };
+        return self;
+    }
+
+    pub fn destroy(self: *Shared, allocator: std.mem.Allocator) void {
+        self.bridges.deinit(allocator);
+        self.wrappers.deinit(allocator);
+        self.interned.deinit(allocator);
+        self.trees.deinit(allocator);
+        allocator.free(self.name);
+        allocator.free(self.listeners);
+        allocator.destroy(self);
+    }
+
+    /// To be called when the heap that the objects are in goes.
+    pub fn clear(self: *Shared) void {
+        self.wrappers.clearRetainingCapacity();
+        self.interned.clearRetainingCapacity();
+        for (self.listeners) |*listener| listener.in_use = false;
+        self.listener_count = 0;
+    }
+
+    pub fn page(self: *const Shared) *Bridge {
+        return self.bridges.items[0];
+    }
+
+    pub fn remove(self: *Shared, bridge: *Bridge) void {
+        const i = std.mem.indexOfScalar(*Bridge, self.bridges.items, bridge) orelse return;
+        _ = self.bridges.orderedRemove(i);
+    }
+};
+
+/// The window that a node, or the number of a window, belongs to: `self` for a node whose document has
+/// none. To be asked before the document is changed, as what follows from that is for its window.
+pub fn at(self: *Bridge, target: NodeId) *Bridge {
+    if (self.shared.bridges.items.len == 1) return self;
+    if (dom_runtime_mod.isWindow(target)) {
+        for (self.shared.bridges.items) |other| if (other.dom.window_id == target) return other;
+        return self;
+    }
+    const view = self.dom.otherView(target) orelse return self;
+    return @ptrCast(@alignCast(view.host orelse return self));
+}
+
+/// Goes over to the realm of the window and returns the one to go back to with `leave`. Needed
+/// wherever the engine makes objects for the window or runs something of it.
+pub fn enter(self: *Bridge) *js_mod.Realm {
+    return self.js.inner.enter(self.realm);
+}
+
+pub fn leave(self: *Bridge, before: *js_mod.Realm) void {
+    _ = self.js.inner.enter(before);
+}
+
+/// Whether the window of a function, or of an object with one, still has its document. Without it the
+/// function hears of no events.
+pub fn isActive(self: *Bridge, callback: js_mod.Value) bool {
+    const host = self.js.inner.realmOf(callback).host orelse return true;
+    const window: *Bridge = @ptrCast(@alignCast(host.ctx));
+    return !window.dom.is_closed;
+}
+
+/// The window whose script began all that runs now: HTML, "entry settings object".
+pub fn entry(self: *Bridge) *Bridge {
+    const vm = &self.js.inner;
+    var frame = vm.frames orelse return self;
+    while (frame.outer) |outer| frame = outer;
+    return @ptrCast(@alignCast(vm.realmAt(vm.chunks.items[frame.chunk_index].realm).host.?.ctx));
+}
+
+/// The window whose object `val` is.
+pub fn ofWindow(self: *Bridge, val: js_mod.Value) ?*Bridge {
+    if (val != .object) return null;
+    if (val.object == self.window_obj) return self;
+    for (self.shared.bridges.items) |other| if (val.object == other.window_obj) return other;
+    return null;
+}

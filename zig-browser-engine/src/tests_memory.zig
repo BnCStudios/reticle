@@ -62,7 +62,7 @@ test "elements that come and go do not add up" {
     const state = engine.state;
     for (0..100) |_| {
         _ = try engine.tickTimers(10);
-        try testing.expect(state.bridge.wrappers.count() <= 2000);
+        try testing.expect(state.bridge.shared.wrappers.count() <= 2000);
         try testing.expect(state.events.listeners.items.len <= 128);
     }
     try expectJs(&engine, "made + ' ' + clicked", "2000 2000");
@@ -94,11 +94,11 @@ test "a tree outside the document stays while script has any part of it" {
     );
     _ = try engine.evalJs("churn()");
     try expectJs(&engine, "churn(); leaf.dispatchEvent(new Event('ping', { bubbles: true })); log.join()", "top1,true");
-    const before = engine.state.bridge.wrappers.count();
+    const before = engine.state.bridge.shared.wrappers.count();
     _ = try engine.evalJs("leaf = null; log = [];");
     _ = try engine.evalJs("churn()");
-    try testing.expectEqual(before - 3, engine.state.bridge.wrappers.count());
-    try testing.expectEqual(0, engine.state.bridge.listener_count);
+    try testing.expectEqual(before - 3, engine.state.bridge.shared.wrappers.count());
+    try testing.expectEqual(0, engine.state.bridge.shared.listener_count);
 }
 
 test "a dispatch keeps its event and the listeners on its path" {
@@ -248,13 +248,13 @@ test "a class list that script holds keeps its element" {
     _ = try engine.evalJs(
         \\var list = (() => { const p = document.createElement('p'), b = document.createElement('b'); p.note = 'kept'; p.appendChild(b); return p.classList; })();
     );
-    const before = engine.state.bridge.wrappers.count();
+    const before = engine.state.bridge.shared.wrappers.count();
     _ = try engine.evalJs("churn(); list.add('x')");
     try expectJs(&engine, "churn(); el('box').appendChild(document.createElement('i')); list.contains('x')", "true");
-    try testing.expectEqual(before + 2, engine.state.bridge.wrappers.count());
+    try testing.expectEqual(before + 2, engine.state.bridge.shared.wrappers.count());
     _ = try engine.evalJs("list = null");
     _ = try engine.evalJs("churn()");
-    try testing.expect(engine.state.bridge.wrappers.count() < before + 1);
+    try testing.expect(engine.state.bridge.shared.wrappers.count() < before + 1);
 }
 
 test "the place of a listener that ran once or was removed can be used again during the dispatch" {
@@ -276,5 +276,5 @@ test "the place of a listener that ran once or was removed can be used again dur
     );
     _ = try engine.evalJs("one.dispatchEvent(new Event('ping')); churn(); log.push('|'); one.dispatchEvent(new Event('ping'))");
     try expectJs(&engine, "churn(); log.join()", "once,old1,|,old1,new1,newer1");
-    try testing.expectEqual(3, engine.state.bridge.listener_count);
+    try testing.expectEqual(3, engine.state.bridge.shared.listener_count);
 }

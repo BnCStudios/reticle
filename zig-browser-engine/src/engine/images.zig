@@ -241,8 +241,8 @@ fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.
     };
     const pictures = &st.files.pictures;
     const max = st.options.limits.max_image_bytes;
-    if (pictures.body_bytes +| response.body.len > max) dropUnused(self);
-    if (pictures.body_bytes +| response.body.len > max) return null;
+    if (keptBytes(st) +| response.body.len > max) dropUnused(self);
+    if (keptBytes(st) +| response.body.len > max) return null;
 
     const key = try keyOf(st.allocator, load.cors, load.url);
     errdefer st.allocator.free(key);
@@ -258,6 +258,13 @@ fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.
     pictures.known.putAssumeCapacity(key, picture);
     pictures.body_bytes += picture.body.len;
     return picture;
+}
+
+/// What the files of the images take in all windows of the page.
+fn keptBytes(st: *EngineState) usize {
+    var total: usize = 0;
+    for (st.bridge.shared.bridges.items) |bridge| total += EngineState.of(bridge).files.pictures.body_bytes;
+    return total;
 }
 
 fn mayBeSvg(response: *const loads_mod.Response) bool {

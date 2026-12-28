@@ -6,10 +6,10 @@ const storage_mod = @import("storage");
 const css_mod = @import("css");
 const collection_mod = @import("bridge/collection.zig");
 const document_mod = @import("bridge/document.zig");
-const event_object_mod = @import("bridge/event_object.zig");
 const event_target_mod = @import("bridge/event_target.zig");
 const failures_mod = @import("bridge/failures.zig");
 const focus_mod = @import("bridge/focus.zig");
+const frames_mod = @import("bridge/frames.zig");
 const handlers_mod = @import("bridge/handlers.zig");
 const history_mod = @import("bridge/history.zig");
 const host_fn_mod = @import("bridge/host_fn.zig");
@@ -19,6 +19,7 @@ const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
 const registry_mod = @import("bridge/registry.zig");
 const rejections_mod = @import("bridge/rejections.zig");
+const shared_mod = @import("bridge/shared.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
 const style_sheets_mod = @import("bridge/style_sheets.zig");
@@ -41,10 +42,6 @@ const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const EventDispatcher = dom_runtime_mod.EventDispatcher;
 const JsObject = js_mod.value.JsObject;
-const JsString = js_mod.value.JsString;
-const ActiveEvent = event_object_mod.ActiveEvent;
-const JsListener = event_target_mod.JsListener;
-const WrapperEntry = wrappers_mod.WrapperEntry;
 
 pub const numbers = @import("bridge/numbers.zig");
 pub const isEngineFailure = failures_mod.isEngineFailure;
@@ -107,14 +104,23 @@ pub const Bridge = struct {
     current_url: *[]u8,
     epoch_s: *i64,
     devtools: *devtools_mod.DevToolsBridge,
-    /// The object of each node that script has seen.
-    wrappers: std.array_hash_map.Auto(NodeId, WrapperEntry) = .empty,
-    listeners: []JsListener,
-    listener_count: usize = 0,
-    /// How many there may be before a collection has to make room.
-    listeners_due: usize = 0,
-    /// The trees of the nodes with an object or a listener, for the current collection.
-    trees: collection_mod.Trees = .empty,
+    shared: *shared_mod.Shared,
+    /// Whether `shared` goes with this one, which is that of the page.
+    has_shared: bool,
+    /// Its global object and built-ins. As long as there are objects of it, there is this.
+    realm: *js_mod.Realm = undefined,
+    /// The window that has the frame of this one, until that is gone.
+    parent: ?*Bridge = null,
+    /// In the order in which their elements were put into the document.
+    frames: std.ArrayList(frames_mod.Frame) = .empty,
+    /// The same for two windows whose documents have one origin although that is opaque.
+    origin_number: u64 = 0,
+    /// Against which a document without an address of its own resolves others.
+    base_url: ?[]const u8 = null,
+    /// For the current collection.
+    is_visited: bool = false,
+    /// Whether nothing of `realm` is left, so that no function can have this any more.
+    is_forgotten: bool = false,
     doc_obj: ?*JsObject = null,
     window_obj: ?*JsObject = null,
     location_obj: ?*JsObject = null,
@@ -124,14 +130,11 @@ pub const Bridge = struct {
     error_event_proto: ?*JsObject = null,
     rejection_event_proto: ?*JsObject = null,
     data_transfer_proto: ?*JsObject = null,
-    active_event: ?*const ActiveEvent = null,
     /// `window.event`.
     window_event: ?*JsObject = null,
     window_handlers: handlers_mod.List = .empty,
     /// While the window hears of an error, further ones only go to the console.
     is_reporting: bool = false,
-    /// Short strings that events repeat, such as type names and keys.
-    interned: std.StringHashMapUnmanaged(*JsString) = .empty,
     interfaces: interfaces_mod.Table = .{},
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
@@ -165,6 +168,9 @@ pub const Bridge = struct {
     /// What the accessors of `CSSStyleDeclaration` are for.
     style_properties: []const style_declaration_mod.Named = &.{},
 
+    /// How many listeners the page may have, or the bridge of the page for that of a frame.
+    pub const Sharing = union(enum) { max_listeners: usize, with: *Bridge };
+
     pub fn init(
         allocator: std.mem.Allocator,
         dom: *Dom,
@@ -177,17 +183,12 @@ pub const Bridge = struct {
         current_url: *[]u8,
         epoch_s: *i64,
         devtools: *devtools_mod.DevToolsBridge,
-        max_listeners: usize,
+        shared: Sharing,
     ) !Bridge {
-        std.debug.assert(max_listeners > 0);
-        const listeners = try allocator.alloc(JsListener, max_listeners);
-        for (listeners) |*l| {
-            l.* = .{
-                .bridge = undefined,
-                .node_id = dom_runtime_mod.none,
-                .callback = .undefined,
-            };
-        }
+        const common = switch (shared) {
+            .max_listeners => |max| try shared_mod.Shared.create(allocator, max),
+            .with => |page| page.shared,
+        };
         return .{
             .allocator = allocator,
             .dom = dom,
@@ -202,7 +203,8 @@ pub const Bridge = struct {
             .current_url = current_url,
             .epoch_s = epoch_s,
             .devtools = devtools,
-            .listeners = listeners,
+            .shared = common,
+            .has_shared = shared == .max_listeners,
             .styles = .init(allocator),
         };
     }
@@ -212,22 +214,18 @@ pub const Bridge = struct {
         self.styles.deinit();
         self.changed_sheets.deinit(self.allocator);
         self.adopted.deinit(self.allocator);
-        self.wrappers.deinit(self.allocator);
-        self.interned.deinit(self.allocator);
-        self.trees.deinit(self.allocator);
+        self.frames.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
         self.rejections.deinit(self.allocator);
-        self.allocator.free(self.listeners);
         self.allocator.free(self.style_properties);
+        if (self.has_shared) self.shared.destroy(self.allocator) else self.shared.remove(self);
         self.* = undefined;
     }
 
     pub fn clearState(self: *Bridge) void {
-        self.wrappers.clearRetainingCapacity();
-        self.interned.clearRetainingCapacity();
+        if (self.has_shared) self.shared.clear();
         self.decodes.clearRetainingCapacity();
-        for (self.listeners) |*l| l.in_use = false;
-        self.listener_count = 0;
+        self.frames.clearRetainingCapacity();
         self.window_handlers = .empty;
         self.window_event = null;
         self.is_reporting = false;
@@ -258,6 +256,10 @@ pub const Bridge = struct {
     }
 
     pub const install = registry_mod.install;
+
+    pub const at = shared_mod.at;
+    pub const enter = shared_mod.enter;
+    pub const leave = shared_mod.leave;
 
     pub const setReadyState = document_mod.setReadyState;
     pub const dispatchDocumentLifecycleEvent = document_mod.dispatchDocumentLifecycleEvent;

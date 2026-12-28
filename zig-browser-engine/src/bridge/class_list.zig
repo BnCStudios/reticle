@@ -8,6 +8,7 @@ const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const owners = @import("owners.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -103,6 +104,10 @@ fn setClassList(it: *Call) !Value {
     const text = try it.text(0);
     try store(it, it.id, text);
     return .undefined;
+}
+
+pub fn nodeOf(val: Value) ?NodeId {
+    return host_fn_mod.extractNodeId(.{ .object = (Lists.of(val) orelse return null).element });
 }
 
 pub fn isList(val: Value) bool {
@@ -227,7 +232,7 @@ fn setValue(it: *Call) !Value {
 }
 
 fn tokensOf(vm: *Vm, obj: *const JsObject) !Tokens {
-    const bridge = node_lists.bridgeOf(vm);
+    const bridge = owners.bridgeOf(vm, obj);
     const list = Lists.of(.{ .object = @constCast(obj) }).?;
     return Tokens.read(bridge, host_fn_mod.extractNodeId(.{ .object = list.element }).?) catch |err| return vm.mapNativeError(err);
 }
@@ -235,13 +240,13 @@ fn tokensOf(vm: *Vm, obj: *const JsObject) !Tokens {
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const i = js_mod.objects.arrayIndex(key) orelse return null;
     var tokens = try tokensOf(vm, obj);
-    defer tokens.deinit(node_lists.bridgeOf(vm));
+    defer tokens.deinit(owners.bridgeOf(vm, obj));
     if (i >= tokens.all.items.len) return null;
     return node_lists.listed(key, .{ .string = try vm.heap.newString(tokens.all.items[i]) }, true);
 }
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
     var tokens = try tokensOf(vm, obj);
-    defer tokens.deinit(node_lists.bridgeOf(vm));
+    defer tokens.deinit(owners.bridgeOf(vm, obj));
     try node_lists.listIndices(vm, out, tokens.all.items.len);
 }

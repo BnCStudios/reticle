@@ -87,9 +87,11 @@ pub fn dress(ctx: *anyopaque, err: *JsError) js_mod.Error!void {
     give(vm, err, self.interfacePrototype(.DOMException) catch |failure| return vm.mapNativeError(failure)) catch |failure| return vm.mapNativeError(failure);
 }
 
-/// `SyntaxError` is also a class of the language, so its DOM exceptions are thrown with this.
-pub fn throw(self: *Bridge, error_name: []const u8, text: []const u8) anyerror {
-    const vm = &self.js.inner;
+/// `SyntaxError` is also a class of the language, so its DOM exceptions are thrown with this. They are
+/// of the window whose function throws them, whatever `bridge` that is about.
+pub fn throw(bridge: *Bridge, error_name: []const u8, text: []const u8) anyerror {
+    const vm = &bridge.js.inner;
+    const self: *Bridge = @ptrCast(@alignCast(vm.realm.host.?.ctx));
     const err = try vm.heap.newError(error_name, text);
     try give(vm, err, try self.interfacePrototype(.DOMException));
     vm.thrown = .{ .err = err };

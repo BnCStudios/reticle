@@ -5,6 +5,7 @@
 //! - node_table.zig: where the nodes are, by number
 //! - unused_nodes.zig: freeing the nodes that nothing leads to
 //! - documents.zig: the documents of a page and the contents of templates
+//! - frame_documents.zig: the documents of frames
 //! - node_position.zig: ancestors, roots, depth and nesting limits
 //! - names.zig: names and namespaces of elements and attributes
 //! - insertion.zig: inserting, replacing and removing nodes
@@ -57,6 +58,7 @@ pub const DomError = dom.DomError;
 pub const NodeId = dom.NodeId;
 pub const none = dom.none;
 pub const window = dom.window;
+pub const isWindow = dom.isWindow;
 pub const NodeKind = dom.NodeKind;
 pub const ExtendedNodeKind = dom.ExtendedNodeKind;
 pub const InsertPosition = dom.InsertPosition;

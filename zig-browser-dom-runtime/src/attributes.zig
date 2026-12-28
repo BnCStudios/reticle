@@ -77,6 +77,7 @@ pub fn hasAttribute(self: *const Dom, id: NodeId, name: []const u8) bool {
 fn noteChange(self: *Dom) void {
     self.markDirty();
     self.attribute_changes +%= 1;
+    self.nodes.attribute_changes +%= 1;
 }
 
 fn noteDefaultValue(self: *Dom, id: NodeId, name: []const u8, changed: bool) void {

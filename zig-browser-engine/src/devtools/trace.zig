@@ -180,7 +180,7 @@ pub const TraceLog = struct {
 };
 
 pub fn start(it: Request) ![]u8 {
-    const devtools = &it.engine.state.devtools;
+    const devtools = it.engine.state.devtools;
     devtools.clearCompletedTrace();
     devtools.trace.clear();
     devtools.tracing_active = true;
@@ -188,7 +188,7 @@ pub fn start(it: Request) ![]u8 {
 }
 
 pub fn end(it: Request) ![]u8 {
-    const devtools = &it.engine.state.devtools;
+    const devtools = it.engine.state.devtools;
     var snapshot = try devtools.trace.clone(devtools.allocator);
     errdefer snapshot.deinit();
     try devtools.events.push("Tracing.tracingComplete", "{}");
@@ -200,7 +200,7 @@ pub fn end(it: Request) ![]u8 {
 }
 
 pub fn get(it: Request) ![]u8 {
-    const devtools = &it.engine.state.devtools;
+    const devtools = it.engine.state.devtools;
     const log = if (devtools.completed_trace != null and !devtools.tracing_active) &devtools.completed_trace.? else &devtools.trace;
     var w = json_rpc.JsonWriter.init(it.allocator);
     defer w.deinit();

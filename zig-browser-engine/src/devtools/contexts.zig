@@ -9,7 +9,7 @@ const Request = @import("request.zig").Request;
 pub const not_found = "Cannot find context with specified id";
 
 pub fn enable(it: Request) ![]u8 {
-    const devtools = &it.engine.state.devtools;
+    const devtools = it.engine.state.devtools;
     const was_enabled = devtools.runtime_enabled;
     devtools.runtime_enabled = true;
     if (!was_enabled) try announce(it.engine);
@@ -18,7 +18,7 @@ pub fn enable(it: Request) ![]u8 {
 
 /// The document that had the old ones is gone.
 pub fn replace(engine: *BrowserEngine) !void {
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     devtools.context_id += 1;
     if (devtools.runtime_enabled) try devtools.events.pushValue("Runtime.executionContextsCleared", struct {}{});
 }

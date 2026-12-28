@@ -22,21 +22,22 @@ pub const Growth = struct {
 
 /// Whether the host should soon look for unused nodes.
 pub fn needsFreeing(self: *const Dom) bool {
-    const room = self.limits.max_nodes -| (self.nodes.count -| self.growth.nodes);
-    return self.growth.nodes >= @min(due_nodes, room / 2 + 1) or self.growth.bytes >= @min(due_bytes, self.limits.max_text_bytes / 4);
+    const nodes = self.nodes;
+    const room = self.limits.max_nodes -| (nodes.count -| nodes.growth.nodes);
+    return nodes.growth.nodes >= @min(due_nodes, room / 2 + 1) or nodes.growth.bytes >= @min(due_bytes, self.limits.max_text_bytes / 4);
 }
 
 /// Whether looking for unused nodes now, which goes through all of them, is worth it. Without room
 /// for a node none can be made that would tell of the need.
 pub fn isWorthFreeing(self: *const Dom) bool {
-    return self.nodes.count >= self.limits.max_nodes or self.growth.nodes > self.nodes.count / 4 or needsFreeing(self);
+    return self.nodes.count >= self.limits.max_nodes or self.nodes.growth.nodes > self.nodes.count / 4 or needsFreeing(self);
 }
 
 /// Native code that has the numbers of nodes in its own variables calls this before script runs,
 /// and puts the result back in `held_below` afterwards. Until then no node that there is now goes.
 pub fn holdNodes(self: *Dom) NodeId {
-    const outer = self.held_below;
-    self.held_below = self.nodes.made;
+    const outer = self.nodes.held_below;
+    self.nodes.held_below = self.nodes.made;
     return outer;
 }
 
@@ -69,7 +70,7 @@ fn keepLater(self: *Dom, document: NodeId, due: *NodeId) void {
 }
 
 fn keepOne(self: *Dom, id: NodeId, due: *NodeId) void {
-    const nodes = &self.nodes;
+    const nodes = self.nodes;
     if ((nodes.get(id) orelse return).kept) return;
     var top = id;
     while (above(nodes.at(top)) != none) top = above(nodes.at(top));
@@ -111,12 +112,11 @@ pub fn keepNodesIn(self: *Dom, held: anytype) void {
     }
 }
 
-/// Frees every tree that was not kept and that the document itself does not need, and returns how
-/// many nodes that were.
-pub fn freeUnkept(self: *Dom) usize {
+/// Keeps what the document itself needs.
+fn keepOwn(self: *Dom) void {
     inline for (comptime std.meta.fieldNames(Dom)) |name| {
         const is_style_list = comptime std.mem.endsWith(u8, name, "_changed_style");
-        if (@FieldType(Dom, name) == NodeId and !is_style_list and !std.mem.eql(u8, name, "held_below")) self.keepTree(@field(self, name));
+        if (@FieldType(Dom, name) == NodeId and !is_style_list) self.keepTree(@field(self, name));
     }
     keepNodesIn(self, self.text_events.items);
     var script = self.first_changed_script;
@@ -124,19 +124,27 @@ pub fn freeUnkept(self: *Dom) usize {
     var file = self.first_changed_file;
     while (self.get(file)) |n| : (file = n.file.next) self.keepTree(file);
     for (self.observers.items) |observer| keepNodesIn(self, .{ observer.registrations.items, observer.records.items });
+}
+
+/// Frees every tree that was not kept and that no document with a window needs, and returns how
+/// many nodes that were.
+pub fn freeUnkept(self: *Dom) usize {
+    keepOwn(self);
+    for (self.nodes.windows.values()) |view| if (view != self) keepOwn(view);
     var held = self.nodes.iterator();
     while (held.next()) |entry| {
-        if (entry.id >= self.held_below) break;
+        if (entry.id >= self.nodes.held_below) break;
         self.keepTree(entry.id);
     }
 
     forgetChangedStyles(self);
+    for (self.nodes.windows.values()) |view| if (view != self) forgetChangedStyles(view);
     const had = self.nodes.count;
     var all = self.nodes.iterator();
     while (all.next()) |entry| {
         if (entry.node.kept) entry.node.kept = false else self.nodes.remove(self.allocator, entry.id);
     }
-    self.growth = .{};
+    self.nodes.growth = .{};
     return had - self.nodes.count;
 }
 

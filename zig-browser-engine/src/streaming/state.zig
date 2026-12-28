@@ -125,6 +125,8 @@ pub const WebSocketSlot = struct {
 
 pub const StreamingState = struct {
     allocator: std.mem.Allocator,
+    /// That of the page, for a frame. The routes are there.
+    page: ?*StreamingState = null,
     es_routes: std.ArrayList(EventSourceRoute) = .empty,
     ws_routes: std.ArrayList(WebSocketRoute) = .empty,
     es_slots: [max_event_sources]EventSourceSlot = @splat(.{}),
@@ -137,6 +139,10 @@ pub const StreamingState = struct {
 
     pub fn init(allocator: std.mem.Allocator) StreamingState {
         return .{ .allocator = allocator };
+    }
+
+    pub fn withRoutes(self: *StreamingState) *StreamingState {
+        return self.page orelse self;
     }
 
     pub fn clearRuntime(self: *StreamingState) void {

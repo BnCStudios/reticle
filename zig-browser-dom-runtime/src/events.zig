@@ -504,7 +504,7 @@ pub const EventDispatcher = struct {
         target_id: dom.NodeId,
         event: *Event,
     ) anyerror!bool {
-        const at_window = target_id == dom.window;
+        const at_window = target_id == doc.window_id;
         if (!at_window and doc.get(target_id) == null) return error.InvalidTarget;
         if (!self.hasRoom()) return error.DispatchDepthExceeded;
 
@@ -523,8 +523,8 @@ pub const EventDispatcher = struct {
         defer path.deinit(self.allocator);
 
         if (at_window) try path.append(self.allocator, .{
-            .node = dom.window,
-            .target = if (event.stand_in == dom.none) dom.window else event.stand_in,
+            .node = target_id,
+            .target = if (event.stand_in == dom.none) target_id else event.stand_in,
             .related_target = dom.none,
         });
         var cur = if (at_window) dom.none else target_id;
@@ -573,7 +573,7 @@ pub const EventDispatcher = struct {
         // The document passes everything on, except that something has loaded.
         const last = path.items[path.items.len - 1];
         if (last.node == doc.root and !std.mem.eql(u8, event.type_name, "load")) {
-            try path.append(self.allocator, .{ .node = dom.window, .target = last.target, .related_target = last.related_target });
+            try path.append(self.allocator, .{ .node = doc.window_id, .target = last.target, .related_target = last.related_target });
         }
 
         self.dispatch_depth += 1;
@@ -740,7 +740,7 @@ pub const EventDispatcher = struct {
 };
 
 fn isNodeVisibleInComposedPath(doc: *const dom.Dom, path_node: dom.NodeId, current_target: dom.NodeId) bool {
-    if (path_node == dom.window) return true;
+    if (dom.isWindow(path_node)) return true;
     var cur = path_node;
     var steps: usize = 0;
     const max_steps = doc.limits.max_depth + 16;

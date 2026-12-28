@@ -77,10 +77,13 @@ pub fn addNodeAccessor(bridge: *Bridge, comptime name: []const u8, comptime get:
 fn onNodes(comptime name: []const u8, comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
     return struct {
         fn call(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-            if (!interfaces_mod.nodeHas(bridgeFromCtx(ctx), this_val, name)) {
+            const bridge = bridgeFromCtx(ctx);
+            if (!interfaces_mod.nodeHas(bridge, this_val, name)) {
                 return vmFromOpaque(vm).throwJsError("TypeError", "Illegal invocation");
             }
-            return func(vm, ctx, this_val, args);
+            const own = if (extractNodeId(this_val)) |node| bridge.at(node) else bridge;
+            if (own == bridge) return func(vm, ctx, this_val, args);
+            return try guarded(func)(vm, own, this_val, args);
         }
     }.call;
 }

@@ -3,6 +3,7 @@ const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const otherView = @import("frame_documents.zig").otherView;
 const style_sheets = @import("style_sheets.zig");
 
 const Dom = dom.Dom;
@@ -12,8 +13,17 @@ const none = node_mod.none;
 /// The first element, in the order of the changes, that is a `<style>` that was put into a tree or
 /// whose children or `type` changed, or that got another style attribute. Its `style_changed` says
 /// which. It may be in no document. `dropChangedStyle` goes to the next.
-pub fn firstChangedStyle(self: *const Dom) ?NodeId {
-    return if (self.first_changed_style == none) null else self.first_changed_style;
+pub fn firstChangedStyle(self: *Dom) ?NodeId {
+    while (self.getMut(self.first_changed_style)) |n| {
+        const id = self.first_changed_style;
+        const view = otherView(self, id) orelse return id;
+        // It went to another window meanwhile.
+        const noted = n.style_changed;
+        dropChangedStyle(self);
+        enlist(view, id, n);
+        n.style_changed = noted;
+    }
+    return null;
 }
 
 pub fn dropChangedStyle(self: *Dom) void {

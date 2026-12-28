@@ -261,7 +261,7 @@ fn activeEvent(ctx: ?*anyopaque, this_val: Value) ?*DomEvent {
 
 fn activeOf(ctx: ?*anyopaque, this_val: Value) ?*const ActiveEvent {
     if (this_val != .object) return null;
-    var cur = bridgeFromCtx(ctx).active_event;
+    var cur = bridgeFromCtx(ctx).shared.active_event;
     while (cur) |active| : (cur = active.outer) {
         if (active.obj == this_val.object) return active;
     }
@@ -384,7 +384,7 @@ fn jsEventSource(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const V
 fn activeTransfer(vm: *Vm, ctx: ?*anyopaque, this_val: Value) !?*dom_runtime_mod.ClipboardData {
     _ = try guard.receiver(vm, Transfers, this_val);
     const transfer = this_val.object;
-    var cur = bridgeFromCtx(ctx).active_event;
+    var cur = bridgeFromCtx(ctx).shared.active_event;
     while (cur) |active| : (cur = active.outer) {
         if (active.event.payload != .clipboard) continue;
         const state = EventObject.of(.{ .object = active.obj }).?;
@@ -494,9 +494,7 @@ fn setEventModifiers(vm: *Vm, ev_obj: *JsObject, modifiers: dom_runtime_mod.Modi
 
 /// What scripts see as the target of an event at `node`, which can be the window.
 pub fn targetValue(bridge: *Bridge, node: dom_runtime_mod.NodeId) !Value {
-    if (node == dom_runtime_mod.window) return .{ .object = bridge.window_obj.? };
-    if (node == bridge.dom.root) if (bridge.doc_obj) |document| return .{ .object = document };
-    return bridge.wrapNode(node);
+    return if (dom_runtime_mod.isWindow(node)) .{ .object = bridge.at(node).window_obj.? } else bridge.wrapNode(node);
 }
 
 pub fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent) !void {

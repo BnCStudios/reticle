@@ -80,9 +80,9 @@ pub fn documentOfImplementation(it: *const Call) NodeId {
     return node_state.Slot.of(.{ .object = Implementations.of(it.this).?.document }).?.node;
 }
 
-/// Whether the document of the page is meant, which alone has a window.
+/// Whether the document has a window, as those of the page and its frames do.
 pub fn isPage(it: *const Call) bool {
-    return it.id == it.dom().root;
+    return it.id == it.dom().root and !it.dom().is_closed;
 }
 
 pub fn isXml(dom: *const Dom, document: NodeId) bool {
@@ -215,6 +215,7 @@ pub fn baseHref(bridge: *Bridge, document: NodeId) !?[]const u8 {
 
 /// Where addresses start in a document without a `<base>`.
 pub fn startOf(bridge: *Bridge, document: NodeId) []const u8 {
+    if (document == bridge.dom.root) if (bridge.base_url) |own| return own;
     if (bridge.dom.factsOf(document)) |facts| if (facts.base.len > 0) return facts.base;
     return urlOf(bridge, document);
 }
@@ -231,7 +232,7 @@ pub fn baseOf(bridge: *Bridge, document: NodeId) ![]u8 {
     return try bridge.allocator.dupe(u8, start);
 }
 
-fn resolve(bridge: *Bridge, base: []const u8, raw: []const u8) !?[]u8 {
+pub fn resolve(bridge: *Bridge, base: []const u8, raw: []const u8) !?[]u8 {
     bridge.js.inner.noteElements(loads_mod.addressCost(base, raw));
     const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
     if (!std.mem.startsWith(u8, base, "about:")) return try loads_mod.resolveAgainst(bridge.allocator, base, text);

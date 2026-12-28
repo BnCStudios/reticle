@@ -21,7 +21,7 @@ pub const Awaited = struct {
 pub const List = std.ArrayList(Awaited);
 
 pub fn add(engine: *BrowserEngine, waiting: Awaited) !void {
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     if (devtools.awaited.items.len >= max_awaited) return error.TooManyAwaited;
     try devtools.awaited.append(devtools.allocator, waiting);
 }
@@ -34,7 +34,7 @@ pub fn countSettled(engine: *const BrowserEngine) usize {
 
 /// Gives the answers that are due. Must only be called when no script is running.
 pub fn settle(engine: *BrowserEngine) !void {
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     if (engine.state.js.inner.isRunning()) return;
     var i: usize = 0;
     while (i < devtools.awaited.items.len) {
@@ -54,7 +54,7 @@ pub fn settle(engine: *BrowserEngine) !void {
 /// The document goes, and with it every promise.
 pub fn abandon(engine: *BrowserEngine) !void {
     try settle(engine);
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     while (devtools.awaited.items.len > 0) {
         const text = try json_rpc.formatError(devtools.allocator, devtools.awaited.items[0].id, json_rpc.ErrorCode.server_error, "Inspected target navigated or closed");
         errdefer devtools.allocator.free(text);

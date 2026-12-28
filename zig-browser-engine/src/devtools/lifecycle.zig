@@ -24,7 +24,7 @@ pub const Lifecycle = struct {
 
 /// Before the first event of a new document.
 pub fn begin(engine: *BrowserEngine) void {
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     devtools.loader_seq += 1;
     devtools.lifecycle = .{ .is_enabled = devtools.lifecycle.is_enabled, .reached = .initFill(null) };
 }
@@ -62,8 +62,7 @@ pub fn noteNetwork(engine: *BrowserEngine) !void {
     const st = engine.state;
     const lifecycle = &st.devtools.lifecycle;
     if (lifecycle.reached.get(.load) == null or lifecycle.reached.get(.networkIdle) != null) return;
-    var open = engine.openLoads();
-    for (st.fetch.in_flight.items) |fetch| open += @intFromBool(!fetch.settled);
+    const open = engine.openLoads() + engine.openFetches();
     for (idle_steps, &lifecycle.quiet_since) |idle, *since| {
         const step, const most = idle;
         if (lifecycle.reached.get(step) != null) continue;

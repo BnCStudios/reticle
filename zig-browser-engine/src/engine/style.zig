@@ -11,9 +11,17 @@ const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
 
 pub fn setColorScheme(self: *BrowserEngine, scheme: css_mod.ColorScheme) void {
-    if (self.state.options.color_scheme != scheme) {
-        self.state.options.color_scheme = scheme;
-        self.state.layout_dirty = true;
+    setPreferences(self, scheme, self.state.options.reduced_motion);
+}
+
+/// For the page and its frames.
+pub fn setPreferences(self: *BrowserEngine, scheme: css_mod.ColorScheme, motion: css_mod.ReducedMotion) void {
+    if (self.state.options.color_scheme == scheme and self.state.options.reduced_motion == motion) return;
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        const st: *engine_mod.EngineState = .of(bridge);
+        st.options.color_scheme = scheme;
+        st.options.reduced_motion = motion;
+        st.layout_dirty = true;
     }
 }
 

@@ -7,6 +7,7 @@ const collection_mod = @import("collection.zig");
 const event_object_mod = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
 const plain_target = @import("plain_target.zig");
+const shared = @import("shared.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
@@ -45,6 +46,7 @@ pub fn listenerOf(entry: *const ListenerEntry) ?*JsListener {
 /// Runs a listener, and then the microtasks unless script dispatched the event. An exception of the
 /// page is reported, after which the page carries on; any other error is returned.
 pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *JsObject) !void {
+    if (!shared.isActive(self, callback)) return;
     const vm = &self.js.inner;
     const held = .{ callback, this_val, ev_obj };
     const record = vm.hold(&held);
@@ -52,7 +54,7 @@ pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *Js
     defer vm.holds = record.outer;
     // The dispatcher goes on along the path.
     const outer_held = self.dom.holdNodes();
-    defer self.dom.held_below = outer_held;
+    defer self.dom.nodes.held_below = outer_held;
     {
         const outer = showEvent(self, ev_obj);
         defer self.window_event = outer;
@@ -65,7 +67,7 @@ pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *Js
 /// Returns what to put back into `window_event`.
 pub fn showEvent(self: *Bridge, ev_obj: *JsObject) ?*JsObject {
     const outer = self.window_event;
-    const active = self.active_event.?;
+    const active = self.shared.active_event.?;
     const root = self.dom.get(self.dom.rootOfTree(active.event.current_target));
     const is_hidden = active.plain == null and root != null and root.?.isShadowRoot();
     self.window_event = if (is_hidden) null else ev_obj;
@@ -93,8 +95,8 @@ fn registerJsListener(self: *Bridge, node_id: NodeId, in: ListenerArguments) !vo
         if (!abort.isAborted(known.signal)) return;
         drop(self, known);
     }
-    self.hurryWhenFull(self.listener_count, self.listeners_due);
-    const entry = for (self.listeners) |*l| {
+    self.hurryWhenFull(self.shared.listener_count, self.shared.listeners_due);
+    const entry = for (self.shared.listeners) |*l| {
         if (l.in_use and abort.isAborted(l.signal)) drop(self, l);
         if (!l.in_use) break l;
     } else return error.ListenerLimitExceeded;
@@ -106,7 +108,7 @@ fn registerJsListener(self: *Bridge, node_id: NodeId, in: ListenerArguments) !vo
         .signal = in.signal,
         .in_use = true,
     };
-    self.listener_count += 1;
+    self.shared.listener_count += 1;
     entry.id = self.events.addEventListener(node_id, type_name, domEventTrampoline, entry, options) catch |err| {
         release(self, entry);
         return err;
@@ -114,7 +116,7 @@ fn registerJsListener(self: *Bridge, node_id: NodeId, in: ListenerArguments) !vo
 }
 
 fn findListener(self: *Bridge, node_id: NodeId, type_name: []const u8, callback: Value, capture: bool) ?*JsListener {
-    for (self.listeners) |*l| {
+    for (self.shared.listeners) |*l| {
         if (l.in_use and l.node_id == node_id and l.callback.strictEquals(callback) and self.events.listensTo(l.id, type_name, capture)) return l;
     }
     return null;
@@ -127,7 +129,7 @@ fn drop(self: *Bridge, listener: *JsListener) void {
 
 fn release(self: *Bridge, listener: *JsListener) void {
     listener.in_use = false;
-    self.listener_count -= 1;
+    self.shared.listener_count -= 1;
 }
 
 pub fn install(self: *Bridge) !void {
@@ -148,10 +150,16 @@ const Target = union(enum) {
     node: NodeId,
     plain: *plain_target.List,
 
+    /// The window that it belongs to.
+    fn owner(self: Target, bridge: *Bridge) *Bridge {
+        return if (self == .node) bridge.at(self.node) else bridge;
+    }
+
     /// What a method was called on, which is the window when it was called on nothing.
     fn of(vm: *Vm, bridge: *Bridge, this_val: Value) !Target {
         if (host_fn_mod.extractNodeId(this_val)) |node| return .{ .node = node };
-        if (this_val.isNullish() or (this_val == .object and this_val.object == bridge.window_obj)) return .{ .node = dom_runtime_mod.window };
+        const of_window = if (this_val.isNullish()) bridge else shared.ofWindow(bridge, this_val);
+        if (of_window) |own| return .{ .node = own.dom.window_id };
         if (plain_target.listenersOf(this_val)) |list| return .{ .plain = list };
         return vm.throwJsError("TypeError", "Illegal invocation");
     }
@@ -173,9 +181,9 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
 
     const ev_obj = try objectFor(bridge, event);
     const cur_val = try event_object_mod.targetValue(bridge, event.current_target);
-    const active = ActiveEvent{ .obj = ev_obj, .event = event, .outer = bridge.active_event };
-    bridge.active_event = &active;
-    defer bridge.active_event = active.outer;
+    const active = ActiveEvent{ .obj = ev_obj, .event = event, .outer = bridge.shared.active_event };
+    bridge.shared.active_event = &active;
+    defer bridge.shared.active_event = active.outer;
 
     try bridge.callListener(callback, cur_val, ev_obj);
 }
@@ -186,7 +194,7 @@ pub fn objectFor(bridge: *Bridge, event: *DomEvent) !*JsObject {
     const ev_obj: *JsObject = if (event.script_object) |existing| @ptrCast(@alignCast(existing)) else made: {
         // The first listener of an event of the host.
         bridge.js.resetInstructionCount();
-        break :made try newEventObject(bridge, event.payload);
+        break :made try newEventObject(bridge.at(event.target), event.payload);
     };
     event.script_object = ev_obj;
     try setEventFields(bridge, ev_obj, event);
@@ -225,8 +233,8 @@ const ListenerArguments = struct {
 
 fn jsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const target = try Target.of(vm, bridge, this_val);
+    const target = try Target.of(vm, bridgeFromCtx(ctx), this_val);
+    const bridge = target.owner(bridgeFromCtx(ctx));
     const in = try ListenerArguments.read(vm, "addEventListener", args) orelse return .undefined;
     if (abort.isAborted(in.signal)) return .undefined;
     switch (target) {
@@ -238,8 +246,8 @@ fn jsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
 
 fn jsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const target = try Target.of(vm, bridge, this_val);
+    const target = try Target.of(vm, bridgeFromCtx(ctx), this_val);
+    const bridge = target.owner(bridgeFromCtx(ctx));
     const in = try ListenerArguments.read(vm, "removeEventListener", args) orelse return .undefined;
     switch (target) {
         .node => |node| {
@@ -253,8 +261,8 @@ fn jsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, ar
 
 fn jsDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const target = try Target.of(vm, bridge, this_val);
+    const target = try Target.of(vm, bridgeFromCtx(ctx), this_val);
+    const bridge = target.owner(bridgeFromCtx(ctx));
     var in = try ScriptEvent.read(vm, bridge, args);
     const record = vm.hold(&in.held);
     vm.holds = &record;
@@ -264,7 +272,7 @@ fn jsDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []
     switch (target) {
         .node => |node| {
             // Each node of the path looks through them all.
-            try vm.chargeElements(8 * bridge.listener_count);
+            try vm.chargeElements(8 * bridge.shared.listener_count);
             try obj.set(vm.heap.alloc(), "target", try event_object_mod.targetValue(bridge, node));
             return .{ .bool_val = bridge.events.dispatch(bridge.dom, node, &in.event) catch |err| switch (err) {
                 error.InvalidTarget => return .{ .bool_val = false },
@@ -290,7 +298,7 @@ const ScriptEvent = struct {
         if (args.len == 0) return vm.throwJsError("TypeError", failed ++ "1 argument required, but only 0 present.");
         if (!event_object_mod.isEvent(args[0])) return vm.throwJsError("TypeError", failed ++ "parameter 1 is not of type 'Event'.");
         const obj = args[0].object;
-        var active = bridge.active_event;
+        var active = bridge.shared.active_event;
         while (active) |outer| : (active = outer.outer) {
             if (outer.obj == obj) return vm.throwJsError("InvalidStateError", failed ++ "The event is already being dispatched.");
         }

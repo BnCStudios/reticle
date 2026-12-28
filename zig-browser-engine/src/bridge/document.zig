@@ -102,6 +102,7 @@ pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const doc_obj = (try host_fn_mod.NodeObject.create(vm, try self.interfacePrototype(interface_names.ofDocument(self.dom, self.dom.root)), .{ .node = self.dom.root })).object;
     self.doc_obj = doc_obj;
+    try self.shared.wrappers.putNoClobber(self.allocator, self.dom.root, .{ .obj = doc_obj });
 }
 
 fn characterSet(it: *Call) !Value {

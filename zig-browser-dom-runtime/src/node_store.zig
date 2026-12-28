@@ -16,8 +16,9 @@ pub fn allocNode(self: *Dom, node: Node) DomError!NodeId {
     try text_limit.reserve(self, text_limit.bytesOf(&node));
     var own = node;
     if (own.document == none) own.in_xml = self.page_type != .html;
+    if (own.document == none and own.facts == null and self.root != self.nodes.page) own.document = self.root;
     const id = try self.nodes.add(self.allocator, own);
-    self.growth.nodes += 1;
+    self.nodes.growth.nodes += 1;
     return id;
 }
 

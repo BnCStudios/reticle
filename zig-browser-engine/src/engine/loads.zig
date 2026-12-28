@@ -18,6 +18,7 @@ const data_url = @import("data_url.zig");
 const engine_mod = @import("../engine.zig");
 const EngineState = @import("state.zig").EngineState;
 const fetch_mod = @import("../fetch.zig");
+const frames_mod = @import("frames.zig");
 const security_mod = @import("../security.zig");
 const storage_mod = @import("storage");
 
@@ -199,12 +200,25 @@ pub const Queue = struct {
 /// Whether the `load` event of the window has to wait.
 pub fn isWindowDelayed(self: *const BrowserEngine) bool {
     for (self.state.loads.items.items) |*load| if (load.delays_window) return true;
-    return false;
+    return frames_mod.isWaiting(self);
 }
 
-/// How many requests of the page are open.
+/// How many requests of the page and its frames are open.
 pub fn openLoads(self: *const BrowserEngine) usize {
-    return self.state.loads.items.items.len;
+    var count: usize = 0;
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        if (!bridge.dom.is_closed) count += EngineState.of(bridge).loads.items.items.len;
+    }
+    return count;
+}
+
+/// The window that has the request with this number.
+fn windowOf(self: *const BrowserEngine, id: u64) ?BrowserEngine {
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        const st: *EngineState = .of(bridge);
+        if (!st.dom.is_closed and st.loads.indexOf(id) != null) return .{ .state = st };
+    }
+    return null;
 }
 
 /// What working out an address costs a script that needs it, in elements of a budget.
@@ -222,7 +236,7 @@ pub fn resolveUrl(self: *BrowserEngine, raw: []const u8) !?[]u8 {
     var steps: usize = 0;
     const own_base = baseHref(self, &steps);
     if (st.js.inner.isRunning()) st.js.inner.noteElements(steps +| addressCost(own_base orelse "", raw));
-    var base = try st.allocator.dupe(u8, st.current_url);
+    var base = try st.allocator.dupe(u8, st.base_url orelse st.current_url);
     defer st.allocator.free(base);
     if (own_base) |href| {
         if (try resolveAgainst(st.allocator, base, href)) |found| {
@@ -333,24 +347,26 @@ pub fn loadNow(self: *BrowserEngine, kind: Kind, url: []const u8, cors: Cors, ru
 /// The answer to a request that the host answered with `.later`; null when there is none. An answer
 /// to a page that has gone is dropped. What follows from it happens in the next tick.
 pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
-    const st = self.state;
-    const i = st.loads.indexOf(id) orelse return;
-    const load = &st.loads.items.items[i];
+    const window = windowOf(self, id) orelse return;
+    const queue = &window.state.loads;
+    const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return;
     if (answer) |given| {
-        var hops: Hops = .{ .engine = self.*, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
+        var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
         load.response = try admit(&hops, given, load.cors);
     }
-    try tellEnd(st, load.id, load.kind, if (load.response) |*response| response else null);
+    try tellEnd(window.state, load.id, load.kind, if (load.response) |*response| response else null);
     load.state = .answered;
 }
 
 /// Whether a redirect of a request that the host answered with `.later` may lead to `url`, which is
 /// absolute. Not when the request or its page has gone.
 pub fn allowsRedirect(self: *BrowserEngine, id: u64, url: []const u8) !bool {
-    const load = &self.state.loads.items.items[self.state.loads.indexOf(id) orelse return false];
+    const window = windowOf(self, id) orelse return false;
+    const queue = &window.state.loads;
+    const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return false;
-    var hops: Hops = .{ .engine = self.*, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
+    var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
     defer load.is_foreign = hops.is_foreign;
     return hops.allows(url);
 }
@@ -472,6 +488,29 @@ fn typeName(kind: Kind) []const u8 {
     };
 }
 
+/// Runs what follows from the first request of the page and its frames that has its answer. Returns
+/// whether there was one. The same goes for what the windows are to hear of rejected promises. No script
+/// may be running.
+pub fn runNextLoad(self: *BrowserEngine) !bool {
+    const bridges = &self.state.bridge.shared.bridges;
+    // Without a place in the queue it is about promises.
+    var first: ?struct { window: BrowserEngine, i: ?usize, id: u64 } = null;
+    var k: usize = 0;
+    while (k < bridges.items.len) : (k += 1) {
+        if (bridges.items[k].dom.is_closed) continue;
+        var window: BrowserEngine = .{ .state = .of(bridges.items[k]) };
+        if (window.state.bridge.rejections.nextId()) |id| {
+            if (first == null or id < first.?.id) first = .{ .window = window, .i = null, .id = id };
+        }
+        const i = try nextAnswered(&window) orelse continue;
+        const id = window.state.loads.items.items[i].id;
+        if (first == null or id < first.?.id) first = .{ .window = window, .i = i, .id = id };
+    }
+    const found = if (first) |*known| known else return false;
+    if (found.i) |i| try runLoad(&found.window, i) else try runRejections(&found.window);
+    return true;
+}
+
 fn tellEnd(st: *EngineState, id: u64, kind: Kind, answer: ?*const Response) !void {
     const response = answer orelse return st.devtools.noteNetworkLoadingFailed(st.epoch_s, st.timers.now_ms, id, typeName(kind), "net::ERR_FAILED", false);
     if (st.devtools.network_enabled) {
@@ -494,17 +533,13 @@ fn tellEnd(st: *EngineState, id: u64, kind: Kind, answer: ?*const Response) !voi
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, id, response.body.len);
 }
 
-/// Runs what follows from the first request that has its answer. Returns whether there was one.
-/// The same goes for what the page is to hear of rejected promises. No script may be running.
-pub fn runNextLoad(self: *BrowserEngine) !bool {
-    const st = self.state;
-    const queue = &st.loads;
-    const rejection = st.bridge.rejections.nextId() orelse std.math.maxInt(u64);
+/// Asks the host for what is new, and returns the place of the first request that has its answer.
+fn nextAnswered(self: *BrowserEngine) !?usize {
+    const queue = &self.state.loads;
     var is_held = false;
     var i: usize = 0;
     while (i < queue.items.items.len) : (i += 1) {
         const open = &queue.items.items[i];
-        if (open.id > rejection) return runRejections(self);
         if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
@@ -513,10 +548,17 @@ pub fn runNextLoad(self: *BrowserEngine) !bool {
                 open.state = .asked;
             },
         };
-        if (open.state == .answered and !(open.in_order and is_held)) break;
+        if (open.state == .answered and !(open.in_order and is_held)) return i;
         if (open.in_order) is_held = true;
-    } else return if (rejection < std.math.maxInt(u64)) runRejections(self) else false;
+    }
+    return null;
+}
 
+fn runLoad(self: *BrowserEngine, i: usize) !void {
+    const st = self.state;
+    const queue = &st.loads;
+    const before = st.bridge.enter();
+    defer st.bridge.leave(before);
     var load = queue.items.orderedRemove(i);
     defer load.deinit(st.allocator);
     queue.current = load.node;
@@ -524,12 +566,13 @@ pub fn runNextLoad(self: *BrowserEngine) !bool {
     st.js.resetInstructionCount();
     load.finish(self, &load) catch |err| try self.noteScriptFailure("load", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
-    return true;
 }
 
-fn runRejections(self: *BrowserEngine) !bool {
-    self.state.bridge.runRejections() catch |err| try self.noteScriptFailure("rejection", err);
-    return true;
+fn runRejections(self: *BrowserEngine) !void {
+    const bridge = &self.state.bridge;
+    const before = bridge.enter();
+    defer bridge.leave(before);
+    bridge.runRejections() catch |err| try self.noteScriptFailure("rejection", err);
 }
 
 fn answered(open: Load, response: Response) Load {

@@ -47,21 +47,23 @@ fn tellHost(self: *Bridge) !void {
 
 /// The value of a control for scripts, which share one string of it until it changes.
 pub fn valueString(self: *Bridge, node_id: NodeId, text: []const u8) !*JsString {
-    if (self.wrappers.getPtr(node_id)) |w| return w.value.string(&self.js.inner.heap, text);
+    if (self.shared.wrappers.getPtr(node_id)) |w| return w.value.string(&self.js.inner.heap, text);
     return self.internString(text);
 }
 
 pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     const node = self.dom.get(node_id) orelse return .null_val;
-    if (node_id == self.dom.root) if (self.doc_obj) |doc_obj| return .{ .object = doc_obj };
-    if (self.wrappers.getPtr(node_id)) |w| return .{ .object = w.obj };
+    if (self.shared.wrappers.getPtr(node_id)) |w| return .{ .object = w.obj };
     collection_mod.hurryForNodes(self);
-    try self.wrappers.ensureUnusedCapacity(self.allocator, 1);
+    try self.shared.wrappers.ensureUnusedCapacity(self.allocator, 1);
+    const own = self.at(node_id);
+    const before = own.enter();
+    defer own.leave(before);
     const interface = if (self.dom.isDocument(node_id)) interface_names.ofDocument(self.dom, node_id) else interface_names.ofNode(node);
-    const proto = try self.interfacePrototype(interface);
+    const proto = try own.interfacePrototype(interface);
     const obj = (try host_fn_mod.NodeObject.create(&self.js.inner, proto, .{ .node = node_id })).object;
-    if (node.extendedKind() == .document) try location.addTo(self, obj);
-    self.wrappers.putAssumeCapacityNoClobber(node_id, .{ .obj = obj });
+    if (node.extendedKind() == .document) try location.addTo(own, obj);
+    self.shared.wrappers.putAssumeCapacityNoClobber(node_id, .{ .obj = obj });
     return .{ .object = obj };
 }
 

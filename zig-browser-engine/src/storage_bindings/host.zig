@@ -66,6 +66,8 @@ pub const StorageBindingsHost = struct {
     epoch_s: *i64,
     timers: *timers_mod.TimerQueue,
     devtools: *devtools_mod.DevToolsBridge,
+    /// Whose the timers are.
+    window: timers_mod.Owner,
     failures: guard.FailureSink = .{},
 
     // Shared JS prototypes (reset on navigation)
@@ -103,6 +105,7 @@ pub const StorageBindingsHost = struct {
         epoch_s: *i64,
         timers: *timers_mod.TimerQueue,
         devtools: *devtools_mod.DevToolsBridge,
+        window: timers_mod.Owner,
     ) StorageBindingsHost {
         return .{
             .allocator = allocator,
@@ -114,6 +117,7 @@ pub const StorageBindingsHost = struct {
             .epoch_s = epoch_s,
             .timers = timers,
             .devtools = devtools,
+            .window = window,
         };
     }
 

@@ -32,7 +32,7 @@ pub fn reportException(self: *Bridge, err: anyerror) !void {
     vm.thrown = null;
     const thrown = try exception.formatAlloc(self.allocator);
     defer self.allocator.free(thrown);
-    const message = try std.fmt.allocPrint(self.allocator, "script error: {s}", .{thrown});
+    const message = try std.fmt.allocPrint(self.allocator, "{s}script error: {s}", .{ if (self.parent == null) "" else "frame: ", thrown });
     defer self.allocator.free(message);
     const is_handled = window.dispatchError(self, if (is_muted) null else .{ .exception = exception, .text = thrown }) catch |failure| {
         try self.console.push(.err, message);
@@ -49,7 +49,7 @@ pub fn failDispatch(self: *Bridge, err: anyerror) anyerror {
 }
 
 pub fn markDispatch(self: *Bridge, err: anyerror) void {
-    const active = self.active_event orelse return;
+    const active = self.shared.active_event orelse return;
     if (active.event.listener_failure == null) active.event.listener_failure = err;
 }
 

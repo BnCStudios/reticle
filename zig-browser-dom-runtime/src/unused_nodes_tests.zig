@@ -46,7 +46,7 @@ test "what native code, a holder or an observer still has is not freed" {
     _ = try doc.createElement("b");
     try testing.expectEqual(1, doc.freeUnkept());
     try testing.expect(doc.get(older) != null);
-    doc.held_below = outer;
+    doc.nodes.held_below = outer;
     try testing.expectEqual(1, doc.freeUnkept());
 
     const Held = struct { names: []const u8, list: []const struct { node: ?rt.NodeId }, one: rt.NodeId };
@@ -116,10 +116,10 @@ test "a full document is worth another look for unused nodes" {
     var doc = try rt.Dom.loadHtml(testing.allocator, "<body></body>", .{ .max_nodes = 100 });
     defer doc.deinit();
     const outer = doc.holdNodes();
-    while (doc.createElement("p")) |_| doc.held_below = doc.nodes.made else |err| try testing.expectEqual(error.NodeLimitExceeded, err);
+    while (doc.createElement("p")) |_| doc.nodes.held_below = doc.nodes.made else |err| try testing.expectEqual(error.NodeLimitExceeded, err);
     try testing.expectEqual(0, doc.freeUnkept());
     try testing.expect(doc.isWorthFreeing());
-    doc.held_below = outer;
+    doc.nodes.held_below = outer;
     try testing.expect(doc.freeUnkept() > 50);
     try testing.expect(!doc.isWorthFreeing());
 }

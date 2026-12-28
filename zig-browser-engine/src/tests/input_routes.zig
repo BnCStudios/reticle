@@ -28,13 +28,13 @@ const route_page =
     \\</style></head><body>
     \\<input id="name"><input id="agree" type="checkbox"><button id="save" type="button">Save</button><div id="status">idle</div>
     \\<script>
-    \\  var name = document.getElementById("name");
+    \\  var field = document.getElementById("name");
     \\  var save = document.getElementById("save");
     \\  var keys = 0;
-    \\  name.addEventListener("input", function(ev) { if (ev.isTrusted) keys++; });
+    \\  field.addEventListener("input", function(ev) { if (ev.isTrusted) keys++; });
     \\  save.addEventListener("click", function(ev) {
     \\    save.classList.add("done");
-    \\    document.getElementById("status").textContent = "saved " + name.value + " " + keys + " " + ev.isTrusted;
+    \\    document.getElementById("status").textContent = "saved " + field.value + " " + keys + " " + ev.isTrusted;
     \\  });
     \\</script></body></html>
 ;

@@ -65,10 +65,10 @@ fn throwTooLarge(vm: *Vm) Error {
 
 /// Compile into what the VM can run; returns the number of the first chunk.
 fn load(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind, is_handler: bool) Error!u32 {
+    // The text of an event handler is in the document, where the page can read it.
+    const origin: bytecode.Origin = if (is_handler) .{} else .{ .host = try origins.activeHost(vm), .has_muted_errors = origins.ofNow(vm).has_muted_errors };
     const added = vm.units.add(&vm.chunks, vm.heap.cells, prog, kind) catch |err| return throwRejected(vm, err);
     var size: usize = 0;
-    // The text of an event handler is in the document, where the page can read it.
-    const origin: bytecode.Origin = if (is_handler) .{} else .{ .host = origins.activeHost(vm), .has_muted_errors = origins.ofNow(vm).has_muted_errors };
     for (vm.chunks.items[added.base..][0..added.len]) |*chunk| {
         chunk.origin = origin;
         chunk.realm = vm.realm.id;

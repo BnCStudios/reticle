@@ -51,9 +51,9 @@ pub fn install(self: *Bridge) !void {
 }
 
 /// `[Replaceable]`: assigning puts an ordinary property in the place of the accessor.
-fn Replaced(comptime name: []const u8) type {
+pub fn Replaced(comptime name: []const u8) type {
     return struct {
-        fn set(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+        pub fn set(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
             const vm = host_fn_mod.vmFromOpaque(vm_p);
             _ = try bridgeFromCtx(ctx).window_obj.?.defineProperty(vm.heap.alloc(), name, .{
                 .has_value = true,

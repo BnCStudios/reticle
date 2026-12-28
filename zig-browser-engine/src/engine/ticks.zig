@@ -1,8 +1,12 @@
 const std = @import("std");
 const js_mod = @import("js");
 const engine_mod = @import("../engine.zig");
+const EngineState = engine_mod.EngineState;
 const fetch_mod = @import("../fetch.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
+const frames_mod = @import("frames.zig");
+const timers_mod = @import("../timers.zig");
+const windows_mod = @import("windows.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 
@@ -61,12 +65,48 @@ pub fn stepAnimationFrame(self: *BrowserEngine) !usize {
     return self.tickTimers(frame_ms -| st.timers.now_ms);
 }
 
+/// The state of the window that a timer belongs to, which also has its document.
+fn owner(self: *BrowserEngine, number: timers_mod.Owner) ?BrowserEngine {
+    const bridge = self.state.bridge.at(number);
+    return if (bridge.dom.is_closed) null else .{ .state = .of(bridge) };
+}
+
+fn nextFetch(self: *const BrowserEngine, target_ms: u64) ?struct { window: *EngineState, due_ms: u64 } {
+    var window: ?*EngineState = null;
+    var due_ms = target_ms;
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        if (bridge.dom.is_closed) continue;
+        const st: *EngineState = .of(bridge);
+        const found = st.fetch.nextAsyncDueMs(due_ms) orelse continue;
+        if (window != null and found >= due_ms) continue;
+        window, due_ms = .{ st, found };
+    }
+    return .{ .window = window orelse return null, .due_ms = due_ms };
+}
+
+/// What a change by the host left to do.
+fn beginWindows(self: *BrowserEngine) !void {
+    const bridges = &self.state.bridge.shared.bridges;
+    var i: usize = 0;
+    while (i < bridges.items.len) : (i += 1) {
+        const bridge = bridges.items[i];
+        if (bridge.dom.is_closed) continue;
+        const before = bridge.enter();
+        defer bridge.leave(before);
+        var window: BrowserEngine = .{ .state = .of(bridge) };
+        try window.fireTextEvents();
+        if (bridge.dom.is_closed) continue;
+        try window.updateFiles();
+        try window.requestNearImages();
+    }
+}
+
 /// How long until the page has something to do that no host brings: a timer, a frame or an answer that
 /// waits. Null when there is nothing.
 pub fn nextDueMs(self: *const BrowserEngine) ?u64 {
     const st = self.state;
     const never = std.math.maxInt(u64);
-    var due = st.fetch.nextAsyncDueMs(never) orelse never;
+    var due = if (nextFetch(self, never)) |fetching| fetching.due_ms else never;
     for (st.timers.entries.items) |*timer| if (!timer.cancelled) {
         due = @min(due, timer.due_ms);
     };
@@ -82,18 +122,18 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     const target_ms = st.timers.now_ms +| ms;
     const doc_id = st.current_doc_id;
     var fired: usize = 0;
-    try self.fireTextEvents();
-    try self.updateFiles();
-    try self.requestNearImages();
+    windows_mod.freeClosed(st);
+    try beginWindows(self);
 
     while (fired < st.timers.max_fires_per_tick) {
         // A callback may have asked to leave. The new document starts its own timeline.
         try self.flushPendingNavigation();
         if (st.current_doc_id != doc_id) return fired;
         try lifecycle_mod.noteNetwork(self);
+        try frames_mod.flushNavigations(self);
 
         if (try self.runNextLoad()) {
-            try self.finishWhenLoaded();
+            try self.finishWindows();
             fired += 1;
             continue;
         }
@@ -105,7 +145,8 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
                 next_timer_due = if (next_timer_due) |b| @min(b, e.due_ms) else e.due_ms;
             }
         }
-        const next_fetch_due = st.fetch.nextAsyncDueMs(target_ms);
+        const fetching = nextFetch(self, target_ms);
+        const next_fetch_due: ?u64 = if (fetching) |found| found.due_ms else null;
         const next_raf_due = st.timers.nextRafDueMs(target_ms);
 
         if (next_timer_due == null and next_fetch_due == null and next_raf_due == null) break;
@@ -117,9 +158,10 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             const due_ms = next_fetch_due.?;
             moveTimeline(self, due_ms);
             st.js.resetInstructionCount();
-            if (st.bridge.fetch_host) |*fh| {
-                fetch_mod.processNext(fh, due_ms) catch |err| try self.noteScriptFailure("fetch", err);
-            }
+            var window: BrowserEngine = .{ .state = fetching.?.window };
+            const before = window.state.bridge.enter();
+            defer window.state.bridge.leave(before);
+            fetch_mod.processNext(&window.state.bridge.fetch_host.?, due_ms) catch |err| try window.noteScriptFailure("fetch", err);
             fired += 1;
             st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             continue;
@@ -138,10 +180,11 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             defer st.js.inner.holds = record.outer;
             for (batch) |raf| {
                 if (fired >= st.timers.max_fires_per_tick) break;
+                var window = owner(self, raf.owner) orelse continue;
                 st.js.resetInstructionCount();
                 const ts_val: js_mod.Value = .{ .number = @floatFromInt(frame_ms) };
-                _ = st.js.inner.callVisible(raf.callback, .undefined, &.{ts_val}) catch |err| try self.noteScriptFailure("rAF", err);
-                st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
+                _ = st.js.inner.callVisible(raf.callback, .undefined, &.{ts_val}) catch |err| try window.noteScriptFailure("rAF", err);
+                st.js.drainMicrotasks() catch |err| try window.noteScriptFailure("microtask", err);
                 fired += 1;
             }
             continue;
@@ -149,10 +192,11 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
 
         const next = st.timers.popNextDue(target_ms) orelse break;
         moveTimeline(self, next.due_ms);
+        var window = owner(self, next.owner) orelse continue;
 
         st.js.resetInstructionCount();
-        _ = st.js.inner.callVisible(next.callback, .undefined, &.{}) catch |err| try self.noteScriptFailure("timer", err);
-        st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
+        _ = st.js.inner.callVisible(next.callback, .undefined, &.{}) catch |err| try window.noteScriptFailure("timer", err);
+        st.js.drainMicrotasks() catch |err| try window.noteScriptFailure("microtask", err);
         fired += 1;
     }
 

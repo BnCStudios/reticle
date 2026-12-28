@@ -180,6 +180,8 @@ pub const InFlightFetch = struct {
 
 pub const FetchState = struct {
     allocator: std.mem.Allocator,
+    /// That of the page, for a frame. The routes and the log are there.
+    page: ?*FetchState = null,
     routes: std.ArrayList(FetchRoute) = .empty,
     logs: std.ArrayList(FetchLogEntry) = .empty,
     signal_timeouts: std.ArrayList(SignalTimeout) = .empty,
@@ -187,8 +189,10 @@ pub const FetchState = struct {
     next_flight_id: u32 = 1,
     /// What the host was asked for.
     open: hosted_mod.List = .empty,
-    /// Never starts again, so that a late answer finds no other fetch.
+    /// Never starts again, so that a late answer finds no other fetch. That of the page counts for all.
     next_open_id: u64 = 1,
+    /// How many are in `open` here and in the frames. Only that of the page has it.
+    open_count: usize = 0,
 
     pub fn init(allocator: std.mem.Allocator) FetchState {
         return .{ .allocator = allocator };
@@ -211,8 +215,17 @@ pub const FetchState = struct {
         for (self.in_flight.items) |*f| f.deinit(self.allocator);
         self.in_flight.clearRetainingCapacity();
         self.next_flight_id = 1;
+        self.clearOpen();
+    }
+
+    pub fn clearOpen(self: *FetchState) void {
+        self.ofPage().open_count -= self.open.items.len;
         for (self.open.items) |*open| open.deinit(self.allocator);
         self.open.clearRetainingCapacity();
+    }
+
+    pub fn ofPage(self: *FetchState) *FetchState {
+        return self.page orelse self;
     }
 
     pub fn clearLogs(self: *FetchState) void {
@@ -297,6 +310,7 @@ pub const FetchState = struct {
     }
 
     pub fn findRoute(self: *const FetchState, url: []const u8, method: []const u8) ?*const FetchRoute {
+        if (self.page) |page| return page.findRoute(url, method);
         // Exact method match takes priority over wildcard-method route.
         for (self.routes.items) |*r| {
             if (r.method) |rm| {
@@ -326,6 +340,7 @@ pub const FetchState = struct {
         status: u16,
         outcome: FetchOutcome,
     ) !void {
+        if (self.page) |page| return page.recordLog(request_id, url, method, body, cookie_header, content_type, credentials, is_preflight, status, outcome);
         const alloc = self.allocator;
         const u_d = try alloc.dupe(u8, url);
         errdefer alloc.free(u_d);

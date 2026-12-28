@@ -156,7 +156,7 @@ fn jsEsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
         try failEventSource(host, slot, obj);
         return .undefined;
     }
-    for (host.state.es_routes.items) |r| {
+    for (host.state.withRoutes().es_routes.items) |r| {
         if (std.mem.eql(u8, r.url, slot.url)) {
             if (r.status != 200) {
                 try failEventSource(host, slot, obj);

@@ -61,6 +61,7 @@ fn bridgeOf(ctx: *anyopaque) *Bridge {
 
 pub fn rejected(ctx: *anyopaque, promises: []const *JsPromise, lost: usize) js_mod.Error!void {
     const self = bridgeOf(ctx);
+    if (self.dom.is_closed) return;
     const queue = &self.rejections;
     const room = max_waiting -| queue.waiting().len;
     const heard = promises[0..@min(promises.len, room)];
@@ -73,6 +74,7 @@ pub fn rejected(ctx: *anyopaque, promises: []const *JsPromise, lost: usize) js_m
 pub fn handledLate(ctx: *anyopaque, promise: *JsPromise) js_mod.Error!void {
     const self = bridgeOf(ctx);
     promise.is_reported = false;
+    if (self.dom.is_closed) return;
     if (self.rejections.waiting().len >= max_waiting) return noteLost(self, 1);
     try makeRoom(self, 1);
     self.rejections.items.appendAssumeCapacity(.{ .task = self.devtools.nextRequestId(), .promise = promise, .kind = .handled_late });

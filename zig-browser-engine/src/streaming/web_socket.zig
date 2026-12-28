@@ -147,7 +147,7 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
     }
     if (slot.ready_state != .connecting) return .undefined;
 
-    for (host.state.ws_routes.items) |r| {
+    for (host.state.withRoutes().ws_routes.items) |r| {
         if (std.mem.eql(u8, r.url, slot.url)) {
             if (r.reject_handshake) {
                 slot.ready_state = .closed;

@@ -111,6 +111,15 @@ pub fn of(val: Value) ?*Sheet {
     return if (Sheets.of(val)) |state| state.sheet else null;
 }
 
+/// The element that a sheet came from.
+pub fn nodeOf(val: Value) ?NodeId {
+    return ownerIn(of(val) orelse return null);
+}
+
+pub fn ownerIn(sheet: *const Sheet) ?NodeId {
+    return host_fn_mod.extractNodeId(.{ .object = sheet.owner orelse return null });
+}
+
 pub fn isSheet(val: Value) bool {
     return Sheets.of(val) != null;
 }

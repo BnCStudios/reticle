@@ -87,7 +87,7 @@ fn jsFormReset(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Valu
     const n = bridge.dom.get(form) orelse return .undefined;
     if (n.kind != .element or !std.mem.eql(u8, n.tag, "form")) return .undefined;
     // A form that is telling of its reset is being reset already.
-    var active = bridge.active_event;
+    var active = bridge.shared.active_event;
     while (active) |outer| : (active = outer.outer) {
         if (outer.event.target == form and std.mem.eql(u8, outer.event.type_name, "reset")) return .undefined;
     }

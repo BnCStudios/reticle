@@ -75,7 +75,7 @@ pub const parse_cost = 4;
 pub const markup_cost = 2;
 
 fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsString {
-    const entry = self.wrappers.getPtr(node_id) orelse return self.internString("");
+    const entry = self.shared.wrappers.getPtr(node_id) orelse return self.internString("");
     const cached = entry.content.getPtr(property);
     if (cached.generation == self.dom.generation) return cached.text.js.?;
 

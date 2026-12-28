@@ -39,6 +39,7 @@
 //! bridge/failures.zig                 engine failure or page error, and where each goes
 //! bridge/strings.zig                  DOM text mirrored into script strings, shared short strings
 //! bridge/json.zig                     JSON to and from script values
+//! bridge/owners.zig                   the window of an object that shows something of a node
 //! bridge/numbers.zig                  Web IDL integer types from script values
 //! bridge/wrappers.zig                 element objects and the properties of shadow roots
 //! bridge/interface_names.zig          the interfaces of the document, which node has which

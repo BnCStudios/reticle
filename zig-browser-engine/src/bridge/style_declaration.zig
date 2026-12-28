@@ -14,6 +14,7 @@ const inline_style = @import("inline_style.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const owners = @import("owners.zig");
 const style_api = @import("style_api.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -65,6 +66,14 @@ const Declarations = internal.Slot(Declaration, "CSSStyleDeclaration");
 
 pub fn create(bridge: *Bridge, of: Of) !*JsObject {
     return (try Declarations.create(&bridge.js.inner, try bridge.interfacePrototype(.CSSStyleDeclaration), .{ .of = of })).object;
+}
+
+/// The element that has the style, or that its rule came from.
+pub fn ownerNode(val: Value) ?NodeId {
+    return switch ((Declarations.of(val) orelse return null).of) {
+        .computed, .own => |obj| nodeOf(obj),
+        .rule => |rule| css_rules.ownerIn(rule),
+    };
 }
 
 pub fn isStyle(val: Value) bool {
@@ -264,13 +273,13 @@ fn removeProperty(it: *Call) !Value {
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const i = js_mod.objects.arrayIndex(key) orelse return null;
     const self = Declarations.of(.{ .object = @constCast(obj) }).?;
-    const name = nameAt(node_lists.bridgeOf(vm), self, i) catch |err| return vm.mapNativeError(err);
+    const name = nameAt(owners.bridgeOf(vm, obj), self, i) catch |err| return vm.mapNativeError(err);
     return node_lists.listed(key, .{ .string = try vm.heap.newString(name orelse return null) }, true);
 }
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
     const self = Declarations.of(.{ .object = @constCast(obj) }).?;
-    const len = count(node_lists.bridgeOf(vm), self) catch |err| return vm.mapNativeError(err);
+    const len = count(owners.bridgeOf(vm, obj), self) catch |err| return vm.mapNativeError(err);
     try vm.chargeElements(48 *| len);
     try node_lists.listIndices(vm, out, len);
 }
@@ -322,7 +331,7 @@ fn PropertyFn(comptime kind: enum { get, set }) type {
 
         fn call(vm: *anyopaque, ctx: ?*anyopaque, this: Value, args: []const Value) anyerror!Value {
             const named: *const Named = @ptrCast(@alignCast(ctx.?));
-            const bridge = named.bridge;
+            const bridge = owners.windowOf(named.bridge, this);
             var it: Call = .{ .vm = @ptrCast(@alignCast(vm)), .bridge = bridge, .this = this, .args = args, .place = &place };
             const generation = bridge.dom.generation;
             return members.finish(bridge, generation, if (kind == .get) get(&it, named.property) else set(&it, named.property));

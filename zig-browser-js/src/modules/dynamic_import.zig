@@ -29,7 +29,7 @@ fn ask(vm: *Vm, referrer: ?*Module, specifier: Value, options: Value, has_phase:
     const attribute_type = try readType(vm, options);
     // Modules of source text have no source object, and none is evaluated late.
     if (has_phase) return vm.throwJsError("SyntaxError", "This kind of import is not supported");
-    try loading.ask(vm, .{ .specifier = text, .type = attribute_type, .referrer = referrer, .host = origins.activeHost(vm), .waiting = .{ .import = promise } });
+    try loading.ask(vm, .{ .specifier = text, .type = attribute_type, .referrer = referrer, .host = try origins.activeHost(vm), .waiting = .{ .import = promise } });
 }
 
 /// The attribute `type` in the second argument.

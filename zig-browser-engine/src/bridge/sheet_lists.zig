@@ -8,6 +8,7 @@ const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const owners = @import("owners.zig");
 const style_sheets = @import("style_sheets.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -30,7 +31,7 @@ const List = struct {
 
     /// The document or shadow root, which it keeps.
     root: *JsObject,
-    /// The elements with a sheet, as of `version` of the document.
+    /// The elements with a sheet, as of `version` of the documents.
     ids: std.ArrayListUnmanaged(NodeId) = .empty,
     version: ?u64 = null,
 };
@@ -45,13 +46,17 @@ fn styleSheets(it: *Call) !Value {
     return .{ .object = state.style_sheets.? };
 }
 
+pub fn nodeOf(val: Value) ?NodeId {
+    return host_fn_mod.extractNodeId(.{ .object = (Lists.of(val) orelse return null).root });
+}
+
 pub fn isList(val: Value) bool {
     return Lists.of(val) != null;
 }
 
 fn idsOf(bridge: *Bridge, self: *List) ![]const NodeId {
     const doc = bridge.dom;
-    if (self.version == doc.generation) return self.ids.items;
+    if (self.version == doc.nodes.generation) return self.ids.items;
     const vm = &bridge.js.inner;
     self.version = null;
     self.ids.clearRetainingCapacity();
@@ -63,7 +68,7 @@ fn idsOf(bridge: *Bridge, self: *List) ![]const NodeId {
         if (try style_sheets.elementHasSheet(bridge, cur)) try self.ids.append(vm.heap.alloc(), cur);
     }
     try vm.chargeElements(8 *| steps);
-    self.version = doc.generation;
+    self.version = doc.nodes.generation;
     return self.ids.items;
 }
 
@@ -84,12 +89,12 @@ fn item(it: *Call) !Value {
 
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const i = js_mod.objects.arrayIndex(key) orelse return null;
-    const val = at(node_lists.bridgeOf(vm), Lists.of(.{ .object = @constCast(obj) }).?, i) catch |err| return vm.mapNativeError(err);
+    const val = at(owners.bridgeOf(vm, obj), Lists.of(.{ .object = @constCast(obj) }).?, i) catch |err| return vm.mapNativeError(err);
     return node_lists.listed(key, val orelse return null, true);
 }
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
-    const ids = idsOf(node_lists.bridgeOf(vm), Lists.of(.{ .object = @constCast(obj) }).?) catch |err| return vm.mapNativeError(err);
+    const ids = idsOf(owners.bridgeOf(vm, obj), Lists.of(.{ .object = @constCast(obj) }).?) catch |err| return vm.mapNativeError(err);
     try vm.chargeElements(48 *| ids.len);
     return node_lists.listIndices(vm, out, ids.len);
 }

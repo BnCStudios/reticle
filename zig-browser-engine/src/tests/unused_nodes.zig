@@ -138,7 +138,7 @@ test "a chain of trees that each keep the next is followed once" {
     const start = std.Io.Timestamp.now(testing.io, .awake);
     _ = try engine.evalJs("churn()");
     try testing.expect(start.untilNow(testing.io, .awake).toMilliseconds() < 3000);
-    try testing.expect(engine.state.bridge.wrappers.count() > 59_000);
+    try testing.expect(engine.state.bridge.shared.wrappers.count() > 59_000);
     try expectJs(&engine, "let n = 1; for (let at = first; at.next; at = at.next.parentNode) n++; n", "30000");
 }
 

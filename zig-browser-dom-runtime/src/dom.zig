@@ -29,12 +29,14 @@ const names = @import("names.zig");
 const query = @import("query.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
+const frame_documents = @import("frame_documents.zig");
 const text_edit = @import("text_edit.zig");
 
 pub const NodeId = node_mod.NodeId;
 pub const Attr = node_mod.Attr;
 pub const none = node_mod.none;
 pub const window = node_mod.window;
+pub const isWindow = node_mod.isWindow;
 pub const Limits = node_mod.Limits;
 pub const DomError = node_mod.DomError;
 pub const NodeKind = node_mod.NodeKind;
@@ -51,11 +53,16 @@ const nodeDepth = node_position.nodeDepth;
 pub const Dom = struct {
     allocator: std.mem.Allocator,
     limits: Limits,
-    nodes: node_table.NodeTable = .{},
-    growth: unused_nodes.Growth = .{},
-    texts: text_limit.Texts = .{},
-    /// No node with a smaller number is freed.
-    held_below: NodeId = 0,
+    /// Those of all documents that nodes can move between.
+    nodes: *node_table.NodeTable,
+    /// Whether `nodes` goes with this one.
+    has_nodes: bool = true,
+    /// Whether its window is gone.
+    is_closed: bool = false,
+    /// The embedder's own, about this window.
+    host: ?*anyopaque = null,
+    /// What events at its window are for.
+    window_id: NodeId = window,
     root: NodeId = none,
     html_id: NodeId = none,
     head_id: NodeId = none,
@@ -93,28 +100,53 @@ pub const Dom = struct {
     /// While listeners and default actions of a mouse or key event run.
     handling_input: bool = false,
 
+    fn init(allocator: std.mem.Allocator, limits: Limits) DomError!Dom {
+        const nodes = try allocator.create(node_table.NodeTable);
+        nodes.* = .{};
+        return .{ .allocator = allocator, .limits = limits, .nodes = nodes };
+    }
+
     pub fn initEmpty(allocator: std.mem.Allocator, limits: Limits) DomError!Dom {
-        var self = Dom{
-            .allocator = allocator,
-            .limits = limits,
-        };
+        var self: Dom = try .init(allocator, limits);
         errdefer self.deinit();
         self.root = try allocNode(&self, .{ .kind = .document });
+        self.nodes.page = self.root;
         return self;
     }
 
     pub fn loadHtml(allocator: std.mem.Allocator, html: []const u8, limits: Limits) !Dom {
         var parsed = try html_mod.parse(allocator, html, limits.htmlLimits());
         defer parsed.deinit();
+        return try fromParsed(allocator, &parsed, limits);
+    }
 
-        var self = Dom{
-            .allocator = allocator,
-            .limits = limits,
-            .texts = .{ .added = html.len },
-        };
+    pub fn fromParsed(allocator: std.mem.Allocator, parsed: *const html_mod.Document, limits: Limits) !Dom {
+        var self: Dom = try .init(allocator, limits);
         errdefer self.deinit();
+        self.nodes.page = parsed.root;
+        try takeParsed(&self, parsed);
+        return self;
+    }
 
-        if (parsed.nodes.items.len > limits.max_nodes) return error.NodeLimitExceeded;
+    /// Takes the nodes of `parsed`, whose document becomes that of `self`, in their order. After an
+    /// error some can be there, which nothing leads to.
+    pub fn takeParsed(self: *Dom, parsed: *const html_mod.Document) !void {
+        const allocator = self.allocator;
+        const first = self.nodes.made;
+        const count = parsed.nodes.items.len;
+        if (count > self.limits.max_nodes -| self.nodes.count) return error.NodeLimitExceeded;
+        var texts: usize = 0;
+        for (parsed.nodes.items) |*src| {
+            texts +|= src.tag.len +| src.text.len;
+            for (src.attrs) |attr| texts +|= attr.name.len +| attr.value.len;
+        }
+        if (first == 0) self.nodes.texts.added = texts else try text_limit.reserve(self, texts);
+        const of = struct {
+            fn of(base: NodeId, id: NodeId) NodeId {
+                return if (id == none) none else base + id;
+            }
+        }.of;
+        const document = if (first + parsed.root == self.nodes.page) none else first + parsed.root;
         for (parsed.nodes.items) |src| {
             var n = Node{
                 .kind = switch (src.kind) {
@@ -128,16 +160,17 @@ pub const Dom = struct {
                 .is_document_fragment = src.kind == .document_fragment,
                 .is_shadow_root = src.kind == .shadow_root,
                 .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
-                .shadow_host = src.shadow_host,
-                .shadow_root = src.shadow_root,
+                .shadow_host = of(first, src.shadow_host),
+                .shadow_root = of(first, src.shadow_root),
                 .shadow_delegates_focus = src.shadow_delegates_focus,
                 .shadow_clonable = src.shadow_clonable,
                 .shadow_serializable = src.shadow_serializable,
-                .parent = src.parent,
-                .first_child = src.first_child,
-                .last_child = src.last_child,
-                .prev_sibling = src.prev_sibling,
-                .next_sibling = src.next_sibling,
+                .parent = of(first, src.parent),
+                .first_child = of(first, src.first_child),
+                .last_child = of(first, src.last_child),
+                .prev_sibling = of(first, src.prev_sibling),
+                .next_sibling = of(first, src.next_sibling),
+                .document = document,
             };
             errdefer n.deinit(allocator);
 
@@ -150,7 +183,7 @@ pub const Dom = struct {
             if (src.namespace != .html) {
                 n.namespace = try allocator.dupe(u8, if (src.namespace == .svg) names.svg else names.mathml);
             }
-            if (src.attrs.len > limits.max_attrs_per_node) return error.AttrLimitExceeded;
+            if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
             for (src.attrs) |sa| {
                 const namespace = if (src.namespace == .html) null else names.ofForeignAttribute(sa.name);
                 const own = try node_mod.Attr.init(allocator, sa.name, sa.value, namespace);
@@ -160,13 +193,11 @@ pub const Dom = struct {
             changed_scripts.noteParsed(&n);
             _ = try self.nodes.add(allocator, n);
         }
-
-        self.root = parsed.root;
-        self.html_id = parsed.html_id;
-        self.head_id = parsed.head_id;
-        self.body_id = parsed.body_id;
-        try documents.takeParsedContents(&self, &parsed);
-        return self;
+        self.root = first + parsed.root;
+        self.html_id = of(first, parsed.html_id);
+        self.head_id = of(first, parsed.head_id);
+        self.body_id = of(first, parsed.body_id);
+        try documents.takeParsedContents(self, parsed, first);
     }
 
     pub fn deinit(self: *Dom) void {
@@ -175,11 +206,14 @@ pub const Dom = struct {
         }
         self.observers.deinit(self.allocator);
         self.text_events.deinit(self.allocator);
+        if (!self.has_nodes) return;
         self.nodes.deinit(self.allocator);
+        self.allocator.destroy(self.nodes);
     }
 
     pub fn markDirty(self: *Dom) void {
         self.generation +%= 1;
+        self.nodes.generation +%= 1;
     }
 
     pub fn get(self: *const Dom, id: NodeId) ?*const Node {
@@ -337,6 +371,10 @@ pub const Dom = struct {
     pub const isDocument = documents.isDocument;
     pub const isInDocument = documents.isInDocument;
     pub const isInert = documents.isInert;
+    pub const openFrame = frame_documents.openFrame;
+    pub const otherView = frame_documents.otherView;
+    pub const closeFrame = frame_documents.closeFrame;
+    pub const viewOf = frame_documents.viewOf;
     pub const adopt = documents.adopt;
 
     pub const needsFreeing = unused_nodes.needsFreeing;

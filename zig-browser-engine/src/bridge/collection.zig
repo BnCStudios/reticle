@@ -4,6 +4,9 @@
 //! while the node is in the document or script can reach the wrapper of any node of its tree. When
 //! neither is so, script cannot get to them again and they go. The nodes themselves then go too, unless
 //! the host needs them.
+//!
+//! There is one collection for the windows of the page and all its frames. A window that is gone goes
+//! with the last object of its realm.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -13,6 +16,7 @@ const dom_exception_mod = @import("dom_exception.zig");
 const event_target_mod = @import("event_target.zig");
 const interfaces_mod = @import("interfaces.zig");
 const rejections_mod = @import("rejections.zig");
+const Shared = @import("shared.zig").Shared;
 const style_sheets_mod = @import("style_sheets.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -22,7 +26,7 @@ const Tracer = js_mod.Tracer;
 
 /// What a collection knows of the nodes that have the same root, shadow trees included.
 const Tree = struct {
-    /// The first of its wrappers in `Bridge.wrappers` and of its listeners.
+    /// The first of its wrappers in `Shared.wrappers` and of its listeners.
     wrappers: ?usize = null,
     listeners: ?usize = null,
     is_reached: bool = false,
@@ -37,15 +41,20 @@ pub const Place = struct {
 };
 
 pub fn install(self: *Bridge) !void {
-    self.js.inner.host = .{ .ctx = self, .roots = visitRoots, .extend = visitReached, .forget = forgetRest };
-    self.js.inner.realm.host = .{
+    const vm = &self.js.inner;
+    const shared = self.shared;
+    self.realm = vm.realm;
+    self.dom.host = self;
+    if (std.mem.indexOfScalar(*Bridge, shared.bridges.items, self) == null) try shared.bridges.append(self.allocator, self);
+    vm.host = .{ .ctx = shared, .roots = visitRoots, .extend = visitReached, .forget = forgetRest };
+    vm.realm.host = .{
         .ctx = self,
         .make = interfaces_mod.make,
         .dress_error = dom_exception_mod.dress,
         .rejected = rejections_mod.rejected,
         .handled_late = rejections_mod.handledLate,
     };
-    self.listeners_due = nextDue(0, self.listeners.len);
+    if (self.has_shared) shared.listeners_due = nextDue(0, shared.listeners.len);
 }
 
 /// To be called before something is added to a table that only a collection makes room in.
@@ -53,7 +62,6 @@ pub fn hurryWhenFull(self: *Bridge, used: usize, due: usize) void {
     if (used >= due) self.js.inner.heap.hurry();
 }
 
-/// Has a collection soon when many nodes were made since the last one, as it frees the unused ones.
 pub fn hurryForNodes(self: *Bridge) void {
     if (self.dom.needsFreeing()) self.js.inner.heap.hurry();
 }
@@ -62,26 +70,48 @@ fn nextDue(used: usize, limit: usize) usize {
     return used + (limit - used) / 2;
 }
 
-fn bridgeOf(ctx: *anyopaque) *Bridge {
+fn sharedOf(ctx: *anyopaque) *Shared {
     return @ptrCast(@alignCast(ctx));
 }
 
 fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
-    const self = bridgeOf(ctx);
+    const shared = sharedOf(ctx);
+    const page = shared.page();
+    tracer.visit(shared.interned);
+    for (page.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
+    for (page.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
+    var held = page.devtools.remote_objects.values.valueIterator();
+    while (held.next()) |val| tracer.visit(val.*);
+    for (page.devtools.awaited.items) |waiting| tracer.visit(waiting.promise);
+    var active = shared.active_event;
+    while (active) |event| : (active = event.outer) tracer.visit(event.obj);
+    findTrees(shared) catch {
+        tracer.failed = true;
+        return;
+    };
+    // The path of an event still leads to nodes that a listener took out of the document.
+    if (page.events.dispatch_depth > 0) for (shared.listeners) |*listener| {
+        if (listener.in_use) _ = visitTree(shared, listener.place.tree, tracer);
+    };
+    for (shared.bridges.items) |bridge| {
+        bridge.is_visited = false;
+        if (!bridge.dom.is_closed) visitWindow(bridge, tracer);
+    }
+}
+
+/// What the window and its document have, whether or not script has it.
+fn visitWindow(self: *Bridge, tracer: *Tracer) void {
+    self.is_visited = true;
     visitObjects(self, tracer);
     tracer.visit(self.interfaces);
     forgetOldSheets(self);
-    tracer.visit(.{ self.window_handlers, self.interned, self.changed_sheets.items });
-    if (self.adopted.get(self.dom.root)) |adopted| tracer.visit(adopted);
+    tracer.visit(.{ self.window_handlers, self.changed_sheets.items });
     for (self.rejections.waiting()) |item| tracer.visit(item.promise);
     for (self.decodes.items) |*known| tracer.visit(known.promise);
-    for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
-    for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
-    var held = self.devtools.remote_objects.values.valueIterator();
-    while (held.next()) |val| tracer.visit(val.*);
-    for (self.devtools.awaited.items) |waiting| tracer.visit(waiting.promise);
-    var active = self.active_event;
-    while (active) |event| : (active = event.outer) tracer.visit(event.obj);
+    for (self.frames.items) |frame| {
+        tracer.visit(frame.object);
+        if (frame.name) |name| tracer.visit(.{ name.text, name.attribute });
+    }
 
     if (self.fetch_host) |*fetch| {
         visitObjects(fetch, tracer);
@@ -105,9 +135,14 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
         for (&state.ws_slots) |*slot| visitStream(state.allocator, slot, tracer);
     }
 
-    findTrees(self, tracer) catch {
-        tracer.failed = true;
-    };
+    const shared = self.shared;
+    keepNode(shared, self.dom.root, tracer);
+    noteDocuments(shared, self.dom.root, tracer);
+    const loads = self.loads orelse return;
+    // Their events are still to come.
+    for (loads.items.items) |load| keepNode(shared, load.node, tracer);
+    for (loads.scripts.items) |node| keepNode(shared, node, tracer);
+    if (loads.current != dom_runtime_mod.none) keepNode(shared, loads.current, tracer);
 }
 
 /// What script did to a sheet counts no more once its element has another one or none.
@@ -147,31 +182,25 @@ fn isOver(slot: anytype) bool {
     return if (@TypeOf(slot.ready_state) == u8) slot.ready_state == 2 else slot.ready_state == .closed and !slot.blocked;
 }
 
-/// Notes the tree of every wrapper and listener, and visits the trees that stay whatever script has.
-fn findTrees(self: *Bridge, tracer: *Tracer) !void {
-    self.trees.clearRetainingCapacity();
-    const open = if (self.loads) |loads| loads.items.items else &.{};
-    const scripts = if (self.loads) |loads| loads.scripts.items else &.{};
-    try self.trees.ensureTotalCapacity(self.allocator, @intCast(2 + open.len + scripts.len + self.wrappers.count() + self.listener_count));
-    for (self.wrappers.keys(), self.wrappers.values(), 0..) |node, *wrapper, i| wrapper.place = join(self, node, .wrappers, i);
-    for (self.listeners, 0..) |*listener, i| {
-        if (listener.in_use) listener.place = join(self, listener.node_id, .listeners, i);
+/// Notes the tree of every wrapper and listener, with room for each one that is still to be kept.
+fn findTrees(shared: *Shared) !void {
+    const allocator = shared.page().allocator;
+    var most: usize = shared.wrappers.count() + shared.listener_count;
+    for (shared.bridges.items) |bridge| {
+        most += 2;
+        if (bridge.loads) |loads| most += loads.items.items.len + loads.scripts.items.len;
     }
-    keepNode(self, self.dom.root, tracer);
-    noteDocuments(self, self.dom.root, tracer);
-    // Their events are still to come.
-    for (open) |load| keepNode(self, load.node, tracer);
-    for (scripts) |node| keepNode(self, node, tracer);
-    if (self.loads) |loads| if (loads.current != dom_runtime_mod.none) keepNode(self, loads.current, tracer);
-    // The path of an event still leads to nodes that a listener took out of the document.
-    if (self.events.dispatch_depth > 0) for (self.listeners) |*listener| {
-        if (listener.in_use) _ = visitTree(self, listener.place.tree, tracer);
-    };
+    shared.trees.clearRetainingCapacity();
+    try shared.trees.ensureTotalCapacity(allocator, @intCast(most));
+    for (shared.wrappers.keys(), shared.wrappers.values(), 0..) |node, *wrapper, i| wrapper.place = join(shared, node, .wrappers, i);
+    for (shared.listeners, 0..) |*listener, i| {
+        if (listener.in_use) listener.place = join(shared, listener.node_id, .listeners, i);
+    }
 }
 
-fn treeOf(self: *const Bridge, node: NodeId) NodeId {
-    const dom = self.dom;
-    if (node == dom_runtime_mod.window) return dom.root;
+fn treeOf(shared: *const Shared, node: NodeId) NodeId {
+    const dom = shared.page().dom;
+    if (dom_runtime_mod.isWindow(node)) return shared.page().at(node).dom.root;
     var top = dom.getRootNode(node, .{ .composed = true });
     // The content of a template belongs to that.
     while (dom.get(top)) |n| {
@@ -181,102 +210,129 @@ fn treeOf(self: *const Bridge, node: NodeId) NodeId {
     return top;
 }
 
-fn keepNode(self: *Bridge, node: NodeId, tracer: *Tracer) void {
-    const tree = self.trees.getOrPutAssumeCapacity(treeOf(self, node));
+fn keepNode(shared: *Shared, node: NodeId, tracer: *Tracer) void {
+    const tree = shared.trees.getOrPutAssumeCapacity(treeOf(shared, node));
     if (!tree.found_existing) tree.value_ptr.* = .{};
-    _ = visitTree(self, tree.key_ptr.*, tracer);
+    _ = visitTree(shared, tree.key_ptr.*, tracer);
 }
 
-fn join(self: *Bridge, node: NodeId, comptime list: std.meta.FieldEnum(Tree), i: usize) Place {
-    const tree = self.trees.getOrPutAssumeCapacity(treeOf(self, node));
+fn join(shared: *Shared, node: NodeId, comptime list: std.meta.FieldEnum(Tree), i: usize) Place {
+    const tree = shared.trees.getOrPutAssumeCapacity(treeOf(shared, node));
     if (!tree.found_existing) tree.value_ptr.* = .{};
     const first = &@field(tree.value_ptr, @tagName(list));
     defer first.* = i;
     return .{ .tree = tree.key_ptr.*, .next = first.* };
 }
 
-fn isKept(self: *const Bridge, place: Place) bool {
-    return self.trees.get(place.tree).?.is_reached;
+fn isKept(shared: *const Shared, place: Place) bool {
+    return shared.trees.get(place.tree).?.is_reached;
 }
 
 /// A node leads to its document, and that to the one of the contents of its templates.
-fn noteDocuments(self: *Bridge, node: NodeId, tracer: *Tracer) void {
-    const document = self.dom.documentOf(node);
-    if (document != self.dom.root) tracer.noteForHost(document);
-    const n = self.dom.get(document) orelse return;
+fn noteDocuments(shared: *Shared, node: NodeId, tracer: *Tracer) void {
+    const dom = shared.page().dom;
+    const document = dom.documentOf(node);
+    if (document != dom.root) tracer.noteForHost(document);
+    const n = dom.get(document) orelse return;
     const contents = if (n.facts) |facts| facts.contents else return;
     if (contents != dom_runtime_mod.none) tracer.noteForHost(contents);
 }
 
 /// Visits what belongs to the tree with this root. Returns whether there was something new.
-fn visitTree(self: *Bridge, root: NodeId, tracer: *Tracer) bool {
-    const tree = self.trees.getPtr(root) orelse return false;
+fn visitTree(shared: *Shared, root: NodeId, tracer: *Tracer) bool {
+    const tree = shared.trees.getPtr(root) orelse return false;
     if (tree.is_reached) return false;
     tree.is_reached = true;
+    const dom = shared.page().dom;
     var next = tree.wrappers;
     while (next) |i| {
-        const wrapper = &self.wrappers.values()[i];
+        const node = shared.wrappers.keys()[i];
+        const wrapper = &shared.wrappers.values()[i];
         tracer.visit(wrapper.*);
-        if (self.dom.isInert(self.wrappers.keys()[i])) noteDocuments(self, self.wrappers.keys()[i], tracer);
-        if (self.adopted.count() > 0) if (self.adopted.get(self.wrappers.keys()[i])) |adopted| tracer.visit(adopted);
+        if (dom.isInert(node)) noteDocuments(shared, node, tracer);
+        for (shared.bridges.items) |bridge| if (bridge.adopted.count() > 0) if (bridge.adopted.get(node)) |adopted| tracer.visit(adopted);
         next = wrapper.place.next;
     }
     next = tree.listeners;
     while (next) |i| {
-        const listener = &self.listeners[i];
+        const listener = &shared.listeners[i];
         tracer.visit(.{ listener.callback, listener.signal });
-        if (listener.node_id != dom_runtime_mod.window and self.dom.isInert(listener.node_id)) noteDocuments(self, listener.node_id, tracer);
+        if (!dom_runtime_mod.isWindow(listener.node_id) and dom.isInert(listener.node_id)) noteDocuments(shared, listener.node_id, tracer);
         next = listener.place.next;
     }
     return true;
 }
 
 fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
-    const self = bridgeOf(ctx);
+    const shared = sharedOf(ctx);
     var found = false;
     while (tracer.for_host.pop()) |node| {
-        const root = if (self.wrappers.getPtr(node)) |wrapper| wrapper.place.tree else treeOf(self, node);
-        if (visitTree(self, root, tracer)) found = true;
+        const root = if (shared.wrappers.getPtr(node)) |wrapper| wrapper.place.tree else treeOf(shared, node);
+        if (visitTree(shared, root, tracer)) found = true;
+    }
+    for (shared.bridges.items) |bridge| {
+        if (bridge.is_visited or !bridge.realm.is_used) continue;
+        visitWindow(bridge, tracer);
+        found = true;
     }
     return found;
 }
 
-/// Frees the nodes that neither script nor the document nor the host needs.
-fn freeNodes(self: *Bridge) void {
-    const dom = self.dom;
-    const inner = &self.js.inner;
+/// Frees the nodes that neither script nor a document with a window nor the host needs.
+fn freeNodes(shared: *Shared) void {
+    const page = shared.page();
+    const dom = page.dom;
+    const inner = &page.js.inner;
     if (!dom.isWorthFreeing() and !inner.heap.limits.stress) return;
     if (!inner.heap.limits.stress) inner.noteElements(dom.nodes.count);
-    var trees = self.trees.iterator();
+    var trees = shared.trees.iterator();
     while (trees.next()) |tree| if (tree.value_ptr.is_reached) dom.keepTree(tree.key_ptr.*);
-    if (self.host.keep_nodes) |keep| keep(self.host.ctx);
+    for (shared.bridges.items) |bridge| if (bridge.host.keep_nodes) |keep| keep(bridge.host.ctx);
     if (dom.freeUnkept() == 0) return;
-    // It points to what the nodes held.
-    self.styles.forget();
-    if (self.host.nodes_freed) |freed| freed(self.host.ctx);
+    for (shared.bridges.items) |bridge| {
+        // It points to what the nodes held.
+        bridge.styles.forget();
+        if (bridge.host.nodes_freed) |freed| freed(bridge.host.ctx);
+    }
 }
 
 fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
-    const self = bridgeOf(ctx);
-    var left = self.wrappers.count();
+    const shared = sharedOf(ctx);
+    var left = shared.wrappers.count();
     while (left > 0) {
         left -= 1;
-        if (isKept(self, self.wrappers.values()[left].place)) continue;
-        _ = self.adopted.remove(self.wrappers.keys()[left]);
-        self.wrappers.swapRemoveAt(left);
+        if (isKept(shared, shared.wrappers.values()[left].place)) continue;
+        for (shared.bridges.items) |bridge| _ = bridge.adopted.remove(shared.wrappers.keys()[left]);
+        shared.wrappers.swapRemoveAt(left);
     }
 
-    for (self.events.listeners.items) |*entry| {
-        if (event_target_mod.listenerOf(entry)) |listener| if (!isKept(self, listener.place)) {
+    for (shared.page().events.listeners.items) |*entry| {
+        if (event_target_mod.listenerOf(entry)) |listener| if (!isKept(shared, listener.place)) {
             entry.removed = true;
         };
     }
-    for (self.listeners) |*listener| {
-        if (!listener.in_use or isKept(self, listener.place)) continue;
+    for (shared.listeners) |*listener| {
+        if (!listener.in_use or isKept(shared, listener.place)) continue;
         listener.in_use = false;
-        self.listener_count -= 1;
+        shared.listener_count -= 1;
     }
+    var i = shared.bridges.items.len;
+    while (i > 0) {
+        i -= 1;
+        const bridge = shared.bridges.items[i];
+        if (bridge.is_visited) {
+            forgetRequests(bridge, tracer);
+        } else {
+            bridge.is_forgotten = true;
+            _ = shared.bridges.orderedRemove(i);
+        }
+    }
+    shared.listeners_due = nextDue(shared.listener_count, shared.listeners.len);
+    freeNodes(shared);
+}
 
+/// Drops what is over of the requests that script made.
+fn forgetRequests(self: *Bridge, tracer: *const Tracer) void {
     if (self.fetch_host) |*fetch| {
         const flights = &fetch.fetch_state.in_flight;
         var kept: usize = 0;
@@ -295,6 +351,4 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
         for (&state.es_slots) |*slot| if (slot.in_use and isOver(slot) and !tracer.isLive(slot.js_obj.?)) slot.deinit(state.allocator);
         for (&state.ws_slots) |*slot| if (slot.in_use and isOver(slot) and !tracer.isLive(slot.js_obj.?)) slot.deinit(state.allocator);
     }
-    self.listeners_due = nextDue(self.listener_count, self.listeners.len);
-    freeNodes(self);
 }

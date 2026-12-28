@@ -1,8 +1,8 @@
 //! Runs one test in our engine. Time is the engine's own clock, so a result
 //! does not depend on how fast the machine is.
 //!
-//! The engine asks for scripts, style sheets and images itself. As its host, this
-//! also gives it answers to `fetch`. Frames, `@import` and fonts get nothing.
+//! The engine asks for scripts, style sheets, images and frames itself. As its host, this
+//! also gives it answers to `fetch`. `@import` and fonts get nothing.
 
 const std = @import("std");
 const web_tests = @import("web_tests");
@@ -266,7 +266,7 @@ pub const Host = struct {
 
 fn isIdle(engine: *const engine_mod.BrowserEngine) bool {
     const st = engine.state;
-    return st.timers.activeCount() == 0 and st.timers.activeRafCount() == 0 and st.fetch.in_flight.items.len == 0 and engine.openLoads() == 0;
+    return st.timers.activeCount() == 0 and st.timers.activeRafCount() == 0 and engine.openFetches() == 0 and engine.openLoads() == 0;
 }
 
 fn printed(engine: *const engine_mod.BrowserEngine) ?[]const u8 {

@@ -60,7 +60,7 @@ pub fn read(bridge: *Bridge, state: *State, id: NodeId) ![]const block.Item {
     const doc = bridge.dom;
     // The policies of the page may not have been asked about the attribute yet.
     if (doc.firstChangedStyle() != null) try bridge.documentChanged(.undefined);
-    if (state.version == doc.attribute_changes) return state.items;
+    if (state.version == doc.nodes.attribute_changes) return state.items;
     const vm = &bridge.js.inner;
     const text = doc.styleText(id) orelse "";
     try vm.chargeBytes(text.len);
@@ -70,7 +70,7 @@ pub fn read(bridge: *Bridge, state: *State, id: NodeId) ![]const block.Item {
         defer arena.deinit();
         try keep(bridge, state, try block.parse(arena.allocator(), text), text);
     }
-    state.version = doc.attribute_changes;
+    state.version = doc.nodes.attribute_changes;
     return state.items;
 }
 
@@ -93,7 +93,7 @@ fn write(it: *Call, a: std.mem.Allocator, state: *State, id: NodeId, items: []co
     try keep(it.bridge, state, items, applied);
     try doc.setAttribute(id, "style", text);
     if (applied.ptr == text.ptr) doc.allowStyleAttribute(id) else try doc.setStyleText(id, applied);
-    state.version = doc.attribute_changes;
+    state.version = doc.nodes.attribute_changes;
     try it.bridge.leaveHidden();
 }
 

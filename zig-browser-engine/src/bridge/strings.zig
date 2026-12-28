@@ -64,8 +64,8 @@ const max_interned_bytes: usize = 32;
 pub fn internString(self: *Bridge, text: []const u8) !*JsString {
     const heap = &self.js.inner.heap;
     if (text.len > max_interned_bytes) return heap.newString(text);
-    if (self.interned.get(text)) |js| return js;
+    if (self.shared.interned.get(text)) |js| return js;
     const js = try heap.newString(text);
-    if (self.interned.count() < max_interned_strings) try self.interned.put(self.allocator, js.bytes, js);
+    if (self.shared.interned.count() < max_interned_strings) try self.shared.interned.put(self.allocator, js.bytes, js);
     return js;
 }

@@ -219,7 +219,7 @@ fn goOnLater(vm: *Vm, host: *StorageBindingsHost) !bool {
         if (timer.id == id and !timer.cancelled) return true;
     };
     const callback = try vm.heap.newNativeFn("", wakeFromTimer, host);
-    host.idb_timer = host.timers.schedule(.{ .native_fn = callback }, 1) catch |err| switch (err) {
+    host.idb_timer = host.timers.schedule(host.window, .{ .native_fn = callback }, 1) catch |err| switch (err) {
         error.TimerLimitExceeded => return false,
         else => return err,
     };

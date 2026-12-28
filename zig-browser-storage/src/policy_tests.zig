@@ -540,6 +540,28 @@ test "CSP after a redirect: the path no longer counts, and nobody learns where i
     try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = first, .is_by_script = true }));
 }
 
+test "a document made of another has the policies that are in force there" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var creator = s.policy.CspList.init(allocator);
+    defer creator.deinit();
+    try creator.addHeader("script-src 'nonce-a', img-src https://cdn.test");
+    try creator.addMeta("font-src 'none'", 7, false);
+    creator.position = 3;
+    for ([_]struct { u32, bool }{ .{ 3, true }, .{ 9, false } }) |case| {
+        creator.position = case[0];
+        var list = s.policy.CspList.init(allocator);
+        defer list.deinit();
+        try list.inherit(&creator);
+        try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = "https://app.example.com/x" }));
+        try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = "https://app.example.com/x", .nonce = "a" }));
+        try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .img_src, .url = "https://app.example.com/x" }));
+        // A policy of the markup counts only from there on.
+        try std.testing.expectEqual(case[1], try list.enforceRequest(&origin, .{ .directive = .font_src, .url = "https://app.example.com/x" }));
+    }
+}
+
 test "CSP for resource hints: any directive for files can allow what default-src does not" {
     const allocator = std.testing.allocator;
     var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");

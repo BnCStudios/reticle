@@ -409,6 +409,8 @@ pub const DirectiveEntry = struct {
 
 pub const CspPolicy = struct {
     allocator: std.mem.Allocator,
+    /// What it was read from.
+    text: []u8 = &.{},
     directives: std.ArrayList(DirectiveEntry) = .empty,
     violations: std.ArrayList(CspViolation) = .empty,
 
@@ -417,6 +419,7 @@ pub const CspPolicy = struct {
 
         var policy = CspPolicy{ .allocator = allocator };
         errdefer policy.deinit();
+        policy.text = try allocator.dupe(u8, header_value);
 
         var dir_it = std.mem.splitScalar(u8, header_value, ';');
         while (dir_it.next()) |raw_dir| {
@@ -449,6 +452,7 @@ pub const CspPolicy = struct {
     }
 
     pub fn deinit(self: *CspPolicy) void {
+        self.allocator.free(self.text);
         for (self.directives.items) |*d| d.deinit(self.allocator);
         self.directives.deinit(self.allocator);
         for (self.violations.items) |*v| v.deinit(self.allocator);
@@ -607,6 +611,14 @@ pub const CspList = struct {
         if (value.len > max_policy_bytes) return error.PolicyTooLarge;
         var it = std.mem.splitScalar(u8, value, ',');
         while (it.next()) |serialized| try self.add(.{ .policy = try CspPolicy.parse(self.allocator, serialized) });
+    }
+
+    /// Adds the policies that are in force in the document which makes another one out of its own, such as
+    /// `about:srcdoc`.
+    pub fn inherit(self: *CspList, creator: *const CspList) !void {
+        for (creator.entries.items) |*e| {
+            if (creator.inForce(e)) try self.add(.{ .policy = try CspPolicy.parse(self.allocator, e.policy.text) });
+        }
     }
 
     /// Adds the policy of the `<meta>` element `node`. Its content is a single policy, so a comma

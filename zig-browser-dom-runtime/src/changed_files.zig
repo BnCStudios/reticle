@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const dom = @import("dom.zig");
+const otherView = @import("frame_documents.zig").otherView;
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
 
@@ -38,6 +39,8 @@ fn isAddress(kind: Kind, name: []const u8) bool {
 
 pub fn noteAttribute(self: *Dom, id: NodeId, name: []const u8) void {
     const kind = kindOf(self.get(id) orelse return) orelse return;
+    // A document that is in the markup comes before one at an address.
+    if (kind == .iframe and std.mem.eql(u8, name, "src") and self.hasAttribute(id, "srcdoc")) return;
     if (isAddress(kind, name)) noteChange(self, id);
 }
 
@@ -84,10 +87,17 @@ pub const Changed = struct {
 
 /// The next element that may need another file, in the order of the changes. It may be in no document.
 pub fn takeChangedFile(self: *Dom) ?Changed {
-    const id = self.first_changed_file;
-    const n = self.getMut(id) orelse return null;
-    self.first_changed_file = n.file.next;
-    if (n.file.next == none) self.last_changed_file = none;
-    defer n.file = .{};
-    return .{ .id = id, .is_inserted = n.file.is_inserted, .is_changed = n.file.is_changed };
+    while (true) {
+        const id = self.first_changed_file;
+        const n = self.getMut(id) orelse return null;
+        self.first_changed_file = n.file.next;
+        if (n.file.next == none) self.last_changed_file = none;
+        const noted = n.file;
+        n.file = .{};
+        const view = otherView(self, id) orelse return .{ .id = id, .is_inserted = noted.is_inserted, .is_changed = noted.is_changed };
+        // It went to another window meanwhile.
+        enlist(view, id);
+        n.file.is_inserted = noted.is_inserted;
+        n.file.is_changed = noted.is_changed;
+    }
 }

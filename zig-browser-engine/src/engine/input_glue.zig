@@ -214,7 +214,7 @@ pub const InputHost = struct {
     }
 
     pub fn inputDispatcher(self: InputHost) *dom_runtime_mod.EventDispatcher {
-        return &self.engine.state.events;
+        return self.engine.state.events;
     }
 
     pub fn inputEpoch(self: InputHost) u64 {

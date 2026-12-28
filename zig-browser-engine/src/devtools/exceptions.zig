@@ -30,7 +30,7 @@ pub const Failure = union(enum) {
 pub fn write(engine: *BrowserEngine, w: *Writer, failure: Failure) !void {
     try w.raw("\"result\":");
     try writeValue(engine, w, failure);
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     devtools.exception_count += 1;
     try w.buf.print(w.allocator, ",\"exceptionDetails\":{{\"exceptionId\":{d},\"text\":\"{s}\",\"lineNumber\":0,\"columnNumber\":0,\"exception\":", .{
         devtools.exception_count,

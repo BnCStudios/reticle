@@ -4,6 +4,8 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const engine_mod = @import("../engine.zig");
+const bridge_frames = @import("../bridge/frames.zig");
+const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
 const loads_mod = @import("loads.zig");
 const sheets_mod = @import("sheets.zig");
@@ -55,7 +57,7 @@ pub fn updateFiles(self: *BrowserEngine) !void {
         if (self.state.dom.isInert(changed.id)) continue;
         if (!changed.is_changed and self.state.files.images.contains(changed.id)) continue;
         if (changed.is_inserted) try sheets_mod.dropSheet(self, changed.id);
-        try update(self, changed.id, .any);
+        try update(self, changed.id, .any, changed.is_inserted);
     }
 }
 
@@ -75,27 +77,20 @@ pub fn startParsedFiles(self: *BrowserEngine, end: NodeId, order: Order) !void {
         // What is outside of the tree already is in a template.
         if (!st.dom.isConnected(id)) continue;
         // A script before it can have changed it already.
-        if (files.images.contains(id) or files.open.contains(id)) continue;
+        if (files.images.contains(id) or files.open.contains(id) or bridge_frames.of(&st.bridge, id) != null) continue;
         if (st.csp) |*csp| csp.position = id;
-        try update(self, id, order);
+        try update(self, id, order, true);
     }
 }
 
-fn update(self: *BrowserEngine, id: NodeId, order: Order) !void {
+fn update(self: *BrowserEngine, id: NodeId, order: Order, is_inserted: bool) !void {
     const doc = &self.state.dom;
     switch (dom_runtime_mod.files.kindOf(doc.get(id).?) orelse return) {
         .img => try images_mod.update(self, id),
         .link => try sheets_mod.updateLink(self, id, order),
         .style => try sheets_mod.updateStyle(self, id),
-        .iframe => try updateFrame(self, id),
+        .iframe => try frames_mod.update(self, id, is_inserted),
     }
-}
-
-/// A frame has no document of its own yet. Like a frame whose document could not be loaded, it only
-/// tells that it is done.
-fn updateFrame(self: *BrowserEngine, id: NodeId) !void {
-    dropOpen(self, id);
-    if (self.state.dom.isConnected(id)) try tellLater(self, id, .loaded);
 }
 
 /// Nothing follows any more from what the element waits for.

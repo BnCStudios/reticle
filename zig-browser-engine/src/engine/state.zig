@@ -84,12 +84,8 @@ pub const PendingNavigation = union(enum) {
     }
 };
 
-/// Heap-allocated inner state so host pointers inside JS closures and DOM
-/// event listeners remain permanently valid even if `BrowserEngine` is moved.
-pub const EngineState = struct {
-    allocator: std.mem.Allocator,
-    options: EngineOptions,
-    dom: Dom,
+/// What a page and all its frames have one of, with one limit for all of them.
+pub const Common = struct {
     events: dom_runtime_mod.EventDispatcher,
     console: console_mod.ConsoleRing,
     timers: timers_mod.TimerQueue,
@@ -97,6 +93,32 @@ pub const EngineState = struct {
     profile: storage_mod.ProfileSnapshot,
     cache_storage: storage_mod.CacheStorage,
     idb: storage_mod.IdbFactory,
+    devtools: devtools_mod.DevToolsBridge,
+    /// The windows that frames had. They go as soon as script has nothing of them any more.
+    closed: std.ArrayList(*EngineState) = .empty,
+};
+
+/// What there is for each window: that of the page, and those of its frames. Heap-allocated so host
+/// pointers inside JS closures and DOM event listeners remain permanently valid even if `BrowserEngine`
+/// is moved. A `BrowserEngine` with the state of a frame does for its document what that of the page
+/// does for the page.
+pub const EngineState = struct {
+    allocator: std.mem.Allocator,
+    options: EngineOptions,
+    dom: Dom,
+    common: *Common,
+    events: *dom_runtime_mod.EventDispatcher,
+    console: *console_mod.ConsoleRing,
+    timers: *timers_mod.TimerQueue,
+    js: *js_mod.Engine,
+    profile: *storage_mod.ProfileSnapshot,
+    cache_storage: *storage_mod.CacheStorage,
+    idb: *storage_mod.IdbFactory,
+    devtools: *devtools_mod.DevToolsBridge,
+    /// The state of the page, which is this one unless it is that of a frame.
+    page: *EngineState,
+    /// Against which addresses are resolved in a document without an address of its own.
+    base_url: ?[]u8 = null,
     shared_storage: ?*storage_mod.StorageManager = null,
     /// Of the profile, or `EngineOptions.shared_cookies`.
     cookies: *storage_mod.CookieJar,
@@ -106,7 +128,6 @@ pub const EngineState = struct {
     /// DOM generation whose `<meta>` policies are in `csp`.
     style_decisions: computed_style.StyleDecisions = .empty,
     epoch_s: i64,
-    devtools: devtools_mod.DevToolsBridge,
     fetch: fetch_mod.FetchState,
     streaming: streaming_mod.StreamingState,
     loads: loads_mod.Queue = .{},
@@ -144,4 +165,12 @@ pub const EngineState = struct {
     pending_nav: ?PendingNavigation = null,
     flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,
+
+    pub fn of(bridge: *bridge_mod.Bridge) *EngineState {
+        return @alignCast(@fieldParentPtr("bridge", bridge));
+    }
+
+    pub fn isPage(self: *const EngineState) bool {
+        return self.page == self;
+    }
 };

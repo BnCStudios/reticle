@@ -2,7 +2,6 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const storage_mod = @import("storage");
-const bridge_mod = @import("bridge.zig");
 const console_mod = @import("console.zig");
 const devtools_mod = @import("devtools.zig");
 const csp_mod = @import("engine/csp.zig");
@@ -11,7 +10,6 @@ const document_stream_mod = @import("engine/document_stream.zig");
 const files_mod = @import("engine/files.zig");
 const fragment_mod = @import("engine/fragment.zig");
 const history_mod = @import("engine/history.zig");
-const host_callbacks_mod = @import("engine/host_callbacks.zig");
 const images_mod = @import("engine/images.zig");
 const input_glue_mod = @import("engine/input_glue.zig");
 const layout_mod = @import("engine/layout.zig");
@@ -31,13 +29,10 @@ const streams_mod = @import("engine/streams.zig");
 const style_mod = @import("engine/style.zig");
 const submission_mod = @import("engine/submission.zig");
 const ticks_mod = @import("engine/ticks.zig");
-const fetch_mod = @import("fetch.zig");
-const storage_bindings_mod = @import("storage_bindings.zig");
-const streaming_mod = @import("streaming.zig");
-const timers_mod = @import("timers.zig");
+const windows_mod = @import("engine/windows.zig");
+const frames_mod = @import("engine/frames.zig");
 
 const Dom = dom_runtime_mod.Dom;
-const hostCallbacks = host_callbacks_mod.hostCallbacks;
 
 pub const max_viewport_dim = options_mod.max_viewport_dim;
 pub const EngineLimits = options_mod.EngineLimits;
@@ -63,209 +58,11 @@ pub const BrowserEngine = struct {
             return error.InvalidViewport;
         }
 
-        const st = try allocator.create(EngineState);
-        var moved = false;
-        errdefer if (!moved) allocator.destroy(st);
-
-        var dom_tree = try Dom.initEmpty(allocator, options.limits.dom);
-        errdefer if (!moved) dom_tree.deinit();
-
-        var events = dom_runtime_mod.EventDispatcher.init(allocator, options.limits.max_listeners);
-        errdefer if (!moved) events.deinit();
-
-        var console = try console_mod.ConsoleRing.init(
-            allocator,
-            options.limits.max_console_entries,
-            options.limits.max_console_message_bytes,
-        );
-        errdefer if (!moved) console.deinit();
-
-        var timers = timers_mod.TimerQueue.initWithRaf(
-            allocator,
-            options.limits.max_timers,
-            options.limits.max_timer_fires_per_tick,
-            options.limits.max_raf_callbacks,
-            options.limits.frame_interval_ms,
-        );
-        errdefer if (!moved) timers.deinit();
-        timers.since_now = .start(options.clock);
-        const epoch_ms = if (options.clock) |clock| clock.epochMs() else options.initial_epoch_ms;
-
-        var js = try js_mod.Engine.init(allocator, options.scriptLimits(epoch_ms));
-        errdefer if (!moved) js.deinit();
-
-        var profile_snap = storage_mod.ProfileSnapshot.init(
-            allocator,
-            options.limits.cookies,
-            options.limits.storage,
-        );
-        errdefer if (!moved) profile_snap.deinit();
-
-        var origin = try storage_mod.Origin.initOpaque(allocator);
-        errdefer if (!moved) origin.deinit(allocator);
-
-        var devtools = devtools_mod.DevToolsBridge.init(
-            allocator,
-            options.limits.max_devtools_events,
-            options.limits.max_trace_entries,
-            options.limits.max_trace_detail_bytes,
-            options.limits.max_devtools_message_bytes,
-        );
-        errdefer if (!moved) devtools.deinit();
-
-        const init_url = try allocator.dupe(u8, "about:blank");
-        errdefer if (!moved) allocator.free(init_url);
-
-        st.* = .{
-            .allocator = allocator,
-            .options = options,
-            .dom = dom_tree,
-            .events = events,
-            .console = console,
-            .timers = timers,
-            .js = js,
-            .profile = profile_snap,
-            .cookies = options.shared_cookies orelse &st.profile.cookies,
-            .cache_storage = storage_mod.CacheStorage.init(allocator, options.limits.cache),
-            .idb = storage_mod.IdbFactory.init(allocator, options.limits.idb),
-            .shared_storage = options.shared_storage,
-            .context_id = options.context_id,
-            .current_origin = origin,
-            .epoch_s = @divFloor(epoch_ms, std.time.ms_per_s),
-            .devtools = devtools,
-            .fetch = fetch_mod.FetchState.init(allocator),
-            .streaming = streaming_mod.StreamingState.init(allocator),
-            .bridge = undefined,
-            .current_url = init_url,
-        };
-        moved = true;
-        st.js.setCodePolicy(csp_mod.codePolicy(st));
-        st.js.setModuleLoader(module_scripts_mod.loader(st));
-        var bridge_ready = false;
-        errdefer {
-            if (bridge_ready) st.bridge.deinit();
-            st.streaming.deinit();
-            st.fetch.deinit();
-            st.devtools.deinit();
-            st.current_origin.deinit(allocator);
-            st.idb.deinit();
-            st.cache_storage.deinit();
-            st.profile.deinit();
-            st.js.deinit();
-            st.timers.deinit();
-            st.console.deinit();
-            st.events.deinit();
-            st.dom.deinit();
-            allocator.free(st.current_url);
-            allocator.destroy(st);
-        }
-
-        st.bridge = try bridge_mod.Bridge.init(
-            allocator,
-            &st.dom,
-            &st.events,
-            &st.console,
-            &st.timers,
-            &st.js,
-            &st.profile,
-            &st.current_origin,
-            &st.current_url,
-            &st.epoch_s,
-            &st.devtools,
-            options.limits.max_listeners,
-        );
-        bridge_ready = true;
-        st.bridge.cookies = st.cookies;
-
-        st.bridge.host = hostCallbacks(st);
-        st.bridge.storage_manager = options.shared_storage orelse &st.profile.storage;
-        st.bridge.context_id = options.context_id;
-        st.bridge.viewport_width_ptr = &st.options.viewport_width;
-        st.bridge.viewport_height_ptr = &st.options.viewport_height;
-        st.bridge.color_scheme_ptr = &st.options.color_scheme;
-        st.bridge.reduced_motion_ptr = &st.options.reduced_motion;
-        st.bridge.external_stylesheets = st.options.external_stylesheets;
-        st.bridge.fetch_host = .{
-            .allocator = allocator,
-            .dom = &st.dom,
-            .js = &st.js,
-            .cookies = st.cookies,
-            .fetcher = &st.options.fetcher,
-            .current_origin = &st.current_origin,
-            .current_url = &st.current_url,
-            .epoch_s = &st.epoch_s,
-            .timers = &st.timers,
-            .devtools = &st.devtools,
-            .fetch_state = &st.fetch,
-            .ssrf_mode = &st.options.ssrf_mode,
-            .csp = &st.csp,
-        };
-        st.bridge.storage_host = storage_bindings_mod.StorageBindingsHost.init(
-            allocator,
-            &st.js,
-            &st.cache_storage,
-            &st.idb,
-            &st.current_origin,
-            &st.current_url,
-            &st.epoch_s,
-            &st.timers,
-            &st.devtools,
-        );
-        st.bridge.streaming_host = streaming_mod.StreamingHost.init(
-            allocator,
-            &st.js,
-            &st.streaming,
-            &st.current_origin,
-            &st.current_url,
-            &st.epoch_s,
-            &st.timers,
-            &st.devtools,
-            &st.csp,
-        );
-
-        st.bridge.loads = &st.loads;
-
-        try st.bridge.install();
-        return .{ .state = st };
+        return .{ .state = try windows_mod.openPage(allocator, options) };
     }
 
     pub fn deinit(self: *BrowserEngine) void {
-        const st = self.state;
-        const alloc = st.allocator;
-        if (st.cached_page) |*p| p.deinit();
-        st.files.deinit(alloc);
-        if (st.shared_storage) |ss| ss.unsubscribeContext(st.context_id);
-        st.profile.storage.unsubscribeContext(st.context_id);
-        st.bridge.deinit();
-        st.loads.deinit(alloc);
-        st.deferred_scripts.deinit(alloc);
-        st.modules.deinit(alloc);
-        st.streaming.deinit();
-        st.fetch.deinit();
-        st.devtools.deinit();
-        if (st.csp) |*c| c.deinit();
-        st.style_decisions.deinit(alloc);
-        st.current_origin.deinit(alloc);
-        st.idb.deinit();
-        st.cache_storage.deinit();
-        st.profile.deinit();
-        st.js.deinit();
-        st.own_clipboard.deinit(alloc);
-        st.timers.deinit();
-        st.console.deinit();
-        st.events.deinit();
-        st.dom.deinit();
-        alloc.free(st.current_url);
-        for (st.history.items) |*h| h.deinit(alloc);
-        st.history.deinit(alloc);
-        st.element_scrolls.deinit(alloc);
-        for (st.routes.items) |*r| r.deinit(alloc);
-        st.routes.deinit(alloc);
-        if (st.last_submission) |*sub| sub.deinit(alloc);
-        if (st.last_navigated_href) |href| alloc.free(href);
-        self.dropUnloadedNavigation();
-        if (st.pending_nav) |nav| nav.deinit(alloc);
-        alloc.destroy(st);
+        windows_mod.closePage(self.state);
         self.* = undefined;
     }
 
@@ -274,7 +71,7 @@ pub const BrowserEngine = struct {
     }
 
     pub fn consoleRing(self: *const BrowserEngine) *const console_mod.ConsoleRing {
-        return &self.state.console;
+        return self.state.console;
     }
 
     pub fn clearConsole(self: *BrowserEngine) void {
@@ -290,7 +87,7 @@ pub const BrowserEngine = struct {
     }
 
     pub fn profile(self: *BrowserEngine) *storage_mod.ProfileSnapshot {
-        return &self.state.profile;
+        return self.state.profile;
     }
 
     pub fn epochSeconds(self: *const BrowserEngine) i64 {
@@ -443,6 +240,7 @@ pub const BrowserEngine = struct {
     pub const deliverWebSocketText = streams_mod.deliverWebSocketText;
     pub const wsSentFrames = streams_mod.wsSentFrames;
     pub const clearWsSentFrames = streams_mod.clearWsSentFrames;
+    pub const setPreferences = style_mod.setPreferences;
     pub const setColorScheme = style_mod.setColorScheme;
     pub const colorScheme = style_mod.colorScheme;
     pub const computeElementStyle = style_mod.computeElementStyle;
@@ -486,6 +284,7 @@ pub const BrowserEngine = struct {
     pub const startParsedFiles = files_mod.startParsedFiles;
     pub const requestNearImages = images_mod.requestNearImages;
     pub const finishWhenLoaded = document_load_mod.finishWhenLoaded;
+    pub const finishWindows = document_load_mod.finishWindows;
     pub const requestLoad = loads_mod.requestLoad;
     pub const cancelLoad = loads_mod.cancelLoad;
     pub const loadNow = loads_mod.loadNow;
@@ -493,6 +292,7 @@ pub const BrowserEngine = struct {
     pub const allowsRequest = csp_mod.allowsRequest;
     pub const allowsInlineScript = csp_mod.allowsInlineScript;
     pub const isSharedWith = loads_mod.isSharedWith;
+    pub const runDocument = document_load_mod.runDocument;
     pub const isWindowDelayed = loads_mod.isWindowDelayed;
     pub const runNextLoad = loads_mod.runNextLoad;
     pub const resolveUrl = loads_mod.resolveUrl;

@@ -85,9 +85,9 @@ pub fn dispatch(bridge: *Bridge, list: *List, target: Value, obj: *JsObject, eve
     const vm = &bridge.js.inner;
     event.phase = .at_target;
     defer event.phase = .none;
-    const active: event_object.ActiveEvent = .{ .obj = obj, .event = event, .plain = target, .outer = bridge.active_event };
-    bridge.active_event = &active;
-    defer bridge.active_event = active.outer;
+    const active: event_object.ActiveEvent = .{ .obj = obj, .event = event, .plain = target, .outer = bridge.shared.active_event };
+    bridge.shared.active_event = &active;
+    defer bridge.shared.active_event = active.outer;
 
     // Listeners that are added from here on wait for the next event.
     const end = bridge.events.takeId();

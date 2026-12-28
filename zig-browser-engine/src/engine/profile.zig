@@ -30,11 +30,11 @@ pub fn activeStorage(self: *BrowserEngine) *storage_mod.StorageManager {
 }
 
 pub fn cacheStorage(self: *BrowserEngine) *storage_mod.CacheStorage {
-    return &self.state.cache_storage;
+    return self.state.cache_storage;
 }
 
 pub fn idbFactory(self: *BrowserEngine) *storage_mod.IdbFactory {
-    return &self.state.idb;
+    return self.state.idb;
 }
 
 pub fn getStorageItem(
@@ -88,5 +88,5 @@ pub fn importProfileSnapshot(self: *BrowserEngine, bytes: []const u8) !void {
         st.options.limits.storage,
     );
     st.profile.deinit();
-    st.profile = restored;
+    st.profile.* = restored;
 }

@@ -12,6 +12,7 @@ const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const owners = @import("owners.zig");
 const plain_target = @import("plain_target.zig");
 const strings_mod = @import("strings.zig");
 const tree_reading = @import("tree_reading.zig");
@@ -177,6 +178,14 @@ pub fn nameOfAttribute(val: Value) ?[]const u8 {
     return if (Attributes.of(val)) |state| state.name.bytes else null;
 }
 
+/// The element of an attribute or a map of them, or the document of an attribute without one. Null for
+/// one that was never anywhere but in the page.
+pub fn nodeOf(val: Value) ?NodeId {
+    if (Maps.of(val)) |state| return idOf(state.element);
+    const state = Attributes.of(val) orelse return null;
+    return idOf(state.owner orelse state.document orelse return null);
+}
+
 pub fn isMap(val: Value) bool {
     return Maps.of(val) != null;
 }
@@ -204,12 +213,12 @@ fn placeOf(bridge: *Bridge, state: *Attribute) ?usize {
 
 /// The object of a document, or null for that of the page.
 fn documentObject(bridge: *Bridge, id: NodeId) !?*JsObject {
-    return if (id == bridge.dom.root) null else (try bridge.wrapNode(id)).object;
+    return if (id == bridge.dom.nodes.page) null else (try bridge.wrapNode(id)).object;
 }
 
 fn documentIdOf(bridge: *Bridge, state: *Attribute) NodeId {
     if (placeOf(bridge, state) != null) return bridge.dom.documentOf(idOf(state.owner.?));
-    return if (state.document) |own| idOf(own) else bridge.dom.root;
+    return if (state.document) |own| idOf(own) else bridge.dom.nodes.page;
 }
 
 /// `importNode` of an `Attr`, or null for anything else.
@@ -421,7 +430,7 @@ fn removeNamedItemNs(it: *Call) !Value {
 
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const owner = Maps.of(.{ .object = @constCast(obj) }).?.element;
-    const bridge = node_lists.bridgeOf(vm);
+    const bridge = owners.bridgeOf(vm, obj);
     const index = js_mod.objects.arrayIndex(key);
     if (index == null) if (obj.proto) |proto| if (try vm.find(proto, key) != null) return null;
     const owner_node = bridge.dom.get(idOf(owner)).?;
@@ -433,7 +442,7 @@ fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Prope
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
     const owner = Maps.of(.{ .object = @constCast(obj) }).?.element;
-    const owner_node = node_lists.bridgeOf(vm).dom.get(idOf(owner)).?;
+    const owner_node = owners.bridgeOf(vm, obj).dom.get(idOf(owner)).?;
     try node_lists.listIndices(vm, out, owner_node.attrs.items.len);
     for (owner_node.attrs.items, 0..) |own, i| {
         // Some names lead to an attribute before it, or to none.

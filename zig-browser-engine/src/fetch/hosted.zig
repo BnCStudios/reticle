@@ -26,7 +26,7 @@ const Origin = storage_mod.Origin;
 const OwnedHeader = state_mod.OwnedHeader;
 const policy = storage_mod.policy;
 
-/// More than this at once fail.
+/// More than this at once fail, those of all windows of a page together.
 pub const max_open = 256;
 const max_redirects = 20;
 
@@ -189,6 +189,7 @@ pub const Wanted = struct {
 pub fn begin(host: *FetchHost, wanted: Wanted) !void {
     const alloc = host.allocator;
     const list = &host.fetch_state.open;
+    const all = host.fetch_state.ofPage();
     var headers: std.ArrayList(FetchHeader) = .empty;
     defer headers.deinit(alloc);
     for (wanted.headers) |h| {
@@ -212,7 +213,7 @@ pub fn begin(host: *FetchHost, wanted: Wanted) !void {
     errdefer freeHeaders(alloc, own_headers);
 
     var open: Open = .{
-        .id = host.fetch_state.next_open_id,
+        .id = all.next_open_id,
         .request_id = wanted.request_id,
         .promise = wanted.promise,
         .signal = wanted.signal,
@@ -224,13 +225,14 @@ pub fn begin(host: *FetchHost, wanted: Wanted) !void {
         .credentials = wanted.credentials,
         .redirect = wanted.redirect,
     };
-    host.fetch_state.next_open_id += 1;
-    const is_possible = href != null and list.items.len < max_open and isMethod(method) and
+    all.next_open_id += 1;
+    const is_possible = href != null and all.open_count < max_open and isMethod(method) and
         (wanted.mode != .no_cors or policy.isSimpleMethod(method));
     // Counts as open while the host is asked, so that nothing after this can fail.
     try list.ensureUnusedCapacity(alloc, 1);
     if (!is_possible or !try ask(host, &open, false)) open.answer = .failed;
     list.appendAssumeCapacity(open);
+    all.open_count += 1;
 }
 
 /// Sends the preflight that the request needs, or the request itself. Returns whether the host took it.
@@ -354,6 +356,7 @@ pub fn processNext(host: *FetchHost) !bool {
     } else return false;
     // Whatever runs because of it can start other fetches, which moves the list.
     var open = list.orderedRemove(i);
+    host.fetch_state.ofPage().open_count -= 1;
     var is_over = true;
     defer if (is_over) open.deinit(host.allocator);
 
@@ -366,6 +369,7 @@ pub fn processNext(host: *FetchHost) !bool {
             is_over = false;
             // There is room, as it was there before.
             list.appendAssumeCapacity(open);
+            host.fetch_state.ofPage().open_count += 1;
         },
         .failed => try fail(host, &open),
         .response => |response| {
@@ -507,12 +511,21 @@ pub fn abort(host: *FetchHost, signal: *const JsObject, reason: js_mod.Value) !v
         if (open.signal == signal) break i;
     } else null) |i| {
         var open = list.orderedRemove(i);
+        host.fetch_state.ofPage().open_count -= 1;
         defer open.deinit(host.allocator);
         if (open.answer == .missing) if (host.fetcher.*) |fetcher| if (fetcher.cancel) |cancel| cancel(fetcher.ctx, open.id);
         try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, open.request_id, "Fetch", "net::ERR_ABORTED", true);
         try host.fetch_state.recordLog(open.request_id, open.url, open.method, "", "", "", open.credentials, false, 0, .aborted);
         try host.js.inner.settlePromise(open.promise, false, reason);
     }
+}
+
+/// Ends all fetches of a window that is gone, without telling its script.
+pub fn cancelAll(host: *FetchHost) void {
+    if (host.fetcher.*) |fetcher| if (fetcher.cancel) |cancel| {
+        for (host.fetch_state.open.items) |*open| if (open.answer == .missing) cancel(fetcher.ctx, open.id);
+    };
+    host.fetch_state.clearOpen();
 }
 
 fn isMethod(text: []const u8) bool {

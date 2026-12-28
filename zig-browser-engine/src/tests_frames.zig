@@ -1,0 +1,315 @@
+//! Frames: their windows and documents, what script may see of them, and when they load.
+
+const std = @import("std");
+const engine_mod = @import("engine");
+
+const BrowserEngine = engine_mod.BrowserEngine;
+const loads = engine_mod.loads;
+const testing = std.testing;
+
+const page_url = "https://site.example/dir/page.html";
+
+const File = struct { url: []const u8, body: []const u8, headers: []const engine_mod.FetchHeader = &.{} };
+
+const script_type = [_]engine_mod.FetchHeader{.{ .name = "content-type", .value = "text/javascript" }};
+
+const files = [_]File{
+    .{ .url = "https://site.example/dir/a.html", .body = "<!doctype html><title>A</title><body class=a><p id=p>text</p><script>var name1 = 'a', made = [1]; function read() { return [name1, document.title, location.pathname].join() } class Local {}</script>" },
+    .{ .url = "https://site.example/dir/b.html", .body = "<title>B</title><script>var name1 = 'b'; function read() { return name1 }</script>" },
+    .{ .url = "https://site.example/other/c.html", .body = "<script>var name1 = 'c'</script>" },
+    .{ .url = "https://site.example/dir/nested.html", .body = "<iframe src=a.html></iframe><script>addEventListener('load', () => parent.note('nested ' + frames[0].name1))</script>" },
+    .{ .url = "https://site.example/dir/self.html", .body = "<script>top.count = (top.count || 0) + 1</script><iframe src=self.html></iframe>" },
+    .{ .url = "https://site.example/m.js", .body = "globalThis.ran = import.meta.url; export const at = location.pathname", .headers = &script_type },
+    .{ .url = "https://site.example/dir/m.js", .body = "globalThis.ran = import.meta.url; export const at = location.pathname", .headers = &script_type },
+    .{ .url = "https://site.example/dir/deep/m.js", .body = "globalThis.ran = import.meta.url; export const at = location.pathname", .headers = &script_type },
+    .{ .url = "https://site.example/dir/deep/d.html", .body = "<body><script>one = 1</script><script>two = 2</script>" },
+    .{ .url = "https://site.example/s.js", .body = "zero = 0" },
+    .{ .url = "https://site.example/dir/deep/e.html", .body = "<body><script src=/s.js></script>" },
+    .{ .url = "https://site.example/dir/notes.txt", .body = "a < b & c", .headers = &.{.{ .name = "Content-Type", .value = "text/plain" }} },
+    .{ .url = "https://site.example/dir/denied.html", .body = "<script>top.ran = 'denied'</script>", .headers = &.{.{ .name = "X-Frame-Options", .value = "DENY" }} },
+    .{ .url = "https://site.example/dir/ancestors.html", .body = "<script>top.ran = 'ancestors'</script>", .headers = &.{.{ .name = "content-security-policy", .value = "default-src *; Frame-Ancestors 'none'" }} },
+    .{ .url = "https://site.example/dir/policy.html", .body = "<script>top.ran = 'policy'</script><p>", .headers = &.{.{ .name = "content-security-policy", .value = "script-src 'none'" }} },
+    .{ .url = "https://other.example/page.html", .body = "<title>secret</title><script>try { top.ran = 'other' } catch (e) {}</script>" },
+};
+
+/// The files of a site, and what was asked for.
+const Site = struct {
+    asked: std.ArrayList(u8) = .empty,
+    /// Where a request for `moved.html` ends.
+    target: []const u8 = "https://other.example/page.html",
+
+    fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
+        const self: *Site = @ptrCast(@alignCast(ctx.?));
+        try self.asked.print(testing.allocator, "{t} {s}\n", .{ request.kind, request.url });
+        var url = request.url;
+        if (std.mem.endsWith(u8, url, "moved.html")) {
+            if (!try request.redirects.allows(self.target)) return .failed;
+            url = self.target;
+        }
+        for (files) |file| if (std.mem.eql(u8, file.url, url)) return .{ .answer = .{ .url = url, .body = file.body, .headers = file.headers } };
+        return .failed;
+    }
+
+    fn open(self: *Site, html: []const u8, headers: engine_mod.ResponseHeaders, stress: bool) !BrowserEngine {
+        var limits: engine_mod.EngineLimits = .{};
+        limits.js.heap.stress = stress;
+        var engine = try BrowserEngine.init(testing.allocator, .{ .limits = limits, .loader = .{ .ctx = self, .load = load } });
+        errdefer engine.deinit();
+        try engine.navigateHtmlWithHeaders(page_url, html, headers);
+        for (0..4) |_| _ = try engine.tickTimers(50);
+        return engine;
+    }
+
+    fn deinit(self: *Site) void {
+        self.asked.deinit(testing.allocator);
+    }
+};
+
+const helpers =
+    \\<script>
+    \\  var seen = [], note = (...what) => void seen.push(...what), out = () => seen.map(String).join();
+    \\  onerror = m => note(m);
+    \\  var thrown = f => { try { return f() } catch (e) { return e.name + (e instanceof DOMException ? ' DOM' : '') } };
+    \\  var add = (attributes, then, parent = document.body) => { const f = document.createElement('iframe'); Object.assign(f, attributes); if (then) f.onload = () => { f.onload = null; then(f) }; parent.append(f); return f };
+    \\</script>
+    \\<body>
+;
+
+/// Each script runs in a page of its own. What it notes has to be `expected` in the end.
+fn expectAll(cases: []const struct { []const u8, []const u8 }) !void {
+    var failed = false;
+    for ([_]bool{ false, true }) |stress| for (cases) |case| {
+        const script, const expected = case;
+        const html = try std.mem.concat(testing.allocator, u8, &.{ "<!doctype html>", helpers, "<script>", script, "</script>" });
+        defer testing.allocator.free(html);
+        var site: Site = .{};
+        defer site.deinit();
+        var engine = try site.open(html, .{}, stress);
+        defer engine.deinit();
+        const result = try engine.evalJs("out()");
+        if (std.mem.eql(u8, result.string.bytes, expected)) continue;
+        std.debug.print("{s}{s}\n  expected {s}\n  got      {s}\n", .{ if (stress) "(collecting) " else "", script, expected, result.string.bytes });
+        const console = engine.consoleRing();
+        for (0..console.len()) |i| std.debug.print("  console  {s}\n", .{console.get(i).?.message});
+        failed = true;
+    };
+    try testing.expect(!failed);
+}
+
+test "a frame has an empty document of its own as soon as it is inserted" {
+    try expectAll(&.{
+        .{ "const f = add({}); note(f.contentDocument.URL, f.contentDocument.body.localName, f.contentDocument.readyState, f.contentDocument === document, f.contentDocument === f.contentDocument)", "about:blank,body,complete,false,true" },
+        .{ "const f = document.createElement('iframe'); note(f.contentDocument, f.contentWindow); document.body.append(f); note(f.contentWindow === frames[0]); f.remove(); note(f.contentDocument, f.contentWindow, frames.length)", "null,null,true,null,null,0" },
+        .{ "const w = add({}).contentWindow; note(w.Array === Array, w.Node === Node, w.document.body instanceof w.HTMLElement, w.document.body instanceof HTMLElement, w.eval('[]') instanceof w.Array)", "false,false,true,false,true" },
+        .{ "const w = add({}).contentWindow; note(w.window === w, w.self === w, w.document.defaultView === w, w.parent === window, w.top === window, w.frameElement === document.querySelector('iframe'), w.globalThis === w)", "true,true,true,true,true,true,true" },
+        .{ "const w = add({}).contentWindow; note(w === window, Object.getPrototypeOf(w) === w.Window.prototype, String(w), w.eval('this') === w, w.eval('this === window'))", "false,true,[object Window],true,true" },
+        .{ "const a = add({}), b = add({}); note(length, frames.length, window[0] === a.contentWindow, window[1] === b.contentWindow, window[2]); a.remove(); note(length, window[0] === b.contentWindow, window[1], 1 in window)", "2,2,true,true,undefined,1,true,undefined,false" },
+        .{ "note(parent === window, top === window, frameElement, length); const d = Object.getOwnPropertyDescriptor(window, 'top'); note(d.configurable, d.set); parent = 5; length = 'x'; note(parent, length)", "true,true,null,0,false,undefined,5,x" },
+        .{ "const w = add({}).contentWindow; w.eval('var here = 1; let there = 2'); note(w.here, w.there, typeof here); w.document.body.innerHTML = '<iframe></iframe>'; note(w.length, w[0].parent === w, w[0].top === window, w[0].frameElement === w.document.body.firstChild)", "1,undefined,undefined,1,true,true,true" },
+        .{ "const t = document.createElement('template'); t.innerHTML = '<iframe></iframe>'; note(t.content.firstChild.contentWindow, length); const d = new DOMParser().parseFromString('<iframe>', 'text/html'); note(d.querySelector('iframe').contentDocument)", "null,0,null" },
+    });
+}
+
+test "a frame loads the document at its address, and tells when it has" {
+    try expectAll(&.{
+        .{ "const f = add({ src: 'a.html' }, () => note(f.contentWindow.read(), f.contentDocument.body.className, f.contentDocument.readyState)); note(f.contentDocument.URL)", "about:blank,a,A,/dir/a.html,a,complete" },
+        .{ "const f = add({ src: 'a.html' }); const w = f.contentWindow, d = f.contentDocument; f.onload = () => note(f.contentWindow === w, f.contentDocument === d, w.name1, w.document === f.contentDocument, d.defaultView)", "true,false,a,true,null" },
+        .{ "add({ src: 'a.html' }, f => { const w = f.contentWindow, old = w.read; f.onload = () => note(f.contentWindow === w, w.name1, w.read(), old(), old === w.read); f.src = 'b.html' })", "true,b,b,a,A,/dir/a.html,false" },
+        .{ "add({ srcdoc: '<p>one</p><script>parent.note(document.URL, document.baseURI, location.href, origin)<\\/script>' }, f => note(f.contentDocument.body.firstChild.textContent, f.contentDocument.compatMode))", "about:srcdoc,https://site.example/dir/page.html,about:srcdoc,https://site.example,one,BackCompat" },
+        .{ "add({ src: 'b.html', srcdoc: 'x' }, f => { note(f.contentDocument.body.textContent); f.onload = () => note(f.contentWindow.name1); f.src = 'a.html'; setTimeout(() => { note('still', f.contentDocument.body.textContent); f.removeAttribute('srcdoc') }, 5) })", "x,still,x,a" },
+        .{ "const f = add({}); f.onload = () => note('late', f.contentDocument.URL); f.src = 'a.html'; f.src = 'b.html'", "late,https://site.example/dir/b.html" },
+        .{ "add({ src: 'notes.txt' }, f => note(f.contentDocument.body.textContent, f.contentDocument.body.firstChild.localName))", "a < b & c,pre" },
+        .{ "add({ src: 'a.html#p' }, f => note(f.contentWindow.location.hash, f.contentDocument.URL))", "#p,https://site.example/dir/a.html#p" },
+        .{ "add({ src: 'a.html' }, f => { f.onload = () => note(f.contentWindow.location.pathname, f.contentWindow.name1); f.contentWindow.location = 'b.html' })", "/dir/b.html,b" },
+        .{ "add({ src: '/other/c.html' }, f => { f.onload = () => note(f.contentWindow.name1, f.contentWindow.location.pathname); f.contentWindow.location.assign('b.html') })", "b,/dir/b.html" },
+        .{ "const f = add({}); f.onload = () => note(f.contentWindow.name1); f.contentWindow.location.replace('b.html')", "b" },
+        .{ "add({ src: 'a.html' }, f => { f.onload = () => note(f.contentWindow.name1, history.length); f.contentWindow.location.href = 'https://site.example/dir/b.html' })", "b,1" },
+        .{ "const f = add({ src: 'a.html' }); note(document.readyState); addEventListener('load', () => note('page', f.contentWindow.name1)); f.onload = () => note('frame')", "loading,frame,page,a" },
+        .{ "addEventListener('load', () => note('page')); add({ src: 'nested.html' }, () => note('frame'))", "nested a,frame,page" },
+        .{ "add({ src: 'javascript:parent.note(1)' }, f => note(f.contentDocument.URL))", "about:blank" },
+        .{ "add({ src: 'gone.html' }, f => note(f.contentDocument, 'told'))", "null,told" },
+        .{ "let sync = 0; const f = document.createElement('iframe'); f.onload = () => sync++; document.body.append(f); note(sync); f.src = 'about:blank'; note(sync); setTimeout(() => note(sync), 5)", "1,1,2" },
+        .{ "add({ src: 'self.html' }); setTimeout(() => note(count), 20)", "2" },
+    });
+}
+
+test "frames in the markup are there for the scripts after them" {
+    var site: Site = .{};
+    defer site.deinit();
+    var engine = try site.open("<!doctype html><script>before = length</script><iframe name=one src=a.html onload='loaded = true'></iframe><script>after = [length, document.querySelector('iframe').contentDocument.URL, typeof loaded].join()</script><iframe srcdoc='&lt;p>'></iframe><script>last = length</script>", .{}, false);
+    defer engine.deinit();
+    try testing.expectEqualStrings("0;1,about:blank,undefined;2;true;a", (try engine.evalJs("[before, after, last, loaded, frames[0].name1].join(';')")).string.bytes);
+    try testing.expectEqualStrings("frame https://site.example/dir/a.html\n", site.asked.items);
+}
+
+test "nodes, functions and events go from one window to another" {
+    try expectAll(&.{
+        .{ "const w = add({}).contentWindow, d = w.document; const p = document.createElement('p'); d.body.append(p); note(p.ownerDocument === d, p.isConnected, p instanceof HTMLElement, d.querySelector('p') === p, d.adoptNode(p) === p, p.parentNode)", "true,true,true,true,true,null" },
+        .{ "const w = add({}).contentWindow; const b = w.document.createElement('b'); document.body.append(b); note(b.ownerDocument === document, b instanceof w.HTMLElement, document.body.lastChild === b); b.style.color = 'red'; note(getComputedStyle(b).color)", "true,true,true,rgb(255, 0, 0)" },
+        .{ "const w = add({}).contentWindow, d = w.document; d.body.addEventListener('x', e => note(e.type, e.target === d.body, e instanceof Event, e instanceof w.Event)); w.addEventListener('x', function (e) { note(this === w, e.currentTarget === w) }); d.body.dispatchEvent(new Event('x', { bubbles: true }))", "x,true,true,false,true,true" },
+        .{ "const w = add({}).contentWindow; addEventListener('x', () => note('page')); w.addEventListener('x', () => note('frame')); w.dispatchEvent(new w.Event('x')); dispatchEvent(new Event('x'))", "frame,page" },
+        .{ "const w = add({}).contentWindow; w.onx = 1; w.onclick = () => note('w'); onclick = () => note('page'); for (const v of [w, window]) v.document.body.dispatchEvent(new Event('click', { bubbles: true }))", "w,page" },
+        .{ "const w = add({}).contentWindow, d = w.document; d.body.innerHTML = '<p onclick=\"parent.note(this === p1, typeof add, event.type)\" id=p1>'; w.p1 = d.getElementById('p1'); w.p1.dispatchEvent(new w.Event('click'))", "true,undefined,click" },
+        .{ "const w = add({}).contentWindow, d = w.document; const s = d.createElement('script'); s.textContent = 'var inner = [typeof add, document.currentScript.localName, this === window]'; d.body.append(s); note(w.inner, typeof inner)", "undefined,script,true,undefined" },
+        .{ "const w = add({}).contentWindow; const s = w.document.createElement('script'); s.textContent = 'where = document.URL'; document.body.append(s); note(where, w.where)", "https://site.example/dir/page.html,undefined" },
+        .{ "const w = add({}).contentWindow; note(Object.prototype.toString.call(Node.prototype.cloneNode.call(w.document.body)), Element.prototype.getAttribute.call(w.document.body, 'x'), Node.prototype.appendChild.call(w.document.body, document.createElement('i')).ownerDocument === w.document)", "[object HTMLBodyElement],null,true" },
+        .{ "const w = add({}).contentWindow; note(thrown(() => { try { w.document.createElement('1') } catch (e) { note(e instanceof w.DOMException, e instanceof DOMException); throw e } }))", "true,false,InvalidCharacterError" },
+        .{ "const w = add({}).contentWindow; w.onerror = m => (note('frame ' + m), true); onerror = m => (note('page ' + m), true); w.setTimeout(new w.Function('throw 1')); setTimeout(() => { throw 2 })", "frame Uncaught 1,page Uncaught 2" },
+        .{ "const w = add({}).contentWindow; w.onunhandledrejection = e => note('frame ' + e.reason, e instanceof w.PromiseRejectionEvent); onunhandledrejection = e => note('page ' + e.reason); w.eval('Promise.reject(1)'); Promise.reject(2); setTimeout(() => { w.eval('Promise.reject(3)'); w.frameElement.remove() }, 5)", "page 2,frame 1,true" },
+        .{ "const w = add({}).contentWindow; const id = w.setTimeout(() => note('ran'), 1); clearTimeout(id); setTimeout(() => note('mine'), 2)", "ran,mine" },
+        .{ "const w = add({}).contentWindow; note(w.localStorage === localStorage); w.localStorage.a = 1; localStorage.setItem('b', 2); note(localStorage.getItem('b'), w.localStorage.getItem('b'))", "false,2,2" },
+        .{ "add({ srcdoc: '<style>p { color: rgb(1, 2, 3) }</style><p>' }, f => { const p = f.contentDocument.querySelector('p'); note(f.contentWindow.getComputedStyle(p).color, f.contentWindow.innerWidth, getComputedStyle(document.body).color) })", "rgb(1, 2, 3),300,rgb(0, 0, 0)" },
+        .{ "add({ srcdoc: '<style>p { color: red }</style>' }, f => note(1)); setTimeout(() => note(2), 9)", "1,2" },
+        .{ "const w = add({}).contentWindow; const o = new w.Function('return document')(); note(o === w.document, new w.Function('return this')() === w, (0, w.eval)('typeof add'))", "true,true,undefined" },
+    });
+}
+
+test "code imports into the window that it is made for, from where the script is that makes it" {
+    try expectAll(&.{
+        .{ "add({ src: 'deep/d.html' }, f => { const w = f.contentWindow; w.told = v => note(v.at, w.ran); w.failed = e => note(String(e)); w.eval(\"import('../m.js').then(told, failed)\") })", "/dir/deep/d.html,https://site.example/m.js" },
+        // What the document of the frame says itself is relative to that.
+        .{ "add({ src: 'deep/d.html' }, f => { const w = f.contentWindow, b = w.document.body; w.told = v => note(v.at, w.ran); w.failed = e => note(String(e)); b.setAttribute('onclick', \"import('../m.js').then(told, failed)\"); b.onclick() })", "/dir/deep/d.html,https://site.example/dir/m.js" },
+        .{ "add({ src: 'deep/e.html' }, f => { const w = f.contentWindow, b = w.document.body; w.told = v => note(v.at, w.ran); w.failed = e => note(String(e)); b.setAttribute('onclick', \"import('../m.js').then(told, failed)\"); b.onclick() })", "/dir/deep/e.html,https://site.example/dir/m.js" },
+        .{ "add({ src: 'deep/d.html' }, f => { const w = f.contentWindow, b = w.document.body; w.told = v => note(v.at, w.ran); w.failed = e => note(String(e)); b.setAttribute('onclick', \"eval(`import('../m.js').then(told, failed)`)\"); b.onclick() })", "/dir/deep/d.html,https://site.example/dir/m.js" },
+        // The other way round, also when the window of the script is gone.
+        .{ "add({ src: 'deep/d.html' }, f => { const g = new f.contentWindow.Function('w', 'return w.eval(`() => import(\"./m.js\")`)')(window); note(typeof g); f.remove(); for (let i = 0; i < 40; i++) add({}).remove(); setTimeout(() => g().then(v => note(v.at, ran), e => note(String(e))), 5) })", "function,/dir/page.html,https://site.example/dir/m.js" },
+    });
+}
+
+test "code that imports can be made for a window without scripts" {
+    try expectAll(&.{
+        .{ "const w = add({}).contentWindow; w.told = v => note(v.at, w.ran, typeof ran); w.failed = e => note(String(e)); w.eval(\"import('./m.js').then(told, failed)\")", "blank,https://site.example/dir/m.js,undefined" },
+        .{ "const w = add({}).contentWindow; w.told = v => note(v.at, w.ran, typeof ran); w.failed = e => note(String(e)); w.Function(\"import('./m.js').then(told, failed)\")()", "blank,https://site.example/dir/m.js,undefined" },
+    });
+}
+
+test "a window without its document imports nothing" {
+    try expectAll(&.{
+        .{ "const f = add({}), w = f.contentWindow; f.remove(); note(typeof w.eval(\"import('./m.js')\")); w.eval(\"import('./m.js')\").catch(e => note(String(e), e instanceof w.Error))", "object,Error: Cannot import module from an inactive browsing context.,true" },
+        .{ "add({ src: 'deep/d.html' }, f => { const w = f.contentWindow, g = w.eval(\"() => import('./m.js')\"); f.remove(); g().then(() => note('came'), e => note(e.name)) })", "Error" },
+        .{ "add({ src: 'deep/d.html' }, f => { const w = f.contentWindow; w.eval(\"import('./m.js')\").then(() => note('came'), () => note('failed')); f.remove(); setTimeout(() => note('end'), 9) })", "end" },
+    });
+}
+
+test "a window has the name of its frame, or the one that script gives it" {
+    try expectAll(&.{
+        .{ "const f = add({ name: 'a' }), w = f.contentWindow; note(w.name); w.name = 'b'; note(w.name, f.name); f.src = 'a.html'; f.onload = () => { note(w.name); f.name = 'c'; note(w.name); f.remove(); note(w.name) }", "a,b,a,b,c," },
+        .{ "note(name, typeof name); name = { toString: () => 5 }; note(name, window.name === '5')", ",string,5,true" },
+    });
+    var site: Site = .{};
+    defer site.deinit();
+    var engine = try site.open("<script>name = 'kept'</script>", .{}, false);
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/two.html", "");
+    try testing.expectEqualStrings("kept", (try engine.evalJs("name")).string.bytes);
+    try engine.navigateHtml("https://other.example/", "");
+    try testing.expectEqualStrings("", (try engine.evalJs("name")).string.bytes);
+}
+
+test "lists, styles and sheets go with their node to another window" {
+    try expectAll(&.{
+        .{ "const d = add({}).contentDocument, p = d.createElement('p'); d.body.append(p); const kids = p.childNodes, all = p.getElementsByTagName('i'), names = p.attributes, list = p.classList, data = p.dataset; note(kids.length, all.length); document.body.append(p); p.append(document.createElement('i'), 'x'); p.className = 'a b'; p.dataset.at = 1; note(kids.length, kids[1].data, all[0].localName, names.length, names[0].value, list[1], data.at, list.contains('a')); p.textContent = ''; note(kids.length, kids[0], all[0], NodeList.prototype.item.call(kids, 0))", "0,0,2,x,i,2,a b,b,1,true,0,undefined,undefined,null" },
+        .{ "const d = add({}).contentDocument, doc = new d.defaultView.DOMParser().parseFromString('<p><i></i></p>', 'text/html'), p = doc.querySelector('p'), kids = p.childNodes; note(kids.length, kids[0].localName); Node.prototype.removeChild.call(p, kids[0]); note(kids.length, kids[0])", "1,i,0,undefined" },
+        .{ "const d = add({}).contentDocument; d.head.innerHTML = '<style>p { color: red }</style>'; const s = d.head.firstChild, sheet = s.sheet, rule = sheet.cssRules[0], p = d.body.appendChild(d.createElement('p')); note(d.styleSheets.length, document.styleSheets.length); rule.style.color = 'rgb(1, 2, 3)'; Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'color').set.call(rule.style, 'rgb(4, 5, 6)'); note(d.defaultView.getComputedStyle(p).color); CSSStyleSheet.prototype.insertRule.call(sheet, 'p { width: 7px }'); note(sheet.cssRules.length, d.defaultView.getComputedStyle(p).width); document.head.append(s); note(s.sheet === sheet, s.sheet.cssRules.length, d.styleSheets.length, document.styleSheets.length)", "1,0,rgb(4, 5, 6),2,7px,false,1,0,1" },
+        .{ "const d = add({}).contentDocument, a = d.createAttribute('x'); a.value = 1; document.body.setAttributeNode(document.adoptNode(a)); note(a.ownerElement === document.body, document.body.attributes.x === a, a.ownerDocument === document); const p = d.createElement('p'); document.body.append(p); p.style.color = 'red'; note(p.getAttribute('style')); p.setAttribute('style', 'width: 1px'); note(p.style.width, p.style.length, p.style[0])", "true,true,true,color: red;,1px,1,width" },
+        .{ "const d = add({}).contentDocument; const r = Element.prototype.getBoundingClientRect.call(d.body); note(typeof r.width, r instanceof d.defaultView.DOMRect); const x = Document.prototype.querySelectorAll.call(d, 'body'); note(x[0] === d.body, d.forms.length, d.images.length, HTMLCollection.prototype.item.call(d.body.children, 0))", "number,true,true,0,0,null" },
+    });
+}
+
+test "a frame that is gone does nothing more, and what script has of it still works" {
+    try expectAll(&.{
+        .{ "const f = add({}), w = f.contentWindow, d = f.contentDocument; w.setTimeout(() => note('timer')); w.requestAnimationFrame(() => note('frame')); f.remove(); note(w.parent, w.top, w.frameElement, d.defaultView, w.document === d, d.body.localName, d.URL)", "null,null,null,null,true,body,about:blank" },
+        .{ "const f = add({ src: 'a.html' }, () => { const w = f.contentWindow, p = f.contentDocument.getElementById('p'); f.remove(); for (let i = 0; i < 50; i++) add({}).remove(); setTimeout(() => note(p.textContent, p.ownerDocument.title, w.read(), p.ownerDocument.getElementById('p') === p, p instanceof w.HTMLElement), 5) })", "text,A,a,A,/dir/a.html,true,true" },
+        .{ "const f = add({ src: 'a.html' }); f.onload = () => note('never'); f.remove(); addEventListener('load', () => note('page'))", "page" },
+        .{ "const f = add({}), w = f.contentWindow; document.body.append(document.createElement('div')); document.body.lastChild.append(f); note(f.contentWindow === w, f.contentWindow === frames[0], length)", "false,true,1" },
+        .{ "const f = add({ srcdoc: '<script>var p = parent; p.note(1); frameElement.remove(); p.note(document.defaultView); setTimeout(() => p.note(2))<\\/script><script>parent.note(3)<\\/script>' }, () => note('load')); addEventListener('load', () => note('page'))", "1,null,page" },
+        .{ "const outer = add({}), inner = add({}, null, outer.contentDocument.body); const w = inner.contentWindow; w.setTimeout(() => note('timer')); outer.remove(); note(w.parent, inner.contentWindow, length)", "null,null,0" },
+        .{ "const f = add({ src: 'a.html' }, () => { const w = f.contentWindow; w.addEventListener('gone', () => note('heard')); f.onload = () => { w.dispatchEvent(new w.Event('gone')); note(w.name1) }; f.src = 'b.html' })", "b" },
+        .{ "const f = add({}), w = f.contentWindow, d = f.contentDocument; const hear = who => new w.Function(`parent0.note('${who}')`); w.parent0 = window; d.body.addEventListener('x', hear('frame')); d.body.addEventListener('x', () => note('page')); d.body.onx = 1; d.body.onclick = hear('handler'); const tell = () => { d.body.dispatchEvent(new Event('x')); d.body.dispatchEvent(new Event('click')) }; tell(); f.remove(); tell()", "frame,page,handler,page" },
+        .{ "const f = add({ srcdoc: '<iframe src=a.html></iframe>' }, () => note('outer', f.contentWindow[0].name1))", "outer,a" },
+        .{ "const f = add({ srcdoc: '<iframe src=a.html></iframe><script>addEventListener(\"load\", () => parent.note(length)); frames[0].frameElement.remove()<\\/script>' }, () => note('outer'))", "0,outer" },
+    });
+}
+
+test "of a document that script may not see there is only a closed window" {
+    const all = "note(f.contentDocument, thrown(() => w.document), thrown(() => w.name1), thrown(() => { w.x = 1; return 'set' }), thrown(() => w[0]), thrown(() => 'x' in w), thrown(() => delete w.x), thrown(() => Object.keys(w)), thrown(() => Object.getOwnPropertyDescriptor(w, 'document')), thrown(() => JSON.stringify(w)), Object.getPrototypeOf(w), thrown(() => { Object.defineProperty(w, 'x', { value: 1 }); return 'defined' }), Reflect.setPrototypeOf(w, {}), w === f.contentWindow, w === frames[0])";
+    const closed = "null,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,SecurityError DOM,null,SecurityError DOM,false,true,true";
+    inline for (.{
+        "{ src: 'https://other.example/page.html' }",
+        "{ src: 'denied.html' }",
+        "{ src: 'ancestors.html' }",
+        "{ src: 'moved.html' }",
+        "{ src: 'data:text/html,<script>parent.ran = 1<\\/script>' }",
+    }) |attributes| {
+        // The window that was there before gets closed too.
+        try expectAll(&.{.{ "const f = add(" ++ attributes ++ "), w = f.contentWindow, old = f.contentDocument; f.onload = () => { " ++ all ++ "; note(typeof ran, old.URL) }", closed ++ ",undefined,about:blank" }});
+    }
+    try expectAll(&.{
+        .{ "const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts allow-same-origin'); f.srcdoc = '<script>top.ran = 1<\\/script>'; document.body.append(f); const w = f.contentWindow; " ++ all ++ "; f.onload = () => note(typeof ran, f.contentDocument)", closed ++ ",undefined,null" },
+        .{ "const f = add({ src: 'https://other.example/page.html' }), w = f.contentWindow; f.onload = () => { f.onload = () => note(w === f.contentWindow, w.name1, w.document === f.contentDocument); f.src = 'a.html' }", "true,a,true" },
+        .{ "const f = add({ src: 'https://other.example/page.html' }, () => Promise.resolve(f.contentWindow).then(w => note(w === f.contentWindow)))", "true" },
+        .{ "add({ src: 'a.html' }, f => { const w = f.contentWindow, g = w.read, d = f.contentDocument; f.onload = () => note(thrown(() => w.read), g(), d.title, thrown(() => w.getComputedStyle)); f.src = 'https://other.example/page.html' })", "SecurityError DOM,a,A,/dir/a.html,A,SecurityError DOM" },
+    });
+}
+
+test "a frame keeps to the policy of the page that has it" {
+    const Case = struct { policy: []const u8, attributes: []const u8, expected: []const u8 };
+    for ([_]Case{
+        .{ .policy = "frame-src 'none'", .attributes = "src=a.html", .expected = "undefined,null,1" },
+        .{ .policy = "child-src https://other.example", .attributes = "src=a.html", .expected = "undefined,null,1" },
+        .{ .policy = "frame-src 'self'", .attributes = "src=a.html", .expected = "a,A,1" },
+        .{ .policy = "frame-src 'self'", .attributes = "src=moved.html", .expected = "undefined,null,1" },
+        // A document out of the markup of the page has the policy of the page.
+        .{ .policy = "script-src 'nonce-x'", .attributes = "srcdoc='<title>T</title><script>top.name1 = 1</script>'", .expected = "undefined,T,1" },
+        .{ .policy = "script-src 'nonce-x'", .attributes = "srcdoc='<title>T</title><script nonce=x>top.name1 = 1</script>'", .expected = "1,T,1" },
+        .{ .policy = "script-src 'nonce-x'", .attributes = "srcdoc='<title>T</title><script nonce=x>try { eval(1); eval(`1`); top.name1 = `made` } catch (e) { top.name1 = e.name }</script>'", .expected = "EvalError,T,1" },
+        .{ .policy = "script-src 'nonce-x' 'unsafe-eval'", .attributes = "srcdoc='<title>T</title><script nonce=x>top.name1 = eval(`1 + 1`)</script>'", .expected = "2,T,1" },
+        .{ .policy = "script-src 'nonce-x'", .attributes = "src=a.html", .expected = "a,A,1" },
+    }) |case| {
+        errdefer std.debug.print("{s} / {s}\n", .{ case.policy, case.attributes });
+        var site: Site = .{};
+        defer site.deinit();
+        const html = try std.fmt.allocPrint(testing.allocator, "<!doctype html><script nonce=x>var loaded = 0; addEventListener('load', () => loaded++)</script><iframe {s}></iframe>", .{case.attributes});
+        defer testing.allocator.free(html);
+        var engine = try site.open(html, .{ .content_security_policy = case.policy }, false);
+        defer engine.deinit();
+        const result = try engine.evalJs("const f = document.querySelector('iframe'), d = f.contentDocument; [d && window.name1 || (d ? f.contentWindow.name1 : undefined), d && d.title, loaded].map(String).join()");
+        try testing.expectEqualStrings(case.expected, result.string.bytes);
+    }
+    try expectAll(&.{
+        .{ "ran = 'none'; add({ src: 'policy.html' }, f => note(ran, f.contentDocument.querySelector('p') !== null))", "none,true" },
+    });
+}
+
+test "a page that makes frames without end keeps to its limits" {
+    var site: Site = .{};
+    defer site.deinit();
+    var engine = try site.open("<!doctype html><body>", .{}, false);
+    defer engine.deinit();
+    _ = try engine.evalJs("var made = 0; for (let i = 0; i < 600; i++) { const f = document.createElement('iframe'); document.body.append(f); if (f.contentWindow) made++ }");
+    try testing.expectEqualStrings("511,511", (try engine.evalJs("[made, length].join()")).string.bytes);
+    // They are free again once the page is without them.
+    _ = try engine.evalJs("document.body.textContent = ''; var kept = []; for (let i = 0; i < 1e5; i++) kept = [kept]; kept = null");
+    engine.state.js.inner.collect();
+    _ = try engine.tickTimers(10);
+    try testing.expectEqual(1, engine.state.bridge.shared.bridges.items.len);
+    try testing.expectEqual(0, engine.state.common.closed.items.len);
+    try testing.expectEqualStrings("0,true", (try engine.evalJs("const f = document.createElement('iframe'); [length, (document.body.append(f), !!f.contentDocument)].join()")).string.bytes);
+    // Each of them in the one before.
+    _ = try engine.evalJs("var depth = 0; for (let d = document; d; depth++) { const f = d.createElement('iframe'); d.body.append(f); d = f.contentDocument }");
+    try testing.expectEqualStrings("17", (try engine.evalJs("String(depth)")).string.bytes);
+}
+
+test "a new page takes the frames of the old one with it" {
+    var site: Site = .{};
+    defer site.deinit();
+    var engine = try site.open("<!doctype html><iframe src=a.html></iframe><iframe srcdoc='<iframe></iframe>'></iframe><script>var gone; addEventListener('load', () => { const f = document.createElement('iframe'); document.body.append(f); gone = f.contentWindow; f.remove() })</script>", .{}, false);
+    defer engine.deinit();
+    engine.state.js.inner.collect();
+    _ = try engine.tickTimers(10);
+    // The page, three frames, and the window that script holds on to.
+    try testing.expectEqual(5, engine.state.bridge.shared.bridges.items.len);
+    try engine.navigateHtml("https://site.example/two.html", "<!doctype html><iframe></iframe>");
+    try testing.expectEqualStrings("1,about:blank,1", (try engine.evalJs("[length, frames[0].document.URL, frames[0].top === window ? 1 : 0].join()")).string.bytes);
+    try testing.expectEqual(2, engine.state.bridge.shared.bridges.items.len);
+}

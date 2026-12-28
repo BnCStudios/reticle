@@ -31,6 +31,9 @@ pub const Loader = struct {
     /// later. The same request of the same module must get the same answer. What
     /// this throws is the answer too.
     load: *const fn (ctx: *anyopaque, load: *Load) Error!void,
+    /// The number in this realm for the script or module that has the number `host` in the realm whose
+    /// loader has the context `owner`. Without it, such a script has none here.
+    adopt: ?*const fn (ctx: *anyopaque, owner: *anyopaque, host: usize) Error!?usize = null,
     /// Give the new `import.meta` of `module` its properties.
     meta: ?*const fn (ctx: *anyopaque, module: *Module, meta: *value.JsObject) Error!void = null,
 };

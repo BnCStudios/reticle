@@ -429,7 +429,7 @@ test "agent typing never spills into another control and reports how much was ty
             fn on(ctx: ?*anyopaque, _: *dom_runtime_mod.Event, doc: *dom_runtime_mod.Dom) void {
                 const self: *@This() = @ptrCast(@alignCast(ctx.?));
                 self.seen += 1;
-                if (self.seen == 3) _ = doc.focusWithEvents(self.to, &self.engine.state.events) catch unreachable;
+                if (self.seen == 3) _ = doc.focusWithEvents(self.to, self.engine.state.events) catch unreachable;
             }
         };
         var mover = Mover{ .engine = &engine, .to = other };

@@ -99,7 +99,7 @@ fn call(it: Request, source: []const u8, held: *const Held) !Value {
 /// Runs the microtasks of a script and writes what it came to. The answer is empty when it has to
 /// wait for a promise.
 fn finish(it: Request, held: *Held, first: anyerror!Value) ![]u8 {
-    const js = &it.engine.state.js;
+    const js = it.engine.state.js;
     const mode: mirror.Mode = if (it.boolean("returnByValue") orelse false) .by_value else .handle;
     if (first == error.NotAFunction) return it.refuse("Given expression does not evaluate to a function");
     const outcome = outcome: {

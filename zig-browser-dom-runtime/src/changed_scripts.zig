@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const dom = @import("dom.zig");
+const otherView = @import("frame_documents.zig").otherView;
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
 
@@ -42,18 +43,25 @@ pub fn notePasted(n: *Node) void {
 pub fn noteChange(self: *Dom, id: NodeId) void {
     const n = self.getMut(id) orelse return;
     if (n.script.is_noted or n.script.is_started or n.script.is_parsed or !isScript(n)) return;
-    n.script.is_noted = true;
+    enlist(self, id);
+}
+
+fn enlist(self: *Dom, id: NodeId) void {
+    self.nodes.at(id).script.is_noted = true;
     if (self.getMut(self.last_changed_script)) |last| last.script.next = id else self.first_changed_script = id;
     self.last_changed_script = id;
 }
 
 /// The next script that may have to run, in the order of the changes. It may be in no document.
 pub fn takeChangedScript(self: *Dom) ?NodeId {
-    const id = self.first_changed_script;
-    const n = self.getMut(id) orelse return null;
-    self.first_changed_script = n.script.next;
-    if (n.script.next == none) self.last_changed_script = none;
-    n.script.next = none;
-    n.script.is_noted = false;
-    return id;
+    while (true) {
+        const id = self.first_changed_script;
+        const n = self.getMut(id) orelse return null;
+        self.first_changed_script = n.script.next;
+        if (n.script.next == none) self.last_changed_script = none;
+        n.script.next = none;
+        n.script.is_noted = false;
+        // It went to another window meanwhile.
+        enlist(otherView(self, id) orelse return id, id);
+    }
 }

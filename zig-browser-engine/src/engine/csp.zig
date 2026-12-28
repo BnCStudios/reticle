@@ -172,7 +172,7 @@ pub fn decideAllStyles(self: *BrowserEngine, order: enum { by_place, now }) !voi
     var nodes = st.dom.nodes.iterator();
     while (nodes.next()) |entry| {
         const id, const n = .{ entry.id, entry.node };
-        if (n.kind != .element) continue;
+        if (n.kind != .element or st.dom.otherView(id) != null) continue;
         if (st.csp) |*csp| if (order == .by_place) {
             csp.position = id;
         };
@@ -216,6 +216,13 @@ pub fn collectCsp(allocator: std.mem.Allocator, header: ?[]const u8, doc: *const
 
     try addMetaPolicies(&list, doc, false);
     return if (list.entries.items.len > 0) list else null;
+}
+
+/// Adds those that the parser found in the head of a document to the ones that its window has.
+pub fn takeMetaPolicies(st: *EngineState) !void {
+    if (newMetaPolicy(null, &st.dom, headStart(&st.dom)) == null) return;
+    if (st.csp == null) st.csp = .init(st.allocator);
+    try addMetaPolicies(&st.csp.?, &st.dom, false);
 }
 
 /// The next `<meta>` with a policy that `list` does not have, from `start` on among its siblings.

@@ -9,16 +9,22 @@ pub const TimerError = error{
     OutOfMemory,
 };
 
+/// A window, which can only cancel what is its own.
+pub const Owner = u32;
+
 pub const TimerEntry = struct {
     id: u32,
     due_ms: u64,
     interval_ms: ?u64 = null,
+    /// The number of the window that asked for it.
+    owner: Owner,
     callback: js_mod.Value,
     cancelled: bool = false,
 };
 
 pub const AnimationFrameEntry = struct {
     id: u32,
+    owner: Owner,
     callback: js_mod.Value,
     cancelled: bool = false,
 };
@@ -89,6 +95,16 @@ pub const TimerQueue = struct {
         self.next_raf_id = 1;
     }
 
+    /// Cancels everything of a window. Also good while its timers run.
+    pub fn clearOwner(self: *TimerQueue, owner: Owner) void {
+        for (self.entries.items) |*e| if (e.owner == owner) {
+            e.cancelled = true;
+        };
+        for (self.raf_entries.items) |*e| if (e.owner == owner) {
+            e.cancelled = true;
+        };
+    }
+
     pub fn nowMs(self: *const TimerQueue) u64 {
         return self.now_ms +| self.since_now.ms();
     }
@@ -132,12 +148,13 @@ pub const TimerQueue = struct {
         return id;
     }
 
-    pub fn schedule(self: *TimerQueue, callback: js_mod.Value, delay_ms: u64) TimerError!u32 {
+    pub fn schedule(self: *TimerQueue, owner: Owner, callback: js_mod.Value, delay_ms: u64) TimerError!u32 {
         if (self.activeCount() >= self.max_timers) return error.TimerLimitExceeded;
         const id = self.allocTimerId();
 
         try self.entries.append(self.allocator, .{
             .id = id,
+            .owner = owner,
             .due_ms = self.nowMs() +| delay_ms,
             .interval_ms = null,
             .callback = callback,
@@ -148,13 +165,14 @@ pub const TimerQueue = struct {
 
     /// Schedules a repeating interval timer. `interval_ms == 0` is clamped to `1` ms
     /// so deterministic ticks never spin on zero-delay re-arms.
-    pub fn scheduleInterval(self: *TimerQueue, callback: js_mod.Value, interval_ms: u64) TimerError!u32 {
+    pub fn scheduleInterval(self: *TimerQueue, owner: Owner, callback: js_mod.Value, interval_ms: u64) TimerError!u32 {
         if (self.activeCount() >= self.max_timers) return error.TimerLimitExceeded;
         const clamped = if (interval_ms == 0) 1 else interval_ms;
         const id = self.allocTimerId();
 
         try self.entries.append(self.allocator, .{
             .id = id,
+            .owner = owner,
             .due_ms = self.nowMs() +| clamped,
             .interval_ms = clamped,
             .callback = callback,
@@ -163,16 +181,16 @@ pub const TimerQueue = struct {
         return id;
     }
 
-    pub fn cancel(self: *TimerQueue, id: u32) bool {
+    pub fn cancel(self: *TimerQueue, owner: Owner, id: u32) bool {
         for (self.entries.items, 0..) |e, i| {
-            if (e.id != id or e.cancelled) continue;
+            if (e.id != id or e.owner != owner or e.cancelled) continue;
             _ = self.entries.orderedRemove(i);
             return true;
         }
         return false;
     }
 
-    pub fn scheduleAnimationFrame(self: *TimerQueue, callback: js_mod.Value) TimerError!u32 {
+    pub fn scheduleAnimationFrame(self: *TimerQueue, owner: Owner, callback: js_mod.Value) TimerError!u32 {
         if (self.activeRafCount() >= self.max_raf_callbacks) return error.TimerLimitExceeded;
         // Align next_frame_ms if virtual clock has advanced beyond it while idle.
         const now_ms = self.nowMs();
@@ -182,15 +200,16 @@ pub const TimerQueue = struct {
         const id = self.allocRafId();
         try self.raf_entries.append(self.allocator, .{
             .id = id,
+            .owner = owner,
             .callback = callback,
             .cancelled = false,
         });
         return id;
     }
 
-    pub fn cancelAnimationFrame(self: *TimerQueue, id: u32) bool {
+    pub fn cancelAnimationFrame(self: *TimerQueue, owner: Owner, id: u32) bool {
         for (self.raf_entries.items, 0..) |e, i| {
-            if (e.id != id or e.cancelled) continue;
+            if (e.id != id or e.owner != owner or e.cancelled) continue;
             _ = self.raf_entries.orderedRemove(i);
             return true;
         }

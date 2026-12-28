@@ -23,6 +23,7 @@ const families = .{
     @import("location.zig"),
     @import("history.zig"),
     @import("window.zig"),
+    @import("frames.zig"),
     @import("css_namespace.zig"),
     @import("viewport_api.zig"),
     @import("performance.zig"),

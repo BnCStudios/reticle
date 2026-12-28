@@ -8,10 +8,13 @@ const new_document_mod = @import("../devtools/new_document.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
 const module_scripts_mod = @import("module_scripts.zig");
+const frames_mod = @import("frames.zig");
 const ticks_mod = @import("ticks.zig");
+const windows_mod = @import("windows.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const BrowserEngine = engine_mod.BrowserEngine;
+const EngineState = engine_mod.EngineState;
 const collectCsp = csp_mod.collectCsp;
 
 pub fn loadDocumentInternal(
@@ -67,6 +70,7 @@ pub fn loadDocumentFromDom(
     self.dropUnloadedNavigation();
 
     // Commit swap cleanly.
+    windows_mod.closeFrames(st);
     if (st.cached_page) |*p| {
         p.deinit();
         st.cached_page = null;
@@ -85,15 +89,20 @@ pub fn loadDocumentFromDom(
     st.dom = new_dom;
 
     st.js.deinit();
-    st.js = new_js;
+    st.js.* = new_js;
     st.js.setCodePolicy(csp_mod.codePolicy(st));
     st.js.setModuleLoader(module_scripts_mod.loader(st));
 
     alloc.free(st.current_url);
     st.current_url = new_url;
+    st.bridge.origin_number = st.next_doc_id;
 
     const sm = st.shared_storage orelse &st.profile.storage;
     sm.unsubscribeContext(st.context_id);
+    if (!st.current_origin.isSameOrigin(&new_origin)) {
+        alloc.free(st.bridge.shared.name);
+        st.bridge.shared.name = &.{};
+    }
     st.current_origin.deinit(alloc);
     st.current_origin = new_origin;
 
@@ -136,21 +145,35 @@ pub fn loadDocumentFromDom(
     try st.bridge.install();
     try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
     try lifecycle_mod.committed(self);
+    try self.runDocument();
+}
+
+/// Loads what the document that the parser made has in it, runs its scripts, and tells it how far it
+/// is. The window may be closed after any of them.
+pub fn runDocument(self: *BrowserEngine) !void {
+    const st = self.state;
     try new_document_mod.run(self);
+    if (st.dom.is_closed) return;
     try self.auditSubresourceCsp();
     st.files.parsed_end = st.dom.nodes.made;
     try self.executeInlineScripts();
     try self.startParsedFiles(st.files.parsed_end, if (st.deferred_scripts.items.items.len > 0) .before_script else .any);
+    if (st.dom.is_closed) return;
 
     // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
     st.bridge.setReadyState("interactive") catch |err| try self.noteScriptFailure("readystatechange", err);
     try self.executeDeferredScripts();
+    if (st.dom.is_closed) return;
     st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
-    try lifecycle_mod.reach(self, .DOMContentLoaded);
-
+    if (st.dom.is_closed) return;
+    if (st.isPage()) try lifecycle_mod.reach(self, .DOMContentLoaded);
     st.loads.is_window_waiting = true;
+    if (!st.isPage()) return self.finishWhenLoaded();
     try self.requestNearImages();
-    for (0..st.timers.max_fires_per_tick) |_| if (!try self.runNextLoad()) break;
+    for (0..st.timers.max_fires_per_tick) |_| {
+        if (!try self.runNextLoad()) break;
+        try self.finishWindows();
+    }
     try self.finishWhenLoaded();
 }
 
@@ -158,12 +181,29 @@ pub fn loadDocumentFromDom(
 pub fn finishWhenLoaded(self: *BrowserEngine) !void {
     const st = self.state;
     if (!st.loads.is_window_waiting or self.isWindowDelayed()) return;
+    const before = st.bridge.enter();
+    defer st.bridge.leave(before);
     st.loads.is_window_waiting = false;
     st.bridge.setReadyState("complete") catch |err| try self.noteScriptFailure("readystatechange", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
+    if (st.dom.is_closed) return;
     st.bridge.dispatchDocumentLifecycleEvent("load") catch |err| try self.noteScriptFailure("load", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
+    if (st.dom.is_closed) return;
     st.bridge.dispatchWindowEvent("pageshow", null) catch |err| try self.noteScriptFailure("pageshow", err);
+    if (!st.isPage()) return if (!st.dom.is_closed) frames_mod.noteLoaded(self);
     try lifecycle_mod.reach(self, .load);
     try lifecycle_mod.noteNetwork(self);
+}
+
+/// Tells each document, those in frames first, when all that it waited for has come or is gone.
+pub fn finishWindows(self: *BrowserEngine) !void {
+    const bridges = &self.state.bridge.shared.bridges;
+    var i = bridges.items.len;
+    while (i > 0) {
+        i -= 1;
+        if (i >= bridges.items.len or bridges.items[i].dom.is_closed) continue;
+        var window: BrowserEngine = .{ .state = .of(bridges.items[i]) };
+        try window.finishWhenLoaded();
+    }
 }

@@ -2,17 +2,20 @@
 
 const std = @import("std");
 const css_mod = @import("css");
+const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const css_rules = @import("css_rules.zig");
 const inline_style = @import("inline_style.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
+const owners = @import("owners.zig");
 const style_sheets = @import("style_sheets.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
 const JsObject = js_mod.value.JsObject;
+const NodeId = dom_runtime_mod.NodeId;
 const Property = js_mod.value.Property;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -47,6 +50,13 @@ const Lists = internal.Slot(State, "MediaList");
 
 pub fn create(bridge: *Bridge, of: Of) !*JsObject {
     return (try Lists.create(&bridge.js.inner, try bridge.interfacePrototype(.MediaList), .{ .of = of })).object;
+}
+
+pub fn nodeOf(val: Value) ?NodeId {
+    return switch ((Lists.of(val) orelse return null).of) {
+        .sheet => |sheet| style_sheets.ownerIn(sheet),
+        .rule => |rule| css_rules.ownerIn(rule),
+    };
 }
 
 pub fn isList(val: Value) bool {
@@ -183,13 +193,13 @@ fn deleteMedium(it: *Call) !Value {
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const i = js_mod.objects.arrayIndex(key) orelse return null;
     const state = Lists.of(.{ .object = @constCast(obj) }).?;
-    const queries = queriesOf(node_lists.bridgeOf(vm), state.of) catch |err| return vm.mapNativeError(err);
+    const queries = queriesOf(owners.bridgeOf(vm, obj), state.of) catch |err| return vm.mapNativeError(err);
     return if (i < queries.len) node_lists.listed(key, .{ .string = try vm.heap.newString(queries[i]) }, true) else null;
 }
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
     const state = Lists.of(.{ .object = @constCast(obj) }).?;
-    const queries = queriesOf(node_lists.bridgeOf(vm), state.of) catch |err| return vm.mapNativeError(err);
+    const queries = queriesOf(owners.bridgeOf(vm, obj), state.of) catch |err| return vm.mapNativeError(err);
     try vm.chargeElements(48 *| queries.len);
     try node_lists.listIndices(vm, out, queries.len);
 }

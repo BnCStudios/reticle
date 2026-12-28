@@ -31,7 +31,7 @@ pub const Scripts = struct {
 };
 
 pub fn add(it: Request) ![]u8 {
-    const devtools = &it.engine.state.devtools;
+    const devtools = it.engine.state.devtools;
     const allocator = devtools.allocator;
     const list = &devtools.new_document_scripts;
     const source = it.string("source") orelse return it.invalid("source: a string is required");
@@ -55,7 +55,7 @@ pub fn add(it: Request) ![]u8 {
 }
 
 pub fn remove(it: Request) ![]u8 {
-    const devtools = &it.engine.state.devtools;
+    const devtools = it.engine.state.devtools;
     const name = it.string("identifier") orelse return it.invalid("identifier: a string is required");
     const id = std.fmt.parseInt(u64, name, 10) catch 0;
     const list = &devtools.new_document_scripts.items;

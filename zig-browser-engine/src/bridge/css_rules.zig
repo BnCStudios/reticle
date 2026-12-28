@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const css_mod = @import("css");
+const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const inline_style = @import("inline_style.zig");
@@ -10,6 +11,7 @@ const interface_names = @import("interface_names.zig");
 const media_list = @import("media_list.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
+const owners = @import("owners.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
 
@@ -18,6 +20,7 @@ const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
 const Interface = interface_names.Interface;
 const JsObject = js_mod.value.JsObject;
+const NodeId = dom_runtime_mod.NodeId;
 const Property = js_mod.value.Property;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -110,6 +113,19 @@ fn interfaceOf(kind: rules_mod.Kind) Interface {
         // Scripts do not get these.
         .feature_names => .CSSRule,
     };
+}
+
+/// The element that a rule, or a list of them, came from.
+pub fn nodeOf(val: Value) ?NodeId {
+    if (Rules.of(val)) |state| return ownerIn(state.rule);
+    return switch ((Lists.of(val) orelse return null).of) {
+        .sheet => |sheet| style_sheets.ownerIn(sheet),
+        .rule => |rule| ownerIn(rule),
+    };
+}
+
+pub fn ownerIn(rule: *Rule) ?NodeId {
+    return style_sheets.ownerIn(rule.outermost().sheet orelse return null);
 }
 
 /// Whether `val` is a rule that has `interface`.
@@ -550,7 +566,7 @@ fn keyframesOf(obj: *const JsObject) []const *Rule {
 }
 
 fn getKeyframe(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
-    return listedRule(vm, keyframesOf(obj), key);
+    return listedRule(vm, obj, keyframesOf(obj), key);
 }
 
 fn listKeyframes(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
@@ -690,15 +706,15 @@ fn listItem(it: *Call) !Value {
     return if (i < items.len) .{ .object = try objectOf(it.bridge, items[i]) } else .null_val;
 }
 
-fn listedRule(vm: *Vm, items: []const *Rule, key: []const u8) js_mod.Error!?Property {
+fn listedRule(vm: *Vm, obj: *const JsObject, items: []const *Rule, key: []const u8) js_mod.Error!?Property {
     const i = js_mod.objects.arrayIndex(key) orelse return null;
     if (i >= items.len) return null;
-    const obj = objectOf(node_lists.bridgeOf(vm), items[i]) catch |err| return vm.mapNativeError(err);
-    return node_lists.listed(key, .{ .object = obj }, true);
+    const found = objectOf(owners.bridgeOf(vm, obj), items[i]) catch |err| return vm.mapNativeError(err);
+    return node_lists.listed(key, .{ .object = found }, true);
 }
 
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
-    return listedRule(vm, Lists.of(.{ .object = @constCast(obj) }).?.items(), key);
+    return listedRule(vm, obj, Lists.of(.{ .object = @constCast(obj) }).?.items(), key);
 }
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {

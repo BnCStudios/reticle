@@ -167,6 +167,20 @@ test "images are decoded when they are painted, and only as many as fit" {
     try testing.expect(pictures.pixel_bytes <= 12);
 }
 
+test "the files of images have a limit together, whatever window shows them" {
+    var file: [70]u8 = undefined;
+    const encoded = png["data:image/png;base64,".len..];
+    try std.base64.standard.Decoder.decode(file[0..try std.base64.standard.Decoder.calcSizeForSlice(encoded)], encoded);
+    var host: Host = .{ .file = file[0..try std.base64.standard.Decoder.calcSizeForSlice(encoded)] };
+    var limits: engine_mod.EngineLimits = .{};
+    limits.max_image_bytes = 2 * host.file.len;
+    var engine = try BrowserEngine.init(testing.allocator, .{ .limits = limits, .loader = .{ .ctx = &host, .load = Host.load } });
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, "<!doctype html><img src=0><iframe srcdoc='<img src=1><img src=2>'></iframe><script>var sizes = () => [document.images[0], ...frames[0].document.images].map(i => i.naturalWidth).join()</script>");
+    for (0..4) |_| _ = try engine.tickTimers(10);
+    try testing.expectEqualStrings("1,1,0", (try engine.evalJs("sizes()")).string.bytes);
+}
+
 test "one address with many fragments is one image" {
     var engine = try open(.{}, "<!doctype html><script>for (var i = 0; i < 50; i++) { var m = new Image(); m.src = '" ++ png ++ "#' + i; document.documentElement.append(m); }</script>");
     defer engine.deinit();

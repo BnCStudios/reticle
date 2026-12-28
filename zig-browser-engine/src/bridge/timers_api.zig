@@ -30,7 +30,7 @@ fn jsSetTimeout(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) 
         @intFromFloat(@min(delay_f, 86_400_000.0))
     else
         0;
-    const id = try bridge.timers.schedule(cb, delay_ms);
+    const id = try bridge.timers.schedule(bridge.dom.window_id, cb, delay_ms);
     return .{ .number = @floatFromInt(id) };
 }
 
@@ -39,7 +39,7 @@ fn jsClearTimeout(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value
     if (args.len == 0) return .undefined;
     const n = args[0].toNumber();
     if (std.math.isFinite(n) and n >= 1 and n <= @as(f64, @floatFromInt(std.math.maxInt(u32)))) {
-        _ = bridge.timers.cancel(@intFromFloat(n));
+        _ = bridge.timers.cancel(bridge.dom.window_id, @intFromFloat(n));
     }
     return .undefined;
 }
@@ -54,7 +54,7 @@ fn jsSetInterval(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value)
         @intFromFloat(@min(delay_f, 86_400_000.0))
     else
         1;
-    const id = try bridge.timers.scheduleInterval(cb, delay_ms);
+    const id = try bridge.timers.scheduleInterval(bridge.dom.window_id, cb, delay_ms);
     return .{ .number = @floatFromInt(id) };
 }
 
@@ -91,7 +91,7 @@ fn jsRequestAnimationFrame(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: [
     if (cb != .function and cb != .native_fn) {
         return vm.throwJsError("TypeError", "requestAnimationFrame callback must be a function");
     }
-    const id = try bridge.timers.scheduleAnimationFrame(cb);
+    const id = try bridge.timers.scheduleAnimationFrame(bridge.dom.window_id, cb);
     return .{ .number = @floatFromInt(id) };
 }
 
@@ -100,7 +100,7 @@ fn jsCancelAnimationFrame(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
     if (args.len == 0) return .undefined;
     const n = args[0].toNumber();
     if (std.math.isFinite(n) and n >= 1 and n <= @as(f64, @floatFromInt(std.math.maxInt(u32)))) {
-        _ = bridge.timers.cancelAnimationFrame(@intFromFloat(n));
+        _ = bridge.timers.cancelAnimationFrame(bridge.dom.window_id, @intFromFloat(n));
     }
     return .undefined;
 }

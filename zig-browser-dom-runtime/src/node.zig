@@ -14,6 +14,14 @@ pub const NodeId = u32;
 pub const none: NodeId = std.math.maxInt(NodeId);
 /// The window, which is no node, but gets the events that the document passes on.
 pub const window: NodeId = none - 1;
+/// Each frame has another number for its window, from here on.
+pub const first_window: NodeId = window - max_frame_windows;
+/// Of one page, one after the other.
+const max_frame_windows = 1 << 20;
+
+pub fn isWindow(id: NodeId) bool {
+    return id >= first_window and id != none;
+}
 
 pub const Limits = struct {
     max_nodes: usize = 65_536,

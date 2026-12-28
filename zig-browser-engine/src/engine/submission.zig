@@ -46,7 +46,7 @@ pub fn prepareFormSubmission(
         if (!forms_mod.shouldSkipValidation(&st.dom, form_id, submitter_id)) {
             var unhandled: std.ArrayList(NodeId) = .empty;
             defer unhandled.deinit(st.allocator);
-            const vres = try forms_mod.validateFormReporting(st.allocator, &st.dom, &st.events, form_id, true, &unhandled);
+            const vres = try forms_mod.validateFormReporting(st.allocator, &st.dom, st.events, form_id, true, &unhandled);
             if (!vres.valid) {
                 try self.reportInvalid(unhandled.items);
                 return null;

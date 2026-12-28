@@ -68,11 +68,7 @@ pub fn setMedia(it: Request) ![]u8 {
         }
     }
     st.devtools.replaced.preferences = host;
-    it.engine.setColorScheme(wanted.color_scheme);
-    if (st.options.reduced_motion != wanted.reduced_motion) {
-        st.options.reduced_motion = wanted.reduced_motion;
-        st.layout_dirty = true;
-    }
+    it.engine.setPreferences(wanted.color_scheme, wanted.reduced_motion);
     return it.done();
 }
 

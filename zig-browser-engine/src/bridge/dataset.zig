@@ -10,6 +10,7 @@ const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const owners = @import("owners.zig");
 const strings_mod = @import("strings.zig");
 
 const Attr = dom_runtime_mod.dom.Attr;
@@ -69,6 +70,10 @@ fn isNamed(rest: []const u8, key: []const u8) bool {
     return i == rest.len;
 }
 
+pub fn nodeOf(val: Value) ?NodeId {
+    return host_fn_mod.extractNodeId(.{ .object = (Maps.of(val) orelse return null).element });
+}
+
 fn elementOf(obj: *const JsObject) *JsObject {
     return Maps.of(.{ .object = @constCast(obj) }).?.element;
 }
@@ -78,7 +83,7 @@ fn idOf(obj: *const JsObject) NodeId {
 }
 
 fn attributesOf(vm: *Vm, obj: *const JsObject) []const Attr {
-    return node_lists.bridgeOf(vm).dom.get(idOf(obj)).?.attrs.items;
+    return owners.bridgeOf(vm, obj).dom.get(idOf(obj)).?.attrs.items;
 }
 
 fn find(vm: *Vm, obj: *const JsObject, key: []const u8) Error!?usize {
@@ -116,7 +121,7 @@ fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) Error!vo
 
 fn set(vm: *Vm, obj: *JsObject, key: []const u8, val: Value) Error!void {
     const text = (try vm.valueToString(val)).bytes;
-    const bridge = node_lists.bridgeOf(vm);
+    const bridge = owners.bridgeOf(vm, obj);
     const generation = bridge.dom.generation;
     const result = write(bridge, idOf(obj), key, text);
     _ = members.finish(bridge, generation, if (result) |_| .undefined else |err| err) catch |err| return vm.mapNativeError(err);
@@ -146,7 +151,7 @@ fn refuse(bridge: *Bridge, key: []const u8, name: []const u8, comptime what: []c
 
 fn delete(vm: *Vm, obj: *JsObject, key: []const u8) Error!void {
     const place = try find(vm, obj, key) orelse return;
-    const bridge = node_lists.bridgeOf(vm);
+    const bridge = owners.bridgeOf(vm, obj);
     const generation = bridge.dom.generation;
     attribute_nodes.releaseOf(bridge, elementOf(obj), place) catch |err| return vm.mapNativeError(err);
     if (!bridge.dom.removeAttributeAt(idOf(obj), place)) return error.OutOfMemory;

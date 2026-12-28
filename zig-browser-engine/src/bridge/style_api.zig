@@ -121,12 +121,12 @@ fn valueNow(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId,
 fn absoluteUrl(ctx: *const anyopaque, a: std.mem.Allocator, url: []const u8) std.mem.Allocator.Error![]const u8 {
     const bridge: *const Bridge = @ptrCast(@alignCast(ctx));
     const resolved = blk: {
-        const base = net_mod.url.Url.parse(bridge.current_url.*) catch break :blk null;
+        const base = net_mod.url.Url.parse(bridge.base_url orelse bridge.current_url.*) catch break :blk null;
         break :blk base.resolve(url) catch null;
     };
     if (resolved) |known| {
         const buf = try a.alloc(u8, 2 * net_mod.url.max_url_bytes);
         if (known.formatHrefWithFragment(buf)) |text| return text else |_| {}
     }
-    return security_mod.resolveUrlAlloc(a, bridge.current_url.*, url);
+    return security_mod.resolveUrlAlloc(a, bridge.base_url orelse bridge.current_url.*, url);
 }

@@ -4,8 +4,10 @@ const std = @import("std");
 const net_mod = @import("net");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const documents = @import("documents.zig");
 const loads_mod = @import("../engine/loads.zig");
 const members = @import("members.zig");
+const shared = @import("shared.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
@@ -101,13 +103,18 @@ fn navigate(it: *Call, url: []const u8, is_replace: bool) !Value {
 
 fn navigateTo(it: *Call, is_replace: bool) !Value {
     const url = try urlText(it);
-    if (!try canBeUrl(it.bridge, url)) return it.fail("SyntaxError", "'{s}' is not a valid URL.", .{url});
-    return try navigate(it, url, is_replace);
+    const from = shared.entry(it.bridge);
+    const allocator = it.bridge.allocator;
+    const base = try documents.baseOf(from, from.dom.root);
+    defer allocator.free(base);
+    if (!try canBeUrl(allocator, base, url)) return it.fail("SyntaxError", "'{s}' is not a valid URL.", .{url});
+    const resolved = try documents.resolve(from, base, url) orelse return try navigate(it, url, is_replace);
+    defer allocator.free(resolved);
+    return try navigate(it, resolved, is_replace);
 }
 
-/// Whether `text` is a URL, as it is or from the address of the page.
-fn canBeUrl(bridge: *Bridge, text: []const u8) !bool {
-    const allocator = bridge.allocator;
+/// Whether `text` is a URL, as it is or from `base`.
+fn canBeUrl(allocator: std.mem.Allocator, base: []const u8, text: []const u8) !bool {
     const trimmed = std.mem.trim(u8, text, " ");
     if (std.mem.startsWith(u8, trimmed, "//")) {
         const absolute = try std.mem.concat(allocator, u8, &.{ "http:", trimmed });
@@ -116,7 +123,7 @@ fn canBeUrl(bridge: *Bridge, text: []const u8) !bool {
     }
     const end = std.mem.indexOfAny(u8, trimmed, ":/?#") orelse trimmed.len;
     if (end == trimmed.len or trimmed[end] != ':' or !isScheme(trimmed[0..end])) {
-        return std.mem.startsWith(u8, trimmed, "#") or std.mem.indexOf(u8, bridge.current_url.*, "://") != null;
+        return std.mem.startsWith(u8, trimmed, "#") or std.mem.indexOf(u8, base, "://") != null;
     }
     return try js_url.isAbsolute(allocator, trimmed);
 }

@@ -321,3 +321,43 @@ fn steps(network: *Network, engine: *BrowserEngine) !void {
     // Script can catch what the engine lacks, and then there is less to ask for.
     if (network.asked.items.len != asked + 3) return error.OutOfMemory;
 }
+
+test "the host answers a fetch of a frame by its number, until the frame is gone" {
+    var network: Network = .{};
+    defer network.deinit();
+    var engine = try network.open(testing.allocator);
+    defer engine.deinit();
+    try run(&engine, "var f = document.createElement('iframe'); document.documentElement.append(f); show(f.contentWindow.fetch('in')); show(fetch('out'))");
+    try testing.expectEqualStrings("GET https://site.example/dir/in|accept=*/*", network.asked.items[0]);
+    try testing.expectEqual(2, engine.openFetches());
+    try testing.expect(network.ids.items[0] != network.ids.items[1]);
+    try engine.finishFetch(network.ids.items[0], .{ .status = 201 });
+    try testing.expectEqual(0, engine.nextDueMs());
+    _ = try engine.tickTimers(0);
+    try expectOut(&engine, "201 basic false https://site.example/dir/in   ;");
+    try network.answer(&engine, .{ .status = 200 });
+    try expectOut(&engine, "201 basic false https://site.example/dir/in   ;200 basic false https://site.example/dir/out   ;");
+
+    try run(&engine, "show(f.contentWindow.fetch('late'))");
+    try testing.expectEqual(1, engine.openFetches());
+    _ = try engine.evalJs("f.remove()");
+    try testing.expectEqual(1, network.cancelled);
+    try testing.expectEqual(0, engine.openFetches());
+    try network.answer(&engine, .{ .status = 200 });
+    try expectOut(&engine, "");
+}
+
+test "a page has as many fetches as it may have, whatever window they are of" {
+    var network: Network = .{};
+    defer network.deinit();
+    var engine = try network.open(testing.allocator);
+    defer engine.deinit();
+    try run(&engine, "var f = document.createElement('iframe'); document.documentElement.append(f); for (let i = 0; i < 200; i++) { f.contentWindow.fetch('a').catch(() => out += 'x'); fetch('b').catch(() => out += 'x') }");
+    try testing.expectEqual(256, network.asked.items.len);
+    // One tick does not tell of all of them.
+    for (0..2) |_| _ = try engine.tickTimers(0);
+    try testing.expectEqual(144, (try engine.evalJs("out.length")).number);
+    _ = try engine.evalJs("f.remove(); out = ''; for (let i = 0; i < 200; i++) fetch('c').catch(() => out += 'x')");
+    _ = try engine.tickTimers(0);
+    try testing.expectEqual(72, (try engine.evalJs("out.length")).number);
+}

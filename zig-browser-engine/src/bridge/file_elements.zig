@@ -1,5 +1,6 @@
 //! The properties of `<link>`, `<iframe>` and `<template>` elements that show an attribute.
 
+const frames = @import("frames.zig");
 const members = @import("members.zig");
 const reflection = @import("reflection.zig");
 
@@ -31,7 +32,7 @@ pub const template: []const members.Member = &.{
     flag("shadowRootSerializable", "shadowrootserializable"),
 };
 
-pub const iframe: []const members.Member = &.{
+pub const iframe: []const members.Member = frames.iframe ++ &[_]members.Member{
     reflection.address("src", "src"),
     shown("srcdoc", "srcdoc"),
     shown("width", "width"),

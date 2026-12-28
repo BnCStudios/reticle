@@ -44,7 +44,7 @@ fn openPage(comptime script: []const u8) !BrowserEngine {
 }
 
 fn consoleCount(engine: *const BrowserEngine, text: []const u8) usize {
-    const ring = &engine.state.console;
+    const ring = engine.state.console;
     var count: usize = 0;
     for (0..ring.len()) |i| {
         if (std.mem.indexOf(u8, ring.get(i).?.message, text) != null) count += 1;

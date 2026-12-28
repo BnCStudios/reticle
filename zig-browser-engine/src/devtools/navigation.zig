@@ -45,7 +45,7 @@ pub fn navigate(it: Request) ![]u8 {
 const Committed = struct { frameId: []const u8, loaderId: page.LoaderId, isDownload: bool = false };
 
 fn committed(engine: *BrowserEngine) Committed {
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     return .{ .frameId = devtools.frame_id, .loaderId = .{ .number = devtools.loader_seq } };
 }
 
@@ -60,7 +60,7 @@ pub fn fail(engine: *BrowserEngine, text: []const u8) !void {
 }
 
 fn answer(engine: *BrowserEngine, result: anytype) !void {
-    const devtools = &engine.state.devtools;
+    const devtools = engine.state.devtools;
     const waiting = devtools.navigation.waiting orelse return;
     const it: Request = .{ .engine = engine, .allocator = devtools.allocator, .id = waiting.id, .params = null };
     const text = try it.answer(result);

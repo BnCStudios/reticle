@@ -12,7 +12,7 @@ const page_url = input_support_mod.page_url;
 /// How often the console tells of refused style sheets.
 fn reports(engine: *const BrowserEngine) usize {
     var found: usize = 0;
-    const ring = &engine.state.console;
+    const ring = engine.state.console;
     for (0..ring.len()) |i| {
         const entry = ring.get(i).?;
         if (entry.level == .err and std.mem.indexOf(u8, entry.message, "style sheets left out") != null) found += 1;

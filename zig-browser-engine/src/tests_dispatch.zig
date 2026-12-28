@@ -37,7 +37,7 @@ fn expectJs(engine: *BrowserEngine, expression: []const u8, expected: []const u8
 }
 
 fn consoleHas(engine: *const BrowserEngine, text: []const u8) bool {
-    const ring = &engine.state.console;
+    const ring = engine.state.console;
     for (0..ring.len()) |i| {
         const entry = ring.get(i).?;
         if (entry.level == .err and std.mem.indexOf(u8, entry.message, text) != null) return true;

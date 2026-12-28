@@ -72,64 +72,7 @@ pub fn domFromParsedHtml(
     parsed: *const html_mod.Document,
     limits: dom_runtime_mod.Limits,
 ) !Dom {
-    var dom = Dom{
-        .allocator = allocator,
-        .limits = limits,
-    };
-    errdefer dom.deinit();
-
-    if (parsed.nodes.items.len > limits.max_nodes) return error.NodeLimitExceeded;
-
-    for (parsed.nodes.items) |src| {
-        var n = dom_runtime_mod.dom.Node{
-            .kind = switch (src.kind) {
-                .document, .document_fragment, .shadow_root => .document,
-                .doctype => .doctype,
-                .element => .element,
-                .text => .text,
-                .comment => .comment,
-                .processing_instruction => .processing_instruction,
-            },
-            .is_document_fragment = src.kind == .document_fragment,
-            .is_shadow_root = src.kind == .shadow_root,
-            .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
-            .shadow_host = src.shadow_host,
-            .shadow_root = src.shadow_root,
-            .shadow_delegates_focus = src.shadow_delegates_focus,
-            .shadow_clonable = src.shadow_clonable,
-            .shadow_serializable = src.shadow_serializable,
-            .parent = src.parent,
-            .first_child = src.first_child,
-            .last_child = src.last_child,
-            .prev_sibling = src.prev_sibling,
-            .next_sibling = src.next_sibling,
-        };
-        errdefer n.deinit(allocator);
-
-        if (src.tag.len > 0) {
-            n.tag = try allocator.dupe(u8, src.tag);
-        }
-        if (src.text.len > 0) {
-            n.text = try allocator.dupe(u8, src.text);
-        }
-        if (namespaceUri(src.namespace)) |uri| n.namespace = try allocator.dupe(u8, uri);
-        if (src.attrs.len > limits.max_attrs_per_node) return error.AttrLimitExceeded;
-        for (src.attrs) |sa| {
-            const uri = if (src.namespace == .html) null else dom_runtime_mod.names.ofForeignAttribute(sa.name);
-            const own = try dom_runtime_mod.dom.Attr.init(allocator, sa.name, sa.value, uri);
-            errdefer own.deinit(allocator);
-            try n.attrs.append(allocator, own);
-        }
-        dom_runtime_mod.scripts.noteParsed(&n);
-        _ = try dom.nodes.add(allocator, n);
-    }
-
-    dom.root = parsed.root;
-    dom.html_id = parsed.html_id;
-    dom.head_id = parsed.head_id;
-    dom.body_id = parsed.body_id;
-    try dom_runtime_mod.documents.takeParsedContents(&dom, parsed);
-    return dom;
+    return try Dom.fromParsed(allocator, parsed, limits);
 }
 
 fn containsNodeId(haystack: []const NodeId, needle: NodeId) bool {

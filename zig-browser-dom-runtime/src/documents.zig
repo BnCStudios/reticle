@@ -11,8 +11,7 @@
 //! - A node keeps its document, and a document that for the contents of its templates. A document
 //!   does not keep nodes outside of its tree. So a document goes when nothing leads to it.
 //! - Script objects belong to nodes, not to documents: there is one wrapper per node in one heap.
-//! - A frame will be a document whose `Facts` name a window, with its own global object in the same
-//!   script engine. When the frame goes the window does, and the document stays while script has it.
+//! - The document of a frame has a `Dom` of its own for the same nodes: `frame_documents.zig`.
 
 const std = @import("std");
 const html_mod = @import("html");
@@ -84,14 +83,15 @@ pub fn createDocument(self: *Dom, new: New) DomError!NodeId {
     return try node_store.allocNode(self, .{ .kind = .document, .facts = facts });
 }
 
-/// What a document was made from, also that of the page.
+/// What a document was made from, also one with a window.
 pub fn typeOf(self: *const Dom, document: NodeId) Type {
+    if (self.viewOf(document)) |view| return view.page_type;
     return if (factsOf(self, document)) |facts| facts.type else self.page_type;
 }
 
-/// Null for the document of the page.
+/// Null for a document with a window.
 pub fn factsOf(self: *const Dom, document: NodeId) ?*Facts {
-    if (document == self.root) return null;
+    if (self.viewOf(document) != null) return null;
     return (self.get(document) orelse return null).facts;
 }
 
@@ -103,7 +103,7 @@ pub fn isDocument(self: *const Dom, id: NodeId) bool {
 pub fn documentOf(self: *const Dom, id: NodeId) NodeId {
     const n = self.get(id) orelse return self.root;
     if (n.extendedKind() == .document) return id;
-    return if (n.document == none) self.root else n.document;
+    return if (n.document == none) self.nodes.page else n.document;
 }
 
 /// Whether the node is in the tree of a document, whichever that is.
@@ -113,7 +113,7 @@ pub fn isInDocument(self: *const Dom, id: NodeId) bool {
 
 /// Whether nothing of the node can ever load, run or show, as its document has no window.
 pub fn isInert(self: *const Dom, id: NodeId) bool {
-    return documentOf(self, id) != self.root;
+    return self.viewOf(documentOf(self, id)) == null;
 }
 
 pub fn isTemplate(n: *const Node) bool {
@@ -157,7 +157,7 @@ pub fn createContent(self: *Dom, document: NodeId) DomError!NodeId {
 }
 
 pub fn setDocument(self: *const Dom, n: *Node, document: NodeId) void {
-    n.document = if (document == self.root) none else document;
+    n.document = if (document == self.nodes.page) none else document;
     n.in_xml = typeOf(self, document) != .html;
 }
 
@@ -187,23 +187,24 @@ fn move(self: *Dom, id: NodeId, document: NodeId, contents: NodeId) void {
 }
 
 /// Hangs the contents of templates on them after a whole document was taken from the parser with
-/// the numbers that its nodes have there.
-pub fn takeParsedContents(self: *Dom, parsed: *const html_mod.Document) DomError!void {
+/// its nodes in their order, the first of which has the number `first`.
+pub fn takeParsedContents(self: *Dom, parsed: *const html_mod.Document, first: NodeId) DomError!void {
     for (parsed.nodes.items, 0..) |*src, i| {
         const content = src.template_content;
         if (content == html_mod.tree.none) continue;
-        self.nodes.at(@intCast(i)).content = content;
-        self.nodes.at(content).shadow_host = @intCast(i);
+        const template = first + @as(NodeId, @intCast(i));
+        self.nodes.at(template).content = first + content;
+        self.nodes.at(first + content).shadow_host = template;
     }
     for (parsed.nodes.items) |*src| {
         const content = src.template_content;
-        if (content == html_mod.tree.none or self.nodes.at(content).document != none) continue;
-        try adopt(self, content, try contentsDocument(self, self.root));
+        if (content == html_mod.tree.none or documentOf(self, first + content) != self.root) continue;
+        try adopt(self, first + content, try contentsDocument(self, self.root));
     }
     // The parser is done with these when it comes to their end, and they run when script puts them
     // into the page.
-    var all = self.nodes.iterator();
-    while (all.next()) |entry| if (entry.node.document != none and changed_scripts.isScript(entry.node)) {
+    var all = self.nodes.iteratorFrom(first);
+    while (all.next()) |entry| if (documentOf(self, entry.id) != self.root and changed_scripts.isScript(entry.node)) {
         entry.node.script = .{};
     };
 }

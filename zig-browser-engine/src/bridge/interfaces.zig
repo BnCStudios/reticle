@@ -217,6 +217,8 @@ pub fn make(ctx: *anyopaque, name: []const u8) js_mod.Error!Value {
 
 pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     if (self.interfaces.prototypes.get(interface)) |made| return made;
+    const before = self.enter();
+    defer self.leave(before);
     const vm = &self.js.inner;
     const alloc = vm.heap.alloc();
     const parent = interface.parent();

@@ -19,14 +19,20 @@ pub fn addFetchRoute(self: *BrowserEngine, spec: fetch_mod.FetchRouteSpec) !void
 /// The answer to what `EngineOptions.fetcher` was asked for; null when there is none. What follows
 /// from it happens in the next tick. An answer that nothing waits for any more is dropped.
 pub fn finishFetch(self: *BrowserEngine, id: u64, answer: ?fetch_mod.FetchAnswer) !void {
-    try fetch_mod.finish(&self.state.fetch, id, answer);
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        if (!bridge.dom.is_closed) try fetch_mod.finish(&engine_mod.EngineState.of(bridge).fetch, id, answer);
+    }
 }
 
-/// How many fetches of the page are not over.
+/// How many fetches of the page and its frames are not over.
 pub fn openFetches(self: *const BrowserEngine) usize {
-    const fetch = &self.state.fetch;
-    var count = fetch.open.items.len;
-    for (fetch.in_flight.items) |*flight| count += @intFromBool(!flight.settled);
+    var count: usize = 0;
+    for (self.state.bridge.shared.bridges.items) |bridge| {
+        if (bridge.dom.is_closed) continue;
+        const fetch = &engine_mod.EngineState.of(bridge).fetch;
+        count += fetch.open.items.len;
+        for (fetch.in_flight.items) |*flight| count += @intFromBool(!flight.settled);
+    }
     return count;
 }
 

@@ -14,6 +14,7 @@ pub const FetchRequest = hosted_mod.Request;
 pub const FetchAnswer = hosted_mod.Answer;
 pub const Fetcher = hosted_mod.Fetcher;
 pub const finish = hosted_mod.finish;
+pub const cancelAll = hosted_mod.cancelAll;
 pub const processNext = fetch_fn_mod.processNext;
 
 const families = .{

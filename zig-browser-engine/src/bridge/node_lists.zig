@@ -8,6 +8,7 @@ const bridge_mod = @import("../bridge.zig");
 const documents = @import("documents.zig");
 const members = @import("members.zig");
 const node_state = @import("node_state.zig");
+const owners = @import("owners.zig");
 const tree_reading = @import("tree_reading.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -142,6 +143,12 @@ pub const List = struct {
 const NodeLists = internal.Slot(List, "NodeList");
 const Collections = internal.Slot(List, "HTMLCollection");
 
+/// The node whose tree a live list shows.
+pub fn nodeOf(val: Value) ?NodeId {
+    const list = listOf(val) orelse return null;
+    return if (list.root_id == none) null else list.root_id;
+}
+
 fn listOf(val: Value) ?*List {
     return NodeLists.of(val) orelse Collections.of(val);
 }
@@ -165,7 +172,7 @@ fn stateOfThis(it: *const Call) !*List {
 /// The nodes of a live list, found again if the tree has changed since.
 fn idsOf(bridge: *Bridge, list: *List) ![]const NodeId {
     const doc = bridge.dom;
-    const version = if (list.what.dependsOnAttributes()) doc.generation else doc.generation -% doc.attribute_changes;
+    const version = if (list.what.dependsOnAttributes()) doc.nodes.generation else doc.nodes.generation -% doc.nodes.attribute_changes;
     if (list.version == version) return list.ids.items;
     const vm = &bridge.js.inner;
     const alloc = vm.heap.alloc();
@@ -231,10 +238,6 @@ fn named(bridge: *Bridge, list: *List, name: []const u8) !NodeId {
     return none;
 }
 
-pub fn bridgeOf(vm: *Vm) *Bridge {
-    return @ptrCast(@alignCast(vm.realm.host.?.ctx));
-}
-
 pub fn listed(key: []const u8, val: Value, enumerable: bool) Property {
     return .{ .key = key, .val = val, .writable = false, .enumerable = enumerable, .configurable = true };
 }
@@ -242,7 +245,7 @@ pub fn listed(key: []const u8, val: Value, enumerable: bool) Property {
 fn getListed(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const this = Value{ .object = @constCast(obj) };
     const list = listOf(this).?;
-    const bridge = bridgeOf(vm);
+    const bridge = owners.bridgeOf(vm, obj);
     if (js_mod.objects.arrayIndex(key)) |i| {
         const val = at(bridge, list, i) catch |err| return vm.mapNativeError(err);
         return listed(key, val orelse return null, true);
@@ -266,7 +269,7 @@ pub fn listIndices(vm: *Vm, out: *js_mod.value.JsArray, count: usize) js_mod.Err
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) js_mod.Error!void {
     const this = Value{ .object = @constCast(obj) };
     const list = listOf(this).?;
-    const bridge = bridgeOf(vm);
+    const bridge = owners.bridgeOf(vm, obj);
     const count = length(bridge, list) catch |err| return vm.mapNativeError(err);
     try vm.chargeElements(16 * count);
     try listIndices(vm, out, count);

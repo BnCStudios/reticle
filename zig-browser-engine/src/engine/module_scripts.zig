@@ -41,8 +41,8 @@ const Entry = struct {
     waiting: std.ArrayList(*JsLoad) = .empty,
 };
 
-/// HTML, "module map", with the classic scripts of the page. The `host` of a script or module is its
-/// place in `entries`.
+/// HTML, "module map", with the classic scripts of the document. The `host` of a script or module is its
+/// place in `entries` of its own window.
 pub const Map = struct {
     entries: std.ArrayList(Entry) = .empty,
     /// By kind and address, and for classic scripts also by trust.
@@ -105,7 +105,7 @@ pub const Map = struct {
 };
 
 pub fn loader(st: *EngineState) js_mod.modules.Loader {
-    return .{ .ctx = st, .load = find, .meta = describe };
+    return .{ .ctx = st, .load = find, .adopt = adopt, .meta = describe };
 }
 
 const Source = union(enum) {
@@ -165,6 +165,17 @@ fn check(self: *BrowserEngine, promise: *js_mod.value.JsPromise) !void {
     return error.JsException;
 }
 
+/// Code that a script of another window has `eval` or `Function` of this one make imports as that script
+/// does, but into this window.
+fn adopt(ctx: *anyopaque, owner: *anyopaque, host: usize) js_mod.Error!?usize {
+    const st: *EngineState = @ptrCast(@alignCast(ctx));
+    const its: *const EngineState = @ptrCast(@alignCast(owner));
+    const entry = its.modules.entries.items[host];
+    const vm = &st.js.inner;
+    try vm.chargeBytes(entry.url.len);
+    return st.modules.placeOfClassic(st.allocator, entry.url, entry.trust) catch |err| vm.mapNativeError(err);
+}
+
 fn find(ctx: *anyopaque, asked: *JsLoad) js_mod.Error!void {
     var self: BrowserEngine = .{ .state = @ptrCast(@alignCast(ctx)) };
     findFor(&self, asked) catch |err| return self.state.js.inner.mapNativeError(err);
@@ -174,6 +185,7 @@ fn findFor(self: *BrowserEngine, asked: *JsLoad) !void {
     const st = self.state;
     const allocator = st.allocator;
     const map = &st.modules;
+    if (st.dom.is_closed) return st.js.inner.throwJsError("Error", "Cannot import module from an inactive browsing context.");
     const kind: Kind = if (asked.type) |given|
         std.meta.stringToEnum(Kind, given) orelse return refuse(self, "\"{s}\" is not a valid module type.", given)
     else

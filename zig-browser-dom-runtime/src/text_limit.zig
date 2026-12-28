@@ -18,9 +18,9 @@ pub const Texts = struct {
 /// To be called before `len` more bytes of text are kept. Counting goes through all nodes, so
 /// near the limit it is only done again after an eighth of it was added.
 pub fn reserve(self: *Dom, len: usize) DomError!void {
-    self.growth.bytes +|= len;
+    self.nodes.growth.bytes +|= len;
     const max = self.limits.max_text_bytes;
-    const texts = &self.texts;
+    const texts = &self.nodes.texts;
     if (texts.added +| len > @max(max -| texts.counted, max / 8)) {
         texts.* = .{ .counted = count(self) };
         if (texts.counted +| len > max) return error.TextLimitExceeded;
@@ -32,6 +32,13 @@ fn count(self: *const Dom) usize {
     var total: usize = 0;
     var nodes = self.nodes.iterator();
     while (nodes.next()) |entry| total +|= bytesOf(entry.node);
+    if (self.nodes.windows.count() == 0) return total +| countRecords(self);
+    for (self.nodes.windows.values()) |view| total +|= countRecords(view);
+    return total;
+}
+
+fn countRecords(self: *const Dom) usize {
+    var total: usize = 0;
     for (self.observers.items) |observer| {
         for (observer.records.items) |record| total +|= lengthOf(record.old_value);
     }

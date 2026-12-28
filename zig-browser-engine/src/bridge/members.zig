@@ -16,6 +16,8 @@ const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const media_list = @import("media_list.zig");
 const node_lists = @import("node_lists.zig");
+const owners = @import("owners.zig");
+const shared = @import("shared.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const strings_mod = @import("strings.zig");
 const style_declaration = @import("style_declaration.zig");
@@ -197,7 +199,10 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
                 // Nothing to check.
             } else if (comptime isOfNodes(place.interface)) {
                 if (!on_attribute) try enter(&it);
-            } else if (!isOneOf(place.interface, &it)) return it.illegal();
+            } else {
+                if (!isOneOf(place.interface, &it)) return it.illegal();
+                it.bridge = owners.windowOf(it.bridge, this);
+            }
             if (place.length > 0 and args.len < place.length) return tooFew(&it);
             const generation = it.bridge.dom.generation;
             return finish(it.bridge, generation, if (on_attribute) onAttribute(place)(&it) else func(&it));
@@ -231,7 +236,7 @@ fn unreachableMember(_: *Call) anyerror!Value {
 fn isOneOf(comptime interface: Interface, it: *const Call) bool {
     const this = it.this;
     return switch (interface) {
-        .Window => this.isNullish() or it.isThis(it.bridge.window_obj),
+        .Window => this.isNullish() or shared.ofWindow(it.bridge, this) != null,
         .Location => it.isThis(it.bridge.location_obj),
         .FontFaceSet => it.isThis(it.bridge.interfaces.fonts),
         .Attr => attribute_nodes.isAttribute(this),
@@ -257,6 +262,7 @@ noinline fn enter(it: *Call) anyerror!void {
     const node = it.bridge.dom.get(id) orelse return it.illegal();
     if (!interface_names.isOf(node, it.place.interface)) return it.illegal();
     it.id = id;
+    it.bridge = it.bridge.at(id);
 }
 
 noinline fn tooFew(it: *const Call) anyerror {

@@ -62,7 +62,7 @@ fn dispatchHeld(self: *Bridge, event: *DomEvent, obj: *JsObject) !void {
     const record = vm.hold(&held);
     vm.holds = &record;
     defer vm.holds = record.outer;
-    _ = try self.events.dispatch(self.dom, dom_runtime_mod.window, event);
+    _ = try self.events.dispatch(self.dom, self.dom.window_id, event);
 }
 
 pub const Shown = struct { exception: Value, text: []const u8 };
@@ -125,12 +125,11 @@ pub fn install(self: *Bridge) !void {
     for ([_]struct { []const u8, Value }{
         .{ "window", window },
         .{ "document", .{ .object = self.doc_obj.? } },
-        .{ "top", window },
     }) |fixed| {
         const name, const val = fixed;
         _ = try win_obj.defineProperty(ha, name, .{ .has_value = true, .val = val, .has_enumerable = true, .enumerable = true });
     }
-    for ([_][]const u8{ "self", "frames", "parent" }) |name| try win_obj.set(ha, name, window);
+    for ([_][]const u8{ "self", "frames" }) |name| try win_obj.set(ha, name, window);
     try addHostMethod(vm, win_obj, "getComputedStyle", self, jsWindowGetComputedStyle);
     try addHostMethod(vm, win_obj, "matchMedia", self, jsWindowMatchMedia);
     try host_fn_mod.addHostAccessor(vm, win_obj, "event", self, currentEvent, replaceEvent);

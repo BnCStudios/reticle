@@ -7,6 +7,7 @@ const changed_styles = @import("changed_styles.zig");
 const text_content = @import("text_content.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
+const frame_documents = @import("frame_documents.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -19,12 +20,15 @@ const noteStyleChange = changed_styles.noteStyleChange;
 const noteInsertedStyles = changed_styles.noteInsertedStyles;
 const collectDirectChildren = text_content.collectDirectChildren;
 const notifyChildList = mutation_notify.notifyChildList;
+const leave = frame_documents.leave;
+const otherView = frame_documents.otherView;
 const revalidateFocus = focus_mod.revalidateFocus;
 
 pub fn detach(self: *Dom, child_id: NodeId) void {
     const child = self.getMut(child_id) orelse return;
     const old_parent_id = child.parent;
     if (old_parent_id == none) return;
+    if (self.nodes.windows.count() > 0) self.nodes.is_frame_due = true;
 
     const prev = child.prev_sibling;
     const next = child.next_sibling;
@@ -126,7 +130,9 @@ pub fn appendChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!voi
     if (c_prev_state.kind == .document) return error.HierarchyRequestError;
     if (isHostIncludingAncestor(self, child_id, parent_id)) return error.HierarchyRequestError;
     try validateInsertChildDepth(self, parent_id, child_id);
+    const left = otherView(self, child_id);
     try documents.adopt(self, child_id, documents.documentOf(self, parent_id));
+    try leave(left, child_id);
 
     const old_parent = c_prev_state.parent;
     const old_prev = c_prev_state.prev_sibling;
@@ -176,7 +182,9 @@ pub fn insertBefore(self: *Dom, parent_id: NodeId, new_child: NodeId, ref_child:
     if (isHostIncludingAncestor(self, new_child, parent_id)) return error.HierarchyRequestError;
     if (new_child == ref_child) return;
     try validateInsertChildDepth(self, parent_id, new_child);
+    const left = otherView(self, new_child);
     try documents.adopt(self, new_child, documents.documentOf(self, parent_id));
+    try leave(left, new_child);
 
     const old_parent = c_prev_state.parent;
     const old_prev = c_prev_state.prev_sibling;
@@ -274,7 +282,9 @@ pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child:
     if (nc.kind == .document) return error.HierarchyRequestError;
     if (isHostIncludingAncestor(self, new_child, parent_id)) return error.HierarchyRequestError;
     try validateInsertChildDepth(self, parent_id, new_child);
+    const left = otherView(self, new_child);
     try documents.adopt(self, new_child, documents.documentOf(self, parent_id));
+    try leave(left, new_child);
 
     const old_nc_parent = nc.parent;
     const old_nc_prev = nc.prev_sibling;
@@ -323,6 +333,7 @@ pub fn removeChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!Nod
     _ = self.get(parent_id) orelse return error.InvalidNode;
     const child = self.get(child_id) orelse return error.NotFoundError;
     if (child.parent != parent_id) return error.NotFoundError;
+    if (otherView(self, parent_id)) |view| return view.removeChild(parent_id, child_id);
     const old_prev = child.prev_sibling;
     const old_next = child.next_sibling;
     detach(self, child_id);
