@@ -2,6 +2,7 @@ const std = @import("std");
 const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const NodeTable = @import("node_table.zig").NodeTable;
 const insertion = @import("insertion.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
@@ -22,7 +23,8 @@ pub fn getTextContent(self: *const Dom, allocator: std.mem.Allocator, id: NodeId
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     if (self.get(id)) |n| if (n.kind == .comment or n.kind == .processing_instruction) try out.appendSlice(allocator, n.text);
-    try collectText(self, id, allocator, &out, 0);
+    var walk = self.nodes.walk();
+    try collectText(self, &walk, id, allocator, &out, 0);
     return out.toOwnedSlice(allocator);
 }
 
@@ -39,22 +41,20 @@ pub fn getChildText(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) 
 
 fn collectText(
     self: *const Dom,
+    walk: *NodeTable.Walk,
     id: NodeId,
     allocator: std.mem.Allocator,
     out: *std.ArrayList(u8),
     depth: usize,
 ) !void {
     if (depth > self.limits.max_depth) return;
-    const n = self.get(id) orelse return;
+    const n = walk.get(id) orelse return;
     if (n.kind == .text) {
         try out.appendSlice(allocator, n.text);
         return;
     }
     var child = n.first_child;
-    while (child != none) {
-        try collectText(self, child, allocator, out, depth + 1);
-        child = self.nodes.at(child).next_sibling;
-    }
+    while (walk.get(child)) |c| : (child = c.next_sibling) try collectText(self, walk, child, allocator, out, depth + 1);
 }
 
 pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {

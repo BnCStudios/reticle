@@ -149,6 +149,53 @@ pub const Attr = struct {
     }
 };
 
+/// Texts that few nodes have. The others pay no more than a pointer for all of them.
+pub const RareTexts = struct {
+    own: ?*std.EnumArray(Which, ?[]u8) = null,
+
+    pub const Which = enum {
+        /// What the style attribute sets, when that is not what its text says.
+        style,
+        /// What script gave the property `nonce`, which the attribute does not show.
+        nonce,
+        /// The value before the first user edit since the last `change` event.
+        value_before_edit,
+    };
+
+    pub fn get(self: RareTexts, which: Which) ?[]const u8 {
+        return (self.own orelse return null).get(which);
+    }
+
+    pub fn set(self: *RareTexts, allocator: std.mem.Allocator, which: Which, text: []const u8) std.mem.Allocator.Error!void {
+        const copy = try allocator.dupe(u8, text);
+        errdefer allocator.free(copy);
+        if (self.own == null) {
+            self.own = try allocator.create(std.EnumArray(Which, ?[]u8));
+            self.own.?.* = .initFill(null);
+        }
+        self.clear(allocator, which);
+        self.own.?.set(which, copy);
+    }
+
+    /// The caller owns what comes back.
+    pub fn take(self: *RareTexts, which: Which) ?[]u8 {
+        const own = self.own orelse return null;
+        defer own.set(which, null);
+        return own.get(which);
+    }
+
+    pub fn clear(self: *RareTexts, allocator: std.mem.Allocator, which: Which) void {
+        if (self.take(which)) |text| allocator.free(text);
+    }
+
+    pub fn deinit(self: *RareTexts, allocator: std.mem.Allocator) void {
+        const own = self.own orelse return;
+        for (&own.values) |text| if (text) |known| allocator.free(known);
+        allocator.destroy(own);
+        self.own = null;
+    }
+};
+
 pub const FormState = struct {
     value: ?[]u8 = null,
     /// The value is what an earlier type or limit made of the attribute; a new attribute still replaces it.
@@ -156,8 +203,6 @@ pub const FormState = struct {
     checked: ?bool = null,
     selected_index: ?usize = null,
     disabled: ?bool = null,
-    /// Value before the first user edit since the last `change` event; null when unedited.
-    value_before_edit: ?[]u8 = null,
     /// Whether the user made the last change. Length limits apply only then.
     user_edited: bool = false,
     text: text_edit.TextState = .{},
@@ -170,8 +215,6 @@ pub const FormState = struct {
 
     pub fn deinit(self: *FormState, allocator: std.mem.Allocator) void {
         self.forgetValue(allocator);
-        if (self.value_before_edit) |v| allocator.free(v);
-        self.value_before_edit = null;
         self.text.deinit(allocator);
     }
 };
@@ -213,8 +256,6 @@ pub const Node = struct {
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,
-    /// What the style attribute sets, when that is not what its text says.
-    style_text: ?[]u8 = null,
     style_changed: packed struct {
         /// The element is in the list that `Dom.firstChangedStyle` starts.
         listed: bool = false,
@@ -232,8 +273,7 @@ pub const Node = struct {
     sheet_version: u32 = 0,
     script: ScriptState = .{},
     file: FileState = .{},
-    /// What script gave the property `nonce`, which the attribute does not show.
-    nonce: ?[]u8 = null,
+    rare: RareTexts = .{},
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;
@@ -286,13 +326,12 @@ pub const Node = struct {
         if (self.tag.len > 0) allocator.free(self.tag);
         if (self.namespace.len > 0) allocator.free(self.namespace);
         if (self.text.len > 0) allocator.free(self.text);
-        if (self.style_text) |css| allocator.free(css);
+        self.rare.deinit(allocator);
         if (self.sheet) |sheet| sheet.destroy(allocator);
         for (self.attrs.items) |a| {
             a.deinit(allocator);
         }
         self.attrs.deinit(allocator);
-        if (self.nonce) |nonce| allocator.free(nonce);
         if (self.facts) |facts| facts.destroy(allocator);
         self.form_state.deinit(allocator);
     }

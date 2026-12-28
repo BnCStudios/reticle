@@ -46,8 +46,8 @@ fn countRecords(self: *const Dom) usize {
 }
 
 pub fn bytesOf(node: *const Node) usize {
-    var total = node.tag.len +| node.text.len +| lengthOf(node.style_text) +| lengthOf(node.nonce) +|
-        lengthOf(node.form_state.value) +| lengthOf(node.form_state.value_before_edit);
+    var total = node.tag.len +| node.text.len +| lengthOf(node.form_state.value);
+    for (std.enums.values(node_mod.RareTexts.Which)) |which| total +|= lengthOf(node.rare.get(which));
     for (node.attrs.items) |attr| total +|= attr.name.len +| attr.value.len +| lengthOf(attr.uri());
     if (node.sheet) |sheet| {
         total +|= lengthOf(sheet.edited) +| lengthOf(sheet.media);

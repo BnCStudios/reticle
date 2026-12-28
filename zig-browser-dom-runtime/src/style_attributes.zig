@@ -14,7 +14,7 @@ const NodeId = node_mod.NodeId;
 /// The declarations of the element's style attribute that apply, or null without one.
 pub fn styleText(self: *const Dom, id: NodeId) ?[]const u8 {
     const text = self.getAttribute(id, "style") orelse return null;
-    return self.get(id).?.style_text orelse text;
+    return self.get(id).?.rare.get(.style) orelse text;
 }
 
 /// Lets the style attribute of the element set `css` until the attribute changes. It counts as
@@ -22,9 +22,7 @@ pub fn styleText(self: *const Dom, id: NodeId) ?[]const u8 {
 pub fn setStyleText(self: *Dom, id: NodeId, css: []const u8) DomError!void {
     const n = self.getMut(id) orelse return error.InvalidNode;
     try text_limit.reserve(self, css.len);
-    const own = try self.allocator.dupe(u8, css);
-    if (n.style_text) |old| self.allocator.free(old);
-    n.style_text = own;
+    try n.rare.set(self.allocator, .style, css);
     n.style_changed.attribute = false;
     self.markDirty();
 }
@@ -36,7 +34,6 @@ pub fn allowStyleAttribute(self: *Dom, id: NodeId) void {
 
 pub fn changed(self: *Dom, id: NodeId) void {
     const n = self.getMut(id).?;
-    if (n.style_text) |old| self.allocator.free(old);
-    n.style_text = null;
+    n.rare.clear(self.allocator, .style);
     changed_styles.noteStyleAttribute(self, id);
 }

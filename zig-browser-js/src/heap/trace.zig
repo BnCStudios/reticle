@@ -156,7 +156,11 @@ pub const Tracer = struct {
         const unit = self.units.use(self.cells, chunk) orelse return;
         self.useRealm(self.chunks[unit.base].realm);
         for (self.chunks[unit.base..][0..unit.len]) |code| {
-            for (code.consts) |*constant| if (constant.* == .regex) self.visit(constant.regex.made);
+            for (code.consts) |*constant| switch (constant.*) {
+                .regex => |regex| self.visit(regex.made),
+                .made_string => |string| self.visit(string.made),
+                else => {},
+            };
         }
     }
 

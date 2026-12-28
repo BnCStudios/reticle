@@ -3,6 +3,7 @@ const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const NodeTable = @import("node_table.zig").NodeTable;
 const otherView = @import("frame_documents.zig").otherView;
 const style_sheets = @import("style_sheets.zig");
 
@@ -34,16 +35,36 @@ pub fn dropChangedStyle(self: *Dom) void {
     n.next_changed_style = none;
 }
 
+/// Whether a change of the node can matter to anything here. Most nodes that move are none of these.
+fn isWatched(n: *const node_mod.Node) bool {
+    if (n.kind != .element) return false;
+    return switch (n.tag.len) {
+        3 => std.mem.eql(u8, n.tag, "img"),
+        4 => std.mem.eql(u8, n.tag, "link") or std.mem.eql(u8, n.tag, "meta"),
+        5 => std.mem.eql(u8, n.tag, "style"),
+        6 => std.mem.eql(u8, n.tag, "script") or std.mem.eql(u8, n.tag, "iframe"),
+        else => false,
+    };
+}
+
 /// Puts `id` at the end of the changed styles if it is a `<style>`, and notes a `<script>` as well.
-/// It cannot fail: the list runs through the nodes.
+/// It cannot fail: the list runs through the nodes. Called when the children of `id` changed.
 pub fn noteStyleChange(self: *Dom, id: NodeId) void {
+    noteLandmarks(self, id);
+    if (!isWatched(self.get(id) orelse return)) return;
     changed_scripts.noteChange(self, id);
     changed_files.noteText(self, id);
     noteTypeChange(self, id);
 }
 
+/// `html`, `head` and `body` are children of these two.
+pub fn noteLandmarks(self: *Dom, parent: NodeId) void {
+    if (parent == self.root or parent == self.html_id) self.landmarks_changed = true;
+}
+
 /// `noteStyleChange` for what makes no script run.
 pub fn noteTypeChange(self: *Dom, id: NodeId) void {
+    noteLandmarks(self, id);
     const n = self.getMut(id) orelse return;
     if (n.kind != .element or !std.mem.eql(u8, n.tag, "style")) return;
     style_sheets.drop(self, id);
@@ -79,16 +100,19 @@ pub fn noteMetaChange(self: *Dom, id: NodeId) void {
 pub fn noteInsertedStyles(self: *Dom, id: NodeId) void {
     // An insertion is refused when the result is deeper than this. The parser and
     // `setTextContent` can put a text one level below.
-    noteInsertedStylesTo(self, id, self.limits.max_depth + 1);
+    var walk = self.nodes.walk();
+    const n = walk.get(id) orelse return;
+    noteInsertedStylesTo(self, &walk, id, n, self.limits.max_depth + 1);
 }
 
-fn noteInsertedStylesTo(self: *Dom, id: NodeId, levels: usize) void {
-    const n = self.get(id) orelse return;
-    noteStyleChange(self, id);
-    noteMetaChange(self, id);
-    changed_files.noteInserted(self, id);
+fn noteInsertedStylesTo(self: *Dom, walk: *NodeTable.Walk, id: NodeId, n: *const node_mod.Node, levels: usize) void {
+    if (isWatched(n)) {
+        noteStyleChange(self, id);
+        noteMetaChange(self, id);
+        changed_files.noteInserted(self, id);
+    }
     if (levels == 0) return;
-    if (n.shadow_root != none) noteInsertedStylesTo(self, n.shadow_root, levels - 1);
+    if (walk.get(n.shadow_root)) |shadow| noteInsertedStylesTo(self, walk, n.shadow_root, shadow, levels - 1);
     var child = n.first_child;
-    while (child != none) : (child = self.nodes.at(child).next_sibling) noteInsertedStylesTo(self, child, levels - 1);
+    while (walk.get(child)) |c| : (child = c.next_sibling) noteInsertedStylesTo(self, walk, child, c, levels - 1);
 }

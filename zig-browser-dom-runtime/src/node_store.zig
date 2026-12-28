@@ -135,7 +135,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
     cloned.has_no_namespace = src_snapshot.has_no_namespace;
     cloned.prefix_len = src_snapshot.prefix_len;
     cloned.script.is_started = src_snapshot.script.is_started;
-    if (src_snapshot.nonce) |nonce| cloned.nonce = try self.allocator.dupe(u8, nonce);
+    if (src_snapshot.rare.get(.nonce)) |nonce| try cloned.rare.set(self.allocator, .nonce, nonce);
     if (src_snapshot.text.len > 0) {
         cloned.text = try self.allocator.dupe(u8, src_snapshot.text);
     }
@@ -153,7 +153,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
         cloned.attrs.appendAssumeCapacity(try a.copy(self.allocator));
     }
 
-    if (self.nodes.at(src_id).style_text) |css| cloned.style_text = try self.allocator.dupe(u8, css);
+    if (self.nodes.at(src_id).rare.get(.style)) |css| try cloned.rare.set(self.allocator, .style, css);
 
     if (src_snapshot.extendedKind() == .document) {
         const facts = try self.allocator.create(documents.Facts);

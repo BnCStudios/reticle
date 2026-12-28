@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("ast.zig");
 const JsRegExp = @import("value/host_types.zig").JsRegExp;
+const JsString = @import("value/string.zig").JsString;
 const Module = @import("modules.zig").Module;
 
 pub const EvalSite = ast.EvalSite;
@@ -236,6 +237,8 @@ pub const ConstVal = union(enum) {
     number: f64,
     bigint: []const u8,
     string: []const u8,
+    /// Text that the code has used as a value, with the string of it.
+    made_string: struct { text: []const u8, made: *JsString },
     regex: struct {
         pattern: []const u8,
         flags: []const u8,
@@ -261,6 +264,14 @@ pub const Chunk = struct {
     /// The number of the realm it runs in.
     realm: u16 = 0,
     origin: Origin = .{},
+
+    /// The constant in place `i`, which is text.
+    pub fn textAt(self: *const Chunk, i: usize) []const u8 {
+        return switch (self.consts[i]) {
+            .made_string => |constant| constant.text,
+            else => |constant| constant.string,
+        };
+    }
 };
 
 /// What the embedder said of the script or module that a piece of code is part of.

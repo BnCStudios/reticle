@@ -33,6 +33,43 @@ test "numbers are never used again, and what is gone takes no memory" {
     for (0..40) |_| try std.testing.expect((times.get(try table.add(a, .{ .kind = .text })) orelse 0) == 0);
 }
 
+test "the nodes of a page of the table fit into a page of memory" {
+    // Each node more in there means less memory for the next ones, and a walk that waits less for it.
+    // A debug build has a lock in each list.
+    const lock = @sizeOf(std.ArrayList(u8)) - 3 * @sizeOf(usize);
+    try std.testing.expect(16 * (@sizeOf(rt.Node) - lock) <= 4096);
+}
+
+test "a walk finds the nodes that the table finds" {
+    const a = std.testing.allocator;
+    var table: rt.NodeTable = .{};
+    defer table.deinit(a);
+    for (0..200) |_| _ = try table.add(a, .{ .kind = .text });
+    for (0..200) |i| if (i % 3 == 0 or (i > 60 and i < 100)) table.remove(a, @intCast(i));
+    var walk = table.walk();
+    for (0..250) |i| {
+        const id: rt.NodeId = @intCast(i * 37 % 250);
+        try std.testing.expect(table.get(id) == walk.get(id));
+    }
+    try std.testing.expect(walk.get(rt.none) == null);
+}
+
+test "a rare text takes the place of the one before" {
+    const a = std.testing.allocator;
+    var node: rt.Node = .{ .kind = .element };
+    defer node.deinit(a);
+    try std.testing.expectEqual(null, node.rare.get(.style));
+    try node.rare.set(a, .style, "color: red");
+    try node.rare.set(a, .nonce, "abc");
+    try node.rare.set(a, .style, "");
+    try std.testing.expectEqualStrings("", node.rare.get(.style).?);
+    try std.testing.expectEqualStrings("abc", node.rare.get(.nonce).?);
+    const taken = node.rare.take(.nonce).?;
+    defer a.free(taken);
+    try std.testing.expectEqualStrings("abc", taken);
+    try std.testing.expectEqual(null, node.rare.get(.nonce));
+}
+
 test "the last number leaves the table as it was" {
     const a = std.testing.allocator;
     var table: rt.NodeTable = .{};

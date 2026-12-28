@@ -215,7 +215,8 @@ fn buildSelectorSnapshot(
     const node_to_elem = try self.nodes.perNode(?usize, aa, null);
 
     if (tree_root != none) {
-        try collectLiveElements(self, tree_root, aa, &elem_node_ids, node_to_elem, 0);
+        var walk = self.nodes.walk();
+        try collectLiveElements(self, &walk, tree_root, aa, &elem_node_ids, node_to_elem, 0);
     }
     return .{
         .elem_node_ids = elem_node_ids.items,
@@ -393,11 +394,9 @@ pub fn querySelectorAllIn(
 
     // Collect candidate descendant element IDs inside scope_id (excluding scope_id itself).
     var candidates: std.ArrayList(NodeId) = .empty;
+    var walk = self.nodes.walk();
     var child = scope_node.first_child;
-    while (child != none) {
-        try collectSubtreeElementIds(self, child, aa, &candidates, 0);
-        child = self.nodes.at(child).next_sibling;
-    }
+    while (walk.get(child)) |c| : (child = c.next_sibling) try collectSubtreeElementIds(self, &walk, child, aa, &candidates, 0);
 
     var results: std.ArrayList(NodeId) = .empty;
     errdefer results.deinit(allocator);
@@ -413,25 +412,24 @@ pub fn querySelectorAllIn(
 
 fn collectSubtreeElementIds(
     self: *const Dom,
+    walk: *NodeTable.Walk,
     cur: NodeId,
     aa: std.mem.Allocator,
     out_ids: *std.ArrayList(NodeId),
     depth: usize,
 ) !void {
     if (depth > self.limits.max_depth) return;
-    const n = self.get(cur) orelse return;
+    const n = walk.get(cur) orelse return;
     if (n.kind == .element) {
         try out_ids.append(aa, cur);
     }
     var child = n.first_child;
-    while (child != none) {
-        try collectSubtreeElementIds(self, child, aa, out_ids, depth + 1);
-        child = self.nodes.at(child).next_sibling;
-    }
+    while (walk.get(child)) |c| : (child = c.next_sibling) try collectSubtreeElementIds(self, walk, child, aa, out_ids, depth + 1);
 }
 
 fn collectLiveElements(
     self: *const Dom,
+    walk: *NodeTable.Walk,
     cur: NodeId,
     aa: std.mem.Allocator,
     out_ids: *std.ArrayList(NodeId),
@@ -439,14 +437,11 @@ fn collectLiveElements(
     depth: usize,
 ) !void {
     if (depth > self.limits.max_depth) return;
-    const n = self.get(cur) orelse return;
+    const n = walk.get(cur) orelse return;
     if (n.kind == .element) {
         node_to_elem.ptr(cur).* = out_ids.items.len;
         try out_ids.append(aa, cur);
     }
     var child = n.first_child;
-    while (child != none) {
-        try collectLiveElements(self, child, aa, out_ids, node_to_elem, depth + 1);
-        child = self.nodes.at(child).next_sibling;
-    }
+    while (walk.get(child)) |c| : (child = c.next_sibling) try collectLiveElements(self, walk, child, aa, out_ids, node_to_elem, depth + 1);
 }

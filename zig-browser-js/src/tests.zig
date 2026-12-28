@@ -7,6 +7,7 @@ comptime {
     _ = @import("tests/builtins.zig");
     _ = @import("tests/collection_constructors.zig");
     _ = @import("tests/collection_iterators.zig");
+    _ = @import("tests/constants.zig");
     _ = @import("tests/iterator_helpers.zig");
     _ = @import("tests/embedder.zig");
     _ = @import("tests/date.zig");

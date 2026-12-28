@@ -104,16 +104,34 @@ test "the landmarks follow the tree" {
     const old_body = doc.body_id;
     const new_body = try doc.createElement("body");
     _ = try doc.replaceChild(doc.html_id, new_body, old_body);
-    doc.findLandmarks();
+    doc.refreshLandmarks();
     try testing.expectEqual(new_body, doc.body_id);
     _ = try doc.removeChild(doc.html_id, doc.head_id);
-    doc.findLandmarks();
+    doc.refreshLandmarks();
     try testing.expectEqual(none, doc.head_id);
     try testing.expectEqual(new_body, doc.body_id);
     _ = try doc.removeChild(doc.root, doc.html_id);
-    doc.findLandmarks();
+    doc.refreshLandmarks();
     try testing.expectEqual(none, doc.html_id);
     try testing.expectEqual(none, doc.body_id);
+
+    const html = try doc.createElement("html");
+    const body = try doc.createElement("body");
+    try doc.appendChild(html, body);
+    try doc.appendChild(doc.root, html);
+    doc.refreshLandmarks();
+    try testing.expectEqual(html, doc.html_id);
+    try testing.expectEqual(body, doc.body_id);
+    const head = try doc.createElement("head");
+    try doc.insertBefore(html, head, body);
+    doc.refreshLandmarks();
+    try testing.expectEqual(head, doc.head_id);
+
+    try testing.expect(!doc.landmarks_changed);
+    const div = try doc.createElement("div");
+    try doc.appendChild(body, div);
+    _ = try doc.removeChild(body, div);
+    try testing.expect(!doc.landmarks_changed);
 }
 
 test "changes of attributes alone are counted" {

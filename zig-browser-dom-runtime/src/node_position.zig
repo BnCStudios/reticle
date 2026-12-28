@@ -11,9 +11,15 @@ const GetRootNodeOptions = node_mod.GetRootNodeOptions;
 
 /// Notes again which elements are the `html`, `head` and `body` of the document.
 pub fn findLandmarks(self: *Dom) void {
+    self.landmarks_changed = false;
     self.html_id = childNamed(self, self.root, &.{"html"});
     self.head_id = childNamed(self, self.html_id, &.{"head"});
     self.body_id = childNamed(self, self.html_id, &.{ "body", "frameset" });
+}
+
+/// `findLandmarks` if a change can have moved one.
+pub fn refreshLandmarks(self: *Dom) void {
+    if (self.landmarks_changed) findLandmarks(self);
 }
 
 fn childNamed(self: *const Dom, parent: NodeId, tags: []const []const u8) NodeId {

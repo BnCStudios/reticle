@@ -115,7 +115,7 @@ pub fn detach(it: *Call, id: NodeId) !void {
 }
 
 fn finish(it: *Call) !void {
-    it.dom().findLandmarks();
+    it.dom().refreshLandmarks();
 }
 
 fn appendChild(it: *Call) !Value {

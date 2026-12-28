@@ -174,9 +174,10 @@ pub fn storeValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !bool {
 /// so the matching `change` event can fire later.
 pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     const n = doc.get(id) orelse return error.InvalidNode;
-    if (n.form_state.value_before_edit == null) {
+    if (n.rare.get(.value_before_edit) == null) {
         const before = try getValue(doc, doc.allocator, id);
-        doc.getMut(id).?.form_state.value_before_edit = before;
+        defer doc.allocator.free(before);
+        try doc.getMut(id).?.rare.set(doc.allocator, .value_before_edit, before);
     }
     _ = try storeValue(doc, id, value);
     doc.getMut(id).?.form_state.user_edited = true;
@@ -186,8 +187,7 @@ pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
 /// Leaves nothing for a later `change` event to tell of.
 pub fn forgetEdit(doc: *dom.Dom, id: dom.NodeId) void {
     const n = doc.getMut(id) orelse return;
-    if (n.form_state.value_before_edit) |before| doc.allocator.free(before);
-    n.form_state.value_before_edit = null;
+    n.rare.clear(doc.allocator, .value_before_edit);
 }
 
 /// Restores every control in the form to its default value and checked state.
@@ -208,6 +208,7 @@ fn resetControls(doc: *dom.Dom, cur: dom.NodeId, depth: usize) void {
     const changed = if (n.form_state.value) |value| !isDefaultValue(doc, cur, value) else false;
     const selection = n.form_state.text.selection;
     n.form_state.deinit(doc.allocator);
+    n.rare.clear(doc.allocator, .value_before_edit);
     n.form_state = .{ .disabled = n.form_state.disabled, .text = .{ .selection = selection } };
     if (changed) resetSelection(doc, cur);
     var child = n.first_child;

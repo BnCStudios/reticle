@@ -155,23 +155,16 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
 /// HTML, "[[CryptographicNonce]]": what the policies of the page compare.
 pub fn getNonce(self: *const Dom, id: NodeId) ?[]const u8 {
     const n = self.get(id) orelse return null;
-    return n.nonce orelse getAttribute(self, id, "nonce");
+    return n.rare.get(.nonce) orelse getAttribute(self, id, "nonce");
 }
 
 pub fn setNonce(self: *Dom, id: NodeId, value: []const u8) DomError!void {
     try text_limit.reserve(self, value.len);
-    const own = try self.allocator.dupe(u8, value);
-    const n = self.getMut(id).?;
-    if (n.nonce) |old| self.allocator.free(old);
-    n.nonce = own;
+    try self.getMut(id).?.rare.set(self.allocator, .nonce, value);
 }
 
 fn forgetNonce(self: *Dom, id: NodeId, name: []const u8) void {
-    const n = self.getMut(id).?;
-    const own = n.nonce orelse return;
-    if (!std.mem.eql(u8, name, "nonce")) return;
-    self.allocator.free(own);
-    n.nonce = null;
+    if (std.mem.eql(u8, name, "nonce")) self.getMut(id).?.rare.clear(self.allocator, .nonce);
 }
 
 /// A script that did not run yet can run with another address. For SVG that is also `xlink:href`.

@@ -99,7 +99,7 @@ fn serializeNodeRec(
             defer if (shown) |text| allocator.free(text);
             const has_live_checked = n.form_state.checked != null;
 
-            if (n.style_text) |css| {
+            if (n.rare.get(.style)) |css| {
                 try out.appendSlice(allocator, " " ++ style_attribute ++ "=\"");
                 try appendEscapedAttr(allocator, out, css);
                 try out.append(allocator, '"');

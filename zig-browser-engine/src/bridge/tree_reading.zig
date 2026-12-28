@@ -187,7 +187,8 @@ const Direction = enum { next, previous };
 /// The first element from `start` on.
 pub fn elementAmong(doc: *const Dom, start: NodeId, comptime direction: Direction) NodeId {
     var cur = start;
-    while (doc.get(cur)) |n| : (cur = if (direction == .next) n.next_sibling else n.prev_sibling) {
+    var walk = doc.nodes.walk();
+    while (walk.get(cur)) |n| : (cur = if (direction == .next) n.next_sibling else n.prev_sibling) {
         if (n.kind == .element) break;
     }
     return cur;
@@ -331,7 +332,8 @@ pub fn compareDocumentPosition(it: *Call) !Value {
     while (doc.get(theirs).?.parent != doc.get(mine).?.parent) theirs = doc.get(theirs).?.parent;
     var cur = doc.get(mine).?.next_sibling;
     var steps: usize = 0;
-    while (doc.get(cur)) |n| : (cur = n.next_sibling) {
+    var walk = doc.nodes.walk();
+    while (walk.get(cur)) |n| : (cur = n.next_sibling) {
         steps += 1;
         if (cur == theirs) break;
     }

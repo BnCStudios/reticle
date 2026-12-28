@@ -175,7 +175,12 @@ pub fn execInstruction(
                     };
                     try self.push(.{ .bigint = bi });
                 },
-                .string => |s| try self.push(.{ .string = try self.heap.newString(s) }),
+                .made_string => |constant| try self.push(.{ .string = constant.made }),
+                .string => |text| {
+                    const made = try self.heap.newString(text);
+                    chunk.consts[inst.operand] = .{ .made_string = .{ .text = text, .made = made } };
+                    try self.push(.{ .string = made });
+                },
                 .regex, .template, .names => return self.throwJsError("TypeError", "Unexpected constant"),
                 .func_proto => return self.throwJsError("TypeError", "Unexpected func_proto constant"),
             }
@@ -258,7 +263,7 @@ pub fn execInstruction(
             if (functions.len > 0) _ = try self.pop();
         },
         .define_eval_func => {
-            try eval.defineFunction(self, env.*, chunk.consts[inst.operand].string, try self.pop());
+            try eval.defineFunction(self, env.*, chunk.textAt(inst.operand), try self.pop());
         },
         .clone_env => {
             try self.chargeBytes(env.*.bindings.items.len * @sizeOf(value.Binding));
@@ -267,18 +272,18 @@ pub fn execInstruction(
             env.* = copy;
         },
         .declare_var => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             try self.chargeSearch(2 * env.*.bindings.items.len, name.len);
             if (env.*.findOwn(name) == null) try env.*.defineKept(self.heap.alloc(), name, .undefined, false);
             self.noteScope(env.*, name);
         },
         .define_fname => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             try env.*.defineKept(self.heap.alloc(), name, try self.pop(), true);
             env.*.findOwn(name).?.is_silent = true;
         },
         .define_let, .define_const, .define_var => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             const val = try self.pop();
             try self.chargeSearch(env.*.bindings.items.len, name.len);
             if (inst.op == .define_var) {
@@ -289,7 +294,7 @@ pub fn execInstruction(
             self.noteScope(env.*, name);
         },
         .get_var => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             if (try self.findVar(env.*, name)) |b| {
                 if (b.is_uninit) return self.throwUninit();
                 try self.push(b.val);
@@ -298,7 +303,7 @@ pub fn execInstruction(
             }
         },
         .delete_var => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             try self.chargeVarSearch(env.*, name);
             var scope: ?*value.Env = env.*;
             const is_gone = while (scope) |s| : (scope = s.parent) {
@@ -316,7 +321,7 @@ pub fn execInstruction(
         },
         .import_meta => try self.push(try modules.importMeta(self, chunk.module.?)),
         .set_var, .set_var_strict => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             const val = try self.peek();
             try self.chargeVarSearch(env.*, name);
             try with_scope.setVar(self, env.*, name, val, inst.op == .set_var_strict);
@@ -328,17 +333,17 @@ pub fn execInstruction(
             scope.with_object = try self.toObject(object);
             env.* = scope;
         },
-        .with_find => try self.push(try with_scope.find(self, env.*, chunk.consts[inst.operand].string) orelse .undefined),
+        .with_find => try self.push(try with_scope.find(self, env.*, chunk.textAt(inst.operand)) orelse .undefined),
         .with_get, .with_get_strict => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             const object = try self.pop();
             try self.push(try with_scope.get(self, env.*, object, name, inst.op == .with_get_strict));
         },
-        .ref_find => try self.push(try with_scope.reference(self, env.*, chunk.consts[inst.operand].string)),
+        .ref_find => try self.push(try with_scope.reference(self, env.*, chunk.textAt(inst.operand))),
         .ref_set, .ref_set_strict => {
             const val = try self.pop();
             const ref = try self.pop();
-            try with_scope.set(self, env.*, ref, chunk.consts[inst.operand].string, val, inst.op == .ref_set_strict);
+            try with_scope.set(self, env.*, ref, chunk.textAt(inst.operand), val, inst.op == .ref_set_strict);
             try self.push(val);
         },
         .with_typeof, .with_typeof_strict => {
@@ -346,7 +351,7 @@ pub fn execInstruction(
             if (object == .undefined) {
                 return try self.execInstruction(chunk, .{ .op = .typeof_op, .operand = inst.operand + 1 }, ip, env, this_val, current_fn, try_stack);
             }
-            const val = try with_scope.get(self, env.*, object, chunk.consts[inst.operand].string, inst.op == .with_typeof_strict);
+            const val = try with_scope.get(self, env.*, object, chunk.textAt(inst.operand), inst.op == .with_typeof_strict);
             try self.push(.{ .string = try self.heap.newString(val.typeOf()) });
         },
         .with_delete => {
@@ -354,7 +359,7 @@ pub fn execInstruction(
             if (object == .undefined) {
                 return try self.execInstruction(chunk, .{ .op = .delete_var, .operand = inst.operand }, ip, env, this_val, current_fn, try_stack);
             }
-            const key = Value{ .string = try self.heap.newString(chunk.consts[inst.operand].string) };
+            const key = Value{ .string = try self.heap.newString(chunk.textAt(inst.operand)) };
             try self.push(.{ .bool_val = try self.deleteProperty(object, key) });
         },
         .make_array => {
@@ -588,7 +593,7 @@ pub fn execInstruction(
             _ = try self.callVisible(init_fn, ctor, &.{});
         },
         .make_private => {
-            const name = chunk.consts[inst.operand].string;
+            const name = chunk.textAt(inst.operand);
             const sym = try self.heap.newSymbol(name);
             sym.is_private = true;
             // Its environment is new, and the compiler emits each name once.
@@ -633,7 +638,7 @@ pub fn execInstruction(
         },
         .set_method, .set_static_method, .set_getter, .set_setter, .set_static_getter, .set_static_setter => {
             const fn_val = try self.pop();
-            try classes.defineClassMember(self, try self.peek(), .{ .string = try self.heap.newString(chunk.consts[inst.operand].string) }, fn_val, switch (inst.op) {
+            try classes.defineClassMember(self, try self.peek(), .{ .string = try self.heap.newString(chunk.textAt(inst.operand)) }, fn_val, switch (inst.op) {
                 .set_method, .set_static_method => .method,
                 .set_getter, .set_static_getter => .getter,
                 else => .setter,
@@ -814,7 +819,7 @@ pub fn execInstruction(
         },
         .typeof_op => {
             if (inst.operand > 0) {
-                const name = chunk.consts[inst.operand - 1].string;
+                const name = chunk.textAt(inst.operand - 1);
                 const b = try self.findVar(env.*, name);
                 if (b != null and b.?.is_uninit) return self.throwUninit();
                 const v = if (b) |found| found.val else try globals.get(self, name) orelse .undefined;

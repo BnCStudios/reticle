@@ -147,9 +147,8 @@ pub fn commitTextEdit(
     origin: events.EventOrigin,
 ) anyerror!void {
     const n = self.getMut(id) orelse return;
-    const before = n.form_state.value_before_edit orelse return;
-    n.form_state.value_before_edit = null;
     const allocator = self.allocator;
+    const before = n.rare.take(.value_before_edit) orelse return;
     defer allocator.free(before);
     if (!self.isConnected(id)) return;
     // A control that is no field any more, such as a hidden one, has nothing to tell of.

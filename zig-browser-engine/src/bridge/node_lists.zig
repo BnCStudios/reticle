@@ -17,6 +17,7 @@ const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
 const Dom = dom_runtime_mod.Dom;
 const JsObject = js_mod.value.JsObject;
+const Node = dom_runtime_mod.Node;
 const NodeId = dom_runtime_mod.NodeId;
 const Property = js_mod.value.Property;
 const Value = js_mod.Value;
@@ -113,8 +114,7 @@ pub const What = union(enum) {
         };
     }
 
-    fn has(self: What, doc: *const Dom, id: NodeId) bool {
-        const n = doc.get(id).?;
+    fn has(self: What, doc: *const Dom, id: NodeId, n: *const Node) bool {
         if (self == .child_nodes) return true;
         if (n.kind != .element) return false;
         switch (self) {
@@ -211,10 +211,12 @@ fn idsOf(bridge: *Bridge, list: *List) ![]const NodeId {
     const only_children = list.what == .child_nodes or list.what == .children;
     var steps: usize = 0;
     var cur = doc.get(list.root_id).?.first_child;
+    var walk = doc.nodes.walk();
     while (cur != none) {
         steps += 1;
-        if (list.what.has(doc, cur)) try list.ids.append(alloc, cur);
-        cur = if (only_children) doc.get(cur).?.next_sibling else nextInTree(doc, list.root_id, cur);
+        const n = walk.get(cur).?;
+        if (list.what.has(doc, cur, n)) try list.ids.append(alloc, cur);
+        cur = if (only_children) n.next_sibling else nextInTree(&walk, list.root_id, cur);
     }
     list.version = version;
     // A class or a name is compared with text of the page.
@@ -222,8 +224,8 @@ fn idsOf(bridge: *Bridge, list: *List) ![]const NodeId {
     return list.ids.items;
 }
 
-/// The node after `id` in the tree below `top`.
-pub fn nextInTree(doc: *const Dom, top: NodeId, id: NodeId) NodeId {
+/// The node after `id` in the tree below `top`. `doc` is a `Dom`, or a `NodeTable.Walk` of one.
+pub fn nextInTree(doc: anytype, top: NodeId, id: NodeId) NodeId {
     const n = doc.get(id).?;
     if (n.first_child != none) return n.first_child;
     var cur = id;

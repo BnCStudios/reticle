@@ -68,6 +68,8 @@ pub const Dom = struct {
     html_id: NodeId = none,
     head_id: NodeId = none,
     body_id: NodeId = none,
+    /// The children of the document or of `html` changed since `refreshLandmarks`.
+    landmarks_changed: bool = false,
     /// What the document of the page was made from; `documents.typeOf` reads it.
     page_type: documents.Type = .html,
     generation: u64 = 1,
@@ -386,6 +388,7 @@ pub const Dom = struct {
     pub const obstacleOf = insertion_rules.obstacleOf;
 
     pub const findLandmarks = node_position.findLandmarks;
+    pub const refreshLandmarks = node_position.refreshLandmarks;
     pub const isConnected = node_position.isConnected;
     pub const isAncestor = node_position.isAncestor;
     pub const rootOfTree = node_position.rootOfTree;

@@ -89,6 +89,10 @@ pub const NodeTable = struct {
         return self.get(id).?;
     }
 
+    pub fn walk(self: *const NodeTable) Walk {
+        return .{ .table = self };
+    }
+
     /// Takes what `node` owns, unless it fails.
     pub fn add(self: *NodeTable, allocator: Allocator, node: Node) (Allocator.Error || error{NodeLimitExceeded})!NodeId {
         if (self.made >= node_mod.first_window) return error.NodeLimitExceeded;
@@ -129,6 +133,23 @@ pub const NodeTable = struct {
         _ = self.in_use.swapRemove(page.place);
         if (page.place < self.in_use.items.len) self.pages.items[self.in_use.items[page.place]].place = page.place;
     }
+
+    /// Finds the nodes of a long walk faster than `get`, as neighbours are mostly close to each other.
+    /// No node may be removed on the way.
+    pub const Walk = struct {
+        table: *const NodeTable,
+        number: usize = std.math.maxInt(usize),
+        page: Page = .{},
+
+        pub inline fn get(self: *Walk, id: NodeId) ?*Node {
+            if (id / page_len != self.number) {
+                if (id / page_len >= self.table.pages.items.len) return null;
+                self.number = id / page_len;
+                self.page = self.table.pages.items[self.number];
+            }
+            return if (self.page.live.isSet(id % page_len)) &self.page.nodes.?[id % page_len] else null;
+        }
+    };
 
     /// A `T` for each node that there is now, as long as none is removed.
     pub fn PerNode(comptime T: type) type {
