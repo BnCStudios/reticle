@@ -14,6 +14,8 @@ const html_mod = @import("html");
 const storage_mod = @import("storage");
 const bridge_frames = @import("../bridge/frames.zig");
 const Bridge = @import("../bridge.zig").Bridge;
+const contexts_mod = @import("../devtools/contexts.zig");
+const new_document_mod = @import("../devtools/new_document.zig");
 const devtools_frames = @import("../devtools/frames.zig");
 const lifecycle = @import("../devtools/lifecycle.zig");
 const engine_mod = @import("../engine.zig");
@@ -72,7 +74,10 @@ fn remove(bridge: *Bridge, i: usize) !void {
     var parent = engineOf(bridge);
     files_mod.dropOpen(&parent, bridge.frames.items[i].element);
     const frame = bridge.frames.orderedRemove(i);
-    if (frame.window) |window| closeWindow(window);
+    if (frame.window) |window| {
+        try contexts_mod.end(window);
+        closeWindow(window);
+    }
     if (!bridge.dom.is_closed) {
         try bridge_frames.noteCount(bridge, before);
         try devtools_frames.noteDetached(.of(bridge), frame.number);
@@ -111,6 +116,9 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
     if (is_inserted) {
         if (frame.window) |window| {
             try devtools_frames.noteCommitted(.of(window));
+            var own = engineOf(window);
+            try new_document_mod.run(&own);
+            if (window.dom.is_closed) return;
             for ([_]lifecycle.Step{ .DOMContentLoaded, .load }) |step| try lifecycle.reach(&engineOf(window), step);
         }
         return self.fireAt(id, .load);
@@ -260,6 +268,7 @@ fn closeFor(bridge: *Bridge, id: NodeId) !void {
 
 /// The frame has another document than that of `window`.
 fn leave(window: *Bridge) !void {
+    try contexts_mod.end(window);
     for (window.frames.items) |*frame| try devtools_frames.noteDetached(.of(window), frame.number);
     closeWindow(window);
 }

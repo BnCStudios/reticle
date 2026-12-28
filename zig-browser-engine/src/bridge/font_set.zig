@@ -40,7 +40,7 @@ pub fn ofDocument(it: *Call) !Value {
 /// The promise waits until the document is complete.
 pub fn noteReadyState(self: *Bridge) !void {
     const table = &self.interfaces;
-    if (!std.mem.eql(u8, self.ready_state, "complete")) return;
+    if (!std.mem.eql(u8, self.main().ready_state, "complete")) return;
     if (table.fonts_ready) |promise| try self.js.inner.resolvePromise(promise, .{ .object = table.fonts.? });
 }
 

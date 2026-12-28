@@ -112,9 +112,11 @@ pub fn run(self: *Bridge) !void {
             .unhandled => {
                 if (item.promise.handled) continue;
                 defer noteReported(item.promise);
-                if (!try window.dispatchRejection(self, .unhandledrejection, item.promise)) try log(self, item.promise);
+                if (self.world != 0 or !try window.dispatchRejection(self, .unhandledrejection, item.promise)) try log(self, item.promise);
             },
-            .handled_late => _ = try window.dispatchRejection(self, .rejectionhandled, item.promise),
+            .handled_late => if (self.world == 0) {
+                _ = try window.dispatchRejection(self, .rejectionhandled, item.promise);
+            },
         }
     }
 }
@@ -129,5 +131,6 @@ fn log(self: *Bridge, promise: *const JsPromise) !void {
     const message = try std.fmt.allocPrint(self.allocator, "script error: Uncaught (in promise) {s}", .{reason});
     defer self.allocator.free(message);
     try self.console.push(.err, message);
+    if (self.host.exception_thrown) |tell| try tell(self.host.ctx, self, .{ .rejected = promise.result });
     try self.js.inner.chargeElements(reason.len);
 }

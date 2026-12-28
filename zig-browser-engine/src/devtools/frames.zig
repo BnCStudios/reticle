@@ -1,5 +1,4 @@
-//! What a client hears of the frames of a page, and what it calls them. Their documents have no
-//! execution contexts for clients yet.
+//! What a client hears of the frames of a page, and what it calls them.
 
 const std = @import("std");
 const devtools_mod = @import("../devtools.zig");
@@ -61,5 +60,26 @@ pub fn noteCommitted(window: *EngineState) !void {
         defer window.allocator.free(origin);
         try devtools.events.pushValue("Page.frameNavigated", .{ .frame = page.frameOf(window, origin), .type = "Navigation" });
     }
+    try contexts.announce(&window.bridge);
     try lifecycle.reach(&.{ .state = window }, .init);
+}
+
+pub fn numberIn(st: *const EngineState, name: []const u8) ?u64 {
+    const page_name = st.devtools.frame_id;
+    if (!std.mem.startsWith(u8, name, page_name)) return null;
+    const rest = name[page_name.len..];
+    if (rest.len == 0) return 0;
+    if (rest[0] != '-') return null;
+    return std.fmt.parseInt(u64, rest[1..], 10) catch null;
+}
+
+/// The window that shows the document of the frame of this name. Null also when script may not see that.
+pub fn windowNamed(st: *EngineState, name: []const u8) ?*EngineState {
+    const number = numberIn(st, name) orelse return null;
+    if (number == 0) return st.page;
+    for (st.page.bridge.shared.bridges.items) |bridge| {
+        const window: *EngineState = .of(bridge);
+        if (!bridge.dom.is_closed and !window.isPage() and window.place.frame == number) return window;
+    }
+    return null;
 }

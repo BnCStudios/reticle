@@ -30,15 +30,22 @@ pub fn reportException(self: *Bridge, err: anyerror) !void {
     const exception: Value = vm.thrown orelse .undefined;
     const is_muted = vm.isMuted(exception);
     vm.thrown = null;
+    const held = .{exception};
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
     const thrown = try exception.formatAlloc(self.allocator);
     defer self.allocator.free(thrown);
-    const message = try std.fmt.allocPrint(self.allocator, "{s}script error: {s}", .{ if (self.parent == null) "" else "frame: ", thrown });
+    const message = try std.fmt.allocPrint(self.allocator, "{s}script error: {s}", .{ if (self.main().parent == null) "" else "frame: ", thrown });
     defer self.allocator.free(message);
-    const is_handled = window.dispatchError(self, if (is_muted) null else .{ .exception = exception, .text = thrown }) catch |failure| {
+    // The page hears nothing of an isolated world.
+    const is_handled = self.world == 0 and window.dispatchError(self, if (is_muted) null else .{ .exception = exception, .text = thrown }) catch |failure| {
         try self.console.push(.err, message);
         return failure;
     };
-    if (!is_handled) try self.console.push(.err, message);
+    if (is_handled) return;
+    try self.console.push(.err, message);
+    if (self.host.exception_thrown) |tell| try tell(self.host.ctx, self, .{ .thrown = exception });
 }
 
 /// Makes the dispatch in progress fail with `err`, also when script catches the error that a

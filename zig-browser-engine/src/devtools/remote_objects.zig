@@ -22,8 +22,10 @@ pub const RemoteObjects = struct {
 
 pub const Lookup = union(enum) { value: js_mod.Value, missing: []const u8 };
 
+/// The document goes, and with it all that a client held of it.
 pub fn clearRemoteObjects(self: *DevToolsBridge) void {
     self.remote_objects.values.clearRetainingCapacity();
+    self.searches.clear(self.allocator);
     self.remote_objects.first_of_document = self.remote_objects.next_id;
 }
 

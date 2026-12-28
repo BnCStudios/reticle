@@ -52,8 +52,10 @@ pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const shared = self.shared;
     self.realm = vm.realm;
-    self.dom.host = self;
-    if (std.mem.indexOfScalar(*Bridge, shared.bridges.items, self) == null) try shared.bridges.append(self.allocator, self);
+    if (self.isolated_from == null) {
+        self.dom.host = self;
+        if (std.mem.indexOfScalar(*Bridge, shared.bridges.items, self) == null) try shared.bridges.append(self.allocator, self);
+    }
     vm.host = .{ .ctx = shared, .roots = visitRoots, .extend = visitReached, .forget = forgetRest };
     vm.realm.host = .{
         .ctx = self,
@@ -105,7 +107,11 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     while (held.next()) |val| tracer.visit(val.*);
     for (page.devtools.awaited.items) |waiting| tracer.visit(waiting.promise);
     var active = shared.active_event;
-    while (active) |event| : (active = event.outer) tracer.visit(event.obj);
+    while (active) |event| : (active = event.outer) {
+        tracer.visit(event.obj);
+        // Of another world, when that heard of the event first.
+        if (event.event.script_object) |first| tracer.visit(@as(*JsObject, @ptrCast(@alignCast(first))));
+    }
     findTrees(shared) catch {
         tracer.failed = true;
         return;
@@ -115,7 +121,8 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     if (page.events.dispatch_depth > 0) for (shared.listeners) |*listener| {
         if (listener.in_use) _ = visitTree(shared, listener.place.tree, tracer);
     };
-    for (shared.bridges.items) |bridge| {
+    var worlds = shared.everyWorld();
+    while (worlds.next()) |bridge| {
         bridge.is_visited = false;
         if (!bridge.dom.is_closed) visitWindow(bridge, tracer);
     }
@@ -210,7 +217,8 @@ fn findTrees(shared: *Shared) !void {
     const allocator = shared.page().allocator;
     const observed = mutation_observer_mod.nodeCount(shared) + shared.views.count();
     var most: usize = shared.wrappers.count() + shared.listener_count + observed;
-    for (shared.bridges.items) |bridge| {
+    var worlds = shared.everyWorld();
+    while (worlds.next()) |bridge| {
         most += 2;
         if (bridge.loads) |loads| most += loads.items.items.len + loads.scripts.items.len;
     }
@@ -220,7 +228,7 @@ fn findTrees(shared: *Shared) !void {
     try shared.watched.ensureTotalCapacity(allocator, observed);
     for (shared.mutations.entries.items.items) |entry| for (entry.native.registrations.keys()) |node| watch(shared, entry.object, node);
     for (shared.views.entries.items.items) |entry| for (entry.targets.ids()) |node| watch(shared, entry.object, node);
-    for (shared.wrappers.keys(), shared.wrappers.values(), 0..) |node, *wrapper, i| wrapper.place = join(shared, node, .wrappers, i);
+    for (shared.wrappers.keys(), shared.wrappers.values(), 0..) |key, *wrapper, i| wrapper.place = join(shared, key.node, .wrappers, i);
     for (shared.listeners, 0..) |*listener, i| {
         if (listener.in_use) listener.place = join(shared, listener.node_id, .listeners, i);
     }
@@ -292,11 +300,12 @@ fn visitTree(shared: *Shared, root: NodeId, tracer: *Tracer) bool {
     const dom = shared.page().dom;
     var next = tree.wrappers;
     while (next) |i| {
-        const node = shared.wrappers.keys()[i];
+        const node = shared.wrappers.keys()[i].node;
         const wrapper = &shared.wrappers.values()[i];
         tracer.visit(wrapper.*);
         if (dom.isInert(node)) noteDocuments(shared, node, tracer);
-        for (shared.bridges.items) |bridge| if (bridge.adopted.count() > 0) if (bridge.adopted.get(node)) |adopted| tracer.visit(adopted);
+        var worlds = shared.everyWorld();
+        while (worlds.next()) |bridge| if (bridge.adopted.count() > 0) if (bridge.adopted.get(node)) |adopted| tracer.visit(adopted);
         next = wrapper.place.next;
     }
     next = tree.listeners;
@@ -318,12 +327,15 @@ fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
     const shared = sharedOf(ctx);
     var found = false;
     while (tracer.for_host.pop()) |node| {
-        const root = if (shared.wrappers.getPtr(node)) |wrapper| wrapper.place.tree else treeOf(shared, node);
+        const root = if (shared.wrappers.getPtr(.{ .node = node, .world = 0 })) |wrapper| wrapper.place.tree else treeOf(shared, node);
         if (visitTree(shared, root, tracer)) found = true;
     }
-    for (shared.bridges.items) |bridge| {
+    var worlds = shared.everyWorld();
+    while (worlds.next()) |bridge| {
         if (bridge.is_visited or !bridge.realm.is_used) continue;
         visitWindow(bridge, tracer);
+        // It cannot do without the window.
+        if (!bridge.main().is_visited) visitWindow(bridge.main(), tracer);
         found = true;
     }
     return found;
@@ -361,7 +373,11 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
     while (left > 0) {
         left -= 1;
         if (isKept(shared, shared.wrappers.values()[left].place)) continue;
-        for (shared.bridges.items) |bridge| _ = bridge.adopted.remove(shared.wrappers.keys()[left]);
+        const gone = shared.wrappers.keys()[left];
+        var worlds = shared.everyWorld();
+        while (worlds.next()) |bridge| if (bridge.world == gone.world) {
+            _ = bridge.adopted.remove(gone.node);
+        };
         shared.wrappers.swapRemoveAt(left);
     }
 
@@ -376,6 +392,11 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
         listener.in_use = false;
         shared.listener_count -= 1;
     }
+    var worlds = shared.everyWorld();
+    // Its memory goes with the window.
+    while (worlds.next()) |bridge| if (bridge.isolated_from != null and !bridge.is_visited) {
+        bridge.is_forgotten = true;
+    };
     var i = shared.bridges.items.len;
     while (i > 0) {
         i -= 1;

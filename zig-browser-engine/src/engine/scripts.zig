@@ -13,6 +13,8 @@ const module_scripts = @import("module_scripts.zig");
 const parser_places = @import("parser_places.zig");
 const script_kinds = @import("script_kinds.zig");
 
+const contexts = @import("../devtools/contexts.zig");
+const page_events_mod = @import("../devtools/page_events.zig");
 const BrowserEngine = engine_mod.BrowserEngine;
 const NodeId = dom_runtime_mod.NodeId;
 const Rules = @import("csp.zig").Rules;
@@ -338,6 +340,12 @@ pub fn report(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
     try self.noteScriptFailure(source, err);
 }
 
+/// `noteScriptFailure` for a callback, which can be one of an isolated world.
+pub fn noteCallbackFailure(self: *BrowserEngine, source: []const u8, callback: js_mod.Value, err: anyerror) !void {
+    if (err == error.JsException) if (contexts.ofValue(&self.state.js.inner, callback)) |own| if (own.world != 0) return own.reportException(err);
+    return self.noteScriptFailure(source, err);
+}
+
 /// Logs why page code that has no caller to report to stopped. Running out of memory is returned.
 pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
     if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -356,6 +364,7 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
     const message = try std.fmt.allocPrint(st.allocator, "{s} error: {s}", .{ source, @errorName(err) });
     defer st.allocator.free(message);
     try st.console.push(.err, message);
+    try page_events_mod.exceptionThrown(self, &st.bridge, .{ .stopped = err });
 }
 
 /// Runs a script, then any navigation it asked for. The result is `undefined` when that

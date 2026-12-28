@@ -47,7 +47,7 @@ pub const Read = struct {
         const time = try state_mod.timeFor(call, state_mod.default_settle_ms);
         const answer = try ask(call, tab, "Runtime.evaluate", .{ .expression = args.script, .returnByValue = true });
         const result = answer.get("result") orelse return call.fail("the browser could not run this script; it may be too long", .{});
-        const exception: ?[]const u8 = if (result.get("exceptionDetails")) |details| state_mod.clip(details.get("text").?.string, 500) else null;
+        const exception: ?[]const u8 = if (result.get("exceptionDetails")) |details| try describe(call, details) else null;
         const value = result.get("result").?.get("value") orelse .null;
 
         var counter: std.Io.Writer.Discarding = .init(&.{});
@@ -57,6 +57,15 @@ pub const Read = struct {
         // The script may have asked for another page. Without a quiet time, a page at rest costs none.
         _ = tab.page.settle(.{ .timeout_ms = time, .quiet_ms = 0 }) catch |err| return state_mod.loadFailed(call, err);
         return .{ .value = value, .exception = exception };
+    }
+
+    /// What was thrown and, for an error, its name and message.
+    fn describe(call: *Call, details: Data) ![]const u8 {
+        const summary = details.get("text").?.string;
+        const thrown = details.get("exception") orelse return summary;
+        const what = thrown.get("description") orelse thrown.get("value") orelse return summary;
+        if (what != .string) return summary;
+        return state_mod.clip(try std.fmt.allocPrint(call.arena, "{s} {s}", .{ summary, what.string }), 500);
     }
 
     fn find(call: *Call, tab: state_mod.Tab, selector: ?[]const u8) !u32 {

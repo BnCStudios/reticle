@@ -1,5 +1,6 @@
 const std = @import("std");
 const dom = @import("dom.zig");
+const events = @import("events.zig");
 const net_mod = @import("net");
 const text_edit = @import("text_edit.zig");
 const input_value = @import("input_value.zig");
@@ -221,14 +222,32 @@ fn resetSelection(doc: *dom.Dom, field: dom.NodeId) void {
     text_edit.valueSet(doc, field, value) catch {};
 }
 
-fn isLabelable(doc: *const dom.Dom, id: dom.NodeId) bool {
+pub fn isLabelable(doc: *const dom.Dom, id: dom.NodeId) bool {
     const n = doc.get(id) orelse return false;
-    if (n.kind != .element) return false;
+    if (n.kind != .element or !names.isHtml(n)) return false;
     if (std.mem.eql(u8, n.tag, "input")) {
         return !std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "text", "hidden");
     }
-    return std.mem.eql(u8, n.tag, "button") or std.mem.eql(u8, n.tag, "select") or std.mem.eql(u8, n.tag, "textarea");
+    for ([_][]const u8{ "button", "meter", "output", "progress", "select", "textarea" }) |tag| if (std.mem.eql(u8, n.tag, tag)) return true;
+    return false;
 }
+
+/// A label whose control gets a click for it, until that click is over.
+pub const PassingLabel = struct {
+    label: dom.NodeId,
+    outer: ?*const PassingLabel,
+
+    /// Whether `label` is among them. An error when there are so many that no more may follow.
+    pub fn has(latest: ?*const PassingLabel, label: dom.NodeId) error{DispatchDepthExceeded}!bool {
+        var depth: usize = 0;
+        var cur = latest;
+        while (cur) |passing| : (cur = passing.outer) {
+            if (passing.label == label) return true;
+            depth += 1;
+        }
+        return if (depth >= events.max_dispatch_depth) error.DispatchDepthExceeded else false;
+    }
+};
 
 /// The control a `<label>` names: the element its `for` attribute identifies, or without that
 /// attribute the first labelable descendant.

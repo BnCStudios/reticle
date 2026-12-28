@@ -40,6 +40,11 @@ pub const Client = struct {
         try testing.expectEqualStrings(answer, try c.send(message));
     }
 
+    /// `part` is somewhere in the answer.
+    pub fn expectPart(answer: []const u8, part: []const u8) !void {
+        if (std.mem.indexOf(u8, answer, part) == null) try testing.expectEqualStrings(part, answer);
+    }
+
     pub fn value(c: *Client, script: []const u8, expected: []const u8) !void {
         const a = c.arena.allocator();
         const answer = try c.send(try std.fmt.allocPrint(a, "Runtime.evaluate {{\"expression\":{f},\"returnByValue\":true}}", .{std.json.fmt(script, .{})}));
@@ -76,8 +81,10 @@ pub const Client = struct {
             }
             if (params.get("context")) |context| {
                 try testing.expectEqualStrings("F1", context.object.get("auxData").?.object.get("frameId").?.string);
-                try testing.expect(context.object.get("auxData").?.object.get("isDefault").?.bool);
                 try out.print(a, " {d} {s}", .{ context.object.get("id").?.integer, context.object.get("origin").?.string });
+                const is_default = context.object.get("auxData").?.object.get("isDefault").?.bool;
+                try testing.expectEqualStrings(if (is_default) "default" else "isolated", context.object.get("auxData").?.object.get("type").?.string);
+                if (!is_default) try out.print(a, " world '{s}'", .{context.object.get("name").?.string});
             }
             try out.append(a, '\n');
         }

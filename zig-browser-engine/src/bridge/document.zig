@@ -80,6 +80,7 @@ pub fn setReadyStateOf(self: *Bridge, id: NodeId, state_name: []const u8) !void 
 pub fn setReadyState(self: *Bridge, state_name: []const u8) !void {
     self.ready_state = state_name;
     try font_set.noteReadyState(self);
+    for (self.worlds.items) |world| try font_set.noteReadyState(world);
     if (self.dom.root == none) return;
     var event: DomEvent = .{ .type_name = "readystatechange", .bubbles = false, .cancelable = false, .is_trusted = true };
     _ = try self.events.dispatch(self.dom, self.dom.root, &event);
@@ -109,7 +110,7 @@ pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const doc_obj = (try host_fn_mod.NodeObject.create(vm, try self.interfacePrototype(interface_names.ofDocument(self.dom, self.dom.root)), .{ .node = self.dom.root })).object;
     self.doc_obj = doc_obj;
-    try self.shared.wrappers.putNoClobber(self.allocator, self.dom.root, .{ .obj = doc_obj });
+    try self.shared.wrappers.put(self.allocator, .of(self, self.dom.root), .{ .obj = doc_obj });
 }
 
 fn characterSet(it: *Call) !Value {
@@ -191,7 +192,7 @@ fn setTitle(it: *Call) !Value {
 }
 
 fn readyState(it: *Call) !Value {
-    return try it.shared(if (it.dom().factsOf(it.id)) |facts| facts.ready_state else it.bridge.ready_state);
+    return try it.shared(if (it.dom().factsOf(it.id)) |facts| facts.ready_state else it.bridge.main().ready_state);
 }
 
 fn activeElement(it: *Call) !Value {

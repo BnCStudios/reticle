@@ -5,7 +5,9 @@ const std = @import("std");
 const devtools_mod = @import("devtools");
 const agent_mod = @import("../agent.zig");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
+const bindings = @import("bindings.zig");
 const contexts = @import("contexts.zig");
+const cookies = @import("cookies.zig");
 const dom = @import("dom.zig");
 const emulation = @import("emulation.zig");
 const input_agent = @import("input_agent.zig");
@@ -20,6 +22,7 @@ const properties = @import("properties.zig");
 const Request = @import("request.zig").Request;
 const runtime = @import("runtime.zig");
 const screenshot = @import("screenshot.zig");
+const search = @import("search.zig");
 const security = @import("security.zig");
 const storage = @import("storage.zig");
 const trace = @import("trace.zig");
@@ -37,6 +40,8 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Page.navigate", navigation.navigate },
     .{ "Page.captureScreenshot", screenshot.capture },
     .{ "Page.getLayoutMetrics", screenshot.getLayoutMetrics },
+    .{ "Page.setDocumentContent", page.setDocumentContent },
+    .{ "Page.createIsolatedWorld", contexts.createWorld },
     .{ "Page.setLifecycleEventsEnabled", lifecycle.setEnabled },
     .{ "Page.addScriptToEvaluateOnNewDocument", new_document.add },
     .{ "Page.removeScriptToEvaluateOnNewDocument", new_document.remove },
@@ -50,11 +55,15 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "DOM.setAttributeValue", plain(dom.handleDomSetAttributeValue) },
     .{ "DOM.describeNode", nodes.describe },
     .{ "DOM.resolveNode", nodes.resolve },
+    .{ "DOM.getFrameOwner", nodes.getFrameOwner },
     .{ "DOM.getBoxModel", nodes.getBoxModel },
     .{ "DOM.getContentQuads", nodes.getContentQuads },
     .{ "DOM.scrollIntoViewIfNeeded", nodes.scrollIntoView },
     .{ "DOM.focus", nodes.focus },
     .{ "DOM.setFileInputFiles", nodes.setFiles },
+    .{ "DOM.performSearch", search.perform },
+    .{ "DOM.getSearchResults", search.getResults },
+    .{ "DOM.discardSearchResults", search.discard },
 
     .{ "Emulation.setDeviceMetricsOverride", emulation.setDeviceMetrics },
     .{ "Emulation.clearDeviceMetricsOverride", emulation.clearDeviceMetrics },
@@ -71,7 +80,9 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Agent.act", plain(input_agent.handleAgentAct) },
 
     .{ "Runtime.enable", contexts.enable },
-    .{ "Runtime.disable", flag("runtime_enabled", false) },
+    .{ "Runtime.disable", contexts.disable },
+    .{ "Runtime.addBinding", bindings.add },
+    .{ "Runtime.removeBinding", bindings.remove },
     .{ "Runtime.evaluate", runtime.evaluate },
     .{ "Runtime.callFunctionOn", runtime.callFunctionOn },
     .{ "Runtime.getProperties", properties.getProperties },
@@ -87,6 +98,10 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Network.setUserAgentOverride", overrides.setUserAgent },
     .{ "Emulation.setUserAgentOverride", overrides.setUserAgent },
     .{ "Network.getCookies", plain(storage.handleNetworkGetCookies) },
+    .{ "Network.setCookie", cookies.set },
+    .{ "Network.setCookies", cookies.setAll },
+    .{ "Network.deleteCookies", cookies.delete },
+    .{ "Network.clearBrowserCookies", cookies.clear },
 
     .{ "Fetch.enable", intercept.enable },
     .{ "Fetch.disable", intercept.disable },
@@ -109,6 +124,8 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Tracing.getTrace", trace.get },
 
     // The engine has no events of these yet.
+    .{ "CSS.enable", Request.done },
+    .{ "CSS.disable", Request.done },
     .{ "Log.enable", Request.done },
     .{ "Log.disable", Request.done },
     .{ "Audits.enable", Request.done },

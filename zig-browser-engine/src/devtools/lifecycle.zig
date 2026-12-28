@@ -54,7 +54,7 @@ pub fn committed(engine: *BrowserEngine) !void {
         defer st.allocator.free(origin);
         try st.devtools.events.pushValue("Page.frameNavigated", .{ .frame = page.frameOf(st, origin), .type = "Navigation" });
     }
-    try contexts.announce(engine);
+    try contexts.announce(&st.bridge);
 }
 
 /// Also for the document of a frame, of which clients hear less.

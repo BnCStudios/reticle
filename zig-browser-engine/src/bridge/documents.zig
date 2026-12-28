@@ -215,7 +215,7 @@ pub fn baseHref(bridge: *Bridge, document: NodeId) !?[]const u8 {
 
 /// Where addresses start in a document without a `<base>`.
 pub fn startOf(bridge: *Bridge, document: NodeId) []const u8 {
-    if (document == bridge.dom.root) if (bridge.base_url) |own| return own;
+    if (document == bridge.dom.root) if (bridge.main().base_url) |own| return own;
     if (bridge.dom.factsOf(document)) |facts| if (facts.base.len > 0) return facts.base;
     return urlOf(bridge, document);
 }

@@ -150,8 +150,8 @@ pub fn loadDocumentFromDom(
     try navigation_mod.commit(self);
 
     try st.bridge.install();
-    try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
     try lifecycle_mod.committed(self);
+    try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
     try self.runDocument();
 }
 

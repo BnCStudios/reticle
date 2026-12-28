@@ -2,6 +2,7 @@ const std = @import("std");
 const html_mod = @import("html");
 const css_mod = @import("css");
 const events = @import("events.zig");
+const forms = @import("forms.zig");
 const observer = @import("observer.zig");
 const shadow = @import("shadow.zig");
 const documents = @import("documents.zig");
@@ -77,6 +78,8 @@ pub const Dom = struct {
     /// point"): the last focused element, pressed place, or fragment target.
     focus_start: NodeId = none,
     focus_dispatch_depth: u8 = 0,
+    /// The labels that are passing a click on to their controls, the latest first.
+    passing_labels: ?*const forms.PassingLabel = null,
     first_changed_style: NodeId = none,
     last_changed_style: NodeId = none,
     first_changed_script: NodeId = none,

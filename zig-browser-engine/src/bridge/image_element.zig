@@ -97,7 +97,7 @@ fn decode(it: *Call) !Value {
     if (facts.is_complete) {
         try settle(it.bridge, promise, facts.size != null);
     } else {
-        try it.bridge.decodes.append(it.bridge.allocator, .{ .node = it.id, .promise = promise });
+        try it.bridge.main().decodes.append(it.bridge.allocator, .{ .node = it.id, .promise = promise });
     }
     return .{ .promise = promise };
 }

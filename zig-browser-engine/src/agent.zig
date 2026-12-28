@@ -466,7 +466,8 @@ fn reachesControl(doc: *const Dom, hit: NodeId, node: NodeId) bool {
         // A label passes its click on to the control it names.
         if (n.kind == .element and std.mem.eql(u8, n.tag, "label")) {
             const labeled = dom_runtime_mod.forms.labeledControl(doc, cur);
-            if (labeled != null and labeled.? != node) return false;
+            // A click on a meter, say, does nothing.
+            if (labeled) |control| if (control != node and isControl(doc, control)) return false;
         }
         cur = n.parent;
     }

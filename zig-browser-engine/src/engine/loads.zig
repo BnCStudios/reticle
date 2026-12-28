@@ -20,6 +20,7 @@ const EngineState = @import("state.zig").EngineState;
 const fetch_mod = @import("../fetch.zig");
 const devtools_mod = @import("../devtools.zig");
 const bridge_frames = @import("../bridge/frames.zig");
+const Bridge = @import("../bridge.zig").Bridge;
 const frames_mod = @import("frames.zig");
 const security_mod = @import("../security.zig");
 const storage_mod = @import("storage");
@@ -536,20 +537,24 @@ pub fn typeName(kind: Kind) []const u8 {
 pub fn runNextLoad(self: *BrowserEngine) !bool {
     const bridges = &self.state.bridge.shared.bridges;
     // Without a place in the queue it is about promises.
-    var first: ?struct { window: BrowserEngine, i: ?usize, id: u64 } = null;
+    var first: ?struct { bridge: *Bridge, i: ?usize, id: u64 } = null;
     var k: usize = 0;
     while (k < bridges.items.len) : (k += 1) {
         if (bridges.items[k].dom.is_closed) continue;
         var window: BrowserEngine = .{ .state = .of(bridges.items[k]) };
         if (window.state.bridge.rejections.nextId()) |id| {
-            if (first == null or id < first.?.id) first = .{ .window = window, .i = null, .id = id };
+            if (first == null or id < first.?.id) first = .{ .bridge = bridges.items[k], .i = null, .id = id };
         }
+        for (bridges.items[k].worlds.items) |world| if (world.rejections.nextId()) |id| {
+            if (first == null or id < first.?.id) first = .{ .bridge = world, .i = null, .id = id };
+        };
         const i = try nextAnswered(&window) orelse continue;
         const id = window.state.loads.items.items[i].id;
-        if (first == null or id < first.?.id) first = .{ .window = window, .i = i, .id = id };
+        if (first == null or id < first.?.id) first = .{ .bridge = bridges.items[k], .i = i, .id = id };
     }
-    const found = if (first) |*known| known else return false;
-    if (found.i) |i| try runLoad(&found.window, i) else try runRejections(&found.window);
+    const found = first orelse return false;
+    var window: BrowserEngine = .{ .state = .of(found.bridge) };
+    if (found.i) |i| try runLoad(&window, i) else try runRejections(&window, found.bridge);
     return true;
 }
 
@@ -616,8 +621,7 @@ fn runLoad(self: *BrowserEngine, i: usize) !void {
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
 }
 
-fn runRejections(self: *BrowserEngine) !void {
-    const bridge = &self.state.bridge;
+fn runRejections(self: *BrowserEngine, bridge: *Bridge) !void {
     const before = bridge.enter();
     defer bridge.leave(before);
     bridge.runRejections() catch |err| try self.noteScriptFailure("rejection", err);

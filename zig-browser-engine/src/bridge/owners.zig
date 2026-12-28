@@ -33,7 +33,7 @@ const finders = [_]*const fn (Value) ?dom_runtime_mod.NodeId{
 
 /// The window of `val`, for a function that belongs to `bridge`.
 pub fn windowOf(bridge: *Bridge, val: Value) *Bridge {
-    if (bridge.shared.bridges.items.len == 1) return bridge;
+    if (bridge.shared.isSingle()) return bridge;
     return other(bridge, val);
 }
 

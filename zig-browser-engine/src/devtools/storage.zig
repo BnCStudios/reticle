@@ -43,7 +43,12 @@ fn writeCookieJson(w: *json_rpc.JsonWriter, c: *const storage_mod.cookie.Cookie)
     try w.raw(",\"value\":");
     try w.string(c.value);
     try w.raw(",\"domain\":");
-    try w.string(c.domain);
+    // Chrome's sign for a cookie that other hosts get too.
+    if (c.host_only) try w.string(c.domain) else {
+        const shown = try std.mem.concat(w.allocator, u8, &.{ ".", c.domain });
+        defer w.allocator.free(shown);
+        try w.string(shown);
+    }
     try w.raw(",\"path\":");
     try w.string(c.path);
     try w.raw(",\"secure\":");

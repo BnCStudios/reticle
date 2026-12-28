@@ -39,6 +39,7 @@ const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
 const resize_observer = @import("resize_observer.zig");
+const labels = @import("labels.zig");
 const script_element = @import("script_element.zig");
 const select_element = @import("select_element.zig");
 const sheet_lists = @import("sheet_lists.zig");
@@ -48,6 +49,7 @@ const submission_attributes = @import("submission_attributes.zig");
 const traversal = @import("traversal.zig");
 const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
+const visibility = @import("visibility.zig");
 const visual_viewport = @import("visual_viewport.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -136,7 +138,7 @@ pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
 fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
-        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element,
+        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element ++ visibility.element,
         .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ inner_text.element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
@@ -144,14 +146,16 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,
-        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ markup_writing.document ++ traversal.document,
+        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ traversal.document ++ markup_writing.document,
         .DOMImplementation => document.implementation,
         .DOMParser => documents.parser,
         .HTMLTemplateElement => documents.template ++ file_elements.template,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
         .HTMLOptionsCollection => select_element.collection,
-        .HTMLSelectElement => select_element.element,
+        .HTMLSelectElement => select_element.element ++ labels.labelable,
+        .HTMLTextAreaElement, .HTMLMeterElement, .HTMLOutputElement, .HTMLProgressElement => labels.labelable,
+        .HTMLLabelElement => labels.label,
         .NamedNodeMap => attribute_nodes.map,
         .Attr => attribute_nodes.attribute,
         .DOMTokenList => class_list.token_list,
@@ -205,7 +209,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .HTMLAnchorElement => hyperlinks.anchor ++ class_list.with_rel,
         .HTMLFormElement => class_list.with_rel ++ submission_attributes.form,
         .SVGAElement => class_list.with_rel,
-        .HTMLButtonElement, .HTMLInputElement => submission_attributes.button,
+        .HTMLButtonElement, .HTMLInputElement => submission_attributes.button ++ labels.labelable,
         .HTMLTrackElement => file_elements.track,
         .HTMLAreaElement => hyperlinks.area ++ class_list.with_rel,
         .HTMLBaseElement => hyperlinks.base,

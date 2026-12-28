@@ -208,7 +208,7 @@ pub fn sendClick(host: anytype, target: NodeId, event: *Event, out: *Outcome) an
         try fireValueEvent(host, t.node, "change", origin);
         return;
     }
-    try activate(host, action, event, out);
+    try activate(host, action, target, event, out);
 }
 
 /// Runs the default action of a click after its listeners, which may have removed or disabled
@@ -216,6 +216,7 @@ pub fn sendClick(host: anytype, target: NodeId, event: *Event, out: *Outcome) an
 fn activate(
     host: anytype,
     action: Activation,
+    target: NodeId,
     click: *const Event,
     out: *Outcome,
 ) anyerror!void {
@@ -242,12 +243,19 @@ fn activate(
             out.navigated = try host.inputFollowLink(href);
         },
         .label => {
+            // As in Chrome, clicks of labels that name each other's controls do not go round.
+            if (try dom_rt.forms.PassingLabel.has(doc.passing_labels, action.node)) return;
+            try host.inputSearch();
             const control = dom_rt.forms.labeledControl(doc, action.node) orelse return;
+            // It got the click itself.
+            if (dom_rt.shadow.isShadowIncludingInclusiveAncestor(doc, control, target)) return;
+            const passing: dom_rt.forms.PassingLabel = .{ .label = action.node, .outer = doc.passing_labels };
+            doc.passing_labels = &passing;
+            defer doc.passing_labels = passing.outer;
             if (isDisabledControl(doc, control)) return;
             _ = try moveFocus(host, control);
             if (doc.get(control) == null or isDisabledControl(doc, control)) return;
             if (click.is_trusted and !doc.isConnected(control)) return;
-            // The control's own click bubbles through the label but finds the control first.
             var forwarded = if (click.payload == .pointer) click.payload.pointer else dom_rt.PointerData{};
             forwarded.pointer_id = -1;
             forwarded.pointer_type = "";

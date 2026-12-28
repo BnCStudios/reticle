@@ -67,6 +67,8 @@ const InputHost = struct {
 
     pub fn inputScroll(_: InputHost, _: f64, _: f64) !void {}
 
+    pub fn inputSearch(_: InputHost) !void {}
+
     pub fn inputSettle(self: InputHost) !void {
         self.sess.focused_node = self.sess.doc.activeElement();
     }

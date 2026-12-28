@@ -1,11 +1,14 @@
 const std = @import("std");
 const storage_mod = @import("storage");
+const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const Bridge = @import("../bridge.zig").Bridge;
 const bridge_frames = @import("../bridge/frames.zig");
 const EngineState = @import("../engine/state.zig").EngineState;
 const contexts = @import("contexts.zig");
+const document_writing = @import("../engine/document_writing.zig");
 const frames = @import("frames.zig");
 const Request = @import("request.zig").Request;
+const runtime = @import("runtime.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -84,6 +87,26 @@ pub fn frameOf(st: *EngineState, origin: []const u8) Frame {
         .securityOrigin = origin,
         .secureContextType = if (own.is_opaque or std.mem.eql(u8, own.scheme, "http")) "InsecureScheme" else "Secure",
     };
+}
+
+/// The page stays where it is and gets what a script of its own would write.
+pub fn setDocumentContent(it: Request) ![]u8 {
+    const st = it.engine.state;
+    const html = it.string("html") orelse return it.invalid("html: a string is required");
+    const frame = it.string("frameId") orelse return it.invalid("frameId: a string is required");
+    if (!std.mem.eql(u8, frame, st.devtools.frame_id)) return it.refuse("No frame for given id found");
+    st.js.resetInstructionCount();
+    write(it.engine, html) catch |err| try it.engine.noteScriptFailure("setDocumentContent", err);
+    try runtime.leave(it.engine);
+    return it.done();
+}
+
+fn write(engine: *BrowserEngine, html: []const u8) !void {
+    const document = engine.state.dom.root;
+    try document_writing.openDocument(engine, document);
+    try document_writing.writeDocument(engine, document, html);
+    try document_writing.closeDocument(engine, document);
+    try engine.state.js.drainMicrotasks();
 }
 
 fn treeOf(arena: Allocator, st: *EngineState) Allocator.Error!Tree {

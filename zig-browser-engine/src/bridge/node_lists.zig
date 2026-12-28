@@ -6,6 +6,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const documents = @import("documents.zig");
+const labels = @import("labels.zig");
 const members = @import("members.zig");
 const named_globals = @import("named_globals.zig");
 const node_state = @import("node_state.zig");
@@ -82,6 +83,8 @@ pub const What = union(enum) {
     of_document: OfDocument,
     /// Those of the `select` that the list belongs to.
     options,
+    /// The labels of the form control that the list belongs to.
+    labels,
 
     fn isSame(self: What, other: What) bool {
         return switch (self) {
@@ -95,7 +98,7 @@ pub const What = union(enum) {
     }
 
     fn dependsOnAttributes(self: What) bool {
-        return self == .classes or self == .name or self == .global or (self == .of_document and (self.of_document == .anchors or self.of_document == .links));
+        return self == .labels or self == .classes or self == .name or self == .global or (self == .of_document and (self.of_document == .anchors or self.of_document == .links));
     }
 
     /// Its text in memory of the script heap, where the list keeps it.
@@ -199,6 +202,12 @@ fn idsOf(bridge: *Bridge, list: *List) ![]const NodeId {
     const alloc = vm.heap.alloc();
     list.version = null;
     list.ids.clearRetainingCapacity();
+    if (list.what == .labels) {
+        const looked = try labels.find(doc, alloc, list.root_id, &list.ids);
+        list.version = version;
+        try vm.chargeElements(16 * looked);
+        return list.ids.items;
+    }
     const only_children = list.what == .child_nodes or list.what == .children;
     var steps: usize = 0;
     var cur = doc.get(list.root_id).?.first_child;
@@ -320,6 +329,10 @@ fn newList(bridge: *Bridge, interface: @import("interface_names.zig").Interface,
 /// A list of nodes that stays as it is.
 pub fn fixedList(bridge: *Bridge, objects: []const Value) !Value {
     return .{ .object = try newList(bridge, .NodeList, .{ .what = .fixed, .fixed = objects }) };
+}
+
+pub fn labelsList(bridge: *Bridge, control: *JsObject, id: NodeId) !*JsObject {
+    return newList(bridge, .NodeList, .{ .what = .labels, .root = control, .root_id = id });
 }
 
 pub fn childNodes(it: *Call) !Value {

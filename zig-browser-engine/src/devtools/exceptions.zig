@@ -4,6 +4,8 @@ const std = @import("std");
 const js_mod = @import("js");
 const devtools_mod = @import("devtools");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
+const Bridge = @import("../bridge.zig").Bridge;
+const contexts = @import("contexts.zig");
 const mirror = @import("mirror.zig");
 
 const Writer = devtools_mod.json_rpc.JsonWriter;
@@ -30,12 +32,24 @@ pub const Failure = union(enum) {
 pub fn write(engine: *BrowserEngine, w: *Writer, failure: Failure) !void {
     try w.raw("\"result\":");
     try writeValue(engine, w, failure);
+    try w.raw(",\"exceptionDetails\":");
+    try writeDetails(engine, w, failure, null);
+}
+
+/// `where` is for what no client asked for: it hears where that happened.
+pub fn writeDetails(engine: *BrowserEngine, w: *Writer, failure: Failure, where: ?*Bridge) !void {
     const devtools = engine.state.devtools;
     devtools.exception_count += 1;
-    try w.buf.print(w.allocator, ",\"exceptionDetails\":{{\"exceptionId\":{d},\"text\":\"{s}\",\"lineNumber\":0,\"columnNumber\":0,\"exception\":", .{
+    try w.buf.print(w.allocator, "{{\"exceptionId\":{d},\"text\":\"{s}\",\"lineNumber\":0,\"columnNumber\":0,", .{
         devtools.exception_count,
         if (failure == .rejected) "Uncaught (in promise)" else "Uncaught",
     });
+    if (where) |bridge| {
+        try w.buf.print(w.allocator, "\"executionContextId\":{d},\"url\":", .{contexts.numberOf(bridge)});
+        try w.string(engine.state.current_url);
+        try w.byte(',');
+    }
+    try w.raw("\"exception\":");
     try writeValue(engine, w, failure);
     try w.byte('}');
 }

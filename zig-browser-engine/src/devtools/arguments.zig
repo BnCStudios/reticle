@@ -2,14 +2,16 @@
 
 const std = @import("std");
 const js_mod = @import("js");
+const Bridge = @import("../bridge.zig").Bridge;
 const by_value = @import("by_value.zig");
+const contexts = @import("contexts.zig");
 const Request = @import("request.zig").Request;
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 
 /// Runs no script. Returns why it cannot be done, if a client asked for something that is not there.
-pub fn read(it: Request, out: *std.ArrayList(Value)) !?[]const u8 {
+pub fn read(it: Request, bridge: *Bridge, out: *std.ArrayList(Value)) !?[]const u8 {
     const params = it.params orelse return null;
     const given = switch (params.get("arguments") orelse return null) {
         .array => |list| list.items,
@@ -25,7 +27,11 @@ pub fn read(it: Request, out: *std.ArrayList(Value)) !?[]const u8 {
         out.appendAssumeCapacity(if (fields.get("objectId")) |id| found: {
             if (id != .string) return "Invalid remote object id";
             switch (it.engine.state.devtools.findRemoteObject(id.string)) {
-                .value => |val| break :found val,
+                .value => |val| {
+                    // As in Chrome, nothing goes from one world to another.
+                    if (contexts.ofValue(vm, val)) |own| if (own.world != bridge.world) return "Argument should belong to the same JavaScript world as target object";
+                    break :found val;
+                },
                 .missing => |why| return why,
             }
         } else if (fields.get("unserializableValue")) |text|

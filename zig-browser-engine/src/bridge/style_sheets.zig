@@ -242,12 +242,14 @@ fn readable(it: *Call) !*std.ArrayListUnmanaged(*Rule) {
 }
 
 /// Before script changes the sheet, so that nothing can fail after it.
-pub fn beginChange(bridge: *Bridge) !void {
+pub fn beginChange(changer: *Bridge) !void {
+    const bridge = changer.main();
     try bridge.changed_sheets.ensureUnusedCapacity(bridge.allocator, 1);
 }
 
 /// After script changed the rules.
-pub fn noteChange(bridge: *Bridge, sheet: *Sheet) void {
+pub fn noteChange(changer: *Bridge, sheet: *Sheet) void {
+    const bridge = changer.main();
     sheet.edits +%= 1;
     if (sheet.owner == null) {
         if (bridge.adopted.count() > 0) bridge.dom.markDirty();
@@ -464,8 +466,8 @@ pub fn construct(bridge: *Bridge, proto: *JsObject, args: []const Value) !Value 
     const vm = &bridge.js.inner;
     const alloc = vm.heap.alloc();
     const sheet = try alloc.create(Sheet);
-    sheet.* = .{ .is_parsed = true, .number = bridge.made_sheets };
-    bridge.made_sheets +%= 1;
+    sheet.* = .{ .is_parsed = true, .number = bridge.main().made_sheets };
+    bridge.main().made_sheets +%= 1;
     const made = try Sheets.create(vm, proto, .{ .sheet = sheet });
     sheet.object = made.object;
     const options: Value = if (args.len > 0) args[0] else .undefined;

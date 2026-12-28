@@ -76,7 +76,8 @@ pub fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mo
 
 /// Tells the user of style sheets that are left out, and charges running script for those that were
 /// parsed. To be called after styles were worked out.
-pub fn noteSheets(bridge: *Bridge) !void {
+pub fn noteSheets(asking: *Bridge) !void {
+    const bridge = asking.main();
     const news = bridge.styles.cache.takeNews();
     if (bridge.js.inner.isRunning()) bridge.js.inner.noteElements(sheet_cost *| news.parsed +| news.read / read_per_element);
     if (news.refused == 0) return;
@@ -85,7 +86,8 @@ pub fn noteSheets(bridge: *Bridge) !void {
 }
 
 /// The computed style of an element. It is valid until the next style is asked for.
-pub fn styleOf(bridge: *Bridge, node: dom_runtime_mod.NodeId) !*const css_mod.ComputedStyle {
+pub fn styleOf(asking: *Bridge, node: dom_runtime_mod.NodeId) !*const css_mod.ComputedStyle {
+    const bridge = asking.main();
     const input = try inputNow(bridge);
     const style = try bridge.styles.styleOf(node, input);
     try noteSheets(bridge);
@@ -93,7 +95,8 @@ pub fn styleOf(bridge: *Bridge, node: dom_runtime_mod.NodeId) !*const css_mod.Co
 }
 
 /// What styles follow from now. Charges running script for one of them.
-fn inputNow(bridge: *Bridge) !style_resolver.Input {
+fn inputNow(asking: *Bridge) !style_resolver.Input {
+    const bridge = asking.main();
     const vm = &bridge.js.inner;
     try vm.chargeElements(style_cost);
     const media = bridgeMediaContext(bridge);
@@ -109,7 +112,8 @@ fn inputNow(bridge: *Bridge) !style_resolver.Input {
     };
 }
 
-fn valueNow(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+fn valueNow(a: std.mem.Allocator, asking: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+    const bridge = asking.main();
     const input = try inputNow(bridge);
     const media = input.media;
     const property = css_mod.properties.find(name);

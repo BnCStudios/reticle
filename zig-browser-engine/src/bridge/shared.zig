@@ -25,8 +25,10 @@ pub const Shared = struct {
     /// That of the page, and then those of the frames that have or had a document. One whose window is
     /// gone stays for as long as script has something of its realm.
     bridges: std.ArrayList(*Bridge) = .empty,
-    /// The object of each node that script has seen.
-    wrappers: std.array_hash_map.Auto(NodeId, wrappers_mod.WrapperEntry) = .empty,
+    /// Whether some window has or had an isolated world.
+    has_worlds: bool = false,
+    /// The object of each node that script has seen, for each world that has seen it.
+    wrappers: std.array_hash_map.Auto(wrappers_mod.Key, wrappers_mod.WrapperEntry) = .empty,
     listeners: []JsListener,
     listener_count: usize = 0,
     /// How many there may be before a collection has to make room.
@@ -77,7 +79,39 @@ pub const Shared = struct {
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*listener| listener.in_use = false;
         self.listener_count = 0;
+        self.has_worlds = false;
     }
+
+    /// Whether everything that script can have belongs to one window and one world.
+    pub fn isSingle(self: *const Shared) bool {
+        return self.bridges.items.len == 1 and !self.has_worlds;
+    }
+
+    /// The windows, and after each its isolated worlds.
+    pub fn everyWorld(self: *const Shared) Worlds {
+        return .{ .shared = self };
+    }
+
+    pub const Worlds = struct {
+        shared: *const Shared,
+        window: usize = 0,
+        /// 0 for the window itself.
+        world: usize = 0,
+
+        pub fn next(self: *Worlds) ?*Bridge {
+            while (self.window < self.shared.bridges.items.len) {
+                const window = self.shared.bridges.items[self.window];
+                const i = self.world;
+                self.world += 1;
+                if (i == 0) return window;
+                if (i > window.worlds.items.len) {
+                    self.window += 1;
+                    self.world = 0;
+                } else if (!window.worlds.items[i - 1].is_forgotten) return window.worlds.items[i - 1];
+            }
+            return null;
+        }
+    };
 
     /// The observers that this window made hear nothing more, whoever still has them.
     pub fn endObservers(self: *Shared, window: *const Bridge) void {
@@ -106,11 +140,18 @@ pub const Shared = struct {
 pub fn at(self: *Bridge, target: NodeId) *Bridge {
     if (self.shared.bridges.items.len == 1) return self;
     if (dom_runtime_mod.isWindow(target)) {
-        for (self.shared.bridges.items) |other| if (other.dom.window_id == target) return other;
+        for (self.shared.bridges.items) |other| if (other.dom.window_id == target) return asIn(self, other) orelse self;
         return self;
     }
     const view = self.dom.otherView(target) orelse return self;
-    return @ptrCast(@alignCast(view.host orelse return self));
+    return asIn(self, @ptrCast(@alignCast(view.host orelse return self))) orelse self;
+}
+
+/// How the world of `self` sees `window`. Null when it has not been there.
+pub fn asIn(self: *const Bridge, window: *Bridge) ?*Bridge {
+    if (self.world == 0) return window;
+    for (window.worlds.items) |world| if (world.world == self.world and !world.is_forgotten) return world;
+    return null;
 }
 
 /// Goes over to the realm of the window and returns the one to go back to with `leave`. Needed
@@ -155,6 +196,7 @@ pub fn entry(self: *Bridge) *Bridge {
 pub fn ofWindow(self: *Bridge, val: js_mod.Value) ?*Bridge {
     if (val != .object) return null;
     if (val.object == self.window_obj) return self;
-    for (self.shared.bridges.items) |other| if (val.object == other.window_obj) return other;
+    var worlds = self.shared.everyWorld();
+    while (worlds.next()) |other| if (val.object == other.window_obj) return other;
     return null;
 }

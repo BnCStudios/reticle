@@ -21,6 +21,16 @@ const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 
+/// A node as one world sees it.
+pub const Key = packed struct(u64) {
+    node: NodeId,
+    world: u32,
+
+    pub fn of(self: *const Bridge, node: NodeId) Key {
+        return .{ .node = node, .world = self.world };
+    }
+};
+
 pub const WrapperEntry = struct {
     obj: *JsObject,
     content: std.EnumArray(content_mod.ContentProperty, content_mod.ContentText) = .initFill(.{}),
@@ -33,7 +43,7 @@ pub const WrapperEntry = struct {
 /// `result` is what the change is about to return. Scripts that it inserted run before that.
 pub fn documentChanged(self: *Bridge, result: Value) !void {
     collection_mod.hurryForNodes(self);
-    if (self.dom.first_changed_script == dom_runtime_mod.none and self.decodes.items.len == 0) {
+    if (self.dom.first_changed_script == dom_runtime_mod.none and self.main().decodes.items.len == 0) {
         try noteObservers(self);
         return tellHost(self);
     }
@@ -56,13 +66,13 @@ fn tellHost(self: *Bridge) !void {
 
 /// The value of a control for scripts, which share one string of it until it changes.
 pub fn valueString(self: *Bridge, node_id: NodeId, text: []const u8) !*JsString {
-    if (self.shared.wrappers.getPtr(node_id)) |w| return w.value.string(&self.js.inner.heap, text);
+    if (self.shared.wrappers.getPtr(.of(self, node_id))) |w| return w.value.string(&self.js.inner.heap, text);
     return self.internString(text);
 }
 
 pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     const node = self.dom.get(node_id) orelse return .null_val;
-    if (self.shared.wrappers.getPtr(node_id)) |w| return .{ .object = w.obj };
+    if (self.shared.wrappers.getPtr(.of(self, node_id))) |w| return .{ .object = w.obj };
     collection_mod.hurryForNodes(self);
     try self.shared.wrappers.ensureUnusedCapacity(self.allocator, 1);
     const own = self.at(node_id);
@@ -72,7 +82,7 @@ pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     const proto = try own.interfacePrototype(interface);
     const obj = (try host_fn_mod.NodeObject.create(&self.js.inner, proto, .{ .node = node_id })).object;
     if (node.extendedKind() == .document) try location.addTo(own, obj);
-    self.shared.wrappers.putAssumeCapacityNoClobber(node_id, .{ .obj = obj });
+    self.shared.wrappers.putAssumeCapacityNoClobber(.of(self, node_id), .{ .obj = obj });
     return .{ .object = obj };
 }
 

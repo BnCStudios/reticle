@@ -220,12 +220,16 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
 /// The object of the event for the listener that runs next. Every listener of one dispatch gets the
 /// same object, with its fields set again each time.
 pub fn objectFor(bridge: *Bridge, event: *DomEvent) !*JsObject {
-    const ev_obj: *JsObject = if (event.script_object) |existing| @ptrCast(@alignCast(existing)) else made: {
+    // Another world or window can be the one that sent it.
+    const before = bridge.enter();
+    defer bridge.leave(before);
+    const ev_obj: *JsObject = if (event.script_object) |existing| try event_object_mod.inWorld(bridge, @ptrCast(@alignCast(existing)), event) else made: {
         // The first listener of an event of the host.
         bridge.js.resetInstructionCount();
-        break :made try newEventObject(bridge.at(event.target), event.payload);
+        const made = try newEventObject(bridge.at(event.target), event.payload);
+        event.script_object = made;
+        break :made made;
     };
-    event.script_object = ev_obj;
     try setEventFields(bridge, ev_obj, event);
     return ev_obj;
 }
@@ -345,6 +349,7 @@ const ScriptEvent = struct {
         const state = event_object_mod.stateOf(obj);
         const type_str = state.type_name orelse return dom_exception.throw(bridge, "InvalidStateError", failed ++ "The event provided is uninitialized.");
         state.is_trusted = false;
+        state.elsewhere = null;
         return .{ .held = .{ args[0], .{ .string = type_str } }, .event = .{
             .type_name = type_str.bytes,
             .bubbles = state.bubbles,

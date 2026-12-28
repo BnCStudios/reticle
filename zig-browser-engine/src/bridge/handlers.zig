@@ -127,7 +127,7 @@ fn ownerOf(self: *Bridge, node: NodeId, name: Name) ?NodeId {
 /// The handlers of `owner` that were set, or null as long as it has no object.
 fn listOf(self: *Bridge, owner: NodeId) ?*List {
     if (owner == self.dom.window_id) return &self.window_handlers;
-    const obj = (self.shared.wrappers.getPtr(owner) orelse return null).obj;
+    const obj = (self.shared.wrappers.getPtr(.of(self, owner)) orelse return null).obj;
     return &(node_state.existing(obj) orelse return null).handlers;
 }
 
@@ -141,6 +141,8 @@ fn known(self: *Bridge, owner: NodeId, name: Name) ?*Handler {
 /// had one. An attribute that came with the markup is taken in here.
 fn handlerOf(self: *Bridge, owner: NodeId, name: Name) !?*Handler {
     if (known(self, owner, name)) |handler| return handler;
+    // Attributes are for the scripts of the page.
+    if (self.world != 0) return null;
     // What the body has for the window came through `adoptBody`.
     if (owner == self.dom.window_id or owner == self.dom.root) return null;
     const node = self.dom.get(owner) orelse return null;
@@ -154,7 +156,8 @@ fn handlerOf(self: *Bridge, owner: NodeId, name: Name) !?*Handler {
 }
 
 /// HTML, "erase all event listeners and handlers", for the handlers of `owner`.
-pub fn erase(self: *Bridge, owner: NodeId) !void {
+pub fn erase(eraser: *Bridge, owner: NodeId) !void {
+    const self = eraser.main();
     if (listOf(self, owner)) |list| for (list.items) |*handler| put(self, handler, .null_val);
     if (dom_runtime_mod.isWindow(owner) or self.dom.isDocument(owner)) return;
     const count = (self.dom.get(owner) orelse return).attrs.items.len;
@@ -200,7 +203,8 @@ pub fn attributeSet(self: *Bridge, element: NodeId, own: Attr, text: []const u8,
     return take(self, element, own, text, was_there, .script);
 }
 
-fn take(self: *Bridge, element: NodeId, own: Attr, text: []const u8, was_there: bool, source: bridge_mod.HandlerSource) !void {
+fn take(taker: *Bridge, element: NodeId, own: Attr, text: []const u8, was_there: bool, source: bridge_mod.HandlerSource) !void {
+    const self = taker.main();
     const name = nameIn(own) orelse return;
     const owner = ownerOf(self, element, name) orelse return;
     if (!try allows(self, element, text, source)) {
@@ -218,7 +222,8 @@ fn take(self: *Bridge, element: NodeId, own: Attr, text: []const u8, was_there: 
 }
 
 /// To be called before script takes the attribute `own` from `element`.
-pub fn attributeGone(self: *Bridge, element: NodeId, own: Attr) void {
+pub fn attributeGone(taker: *Bridge, element: NodeId, own: Attr) void {
+    const self = taker.main();
     const name = nameIn(own) orelse return;
     const owner = ownerOf(self, element, name) orelse return;
     if (known(self, owner, name)) |handler| put(self, handler, .null_val);

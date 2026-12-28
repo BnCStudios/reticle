@@ -221,3 +221,25 @@ test "observers of a page that is left hear nothing more" {
     try frame(&engine);
     try expectJs(&engine, "log.join()", "1");
 }
+
+fn checkVisible(engine: *BrowserEngine) !void {
+    try expectJs(engine,
+        \\document.body.innerHTML = `<p id=p>x</p><div id=none style="display:none"><b id=in>x</b></div>
+        \\  <div id=con style="display:contents"><b id=shown>x</b></div><div id=hid style="visibility:hidden"><b id=back style="visibility:visible">x</b></div>
+        \\  <div id=clear style="opacity:0"><b id=under>x</b></div><details id=det><summary id=sum>s</summary><b id=closed>x</b><summary id=two>t</summary></details>
+        \\  <canvas><b id=fall>x</b></canvas><select><option id=opt>o</select><div id=host><b id=slotted slot=s>x</b><b id=lost>x</b></div>`;
+        \\var tree = el('host').attachShadow({ mode: 'closed' }); tree.innerHTML = '<i><slot name=s></slot></i><u style="display:none"><q></q></u>';
+        \\var seen = o => ['p','none','in','con','shown','hid','back','clear','under','sum','closed','two','fall','opt','slotted','lost'].filter(i => el(i).checkVisibility(o)).join();
+        \\seen()
+    , "p,shown,hid,back,clear,under,sum,opt,slotted");
+    try expectJs(engine, "seen({ visibilityProperty: true })", "p,shown,back,clear,under,sum,opt,slotted");
+    try expectJs(engine, "seen({ checkVisibilityCSS: 1, checkOpacity: 1 })", "p,shown,back,sum,opt,slotted");
+    try expectJs(engine, "seen({ opacityProperty: true })", "p,shown,hid,back,sum,opt,slotted");
+    try expectJs(engine, "[tree.querySelector('i'), tree.querySelector('q'), document.createElement('p'), document.documentElement].map(e => e.checkVisibility()).join()", "true,false,false,true");
+    try expectJs(engine, "el('sum').remove(); '' + el('two').checkVisibility() + el('det').toggleAttribute('open') + el('closed').checkVisibility()", "truetruetrue");
+    try expectJs(engine, "threw(() => el('p').checkVisibility(1)) + threw(() => el('p').checkVisibility({ get opacityProperty() { el('p').remove() } }))", "TypeError: Failed to execute 'checkVisibility' on 'Element': The provided value is not of type 'CheckVisibilityOptions'.false");
+}
+
+test "checkVisibility says whether an element is rendered" {
+    try onBoth(checkVisible);
+}

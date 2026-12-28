@@ -11,6 +11,8 @@ const new_document_mod = @import("devtools/new_document.zig");
 const notes_mod = @import("devtools/notes.zig");
 const overrides_mod = @import("devtools/overrides.zig");
 const remote_objects_mod = @import("devtools/remote_objects.zig");
+const bindings_mod = @import("devtools/bindings.zig");
+const search_mod = @import("devtools/search.zig");
 const security_mod = @import("security.zig");
 const trace_mod = @import("devtools/trace.zig");
 
@@ -42,7 +44,10 @@ pub const DevToolsBridge = struct {
     loader_next: ?u64 = null,
     loader_last: u64 = 1,
     /// The execution context of the page.
-    context_id: u64 = 1,
+    /// The number of the latest execution context.
+    last_context: u64 = 0,
+    /// Of the isolated worlds that clients named, each of which has its place here and one more as its number.
+    world_names: std.ArrayList([]u8) = .empty,
     lifecycle: lifecycle_mod.Lifecycle = .{},
     new_document_scripts: new_document_mod.Scripts = .{},
     replaced: emulation_mod.Replaced = .{},
@@ -55,6 +60,8 @@ pub const DevToolsBridge = struct {
     ssrf_blocks: u64 = 0,
     csp_blocks: u64 = 0,
     remote_objects: remote_objects_mod.RemoteObjects = .{},
+    searches: search_mod.Searches = .{},
+    bindings: bindings_mod.Bindings = .{},
     exception_count: u64 = 0,
     awaited: awaited_mod.List = .empty,
     navigation: navigation_mod.Navigation = .{},
@@ -81,8 +88,12 @@ pub const DevToolsBridge = struct {
     pub fn deinit(self: *DevToolsBridge) void {
         self.events.deinit();
         self.trace.deinit();
+        for (self.world_names.items) |name| self.allocator.free(name);
+        self.world_names.deinit(self.allocator);
         self.new_document_scripts.deinit(self.allocator);
         self.remote_objects.deinit(self.allocator);
+        self.searches.deinit(self.allocator);
+        self.bindings.deinit(self.allocator);
         self.awaited.deinit(self.allocator);
         self.interception.deinit(self.allocator);
         self.overrides.deinit(self.allocator);

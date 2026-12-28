@@ -12,6 +12,7 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
+const shared_mod = @import("shared.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
@@ -46,14 +47,15 @@ pub const iframe: []const members.Member = &.{
 
 /// The frame of an element, which is valid until one is added or removed.
 pub fn of(self: *Bridge, element: NodeId) ?*Frame {
-    for (self.frames.items) |*frame| if (frame.element == element) return frame;
+    for (self.main().frames.items) |*frame| if (frame.element == element) return frame;
     return null;
 }
 
 /// The frame that shows the document of this window.
 pub fn holding(self: *Bridge) ?*Frame {
-    const parent = self.parent orelse return null;
-    for (parent.frames.items) |*frame| if (frame.window == self) return frame;
+    const window = self.main();
+    const parent = window.parent orelse return null;
+    for (parent.frames.items) |*frame| if (frame.window == window) return frame;
     return null;
 }
 
@@ -68,14 +70,27 @@ fn asking(vm: *Vm) *Bridge {
 }
 
 fn contentWindow(it: *Call) !Value {
-    return if (of(it.bridge, it.id)) |frame| .{ .object = frame.object } else .null_val;
+    const frame = of(it.bridge, it.id) orelse return .null_val;
+    return objectFor(it.bridge, frame);
+}
+
+/// What the world of `self` has as the window of a frame.
+pub fn objectFor(self: *Bridge, frame: *const Frame) !Value {
+    if (self.world == 0) return .{ .object = frame.object };
+    return if (frame.window) |window| windowFor(self, window) else .{ .object = try newClosed(self) };
+}
+
+/// The object of `window` for the world of `self`, which cannot look into one where it has not been.
+fn windowFor(self: *Bridge, window: *Bridge) !Value {
+    return .{ .object = if (shared_mod.asIn(self, window)) |own| own.window_obj.? else try newClosed(self) };
 }
 
 fn contentDocument(it: *Call) !Value {
     const frame = of(it.bridge, it.id) orelse return .null_val;
     const window = frame.window orelse return .null_val;
     if (!isSameOrigin(asking(it.vm), window)) return .null_val;
-    return try window.wrapNode(window.dom.root);
+    const own = shared_mod.asIn(it.bridge, window) orelse return .null_val;
+    return try own.wrapNode(own.dom.root);
 }
 
 // A window that script may not look into.
@@ -139,27 +154,28 @@ pub fn noteCount(self: *Bridge, before: usize) !void {
 }
 
 fn length(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return members.number(bridgeFromCtx(ctx).frames.items.len);
+    return members.number(bridgeFromCtx(ctx).main().frames.items.len);
 }
 
 fn frameElement(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self = bridgeFromCtx(ctx);
-    const parent = self.parent orelse return .null_val;
+    const parent = self.main().parent orelse return .null_val;
     if (!isSameOrigin(asking(host_fn_mod.vmFromOpaque(vm_p)), parent)) return .null_val;
-    return if (holding(self)) |frame| try parent.wrapNode(frame.element) else .null_val;
+    const own = shared_mod.asIn(self, parent) orelse return .null_val;
+    return if (holding(self)) |frame| try own.wrapNode(frame.element) else .null_val;
 }
 
 /// Null once the frame is gone.
 fn parentOf(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self = bridgeFromCtx(ctx);
     if (self.dom.is_closed) return .null_val;
-    return .{ .object = (self.parent orelse self).window_obj.? };
+    return windowFor(self, self.main().parent orelse self.main());
 }
 
 fn top(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self = bridgeFromCtx(ctx);
     if (self.dom.is_closed) return .null_val;
-    return .{ .object = self.shared.page().window_obj.? };
+    return windowFor(self, self.shared.page());
 }
 
 fn nameAttribute(frame: *const Frame, parent: *const Bridge) []const u8 {
@@ -169,7 +185,7 @@ fn nameAttribute(frame: *const Frame, parent: *const Bridge) []const u8 {
 /// The frame that a window calls like this. The attribute counts until script says something else.
 pub fn named(self: *Bridge, wanted: []const u8) ?*const Frame {
     if (wanted.len == 0) return null;
-    for (self.frames.items) |*frame| {
+    for (self.main().frames.items) |*frame| {
         const attribute = nameAttribute(frame, self);
         const own = if (frame.name) |known| if (std.mem.eql(u8, known.attribute.bytes, attribute)) known.text.bytes else attribute else attribute;
         if (std.mem.eql(u8, own, wanted)) return frame;
@@ -181,7 +197,7 @@ fn name(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror
     const self = bridgeFromCtx(ctx);
     const heap = &host_fn_mod.vmFromOpaque(vm_p).heap;
     if (self.dom.is_closed) return .{ .string = try heap.newString("") };
-    const parent = self.parent orelse return .{ .string = try heap.newString(self.shared.name) };
+    const parent = self.main().parent orelse return .{ .string = try heap.newString(self.shared.name) };
     const frame = holding(self) orelse return .{ .string = try heap.newString("") };
     const attribute = nameAttribute(frame, parent);
     if (frame.name) |own| if (std.mem.eql(u8, own.attribute.bytes, attribute)) return .{ .string = own.text };
@@ -193,7 +209,7 @@ fn setName(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const vm = host_fn_mod.vmFromOpaque(vm_p);
     const text = try vm.valueToString(host_fn_mod.assigned(args));
     if (self.dom.is_closed) return .undefined;
-    const parent = self.parent orelse {
+    const parent = self.main().parent orelse {
         try vm.chargeBytes(text.bytes.len);
         const own = try self.allocator.dupe(u8, text.bytes);
         self.allocator.free(self.shared.name);

@@ -309,7 +309,7 @@ fn shownPart(layouts: *Layouts, root_of: *const Root, target_window: *Bridge, id
     while (true) {
         const page = try layouts.of(window) orelse return null;
         const target = page.boxes.get(element) orelse return null;
-        const is_last = window == root_of.window;
+        const is_last = window.main() == root_of.window.main();
         if (!is_last and !root_of.is_implicit) return null;
         const top = if (is_last) if (root_of.element) |inner| page.boxes.get(inner) orelse return null else null else null;
         part = try cutOff(window, page, target, top, part) orelse return null;
@@ -317,7 +317,7 @@ fn shownPart(layouts: *Layouts, root_of: *const Root, target_window: *Bridge, id
 
         part = part.within(viewportOf(page)) orelse return null;
         const frame = frames.holding(window) orelse return null;
-        window = window.parent.?;
+        window = window.main().parent.?;
         element = frame.element;
         const outer = try layouts.of(window) orelse return null;
         const holder = outer.boxes.get(element) orelse return null;

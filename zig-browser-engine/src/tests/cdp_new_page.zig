@@ -263,5 +263,4 @@ test "every method answers a message without what it needs" {
             }
         }
     }
-    try c.expect("Page.createIsolatedWorld {\"frameId\":\"F1\"}", "\"error\":{\"code\":-32601,\"message\":\"Method not found\"}");
 }

@@ -146,3 +146,61 @@ test "removing the focused element or its ancestor tells it of its change and of
         try expectJs(&engine, "take() + blurs + document.activeElement.tagName", "change:name focusout:name 1BODY");
     }
 }
+
+const label_page =
+    \\<!doctype html><style>label { display: block; height: 30px; background: #eeeeee; }</style><input id=field><div id=box></div><script>
+    \\const box = document.getElementById('box'), get = id => document.getElementById(id); let heard = {};
+    \\// A click that goes round comes to an end here.
+    \\addEventListener('click', e => { const id = e.target.id; heard[id] = (heard[id] || 0) + 1; if (heard[id] > 5) e.preventDefault(); }, true);
+    \\const take = () => { const all = Object.keys(heard).sort().map(id => id + heard[id]).join(); heard = {}; return all; };
+    \\const show = html => { box.innerHTML = html; heard = {}; return ''; };</script>
+;
+
+test "a label does not pass on a click that its control has got" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, label_page);
+    // As html/semantics/forms/the-label-element/clicking-noninteractive-labelable-content.html of WPT.
+    try expectJs(&engine,
+        \\const wrong = []; for (const tag of ['meter', 'output', 'progress']) for (const [before, after, more] of [['', '', ''], ['<div>', '</div>', ''], ['<button id=b type=button></button>', '', 'b1,']]) {
+        \\  show('<label id=l>' + before + '<' + tag + ' id=m></' + tag + '>' + after + '</label>'); get('m').click(); const own = take();
+        \\  const span = document.createElement('span'); span.id = 's'; get('m').append(span); span.click(); const inner = take();
+        \\  if (own !== more + 'm1' || inner !== more + 's1') wrong.push(tag + before + ': ' + own + ' ' + inner);
+        \\} wrong.join(' | ')
+    , "");
+    // On the label itself the click reaches the control once, from script and from the user.
+    for ([_][]const u8{ "<label id=l>text <meter id=m></meter></label>", "<label id=l for=m>text</label><output id=m></output>", "<label id=l>text <b><progress id=m></progress></b></label>" }) |markup| {
+        const script = try std.fmt.allocPrint(testing.allocator, "show('{s}'); get('field').focus(); get('l').click(); take() + ' ' + document.activeElement.id", .{markup});
+        defer testing.allocator.free(script);
+        // What cannot have the focus does not take it from another element.
+        try expectJs(&engine, script, "l1,m1 field");
+        const row = (try engine.elementRectById("l")).?;
+        _ = try engine.click(row.x + 3, row.y + 5);
+        try expectJs(&engine, "take()", "l1,m1");
+    }
+}
+
+test "clicks of labels that name each other's controls do not go round" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, label_page);
+    const circle = "show('<label id=a for=m1>a <meter id=m2></meter></label><label id=b for=m2>b <meter id=m1></meter></label>')";
+    try expectJs(&engine, circle, "");
+    for ([_][2][]const u8{ .{ "a", "a1,m11,m21" }, .{ "b", "b1,m11,m21" }, .{ "m1", "m12,m21" }, .{ "m2", "m11,m22" } }) |case| {
+        const script = try std.fmt.allocPrint(testing.allocator, "get('{s}').click(); take()", .{case[0]});
+        defer testing.allocator.free(script);
+        try expectJs(&engine, script, case[1]);
+        _ = try clickId(&engine, case[0]);
+        try expectJs(&engine, "take()", case[1]);
+    }
+    // Also when a listener clicks the label again. The next click is passed on as ever.
+    try expectJs(&engine, "show('<label id=a for=m>a</label><meter id=m></meter>'); get('m').onclick = () => get('a').dispatchEvent(new MouseEvent('click', { bubbles: true })); get('a').click(); take()", "a2,m1");
+    try expectJs(&engine, "get('m').onclick = null; get('a').click(); take()", "a1,m1");
+    // Without a circle a page can still make a long way.
+    const chain = "show(Array.from({ length: N }, (_, i) => `<label id=l${i} for=c${i + 1}><meter id=c${i}></meter></label>`).join('')); ";
+    const heard = "Object.keys(take().split(',')).length + ''";
+    try expectJs(&engine, "var N = 10; " ++ chain ++ "get('l0').click(); " ++ heard, "10");
+    try expectJs(&engine, "N = 5000; " ++ chain ++ "try { get('l0').click(); } catch (e) {} " ++ heard, "33");
+    try testing.expectError(error.DispatchDepthExceeded, clickId(&engine, "l0"));
+    try expectJs(&engine, "take(); show('<label id=a for=m>a</label><meter id=m></meter>'); get('a').click(); take()", "a1,m1");
+}

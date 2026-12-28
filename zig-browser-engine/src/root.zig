@@ -101,6 +101,7 @@
 //! bridge/view_observers.zig           what the next two watch
 //! bridge/resize_observer.zig          ResizeObserver
 //! bridge/intersection_observer.zig    IntersectionObserver
+//! bridge/visibility.zig               checkVisibility
 //! bridge/visual_viewport.zig          visualViewport
 //! bridge/cookies.zig                  document.cookie
 //! bridge/focus.zig                    focus, blur
@@ -162,6 +163,10 @@
 //! devtools/remote_objects.zig         script values that a client holds
 //! devtools/page.zig                   Page
 //! devtools/dom.zig                    DOM
+//! devtools/bindings.zig               functions of a page that call the client
+//! devtools/cookies.zig                what a client does to the cookies
+//! devtools/search.zig                 searches in the document
+//! devtools/page_events.zig            what the page says to its console, and its exceptions
 //! devtools/runtime.zig                Runtime
 //! devtools/input_agent.zig            answers of Input and Agent
 //! devtools/storage.zig                Storage and Network cookies

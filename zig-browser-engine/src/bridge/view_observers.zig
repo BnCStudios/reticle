@@ -56,6 +56,11 @@ pub const Entry = struct {
     }
 };
 
+/// Whether the scripts of `window`, or those of a world of it, made this one.
+pub fn isOf(entry: *const Entry, window: *const Bridge) bool {
+    return (entry.window orelse return false).main() == window;
+}
+
 pub const Table = struct {
     entries: Numbered(Entry) = .{},
     /// Whether the next frame has to look, although nothing may have changed.

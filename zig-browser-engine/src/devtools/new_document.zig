@@ -2,6 +2,8 @@
 
 const std = @import("std");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
+const bindings = @import("bindings.zig");
+const contexts = @import("contexts.zig");
 const Request = @import("request.zig").Request;
 const scripts = @import("../engine/scripts.zig");
 
@@ -11,12 +13,11 @@ const max_bytes = 16 << 20;
 pub const Script = struct {
     id: u64,
     source: []u8,
-    /// Meant for an isolated world of that name. There are none yet, so this script does not run.
-    world: ?[]u8,
+    /// The number of the isolated world that it runs in, or null for that of the page.
+    world: ?u32,
 
     fn deinit(self: *Script, allocator: std.mem.Allocator) void {
         allocator.free(self.source);
-        if (self.world) |name| allocator.free(name);
     }
 };
 
@@ -39,17 +40,25 @@ pub fn add(it: Request) ![]u8 {
     for (list.items.items) |script| bytes += script.source.len;
     if (list.items.items.len >= max_scripts or bytes > max_bytes) return it.refuse("Too many scripts for new documents");
 
+    const name = it.string("worldName") orelse "";
+    const world = if (name.len > 0) try contexts.worldNamed(devtools, name) orelse return it.refuse("Too many isolated worlds, or too long a name") else null;
     const id = list.next_id;
     {
         try list.items.ensureUnusedCapacity(allocator, 1);
         const copy = try allocator.dupe(u8, source);
         errdefer allocator.free(copy);
-        const name = it.string("worldName") orelse "";
-        const world = if (name.len > 0) try allocator.dupe(u8, name) else null;
         list.items.appendAssumeCapacity(.{ .id = id, .source = copy, .world = world });
         list.next_id += 1;
     }
-    if (it.boolean("runImmediately") orelse false) try runOne(it.engine, &list.items.items[list.items.items.len - 1]);
+    if (it.boolean("runImmediately") orelse false) {
+        const bridges = &it.engine.state.page.bridge.shared.bridges;
+        var i: usize = 0;
+        while (i < bridges.items.len) : (i += 1) {
+            if (bridges.items[i].dom.is_closed) continue;
+            var window: BrowserEngine = .{ .state = .of(bridges.items[i]) };
+            try runOne(&window, &list.items.items[list.items.items.len - 1]);
+        }
+    }
     var text: [20]u8 = undefined;
     return it.answer(.{ .identifier = std.fmt.bufPrint(&text, "{d}", .{id}) catch unreachable });
 }
@@ -67,11 +76,23 @@ pub fn remove(it: Request) ![]u8 {
     return it.invalid("Script not found");
 }
 
+/// Gives a new document what the client has for it. The window may be closed after that.
 pub fn run(engine: *BrowserEngine) !void {
-    for (engine.state.devtools.new_document_scripts.items.items) |*script| try runOne(engine, script);
+    const st = engine.state;
+    try bindings.install(&st.bridge);
+    for (st.devtools.new_document_scripts.items.items) |*script| {
+        if (st.dom.is_closed) return;
+        try runOne(engine, script);
+    }
 }
 
 fn runOne(engine: *BrowserEngine, script: *const Script) !void {
-    if (script.world != null or script.source.len == 0) return;
-    _ = scripts.runScript(engine, script.source, .{}) catch |err| try engine.noteScriptFailure("client script", err);
+    const st = engine.state;
+    const bridge = if (script.world) |number| contexts.enterWorld(st, number) catch |err| return engine.noteScriptFailure("client script", err) else &st.bridge;
+    if (script.source.len == 0) return;
+    const before = bridge.enter();
+    defer bridge.leave(before);
+    _ = scripts.runScript(engine, script.source, .{}) catch |err| {
+        if (err == error.JsException) try bridge.reportException(err) else try engine.noteScriptFailure("client script", err);
+    };
 }

@@ -85,7 +85,8 @@ fn get(vm: *Vm, obj: *const JsObject, key: []const u8) js_mod.Error!?Property {
     const bridge = owners.bridgeOf(vm, obj);
     if (frames.named(bridge, key)) |frame| {
         if (obj.proto) |proto| if (try vm.find(proto, key) != null) return null;
-        return .{ .key = key, .val = .{ .object = frame.object }, .writable = true, .enumerable = false, .configurable = true };
+        const window = frames.objectFor(bridge, frame) catch |err| return vm.mapNativeError(err);
+        return .{ .key = key, .val = window, .writable = true, .enumerable = false, .configurable = true };
     }
     const found = find(bridge, Objects.of(.{ .object = @constCast(obj) }).?, key) catch |err| return vm.mapNativeError(err);
     if (found == .nothing) return null;

@@ -26,7 +26,7 @@ const Held = struct {
 };
 
 pub fn evaluate(it: Request) ![]u8 {
-    if (!contexts.isKnown(it, "contextId")) return it.refuse(contexts.not_found);
+    const bridge = contexts.find(it, "contextId") orelse return it.refuse(contexts.not_found);
     const source = it.string("expression") orelse return it.invalid("expression: a string is required");
     if (it.boolean("throwOnSideEffect") orelse false) return it.refuse("throwOnSideEffect is not supported");
 
@@ -43,7 +43,11 @@ pub fn evaluate(it: Request) ![]u8 {
         vm.holds = record.outer;
     };
     st.js.resetInstructionCount();
-    const text = try finish(it, &held, st.js.evalFrom(source, .{}));
+    const text = text: {
+        const before = bridge.enter();
+        defer bridge.leave(before);
+        break :text try finish(it, &held, st.js.evalFrom(source, .{}));
+    };
     errdefer it.allocator.free(text);
     // What follows can put another document in the place of this one.
     vm.holds = record.outer;
@@ -53,7 +57,7 @@ pub fn evaluate(it: Request) ![]u8 {
 }
 
 pub fn callFunctionOn(it: Request) ![]u8 {
-    if (!contexts.isKnown(it, "executionContextId")) return it.refuse(contexts.not_found);
+    var bridge = contexts.find(it, "executionContextId") orelse return it.refuse(contexts.not_found);
     const source = it.string("functionDeclaration") orelse return it.invalid("functionDeclaration: a string is required");
     if (it.boolean("throwOnSideEffect") orelse false) return it.refuse("throwOnSideEffect is not supported");
 
@@ -61,13 +65,20 @@ pub fn callFunctionOn(it: Request) ![]u8 {
     const vm = &st.js.inner;
     var held: Held = .{};
     if (it.string("objectId")) |id| switch (st.devtools.findRemoteObject(id)) {
-        .value => |val| held.this = val,
+        .value => |val| {
+            held.this = val;
+            if (contexts.ofValue(vm, val)) |own| bridge = own;
+        },
         .missing => |why| return it.refuse(why),
-    } else if (st.bridge.window_obj) |window| held.this = .{ .object = window };
+    } else if (bridge.window_obj) |window| held.this = .{ .object = window };
+    if (bridge.dom.is_closed) return it.refuse(contexts.not_found);
 
     var list: std.ArrayList(Value) = .empty;
     defer list.deinit(it.allocator);
-    if (arguments.read(it, &list) catch |err| return refusal(it, err)) |why| return it.refuse(why);
+    const before = bridge.enter();
+    var is_entered = true;
+    defer if (is_entered) bridge.leave(before);
+    if (arguments.read(it, bridge, &list) catch |err| return refusal(it, err)) |why| return it.refuse(why);
     held.args = list.items;
 
     const record = vm.hold(&held);
@@ -78,6 +89,9 @@ pub fn callFunctionOn(it: Request) ![]u8 {
     };
     const text = try finish(it, &held, call(it, source, &held));
     errdefer it.allocator.free(text);
+    // What follows can put another document in the place of this one.
+    bridge.leave(before);
+    is_entered = false;
     vm.holds = record.outer;
     is_held = false;
     try leave(it.engine);
@@ -173,7 +187,7 @@ pub fn refusal(it: Request, err: anyerror) ![]u8 {
 
 /// What the page has to do after a script of a client. The answer is there already, whatever comes
 /// of this.
-fn leave(engine: *BrowserEngine) !void {
+pub fn leave(engine: *BrowserEngine) !void {
     engine.fireTextEvents() catch |err| if (err == error.OutOfMemory) return error.OutOfMemory;
     engine.flushPendingNavigation() catch |err| if (err == error.OutOfMemory) return error.OutOfMemory;
 }

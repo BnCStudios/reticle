@@ -369,3 +369,28 @@ test "the limits of a slider in markup count all at once, and later ones move it
     try p.expect("r.setAttribute('max', '100'); r.setAttribute('max', '200'); r.value", "100");
     try p.expect("made('<input type=range min=1e18 max=2e18 value=5>').value", "1e+18");
 }
+
+test "the labels of a control, and the control of a label" {
+    const markup =
+        \\<!doctype html><label id=l1 for=a>one</label><label id=l2>two <b><input id=a></b><input id=b></label><label id=l3 for=a><label id=l4></label></label>
+        \\<label id=l5><span></span><select id=s></select><textarea id=t></textarea></label><label id=l6 for=none></label><label id=l7 for=h><input id=h type=hidden></label>
+        \\<label id=l8><meter id=m></meter></label><label id=l9><output id=o></output></label><label id=l10><progress id=p></progress></label><label id=l11><button id=g></button></label>
+        \\<script>const ids = list => list && Array.prototype.map.call(list, l => l.id).join(); const of = id => document.getElementById(id).labels;</script>
+    ;
+    for ([_]bool{ false, true }) |stress| {
+        var engine = try BrowserEngine.init(testing.allocator, .{ .limits = .{ .js = .{ .heap = .{ .stress = stress } } } });
+        defer engine.deinit();
+        try engine.navigateHtml(page_url, markup);
+        try expectJs(&engine, "['a','b','s','t','m','o','p','g'].map(id => id + '=' + ids(of(id))).join(' ')", "a=l1,l2,l3 b= s=l5 t= m=l8 o=l9 p=l10 g=l11");
+        try expectJs(&engine, "[of('h'), document.body.labels, 'labels' in l1].join()", ",,false");
+        try expectJs(&engine, "['l1','l2','l3','l4','l5','l6','l7'].map(id => document.getElementById(id).control).map(c => c && c.id).join()", "a,a,a,,s,,");
+        try expectJs(&engine, "var kept = of('a'); [kept === of('a'), kept instanceof NodeList, l1.htmlFor, l4.htmlFor].join()", "true,true,a,");
+        // It is live, and the first element with an id has its labels.
+        try expectJs(&engine, "l1.htmlFor = 'b'; l4.setAttribute('for', 'a'); ids(kept) + ' ' + ids(of('b'))", "l2,l3,l4 l1");
+        try expectJs(&engine, "l2.prepend(document.createElement('button')); ids(kept) + ' ' + ids(l2.querySelector('button').labels)", "l3,l4 l2");
+        try expectJs(&engine, "const twin = document.createElement('i'); twin.id = 'a'; document.body.prepend(twin); ids(kept) + '|' + l3.control", "|null");
+        try expectJs(&engine, "twin.remove(); const before = kept.length; a.type = 'hidden'; [before, of('a') === null, kept.length].join()", "2,true,0");
+        // Also in a tree that is in no document.
+        try expectJs(&engine, "const div = document.createElement('div'); div.innerHTML = '<label for=x></label><label><input id=x></label>'; String(div.querySelector('input').labels.length)", "2");
+    }
+}

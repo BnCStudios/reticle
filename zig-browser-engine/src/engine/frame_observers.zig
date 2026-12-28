@@ -7,6 +7,7 @@ const engine_mod = @import("../engine.zig");
 const intersection_observer = @import("../bridge/intersection_observer.zig");
 const resize_observer = @import("../bridge/resize_observer.zig");
 const shared_mod = @import("../bridge/shared.zig");
+const view_observers = @import("../bridge/view_observers.zig");
 const window_mod = @import("../bridge/window.zig");
 
 const Bridge = @import("../bridge.zig").Bridge;
@@ -101,7 +102,7 @@ fn snapshot(bridge: *Bridge) ![]Observer {
     var out: std.ArrayList(Observer) = .empty;
     errdefer out.deinit(bridge.allocator);
     for (bridge.shared.views.entries.items.items) |entry| {
-        if (entry.window == bridge) try out.append(bridge.allocator, .{ .id = entry.id, .object = entry.object });
+        if (view_observers.isOf(entry, bridge)) try out.append(bridge.allocator, .{ .id = entry.id, .object = entry.object });
     }
     return out.toOwnedSlice(bridge.allocator);
 }
@@ -129,12 +130,13 @@ fn tellSizes(bridge: *Bridge) !void {
             // An earlier callback may have changed the page or ended this one, or the window.
             const entry = bridge.shared.views.entries.find(observer.id) orelse continue;
             if (entry.targets != .resize) continue;
+            const own = entry.window orelse continue;
             const entries = entries: {
-                const before = bridge.enter();
-                defer bridge.leave(before);
+                const before = own.enter();
+                defer own.leave(before);
                 vm.blind += 1;
                 defer vm.blind -= 1;
-                break :entries try resize_observer.entriesFor(bridge, &entry.targets.resize) orelse continue;
+                break :entries try resize_observer.entriesFor(own, &entry.targets.resize) orelse continue;
             };
             try call(bridge, resize_observer.callbackOf(observer.object), observer.object, entries);
         }
@@ -144,12 +146,14 @@ fn tellSizes(bridge: *Bridge) !void {
 /// Finds what `tellViews` has to tell.
 fn look(bridge: *Bridge) !void {
     const vm = &bridge.js.inner;
-    const before = bridge.enter();
-    defer bridge.leave(before);
     vm.blind += 1;
     defer vm.blind -= 1;
     for (bridge.shared.views.entries.items.items) |entry| {
-        if (entry.targets == .intersection and entry.window == bridge) try intersection_observer.look(bridge, entry.object, &entry.targets.intersection);
+        if (entry.targets != .intersection or !view_observers.isOf(entry, bridge)) continue;
+        const own = entry.window.?;
+        const before = own.enter();
+        defer own.leave(before);
+        try intersection_observer.look(own, entry.object, &entry.targets.intersection);
     }
 }
 
@@ -162,10 +166,11 @@ fn tellViews(bridge: *Bridge) !void {
     defer vm.holds = record.outer;
     for (observers) |observer| {
         const entry = bridge.shared.views.entries.find(observer.id) orelse continue;
-        if (entry.targets != .intersection or entry.window == null) continue;
+        if (entry.targets != .intersection) continue;
+        const own = entry.window orelse continue;
         const due = due: {
-            const before = bridge.enter();
-            defer bridge.leave(before);
+            const before = own.enter();
+            defer own.leave(before);
             break :due try intersection_observer.due(vm, observer.object) orelse continue;
         };
         try call(bridge, due.callback, observer.object, due.records);

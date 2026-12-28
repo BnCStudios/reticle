@@ -6,10 +6,13 @@ const dom_runtime_mod = @import("dom_runtime");
 const layout_mod = @import("layout");
 const render_mod = @import("render");
 const box_metrics = @import("../bridge/box_metrics.zig");
+const bridge_frames = @import("../bridge/frames.zig");
 const host_fn = @import("../bridge/host_fn.zig");
 const viewport_api = @import("../bridge/viewport_api.zig");
 const contexts = @import("contexts.zig");
 const dom = @import("dom.zig");
+const EngineState = @import("../engine/state.zig").EngineState;
+const frames = @import("frames.zig");
 const mirror = @import("mirror.zig");
 const Request = @import("request.zig").Request;
 const runtime = @import("runtime.zig");
@@ -54,17 +57,52 @@ pub fn describe(it: Request) ![]u8 {
         }
         try w.raw(if (viewport_api.isQuirky(&st.dom)) ",\"xmlVersion\":\"\",\"compatibilityMode\":\"QuirksMode\"}" else ",\"xmlVersion\":\"\",\"compatibilityMode\":\"NoQuirksMode\"}");
     }
+    try writeFrame(st, &w, node);
     try w.byte('}');
     return devtools_mod.json_rpc.formatResponse(it.allocator, it.id, w.buf.items);
 }
 
+/// The element of a frame has the name of that and its document, and the root element of a document the
+/// name of the frame that shows it. The object of the node ends `w`.
+fn writeFrame(st: *EngineState, w: *Writer, node: NodeId) !void {
+    const own = st.bridge.at(node);
+    const shown = bridge_frames.of(own, node);
+    if (shown == null) {
+        const n = own.dom.get(node).?;
+        if (n.kind != .element or n.parent != own.dom.root) return;
+    }
+    const number = if (shown) |frame| frame.number else EngineState.of(own).place.frame;
+    const name = try std.json.Stringify.valueAlloc(w.allocator, frames.nameOf(st.devtools, number), .{});
+    defer w.allocator.free(name);
+    w.buf.items.len -= 1;
+    try w.raw(",\"frameId\":");
+    try w.raw(name);
+    if (shown) |frame| if (frame.window) |window| {
+        try w.raw(",\"contentDocument\":");
+        try dom.writeDomNodeJson(window.dom, w, window.dom.root, 0, 0, .unknown);
+    };
+    try w.byte('}');
+}
+
+/// `DOM.getFrameOwner`.
+pub fn getFrameOwner(it: Request) ![]u8 {
+    const st = it.engine.state;
+    const name = it.string("frameId") orelse return it.invalid("frameId: a string is required");
+    const number = frames.numberIn(st, name) orelse return it.refuse("Frame with the given id was not found.");
+    for (st.page.bridge.shared.bridges.items) |bridge| {
+        if (bridge.dom.is_closed) continue;
+        for (bridge.frames.items) |*frame| if (frame.number == number) return it.answer(.{ .backendNodeId = frame.element, .nodeId = frame.element });
+    }
+    return it.refuse("Frame with the given id was not found.");
+}
+
 pub fn resolve(it: Request) ![]u8 {
-    if (!contexts.isKnown(it, "executionContextId")) return it.refuse("Node with given id does not belong to the document");
+    const context = contexts.find(it, "executionContextId") orelse return it.refuse("Node with given id does not belong to the document");
     const node = switch (nodeOf(it)) {
         .node => |node| node,
         .wrong => |why| return it.refuse(why),
     };
-    const wrapped = try it.engine.state.bridge.wrapNode(node);
+    const wrapped = try context.wrapNode(node);
     var w: Writer = .init(it.allocator);
     defer w.deinit();
     try w.raw("{\"object\":");

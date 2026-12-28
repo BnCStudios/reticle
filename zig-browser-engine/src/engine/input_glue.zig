@@ -278,6 +278,11 @@ pub const InputHost = struct {
         _ = try self.engine.scroll(@floatCast(dx), @floatCast(dy));
     }
 
+    /// To be called before the whole document is looked through, which a script pays for.
+    pub fn inputSearch(self: InputHost) anyerror!void {
+        if (self.is_script) try self.engine.state.js.inner.chargeElements(self.engine.state.dom.nodes.count);
+    }
+
     pub fn inputSettle(self: InputHost) anyerror!void {
         try self.engine.state.bridge.documentChanged(.undefined);
     }

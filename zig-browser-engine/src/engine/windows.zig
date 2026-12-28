@@ -11,7 +11,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const storage_mod = @import("storage");
-const bridge_mod = @import("../bridge.zig");
+const Bridge = @import("../bridge.zig").Bridge;
 const console_mod = @import("../console.zig");
 const devtools_mod = @import("../devtools.zig");
 const fetch_mod = @import("../fetch.zig");
@@ -122,20 +122,72 @@ fn create(allocator: std.mem.Allocator, options: options_mod.EngineOptions, comm
     return st;
 }
 
+/// What the scripts of the page and those of its isolated worlds have alike.
+fn newBridge(st: *EngineState, sharing: Bridge.Sharing) !Bridge {
+    var bridge: Bridge = try .init(st.allocator, &st.dom, st.events, st.console, st.timers, st.js, st.profile, &st.current_origin, &st.current_url, &st.epoch_s, st.devtools, sharing);
+    bridge.host = host_callbacks_mod.hostCallbacks(st);
+    bridge.storage_manager = st.options.shared_storage orelse &st.profile.storage;
+    bridge.context_id = st.context_id;
+    bridge.viewport_width_ptr = &st.options.viewport_width;
+    bridge.viewport_height_ptr = &st.options.viewport_height;
+    bridge.color_scheme_ptr = &st.options.color_scheme;
+    bridge.reduced_motion_ptr = &st.options.reduced_motion;
+    bridge.cookies = st.cookies;
+    return bridge;
+}
+
+/// More isolated worlds than this at once, in all windows together, fail.
+const max_worlds = 1024;
+
+/// The isolated world `number` of the window, which is made when it is not there yet: globals and built-ins
+/// of its own around the same document. No script may be running. It has no `fetch`, no sockets and no
+/// databases, and no policy of the page keeps it from making code of text.
+pub fn worldOf(st: *EngineState, number: u32) !*Bridge {
+    const window = &st.bridge;
+    std.debug.assert(number != 0 and !st.dom.is_closed);
+    var count: usize = 0;
+    var worlds = window.shared.everyWorld();
+    while (worlds.next()) |known| {
+        if (known.isolated_from == window and known.world == number) return known;
+        count += @intFromBool(known.world != 0);
+    }
+    if (count >= max_worlds) return error.TooManyWorlds;
+
+    try window.worlds.ensureUnusedCapacity(st.allocator, 1);
+    const world = try st.allocator.create(Bridge);
+    world.* = newBridge(st, .{ .with = &st.page.bridge }) catch |err| {
+        st.allocator.destroy(world);
+        return err;
+    };
+    const vm = &st.js.inner;
+    const realm = vm.newRealm() catch |err| {
+        world.deinit();
+        st.allocator.destroy(world);
+        return err;
+    };
+    // As in Chrome, the policies of the page are not for the scripts of a client.
+    realm.code_policy = .always;
+    world.realm = realm;
+    world.isolated_from = window;
+    world.world = number;
+    world.origin_number = window.origin_number;
+    window.worlds.appendAssumeCapacity(world);
+    window.shared.has_worlds = true;
+    // Functions that were made already point to it, so it stays, but nobody gets it.
+    errdefer world.world = std.math.maxInt(u32);
+    const before = vm.enter(realm);
+    defer _ = vm.enter(before);
+    try world.install();
+    world.time_origin_ms = window.time_origin_ms;
+    return world;
+}
+
 /// Gives the window its bridge, which has to be installed yet.
-fn connect(st: *EngineState, sharing: bridge_mod.Bridge.Sharing) !void {
+fn connect(st: *EngineState, sharing: Bridge.Sharing) !void {
     const allocator = st.allocator;
     st.js.setCodePolicy(csp_mod.codePolicy(st));
     st.js.setModuleLoader(module_scripts_mod.loader(st));
-    st.bridge = try .init(allocator, &st.dom, st.events, st.console, st.timers, st.js, st.profile, &st.current_origin, &st.current_url, &st.epoch_s, st.devtools, sharing);
-    st.bridge.host = host_callbacks_mod.hostCallbacks(st);
-    st.bridge.storage_manager = st.options.shared_storage orelse &st.profile.storage;
-    st.bridge.context_id = st.context_id;
-    st.bridge.viewport_width_ptr = &st.options.viewport_width;
-    st.bridge.viewport_height_ptr = &st.options.viewport_height;
-    st.bridge.color_scheme_ptr = &st.options.color_scheme;
-    st.bridge.reduced_motion_ptr = &st.options.reduced_motion;
-    st.bridge.cookies = st.cookies;
+    st.bridge = try newBridge(st, sharing);
     st.bridge.external_stylesheets = st.options.external_stylesheets;
     st.bridge.loads = &st.loads;
     // Where relative addresses start.
@@ -263,6 +315,11 @@ pub fn close(st: *EngineState) void {
     st.loads.is_window_waiting = false;
     st.bridge.rejections.clear();
     st.bridge.shared.endObservers(&st.bridge);
+    for (st.bridge.worlds.items) |world| {
+        world.realm.is_held = false;
+        world.rejections.clear();
+        st.bridge.shared.endObservers(world);
+    }
     fetch_mod.cancelAll(&st.bridge.fetch_host.?);
     const manager = st.shared_storage orelse &st.profile.storage;
     manager.unsubscribeContext(st.context_id);

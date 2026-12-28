@@ -23,6 +23,8 @@ pub const Kept = struct {
     child_nodes: ?*JsObject = null,
     children: ?*JsObject = null,
     attributes: ?*JsObject = null,
+    /// Of a form control.
+    labels: ?*JsObject = null,
     /// `classList` and `relList`.
     token_lists: [2]?*JsObject = @splat(null),
     dataset: ?*JsObject = null,

@@ -321,11 +321,12 @@ test "Agent.act never activates a control nested inside the one it names" {
     try engine.navigateHtml(page_url,
         \\<!doctype html><html><head><style>
         \\  body { margin: 0; } div { width: 200px; } button { display: block; width: 200px; height: 40px; background: #dddddd; }
-        \\  #half { height: 80px; background: #eeeeee; } #half button { width: 200px; height: 50px; } #labeled label { display: block; height: 40px; background: #eeeeee; }
+        \\  #half { height: 80px; background: #eeeeee; } #half button { width: 200px; height: 50px; } #labeled label, #metered label { display: block; height: 40px; background: #eeeeee; }
         \\</style></head><body>
         \\<div id="full" tabindex="0"><button id="delete" type="button">Delete</button></div>
         \\<div id="half" tabindex="0"><button id="remove" type="button">Remove</button></div>
         \\<div id="labeled" tabindex="0"><label for="agree">Agree</label></div><input id="agree" type="checkbox">
+        \\<div id="metered" tabindex="0"><label onclick="if (event.target === this) hits += 'metered '">Level<meter></meter></label></div>
         \\<script>
         \\  var hits = "";
         \\  var ids = ["full", "delete", "half", "remove"];
@@ -341,11 +342,12 @@ test "Agent.act never activates a control nested inside the one it names" {
         try testing.expectEqualStrings("covered", obs.find(nodeById(&engine, id)).?.get("blocked").?.string);
         try expectRefusal(&engine, obs.documentId(), obs.revision(), nodeById(&engine, id), click_action, .covered);
     }
-    for ([_][]const u8{ "delete", "half", "remove" }) |id| {
-        try testing.expect(obs.find(nodeById(&engine, id)).?.get("blocked") == null);
+    for ([_][]const u8{ "delete", "half", "remove", "metered" }) |id| {
+        const blocked = obs.find(nodeById(&engine, id)).?.get("blocked");
+        try testing.expectEqualStrings("", if (blocked) |why| why.string else "");
         try observeAndAct(&engine, id, click_action);
     }
-    try expectJs(&engine, "hits", "delete half remove ");
+    try expectJs(&engine, "hits", "delete half remove metered ");
     try testing.expect(!dom_runtime_mod.forms.isChecked(engine.dom(), nodeById(&engine, "agree")));
 }
 

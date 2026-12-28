@@ -171,7 +171,7 @@ pub const EngineState = struct {
     observed: ?@import("frame_observers.zig").Key = null,
 
     pub fn of(bridge: *bridge_mod.Bridge) *EngineState {
-        return @alignCast(@fieldParentPtr("bridge", bridge));
+        return @alignCast(@fieldParentPtr("bridge", bridge.main()));
     }
 
     pub fn isPage(self: *const EngineState) bool {

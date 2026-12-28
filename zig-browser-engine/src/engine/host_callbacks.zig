@@ -1,12 +1,16 @@
 const storage_mod = @import("storage");
 const render_mod = @import("render");
 const dom_runtime_mod = @import("dom_runtime");
+const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
 const used_values = @import("../used_values.zig");
+const console_api_mod = @import("../bridge/console_api.zig");
+const exceptions_mod = @import("../devtools/exceptions.zig");
 const markup_writing = @import("../bridge/markup_writing.zig");
 const navigation_mod = @import("../devtools/navigation.zig");
+const page_events_mod = @import("../devtools/page_events.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
 const document_writing = @import("document_writing.zig");
@@ -16,6 +20,7 @@ const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
 const state_mod = @import("state.zig");
 
+const Bridge = bridge_mod.Bridge;
 const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
 const EngineState = state_mod.EngineState;
@@ -166,6 +171,8 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .scroll_box = hostScrollBox,
         .allows_handler = hostAllowsHandler,
         .image_facts = hostImageFacts,
+        .console_called = hostConsoleCalled,
+        .exception_thrown = hostExceptionThrown,
     };
 }
 
@@ -177,6 +184,16 @@ fn engineFromCtx(ctx: ?*anyopaque) BrowserEngine {
 fn hostResolveUrl(ctx: ?*anyopaque, text: []const u8) anyerror!?[]u8 {
     var eng = engineFromCtx(ctx);
     return eng.resolveUrl(text);
+}
+
+fn hostConsoleCalled(ctx: ?*anyopaque, bridge: *Bridge, kind: console_api_mod.Kind, args: []const js_mod.Value) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    try page_events_mod.consoleCalled(&eng, bridge, kind, args);
+}
+
+fn hostExceptionThrown(ctx: ?*anyopaque, bridge: *Bridge, failure: exceptions_mod.Failure) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    try page_events_mod.exceptionThrown(&eng, bridge, failure);
 }
 
 fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {

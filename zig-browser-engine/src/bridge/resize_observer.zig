@@ -161,7 +161,7 @@ pub fn gather(bridge: *Bridge, depth: usize) !Gathered {
     var out: Gathered = .{};
     var layouts: view_observers.Layouts = .{};
     for (bridge.shared.views.entries.items.items) |entry| {
-        if (entry.targets != .resize or entry.window != bridge) continue;
+        if (entry.targets != .resize or !view_observers.isOf(entry, bridge)) continue;
         const targets = &entry.targets.resize;
         try bridge.js.inner.chargeElements(4 * targets.count());
         for (targets.keys(), targets.values()) |id, *target| {

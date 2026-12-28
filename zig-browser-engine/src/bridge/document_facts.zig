@@ -38,7 +38,7 @@ pub const members: []const members_mod.Member = &.{
 };
 
 fn currentScript(it: *Call) !Value {
-    return if (documents.isPage(it)) try it.wrap(it.bridge.current_script) else .null_val;
+    return if (documents.isPage(it) and it.bridge.world == 0) try it.wrap(it.bridge.current_script) else .null_val;
 }
 
 fn domainOf(it: *Call) []const u8 {

@@ -20,6 +20,9 @@ const location_mod = @import("bridge/location.zig");
 const markup_writing_mod = @import("bridge/markup_writing.zig");
 const registry_mod = @import("bridge/registry.zig");
 const rejections_mod = @import("bridge/rejections.zig");
+const console_api_mod = @import("bridge/console_api.zig");
+const contexts_mod = @import("devtools/contexts.zig");
+const exceptions_mod = @import("devtools/exceptions.zig");
 const shared_mod = @import("bridge/shared.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
@@ -92,6 +95,10 @@ pub const HostCallbacks = struct {
     image_facts: ?*const fn (?*anyopaque, NodeId) images_mod.Facts = null,
     /// Scrolls the box of an element, or the document for null, to where a number is given.
     scroll_box: ?*const fn (?*anyopaque, ?NodeId, [2]?f32) anyerror!void = null,
+    /// Tells a client that listens what the page says to its console.
+    console_called: ?*const fn (?*anyopaque, *Bridge, console_api_mod.Kind, []const js_mod.Value) anyerror!void = null,
+    /// Tells a client that listens of an exception that nothing caught.
+    exception_thrown: ?*const fn (?*anyopaque, *Bridge, exceptions_mod.Failure) anyerror!void = null,
 };
 
 pub const Bridge = struct {
@@ -114,6 +121,15 @@ pub const Bridge = struct {
     has_shared: bool,
     /// Its global object and built-ins. As long as there are objects of it, there is this.
     realm: *js_mod.Realm = undefined,
+    /// For an isolated world: the window whose document it shows. What belongs to the document rather than
+    /// to its scripts is there, and `main` finds it.
+    isolated_from: ?*Bridge = null,
+    /// Which isolated world of the client this is, the same in every window. 0 for the scripts of the page.
+    world: u32 = 0,
+    /// The isolated worlds of this window, which go with it.
+    worlds: std.ArrayList(*Bridge) = .empty,
+    /// What clients of DevTools know it by.
+    context: contexts_mod.Context = .{},
     /// The window that has the frame of this one, until that is gone.
     parent: ?*Bridge = null,
     /// In the order in which their elements were put into the document.
@@ -156,6 +172,7 @@ pub const Bridge = struct {
     /// The files that the page waits for.
     loads: ?*const loads_mod.Queue = null,
     rejections: rejections_mod.Queue = .{},
+    console_labels: console_api_mod.Labels = .{},
     viewport_width_ptr: ?*const u32 = null,
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
@@ -215,12 +232,14 @@ pub const Bridge = struct {
 
     pub fn deinit(self: *Bridge) void {
         self.clearState();
+        self.worlds.deinit(self.allocator);
         self.styles.deinit();
         self.changed_sheets.deinit(self.allocator);
         self.adopted.deinit(self.allocator);
         self.frames.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
         self.rejections.deinit(self.allocator);
+        self.console_labels.deinit(self.allocator);
         self.allocator.free(self.style_properties);
         if (self.has_shared) self.shared.destroy(self.allocator) else self.shared.remove(self);
         self.* = undefined;
@@ -228,6 +247,11 @@ pub const Bridge = struct {
 
     pub fn clearState(self: *Bridge) void {
         if (self.has_shared) self.shared.clear(self.allocator, self.dom);
+        for (self.worlds.items) |world| {
+            world.deinit();
+            self.allocator.destroy(world);
+        }
+        self.worlds.clearRetainingCapacity();
         self.decodes.clearRetainingCapacity();
         self.frames.clearRetainingCapacity();
         self.window_handlers = .empty;
@@ -240,6 +264,7 @@ pub const Bridge = struct {
         self.element_proto = null;
         self.event_model = null;
         self.rejections.clear();
+        self.console_labels.clear(self.allocator);
         self.data_transfer_proto = null;
         self.interfaces = .{};
         self.styles.forget();
@@ -258,6 +283,11 @@ pub const Bridge = struct {
     }
 
     pub const install = registry_mod.install;
+
+    /// The window itself, whose scripts are those of the page.
+    pub fn main(self: *Bridge) *Bridge {
+        return self.isolated_from orelse self;
+    }
 
     pub const at = shared_mod.at;
     pub const enter = shared_mod.enter;

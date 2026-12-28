@@ -6,6 +6,7 @@ const fetch_mod = @import("../fetch.zig");
 const frame_observers = @import("frame_observers.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
 const frames_mod = @import("frames.zig");
+const scripts_mod = @import("scripts.zig");
 const timers_mod = @import("../timers.zig");
 const windows_mod = @import("windows.zig");
 
@@ -189,7 +190,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
                 var window = owner(self, raf.owner) orelse continue;
                 st.js.resetInstructionCount();
                 const ts_val: js_mod.Value = .{ .number = @floatFromInt(frame_ms) };
-                _ = st.js.inner.callVisible(raf.callback, .undefined, &.{ts_val}) catch |err| try window.noteScriptFailure("rAF", err);
+                _ = st.js.inner.callVisible(raf.callback, .undefined, &.{ts_val}) catch |err| try scripts_mod.noteCallbackFailure(&window, "rAF", raf.callback, err);
                 st.js.drainMicrotasks() catch |err| try window.noteScriptFailure("microtask", err);
                 fired += 1;
             }
@@ -211,7 +212,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         st.js.inner.holds = &record;
         defer st.js.inner.holds = record.outer;
         const arguments: []const js_mod.Value = if (next.arguments == .array) next.arguments.array.items.items else &.{};
-        _ = st.js.inner.callVisible(next.callback, .undefined, arguments) catch |err| try window.noteScriptFailure("timer", err);
+        _ = st.js.inner.callVisible(next.callback, .undefined, arguments) catch |err| try scripts_mod.noteCallbackFailure(&window, "timer", next.callback, err);
         st.js.drainMicrotasks() catch |err| try window.noteScriptFailure("microtask", err);
         fired += 1;
     }

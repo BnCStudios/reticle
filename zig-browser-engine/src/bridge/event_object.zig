@@ -48,6 +48,10 @@ pub const State = struct {
     related: Value = .null_val,
     /// The members of its class that have another value than usual.
     fields: ?*JsObject = null,
+    /// The world that has the object, and the object of the same event for another one, which has a next
+    /// one in turn.
+    world: u32 = 0,
+    elsewhere: ?*JsObject = null,
     /// Its `clipboardData`, whatever script makes of that property.
     transfer: ?*JsObject = null,
 
@@ -146,10 +150,45 @@ pub fn stateOf(obj: *JsObject) *State {
 
 pub fn create(bridge: *Bridge, proto: *JsObject, state: State) !*JsObject {
     const vm = &bridge.js.inner;
+    const before = bridge.enter();
+    defer bridge.leave(before);
     const obj = (try Events.create(vm, proto, state)).object;
     stateOf(obj).time = performance.current(bridge);
+    stateOf(obj).world = bridge.world;
     try obj.props.ensureTotalCapacityPrecise(vm.heap.alloc(), 1);
     obj.props.appendAssumeCapacity(bridge.event_model.?.props.items[0]);
+    return obj;
+}
+
+/// The object of the event of `first` for the world of `bridge`, which is made when it asks first. It
+/// says the same, but nothing that script put on the event or into it goes from one world to another.
+pub fn inWorld(bridge: *Bridge, first: *JsObject, from: *const DomEvent) !*JsObject {
+    var cur = first;
+    while (true) {
+        const state = stateOf(cur);
+        if (state.world == bridge.world) return cur;
+        cur = state.elsewhere orelse break;
+    }
+    const known = stateOf(first);
+    const window = bridge.at(from.target);
+    const obj = if (from.payload != .none) try newEventObject(window, from.payload) else obj: {
+        const made = try create(window, try window.interfacePrototype(known.class), .{
+            .class = known.class,
+            .type_name = known.type_name,
+            .bubbles = known.bubbles,
+            .cancelable = known.cancelable,
+            .composed = known.composed,
+            .is_trusted = known.is_trusted,
+            .is_new = known.is_new,
+        });
+        const fields = known.fields orelse break :obj made;
+        for (fields.props.items) |field| switch (field.val) {
+            .bool_val, .number, .string, .null_val => try stateOf(made).setField(&bridge.js.inner, field.key, field.val),
+            else => {},
+        };
+        break :obj made;
+    };
+    stateOf(cur).elsewhere = obj;
     return obj;
 }
 

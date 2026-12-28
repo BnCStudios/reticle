@@ -7,8 +7,10 @@ comptime {
     _ = @import("tests/cdp_navigation.zig");
     _ = @import("tests/cdp_network.zig");
     _ = @import("tests/cdp_frames.zig");
+    _ = @import("tests/cdp_worlds.zig");
     _ = @import("tests/cdp_new_page.zig");
     _ = @import("tests/cdp_nodes.zig");
+    _ = @import("tests/cdp_page_events.zig");
     _ = @import("tests/cdp_scripts.zig");
     _ = @import("tests/cdp_tasks.zig");
     _ = @import("tests/fetch.zig");
