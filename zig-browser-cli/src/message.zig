@@ -149,6 +149,12 @@ pub fn relay(gpa: Allocator, to: To, id: ?i64, text: []const u8) ![]u8 {
     return std.mem.concat(gpa, u8, &.{ start, middle, ",\"sessionId\":\"", session, "\"}" });
 }
 
+/// Script can make texts that are not UTF-8.
+pub fn printable(gpa: Allocator, text: []const u8) ![]u8 {
+    if (std.unicode.utf8ValidateSlice(text)) return gpa.dupe(u8, text);
+    return std.fmt.allocPrint(gpa, "{f}", .{std.unicode.fmtUtf8(text)});
+}
+
 test Message {
     const gpa = std.testing.allocator;
     const m: Message = try .parse(gpa, " {\"sessionId\" : \"AB\",\"extra\":[{\"id\":9}], \"params\" :{\"a\": [1, {}]} , \"method\":\"Page.enable\",\"id\": 12 } ");

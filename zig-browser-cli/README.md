@@ -3,10 +3,25 @@
 The program `zig-browser`: the browser without a window, for scripts and for tools of other people.
 
 ```
+zig-browser html https://example.org/
+zig-browser markdown page.html --json -o page.json
+zig-browser screenshot example.org --full-page -o page.png
 zig-browser serve --port 9222
+zig-browser mcp
 ```
 
-`zig build` puts it into `zig-out/bin`, and `--help` shows its commands.
+`zig build` puts it into `zig-out/bin`, and `--help` shows its commands. `zig build
+-Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl` makes one file that needs nothing else.
+
+## `html`, `markdown`, `screenshot`
+
+They open one address or file, let it load and run its scripts until it is settled, and end. Errors and
+notes go to standard error. The exit code is 0 when there was a page, whatever its server said about it, 1
+when there was none, and 2 for a mistake in the arguments. `--json` tells the address, the title and the
+status as well.
+
+Markdown has headings, lists, links with whole addresses, tables, code and images. What is not displayed is
+left out. A table whose cells hold more than a line becomes text, as Markdown has no such tables.
 
 ## `serve`
 
@@ -37,5 +52,12 @@ const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
   them yet, or send them to another address.
 - A message has at most 16 MiB. Nothing more is read from a client while 64 MiB of its messages wait,
   and a client that leaves 256 MiB unread loses its connection. There are at most 256 connections.
+
+## `mcp`
+
+Agents that use the [Model Context Protocol](../zig-browser-mcp) start `zig-browser mcp` and talk to it over
+standard input and output, or send their messages to `http://127.0.0.1:9222/mcp` when `serve` was started
+with `--mcp`. Those over HTTP share their tabs. Their pages open no file and no server of this computer or
+its network unless a flag allows it.
 
 `src/root.zig` is the same as a library: `Server` runs inside another program.

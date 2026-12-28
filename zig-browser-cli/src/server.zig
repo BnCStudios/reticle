@@ -20,6 +20,8 @@ pub const Options = struct {
     /// At the same time. When there is no place, a connection has to go that is not in use.
     max_connections: usize = 256,
     browser: browser_mod.Options = .{},
+    /// Who answers at `/mcp`, if anybody. It has to stay until `stop`.
+    agents: ?*@import("agents.zig").Agents = null,
 };
 
 const Connection = struct {
@@ -40,11 +42,12 @@ pub const Server = struct {
     group: Io.Group = .init,
     lock: Io.Mutex = .init,
     connections: std.ArrayList(*Connection) = .empty,
+    is_stopping: std.atomic.Value(bool) = .init(false),
 
     /// `host` has to stay until `stop`.
     pub fn start(self: *Server, host: *host_mod.Host, options: Options) !void {
         const io = host.io;
-        var listener = try options.address.listen(io, .{ .reuse_address = true });
+        var listener = try listenAlone(io, &options.address);
         errdefer listener.deinit(io);
         const browser: *Browser = try .create(host, options.browser);
         errdefer browser.destroy();
@@ -55,12 +58,35 @@ pub const Server = struct {
     }
 
     pub fn stop(self: *Server) void {
+        // Nothing waits here for its cancelation alone, which any code may take and say nothing.
+        self.is_stopping.store(true, .release);
+        self.knock();
         self.task.cancel(self.io);
+        {
+            self.lock.lockUncancelable(self.io);
+            defer self.lock.unlock(self.io);
+            for (self.connections.items) |connection| connection.stream.shutdown(self.io, .both) catch {};
+        }
         self.group.cancel(self.io);
         self.browser.destroy();
         self.listener.deinit(self.io);
         self.connections.deinit(self.gpa);
         self.* = undefined;
+    }
+
+    /// A connection of our own, for the thread that waits for one.
+    fn knock(self: *const Server) void {
+        var address = self.listener.socket.address;
+        switch (address) {
+            .ip4 => |*ip| if (std.mem.allEqual(u8, &ip.bytes, 0)) {
+                ip.* = .loopback(ip.port);
+            },
+            .ip6 => |*ip| if (std.mem.allEqual(u8, &ip.bytes, 0)) {
+                ip.* = .loopback(ip.port);
+            },
+        }
+        const stream = address.connect(self.io, .{ .mode = .stream }) catch return;
+        stream.close(self.io);
     }
 
     /// Returns when a client has closed the browser.
@@ -74,6 +100,24 @@ pub const Server = struct {
         return self.listener.socket.address.getPort();
     }
 
+    /// A server needs `reuse_address`, or its port is of no use for a minute after it has ended. But with
+    /// it several programs can listen at one port, and clients come to any of them.
+    fn listenAlone(io: Io, address: *const Io.net.IpAddress) !Io.net.Server {
+        var alone = address.listen(io, .{}) catch |err| {
+            if (err != error.AddressInUse or builtin.os.tag == .windows) return err;
+            const other = address.connect(io, .{ .mode = .stream }) catch |why| {
+                return if (why == error.ConnectionRefused) address.listen(io, .{ .reuse_address = true }) else err;
+            };
+            other.close(io);
+            return err;
+        };
+        if (builtin.os.tag == .windows) return alone;
+        // With the port that the system has chosen for 0.
+        const chosen = alone.socket.address;
+        alone.deinit(io);
+        return chosen.listen(io, .{ .reuse_address = true });
+    }
+
     fn listen(self: *Server) void {
         var number: u64 = 0;
         while (true) : (number += 1) {
@@ -85,6 +129,7 @@ pub const Server = struct {
                     continue;
                 },
             };
+            if (self.is_stopping.load(.acquire)) return stream.close(self.io);
             self.group.concurrent(self.io, serve, .{ self, stream, number }) catch stream.close(self.io);
         }
     }
@@ -104,6 +149,7 @@ pub const Server = struct {
             {
                 self.lock.lockUncancelable(self.io);
                 defer self.lock.unlock(self.io);
+                if (self.is_stopping.load(.acquire)) return false;
                 if (self.connections.items.len < self.options.max_connections) {
                     self.connections.appendAssumeCapacity(connection);
                     return true;
@@ -159,6 +205,7 @@ pub const Server = struct {
         var writing = try self.io.concurrent(write, .{ self, client, stream, out });
         // What is still in the queue is for somebody who has gone.
         defer writing.cancel(self.io);
+        defer stream.shutdown(self.io, .both) catch {};
         defer client.close();
 
         var incoming: websocket.Incoming = .{ .gpa = self.gpa, .in = in, .max_bytes = client.limits.max_message_bytes };

@@ -155,10 +155,8 @@ pub const Browser = struct {
 
     /// Ends every page. The clients have to be gone, or they get nothing more.
     pub fn destroy(self: *Browser) void {
-        self.inbox.put(self.gpa, self.io, .stop) catch {
-            // Without memory for the message.
-            self.task.cancel(self.io);
-        };
+        // Without memory for the message.
+        self.inbox.put(self.gpa, self.io, .stop) catch self.inbox.shut(self.io);
         self.task.await(self.io);
         self.free();
     }

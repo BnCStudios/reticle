@@ -24,7 +24,7 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `zig-browser-engine` | the browser: loading, script bridge, sessions | all of the above |
 | `zig-browser-host` | pages from the network and from files, for the programs below | engine, fetch, storage |
 | `zig-browser-mcp` | lets agents drive the browser over MCP, with turret | host, engine, devtools |
-| `zig-browser-cli` | the program `zig-browser`, which Puppeteer and Playwright can connect to | host, engine, storage |
+| `zig-browser-cli` | the program `zig-browser`: pages as HTML, Markdown and pictures, and a server for Puppeteer, Playwright and agents | host, mcp, engine, render |
 | `zig-browser-window` | desktop window on Windows, with Burin | engine, host |
 
 Evidence: `zig-browser-wpt` (authored cases, not upstream WPT), `zig-browser-test262` (original Test262 files, ours and Chrome), `zig-browser-web-tests` (original web platform tests, ours and Chrome), `zig-browser-paired` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).

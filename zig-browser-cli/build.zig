@@ -10,14 +10,14 @@ pub fn build(b: *std.Build) void {
 
     const realtime: Import = .{ .name = "realtime", .module = b.dependency("sluice", .{ .target = target, .optimize = optimize }).module("realtime") };
     const punch: Import = .{ .name = "punch", .module = b.dependency("punch", .{ .target = target, .optimize = optimize }).module("punch") };
-    const used = package.modules(b, &.{ "engine", "host", "storage" }, target, optimize);
+    const used = package.modules(b, &.{ "dom_runtime", "engine", "host", "mcp", "render", "storage" }, target, optimize);
     const imports = std.mem.concat(b.allocator, Import, &.{ used, &.{ realtime, punch } }) catch @panic("OOM");
 
     const program = b.addExecutable(.{ .name = "zig-browser", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = if (optimize == .debug or optimize == .safe) null else true,
+        .strip = if (optimize == .debug) null else true,
         .imports = imports,
     }) });
     b.installArtifact(program);
@@ -35,7 +35,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/tests.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = std.mem.concat(b.allocator, Import, &.{ imports, &.{.{ .name = "site", .module = site }} }) catch @panic("OOM"),
+            .imports = std.mem.concat(b.allocator, Import, &.{ imports, package.modules(b, &.{"media"}, target, optimize), &.{.{ .name = "site", .module = site }} }) catch @panic("OOM"),
         }),
     });
     tests.root_module.addOptions("paths", paths);

@@ -336,9 +336,9 @@ pub const ServedPage = struct {
         const url = try gpa.dupe(u8, engine.currentUrl());
         gpa.free(self.url);
         self.url = url;
-        const told_url = try printable(gpa, url);
+        const told_url = try message_mod.printable(gpa, url);
         errdefer gpa.free(told_url);
-        const told_title = try printable(gpa, title);
+        const told_title = try message_mod.printable(gpa, title);
         errdefer gpa.free(told_title);
         self.worker.browser.inbox.put(gpa, self.worker.io, .{ .moved = .{ .page = self.name, .url = told_url, .title = told_title } }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -347,12 +347,6 @@ pub const ServedPage = struct {
         };
     }
 };
-
-/// Script can make texts that are not UTF-8.
-fn printable(gpa: Allocator, text: []const u8) ![]u8 {
-    if (std.unicode.utf8ValidateSlice(text)) return gpa.dupe(u8, text);
-    return std.fmt.allocPrint(gpa, "{f}", .{std.unicode.fmtUtf8(text)});
-}
 
 fn reload(self: *ServedPage, passed: *const Passed) anyerror!void {
     try self.page.startReload();

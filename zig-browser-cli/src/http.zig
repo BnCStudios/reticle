@@ -6,6 +6,7 @@ const access = @import("access.zig");
 const browser_mod = @import("browser.zig");
 const browser_methods = @import("browser_methods.zig");
 const message_mod = @import("message.zig");
+const Agents = @import("agents.zig").Agents;
 const Server = @import("server.zig").Server;
 
 const Allocator = std.mem.Allocator;
@@ -29,6 +30,7 @@ const Headers = struct {
     origin: ?[]const u8 = null,
     site: ?[]const u8 = null,
     upgrade: ?[]const u8 = null,
+    kind: ?[]const u8 = null,
     key: ?[]const u8 = null,
     version: ?[]const u8 = null,
 
@@ -36,8 +38,9 @@ const Headers = struct {
         var out: Headers = .{};
         var it = request.iterateHeaders();
         while (it.next()) |header| inline for (.{
-            .{ "host", "host" },       .{ "origin", "origin" },         .{ "sec-fetch-site", "site" },
-            .{ "upgrade", "upgrade" }, .{ "sec-websocket-key", "key" }, .{ "sec-websocket-version", "version" },
+            .{ "host", "host" },         .{ "origin", "origin" },         .{ "sec-fetch-site", "site" },
+            .{ "upgrade", "upgrade" },   .{ "sec-websocket-key", "key" }, .{ "sec-websocket-version", "version" },
+            .{ "content-type", "kind" },
         }) |name| if (std.ascii.eqlIgnoreCase(header.name, name[0])) {
             if (@field(out, name[1]) != null) return error.Repeated;
             @field(out, name[1]) = header.value;
@@ -67,6 +70,7 @@ pub fn answer(server: *Server, request: *Request) !Next {
     const method = request.head.method;
 
     if (std.mem.cutPrefix(u8, path, "/devtools/")) |name| return upgrade(server, request, &headers, name, arena);
+    if (std.mem.eql(u8, path, "/mcp")) if (server.options.agents) |agents| return tell(agents, request, &headers);
     if (!std.mem.startsWith(u8, path, "/json")) return refuse(request, .not_found, "Not found.\n");
     const what = path["/json".len..];
     if (std.mem.startsWith(u8, what, "/new")) {
@@ -94,6 +98,32 @@ pub fn answer(server: *Server, request: *Request) !Next {
         return text(request, "Target is closing");
     };
     return refuse(request, .not_found, "Not found.\n");
+}
+
+/// A message for an agent of MCP takes no more.
+const max_told_bytes = 2 << 20;
+
+/// Streamable HTTP without the streams, as each message has at most one answer.
+fn tell(agents: *Agents, request: *Request, headers: *const Headers) !Next {
+    if (request.head.method != .POST) return refuse(request, .method_not_allowed, "This needs POST.\n");
+    const kind = headers.kind orelse "";
+    const name = std.mem.trim(u8, kind[0 .. std.mem.indexOfScalar(u8, kind, ';') orelse kind.len], " \t");
+    if (!std.ascii.eqlIgnoreCase(name, "application/json")) return refuse(request, .unsupported_media_type, "This needs application/json.\n");
+    var buffer: [4096]u8 = undefined;
+    const reader = request.readerExpectContinue(&buffer) catch |err| switch (err) {
+        error.HttpExpectationFailed => return refuse(request, .expectation_failed, "This expectation is unknown.\n"),
+        else => |other| return other,
+    };
+    const body = reader.allocRemaining(agents.gpa, .limited(max_told_bytes)) catch |err| switch (err) {
+        error.StreamTooLong => return refuse(request, .payload_too_large, "The message is too long.\n"),
+        else => |other| return other,
+    };
+    const reply = agents.answer(body) catch |err| {
+        if (err == error.Canceled) return error.Canceled;
+        return refuse(request, .service_unavailable, "The browser cannot answer.\n");
+    } orelse return send(request, .accepted, "text/plain; charset=UTF-8", "");
+    defer agents.gpa.free(reply);
+    return send(request, .ok, "application/json", reply);
 }
 
 fn idOf(name: []const u8) ?Id {
@@ -165,7 +195,7 @@ fn refuse(request: *Request, status: Status, why: []const u8) !Next {
 }
 
 fn send(request: *Request, status: Status, kind: []const u8, content: []const u8) !Next {
-    const keep = request.head.keep_alive and status == .ok;
+    const keep = request.head.keep_alive and (status == .ok or status == .accepted);
     try request.respond(content, .{ .status = status, .keep_alive = keep, .extra_headers = &.{
         .{ .name = "Content-Type", .value = kind },
         .{ .name = "Cache-Control", .value = "no-cache" },

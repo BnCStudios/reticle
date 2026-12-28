@@ -20,6 +20,7 @@ pub const Server = struct {
     listener: std.Io.net.Server,
     port: u16,
     task: std.Io.Future(void) = undefined,
+    is_stopping: std.atomic.Value(bool) = .init(false),
     connections: std.Io.Group = .init,
     lock: std.Io.Mutex = .init,
     /// The heads and bodies of the requests.
@@ -37,6 +38,9 @@ pub const Server = struct {
     }
 
     pub fn stop(self: *Server) void {
+        // An allocator of the thread may have taken the cancelation already. A connection wakes it as well.
+        self.is_stopping.store(true, .release);
+        if (self.listener.socket.address.connect(self.io, .{ .mode = .stream })) |stream| stream.close(self.io) else |_| {}
         self.task.cancel(self.io);
         self.connections.cancel(self.io);
         self.listener.deinit(self.io);
@@ -65,6 +69,7 @@ pub const Server = struct {
     fn serve(self: *Server) void {
         while (true) {
             const stream = self.listener.accept(self.io) catch return;
+            if (self.is_stopping.load(.acquire)) return stream.close(self.io);
             self.connections.concurrent(self.io, answer, .{ self, stream }) catch stream.close(self.io);
         }
     }

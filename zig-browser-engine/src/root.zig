@@ -205,6 +205,8 @@ pub const BrowserEngine = engine.BrowserEngine;
 pub const ClickResult = engine.ClickResult;
 pub const EngineLimits = engine.EngineLimits;
 pub const SubmissionRecord = engine.SubmissionRecord;
+/// The markup of a node and what is in it, as the property `outerHTML`.
+pub const outerHtml = @import("dom_markup.zig").serializeOuterHtmlAlloc;
 pub const serializeDomForRender = engine.serializeDomForRender;
 
 /// The time of the computer for `EngineOptions.clock`.

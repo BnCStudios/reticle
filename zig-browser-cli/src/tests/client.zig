@@ -21,9 +21,14 @@ pub const World = struct {
     server: cli.Server,
 
     pub fn start(self: *World, routes: []const site_mod.Route, options: cli.Options) !void {
+        return self.startWith(testing.allocator, routes, options);
+    }
+
+    /// With this memory for the browser.
+    pub fn startWith(self: *World, gpa: std.mem.Allocator, routes: []const site_mod.Route, options: cli.Options) !void {
         try self.site.start(testing.allocator, io, routes);
         errdefer self.site.stop();
-        self.host = try .init(testing.allocator, io, .{});
+        self.host = try .init(gpa, io, .{});
         errdefer self.host.deinit();
         var own = options;
         own.address = .{ .ip4 = .loopback(0) };

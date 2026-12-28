@@ -1,6 +1,10 @@
 //! The HTTP side of the server, and who may use it.
 
 const std = @import("std");
+const host_mod = @import("host");
+const cli = @import("../root.zig");
+const markdown = @import("../markdown.zig");
+const Agents = @import("../agents.zig").Agents;
 const client_mod = @import("client.zig");
 
 const Io = std.Io;
@@ -108,4 +112,64 @@ test "a connection that nobody uses makes place for the next one" {
     defer idle.close(io);
     try expectAnswer(&world, "GET /json/version HTTP/1.1\r\n" ++ local, "HTTP/1.1 200 ", "Browser");
     _ = try client.call(null, "Browser.getVersion", "{}");
+}
+
+test "a port has one server at a time" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    const taken: cli.Options = .{ .address = .{ .ip4 = .loopback(world.server.port()) }, .browser = .{ .has_fonts = false } };
+    {
+        defer world.stop();
+        var second: cli.Server = undefined;
+        if (second.start(&world.host, taken)) {
+            second.stop();
+            return error.PortShared;
+        } else |err| try testing.expectEqual(error.AddressInUse, err);
+        // The server ends this connection, so the system remembers it.
+        try expectAnswer(&world, "GET /json/version HTTP/1.1\r\n" ++ local, "HTTP/1.1 200 ", "Browser");
+    }
+    var host: host_mod.Host = try .init(testing.allocator, io, .{});
+    defer host.deinit();
+    var next: cli.Server = undefined;
+    try next.start(&host, taken);
+    next.stop();
+}
+
+test "agents over HTTP, and nobody else" {
+    var host: host_mod.Host = try .init(testing.allocator, io, .{});
+    defer host.deinit();
+    var agents: Agents = undefined;
+    try agents.start(&host, .{ .markdown = markdown.of });
+    defer agents.stop();
+    var world: World = undefined;
+    try world.start(&.{}, .{ .agents = &agents });
+    defer world.stop();
+    const messages = @import("program.zig").agent_messages;
+    for ([_]struct { []const u8, []const u8, []const u8, []const u8 }{
+        .{ "Content-Type: application/json\r\n", messages[0], "HTTP/1.1 200 ", "\"protocolVersion\":\"2025-06-18\"" },
+        .{ "Content-Type: application/json; charset=utf-8\r\n", messages[1], "HTTP/1.1 202 ", "\r\n\r\n" },
+        .{ "Content-Type: application/json\r\nExpect: 100-continue\r\n", messages[2], "HTTP/1.1 100 ", @import("program.zig").agent_result },
+        .{ "Content-Type: application/json\r\n", "{", "HTTP/1.1 200 ", "\"error\"" },
+        // A page can send this one without asking first.
+        .{ "Content-Type: text/plain\r\n", messages[0], "HTTP/1.1 415 ", "application/json" },
+        .{ "Content-Type: application/json\r\nOrigin: https://site.example\r\n", messages[0], "HTTP/1.1 403 ", "Pages" },
+    }) |case| {
+        const request = try std.fmt.allocPrint(testing.allocator, "POST /mcp HTTP/1.1\r\nContent-Length: {d}\r\n{s}{s}{s}", .{ case[1].len, case[0], local, case[1] });
+        defer testing.allocator.free(request);
+        try expectAnswer(&world, request, case[2], case[3]);
+    }
+    try expectAnswer(&world, "GET /mcp HTTP/1.1\r\n" ++ local, "HTTP/1.1 405 ", "POST");
+    const long = try testing.allocator.alloc(u8, (2 << 20) + 1);
+    defer testing.allocator.free(long);
+    @memset(long, ' ');
+    const request = try std.fmt.allocPrint(testing.allocator, "POST /mcp HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {d}\r\n{s}{s}", .{ long.len, local, long });
+    defer testing.allocator.free(request);
+    try expectAnswer(&world, request, "HTTP/1.1 413 ", "too long");
+}
+
+test "without agents there is no address for them" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    try expectAnswer(&world, "GET /mcp HTTP/1.1\r\n" ++ local, "HTTP/1.1 404 ", "Not found");
 }

@@ -84,13 +84,18 @@ pub const Worker = struct {
     /// Waits for what the thread is doing, which can only be a script that runs.
     pub fn destroy(self: *Worker) void {
         const gpa = self.gpa;
-        self.task.cancel(self.io);
+        self.end();
         var left: std.ArrayList(Order) = .empty;
         self.inbox.close(self.io, &left);
         for (left.items) |order| order.drop(gpa);
         left.deinit(gpa);
         self.inbox.deinit(gpa);
         gpa.destroy(self);
+    }
+
+    fn end(self: *Worker) void {
+        self.inbox.shut(self.io);
+        self.task.cancel(self.io);
     }
 
     // From the thread of the browser.
@@ -140,7 +145,7 @@ pub const Worker = struct {
 
     /// Without memory for the order the context cannot go on as the browser believes it does.
     fn orderOrCancel(self: *Worker, order: Order) void {
-        self.inbox.put(self.gpa, self.io, order) catch self.task.cancel(self.io);
+        self.inbox.put(self.gpa, self.io, order) catch self.end();
     }
 
     // The thread.

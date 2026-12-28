@@ -5,8 +5,12 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .browser_build = .{ .path = "../zig-browser-build" },
+        .dom_runtime = .{ .path = "../zig-browser-dom-runtime" },
         .engine = .{ .path = "../zig-browser-engine" },
         .host = .{ .path = "../zig-browser-host" },
+        .media = .{ .path = "../zig-browser-media" },
+        .mcp = .{ .path = "../zig-browser-mcp" },
+        .render = .{ .path = "../zig-browser-render" },
         .storage = .{ .path = "../zig-browser-storage" },
         .punch = .{
             .url = "git+https://github.com/William-BnCRocks/punch#8a9ade886eee0ec4e9319529953021070403892f",

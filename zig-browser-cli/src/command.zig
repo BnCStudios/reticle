@@ -1,0 +1,146 @@
+//! What `zig-browser` is asked to do. `--help` shows the comments of the fields.
+
+const std = @import("std");
+const punch = @import("punch");
+
+pub const Command = union(enum) {
+    /// Print the HTML of a page as it is after its scripts
+    html: Reading,
+    /// Print what a page says, as Markdown
+    markdown: Reading,
+    /// Take a picture of a page, as PNG
+    screenshot: Picture,
+    /// Let Puppeteer, Playwright and other clients of the DevTools protocol use the browser
+    serve: Serving,
+    /// Let an agent use the browser, with the Model Context Protocol on standard input and output
+    mcp: Agents,
+
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Command");
+};
+
+pub const Reading = struct {
+    /// An address or a file. `zig-browser html ADDRESS` is enough
+    url: []const u8,
+    /// The file to write, also -o. Without it the text goes to standard output
+    out: ?[]const u8 = null,
+    /// Write JSON with `url`, `title`, `status`, `settled` and the text
+    json: bool = false,
+    /// The size of the window
+    width: u32 = 1280,
+    height: u32 = 720,
+    /// After so long the page counts as it is
+    @"timeout-ms": u32 = 30_000,
+
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Reading");
+};
+
+pub const Picture = struct {
+    /// An address or a file. `zig-browser screenshot ADDRESS` is enough
+    url: []const u8,
+    /// The file to write, also -o. Without it the picture goes to standard output
+    out: ?[]const u8 = null,
+    /// Show the whole page and not only what fits into the window
+    @"full-page": bool = false,
+    /// Write JSON with `url`, `title`, `status`, `settled`, `width` and `height` to standard output. This needs --out
+    json: bool = false,
+    /// The size of the window
+    width: u32 = 1280,
+    height: u32 = 720,
+    /// After so long the page counts as it is
+    @"timeout-ms": u32 = 30_000,
+
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Picture");
+};
+
+pub const Serving = struct {
+    /// The address to listen on. Whoever can reach it can read every file and server that this computer can
+    host: []const u8 = "127.0.0.1",
+    /// 0 for any free one. The address is in the first line on standard error
+    port: u16 = 9222,
+    /// Let pages of this origin use the server, * for all pages
+    @"allow-origin": []const []const u8 = &.{},
+    /// The size of a new page
+    width: u32 = 1280,
+    height: u32 = 720,
+    /// Answer agents at /mcp, with the Model Context Protocol over HTTP. They share their tabs
+    mcp: bool = false,
+    /// Let agents open servers of this computer and of the local network
+    @"mcp-private": bool = false,
+    /// Let agents open files
+    @"mcp-files": bool = false,
+
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Serving");
+};
+
+pub const Agents = struct {
+    /// Let the agent open servers of this computer and of the local network
+    private: bool = false,
+    /// Let the agent open files
+    files: bool = false,
+    /// The size of a new page
+    width: u32 = 1280,
+    height: u32 = 720,
+
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Agents");
+};
+
+/// punch knows only flags with two dashes and their values. This turns `-o FILE` and an address without a
+/// flag into that.
+pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
+    if (args.len == 0) return args;
+    const switches = inline for (@typeInfo(Command).@"union".field_names, @typeInfo(Command).@"union".field_types) |name, Payload| {
+        if (std.mem.eql(u8, name, args[0])) break if (@hasField(Payload, "url")) comptime switchesOf(Payload) else return args;
+    } else return args;
+    var out: std.ArrayList([:0]const u8) = .empty;
+    try out.append(arena, args[0]);
+    var i: usize = 1;
+    while (i < args.len) : (i += 1) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-h")) {
+            try out.append(arena, arg);
+        } else if (std.mem.eql(u8, arg, "-o")) {
+            try out.append(arena, "--out");
+            if (i + 1 < args.len) {
+                i += 1;
+                try out.append(arena, args[i]);
+            }
+        } else if (std.mem.startsWith(u8, arg, "--") and arg.len > 2) {
+            try out.append(arena, arg);
+            const has_value = std.mem.indexOfScalar(u8, arg, '=') != null or for (switches) |name| {
+                if (std.mem.eql(u8, name, arg[2..])) break true;
+            } else false;
+            if (!has_value and i + 1 < args.len) {
+                i += 1;
+                try out.append(arena, args[i]);
+            }
+        } else try out.append(arena, try std.mem.concatWithSentinel(arena, u8, &.{ "--url=", arg }, 0));
+    }
+    return out.items;
+}
+
+/// The flags without a value.
+fn switchesOf(comptime T: type) []const []const u8 {
+    comptime {
+        var out: []const []const u8 = &.{"help"};
+        for (@typeInfo(T).@"struct".field_names, @typeInfo(T).@"struct".field_types) |name, Field| {
+            if (Field == bool) out = out ++ [_][]const u8{name};
+        }
+        const all = out[0..out.len].*;
+        return &all;
+    }
+}
+
+test plain {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_][2][]const [:0]const u8{
+        .{ &.{ "html", "a.example" }, &.{ "html", "--url=a.example" } },
+        .{ &.{ "screenshot", "--full-page", "a.html", "-o", "b.png" }, &.{ "screenshot", "--full-page", "--url=a.html", "--out", "b.png" } },
+        .{ &.{ "markdown", "--width", "500", "--json", "x" }, &.{ "markdown", "--width", "500", "--json", "--url=x" } },
+        .{ &.{ "markdown", "--width=500", "x", "y" }, &.{ "markdown", "--width=500", "--url=x", "--url=y" } },
+        .{ &.{ "html", "-o" }, &.{ "html", "--out" } },
+        .{ &.{ "html", "-h" }, &.{ "html", "-h" } },
+        .{ &.{ "serve", "x" }, &.{ "serve", "x" } },
+        .{ &.{}, &.{} },
+    }) |case| try std.testing.expectEqualDeep(case[1], try plain(arena.allocator(), case[0]));
+}

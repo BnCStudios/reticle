@@ -10,7 +10,7 @@ const World = client_mod.World;
 const testing = std.testing;
 
 const html = "Content-Type: text/html\r\n";
-const routes = [_]@import("site").Route{
+pub const routes = [_]@import("site").Route{
     .{ "/", .{ .headers = html, .body = "<script>var out = ''</script><script src=/a.js></script><script src=/b.js></script><title>first</title>" } },
     .{ "/two", .{ .headers = html, .body = "<title>second</title>" } },
     .{ "/a.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "out += 'a'" } },
@@ -23,7 +23,7 @@ fn about(client: *Client, paused: Event, more: []const u8) ![]const u8 {
 }
 
 /// The page while its first script waits. The answer to the navigation is not read.
-fn hold(world: *const World, page: Page) !Event {
+pub fn hold(world: *const World, page: Page) !Event {
     _ = try page.call("Page.enable", "{}");
     _ = try page.call("Fetch.enable", scripts);
     const url = try world.url("/");

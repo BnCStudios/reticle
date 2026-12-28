@@ -39,19 +39,29 @@ pub fn Inbox(comptime Item: type) type {
             self.change.signal(io);
         }
 
+        /// From now on `put` fails and `take` ends, the one that waits too. A thread that only a
+        /// cancelation ends can stay for ever, because any code on it may take the cancelation and say nothing.
+        pub fn shut(self: *Self, io: Io) void {
+            self.lock.lockUncancelable(io);
+            defer self.lock.unlock(io);
+            self.is_closed = true;
+            self.change.signal(io);
+        }
+
         /// Puts everything there is into `out`, which has to be empty. Waits for something, a `wake` or the
-        /// end of `timeout`.
+        /// end of `timeout`. After `shut` it is canceled.
         pub fn take(self: *Self, io: Io, out: *std.ArrayList(Item), timeout: Io.Timeout) Io.Cancelable!void {
             std.debug.assert(out.items.len == 0);
             const deadline = timeout.toDeadline(io);
             try self.lock.lock(io);
             defer self.lock.unlock(io);
-            while (self.items.items.len == 0 and !self.is_woken) {
+            while (self.items.items.len == 0 and !self.is_woken and !self.is_closed) {
                 self.change.waitTimeout(io, &self.lock, deadline) catch |err| switch (err) {
                     error.Timeout => break,
                     error.Canceled => return error.Canceled,
                 };
             }
+            if (self.is_closed) return error.Canceled;
             self.is_woken = false;
             std.mem.swap(std.ArrayList(Item), &self.items, out);
         }
