@@ -21,7 +21,7 @@
         .{ .rule = "network.open", .path = "reticle-cli/src/tests/client.zig", .count = 5, .reason = "connects to the program as such a client does" },
         .{ .rule = "network.open", .path = "reticle-cli/src/tests/http.zig", .count = 2, .reason = "connects to the program as such a client does" },
         .{ .rule = "network.open", .path = "reticle-cli/src/tests/stopping.zig", .count = 1, .reason = "connects to the program as such a client does" },
-        .{ .rule = "system", .path = "reticle-cli/src/tests/program.zig", .count = 12, .reason = "runs the built program" },
+        .{ .rule = "system", .path = "reticle-cli/src/tests/program.zig", .count = 14, .reason = "runs the built program" },
         .{ .rule = "system", .path = "reticle-cli/src/tests/crawl.zig", .count = 4, .reason = "runs the built program" },
         .{ .rule = "system", .path = "reticle-cli/src/tests/memory.zig", .count = 2, .reason = "runs the built program" },
         .{ .rule = "files", .path = "reticle-cli/src/tests/memory.zig", .count = 1, .reason = "reads how much memory that program has" },

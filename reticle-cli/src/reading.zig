@@ -28,7 +28,7 @@ const Opened = struct {
         const url = host_mod.addressOf(gpa, io, options.url) catch |err| return refused(notes, options.url, err);
         defer gpa.free(url);
         self.io = io;
-        self.host = try .init(gpa, io, .{});
+        self.host = try .init(gpa, io, .{ .profile = options.profile });
         errdefer self.host.deinit();
         self.context = .init(gpa);
         errdefer self.context.deinit();
@@ -170,7 +170,7 @@ pub fn paper(gpa: Allocator, io: Io, options: command.Paper, notes: *Io.Writer) 
     };
     const window = sheet.window(options.scale) catch return reported(notes, "the margins leave no room on the paper, or the scale is not above 0");
     var opened: Opened = undefined;
-    try opened.init(gpa, io, .{ .url = options.url, .width = window.width, .height = window.height, .@"timeout-ms" = options.@"timeout-ms" }, notes);
+    try opened.init(gpa, io, .{ .url = options.url, .width = window.width, .height = window.height, .@"timeout-ms" = options.@"timeout-ms", .profile = options.profile }, notes);
     defer opened.deinit();
     const engine = &opened.page.engine;
     sheet.title = try engine.titleAlloc(gpa);

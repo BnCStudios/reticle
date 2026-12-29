@@ -4,6 +4,8 @@ const std = @import("std");
 const mcp = @import("mcp");
 const punch = @import("punch");
 
+pub const Profile = @import("host").Profile;
+
 pub const Command = union(enum) {
     /// Print the HTML of a page as it is after its scripts
     html: Reading,
@@ -37,6 +39,8 @@ pub const Reading = struct {
     height: u32 = 720,
     /// After so long the page counts as it is
     @"timeout-ms": u32 = 30_000,
+    /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
+    profile: Profile = .compat,
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Reading");
 };
@@ -55,6 +59,8 @@ pub const Picture = struct {
     height: u32 = 720,
     /// After so long the page counts as it is
     @"timeout-ms": u32 = 30_000,
+    /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
+    profile: Profile = .compat,
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Picture");
 };
@@ -82,6 +88,8 @@ pub const Paper = struct {
     json: bool = false,
     /// After so long the page counts as it is
     @"timeout-ms": u32 = 30_000,
+    /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
+    profile: Profile = .compat,
 
     pub const Format = enum { a4, letter };
 
@@ -110,6 +118,8 @@ pub const Crawling = struct {
     height: u32 = 720,
     /// After so long a page counts as it is
     @"timeout-ms": u32 = 30_000,
+    /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
+    profile: Profile = .compat,
 
     pub const Format = enum { markdown, html, both };
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Crawling");
@@ -122,6 +132,8 @@ pub const Serving = struct {
     port: u16 = 9222,
     /// Let pages of this origin use the server, * for all pages
     @"allow-origin": []const []const u8 = &.{},
+    /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
+    profile: Profile = .compat,
     /// The size of a new page
     width: u32 = 1280,
     height: u32 = 720,
@@ -160,6 +172,8 @@ pub const Agents = struct {
     @"calls-per-minute": u64 = 3_000,
     /// How deep the JSON of a message may be nested, at most 512
     @"max-json-depth": u32 = 32,
+    /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
+    profile: Profile = .compat,
     /// The size of a new page
     width: u32 = 1280,
     height: u32 = 720,

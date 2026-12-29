@@ -134,6 +134,7 @@ fn newBridge(st: *EngineState, sharing: Bridge.Sharing) !Bridge {
     bridge.font_units = render_mod.fontUnits(st.options.fonts);
     bridge.cookies = st.cookies;
     bridge.user_agent = st.options.user_agent;
+    bridge.is_private = st.options.is_private;
     bridge.accept_language = st.options.accept_language;
     return bridge;
 }

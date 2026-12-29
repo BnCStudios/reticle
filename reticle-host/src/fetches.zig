@@ -57,9 +57,9 @@ pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
     defer headers.deinit(gpa);
     for (request.headers) |h| try headers.append(gpa, .{ .name = h.name, .value = h.value });
     var buf: [net.url.max_url_bytes]u8 = undefined;
-    if (page.origins.referrerOf(from).referer(from, request.url, &buf)) |referer| try headers.append(gpa, .{ .name = "referer", .value = referer });
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
+    if (try page.refererOf(arena.allocator(), from, request.url, &buf)) |referer| try headers.append(gpa, .{ .name = "referer", .value = referer });
     const own = try headers_mod.originOf(arena.allocator(), from);
     const server = try headers_mod.originOf(arena.allocator(), request.url);
     _ = try page.traffic.send(.{

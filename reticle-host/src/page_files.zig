@@ -174,7 +174,7 @@ fn send(page: *Page, file: File, url: []const u8, body: []const u8) !*Job {
     try headers.append(arena, .{ .name = "Accept", .value = headers_mod.acceptOf(file.kind) });
     var buf: [net.url.max_url_bytes]u8 = undefined;
     const referrer = page.origins.referrerOf(from);
-    if (referrer.referer(from, url, &buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
+    if (try page.refererOf(arena, from, url, &buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
     if (body.len > 0) if (file.content_type) |kind| try headers.append(arena, .{ .name = "Content-Type", .value = kind });
     if (file.cors != .none or file.method == .POST) {
         const is_hidden = file.is_tainted or file.cors == .none and referrer == .no_referrer;

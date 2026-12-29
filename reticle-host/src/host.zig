@@ -9,7 +9,17 @@ const Gate = @import("gate.zig").Gate;
 const AddressSpace = net.policy.AddressSpace;
 const Certificates = std.crypto.Certificate.Bundle;
 
+/// What pages and their servers learn of the user.
+pub const Profile = enum {
+    /// Cookies, storage and `Referer` as in Chrome.
+    compat,
+    /// Inside a page, other sites have no cookies and no storage. They are not told which page asks them,
+    /// except by `Origin`. Each request has `Sec-GPC`, and `navigator` has `globalPrivacyControl`.
+    privacy,
+};
+
 pub const Options = struct {
+    profile: Profile = .compat,
     user_agent: []const u8 = "Mozilla/5.0 (compatible; reticle/0.1)",
     accept_language: []const u8 = "en-US,en;q=0.9",
     /// Requests of one page at a time, and those of them to one server.
@@ -70,6 +80,14 @@ pub const Host = struct {
     pub fn deinit(self: *Host) void {
         self.network.deinit(self.io);
         self.* = undefined;
+    }
+
+    /// What each request says besides what it is for.
+    pub fn profileHeaders(self: *const Host) []const fetch.Header {
+        return switch (self.options.profile) {
+            .compat => &.{},
+            .privacy => &.{.{ .name = "Sec-GPC", .value = "1" }},
+        };
     }
 
     /// Which addresses `server` may have for a request from `space`; null for an address that a person named.

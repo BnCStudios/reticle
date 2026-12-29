@@ -230,7 +230,7 @@ fn requestHeaders(self: *Loading) ![]const fetch.Header {
     if (wanted.from) |from| {
         const buf = try arena.create([net.url.max_url_bytes]u8);
         const referrer = page.origins.referrerOf(from);
-        if (referrer.referer(from, url, buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
+        if (try page.refererOf(arena, from, url, buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
         if (self.method == .POST) {
             const origin = if (referrer == .no_referrer) "null" else try (try headers_mod.originOf(arena, from)).serialize(arena);
             try headers.append(arena, .{ .name = "Origin", .value = origin });

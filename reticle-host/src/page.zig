@@ -7,6 +7,7 @@ const net = @import("net");
 const storage = @import("storage");
 const documents = @import("documents.zig");
 const fetches = @import("fetches.zig");
+const headers_mod = @import("headers.zig");
 const intercept = @import("intercept.zig");
 const host_mod = @import("host.zig");
 const local_files = @import("local_files.zig");
@@ -140,6 +141,8 @@ pub const Page = struct {
             .virtual_ms = if (options.time == .virtual) 0 else null,
             .asked_stop = options.stop,
         };
+        const is_private = host.options.profile == .privacy;
+        context.cookies.blocks_third_parties = is_private;
         const id = context.next_page;
         context.next_page += 1;
         self.engine = try .init(host.gpa, .{
@@ -160,6 +163,7 @@ pub const Page = struct {
             .dialogs = options.dialogs,
             .shared_storage = &context.storage,
             .shared_cookies = &context.cookies,
+            .is_private = is_private,
             .context_id = id,
         });
         return self;
@@ -517,6 +521,12 @@ pub const Page = struct {
             .file => |file| self.host.gpa.free(file.body),
         }
         self.reply = .none;
+    }
+
+    /// The `Referer` of a request that the document at `from` makes, or null. It points into `buf`.
+    pub fn refererOf(self: *const Page, arena: std.mem.Allocator, from: []const u8, to: []const u8, buf: *[net.url.max_url_bytes]u8) !?[]const u8 {
+        if (self.host.options.profile == .privacy and !try headers_mod.isSameSite(arena, from, to)) return null;
+        return self.origins.referrerOf(from).referer(from, to, buf);
     }
 
     pub fn cookiesFor(self: *Page, arena: std.mem.Allocator, url: []const u8, context: storage.cookie.CookieAccessContext) ![]u8 {

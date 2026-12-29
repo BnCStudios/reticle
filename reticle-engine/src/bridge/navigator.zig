@@ -50,7 +50,12 @@ pub fn install(self: *Bridge) !void {
 
 fn ofWindow(it: *Call) !Value {
     const table = &it.bridge.interfaces.navigator;
-    if (table.object == null) table.object = try it.vm.heap.newObject(try it.bridge.interfacePrototype(.Navigator));
+    if (table.object == null) {
+        const proto = try it.bridge.interfacePrototype(.Navigator);
+        // Chrome has none, so it is only there for those who asked for it.
+        if (it.bridge.is_private) try members_mod.add(it.bridge, proto, .Navigator, &.{getter("globalPrivacyControl", yes)});
+        table.object = try it.vm.heap.newObject(proto);
+    }
     return .{ .object = table.object.? };
 }
 
@@ -75,7 +80,7 @@ fn hardwareConcurrency(_: *Call) !Value {
 }
 
 fn cookieEnabled(it: *Call) !Value {
-    return members_mod.boolean(!it.bridge.current_origin.is_opaque);
+    return members_mod.boolean(!it.bridge.current_origin.is_opaque and !it.bridge.isRefusedGuest());
 }
 
 fn agentOf(bridge: *const Bridge) []const u8 {

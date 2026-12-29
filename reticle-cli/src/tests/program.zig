@@ -224,20 +224,65 @@ test "an agent goes only where a person allowed it" {
         .{ &.{ program, "mcp", "--max-json-depth", "2" }, "about:blank", "nested deeper than 2 levels" },
         .{ &.{ program, "mcp", "--allow-tool", "tabs.open", "--max-page-loads", "1", "--max-json-depth", "3" }, "about:blank", "settled" },
     }) |case| {
-        const message = try std.fmt.allocPrint(testing.allocator, open_message ++ "\n", .{case[1]});
-        defer testing.allocator.free(message);
-        var child = try std.process.spawn(io, .{ .argv = case[0], .stdin = .pipe, .stdout = .pipe });
-        defer child.kill(io);
-        try child.stdin.?.writeStreamingAll(io, message);
-        child.stdin.?.close(io);
-        child.stdin = null;
-        var buffer: [4096]u8 = undefined;
-        var reader = child.stdout.?.readerStreaming(io, &buffer);
-        const all = try reader.interface.allocRemaining(testing.allocator, .limited(1 << 20));
-        defer testing.allocator.free(all);
-        errdefer std.debug.print("{s}\n", .{all});
-        try testing.expect(std.mem.indexOf(u8, all, case[2]) != null);
+        const script = try std.fmt.allocPrint(testing.allocator, "return tabs.open({{ url: '{s}' }})", .{case[1]});
+        defer testing.allocator.free(script);
+        try expectAgent(case[0], script, case[2]);
     }
+}
+
+/// The program with these arguments answers a script of an agent with something that has `part`.
+fn expectAgent(argv: []const []const u8, script: []const u8, part: []const u8) !void {
+    const message = try std.fmt.allocPrint(testing.allocator, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"exec\",\"arguments\":{{\"script\":\"{s}\"}}}}}}\n", .{script});
+    defer testing.allocator.free(message);
+    var child = try std.process.spawn(io, .{ .argv = argv, .stdin = .pipe, .stdout = .pipe });
+    defer child.kill(io);
+    try child.stdin.?.writeStreamingAll(io, message);
+    child.stdin.?.close(io);
+    child.stdin = null;
+    var buffer: [4096]u8 = undefined;
+    var reader = child.stdout.?.readerStreaming(io, &buffer);
+    const all = try reader.interface.allocRemaining(testing.allocator, .limited(1 << 20));
+    defer testing.allocator.free(all);
+    errdefer std.debug.print("{s}\n", .{all});
+    try testing.expect(std.mem.indexOf(u8, all, part) != null);
+}
+
+test "each command that opens pages takes a profile" {
+    var site: site_mod.Server = undefined;
+    try site.start(testing.allocator, io, &.{.{ "/", .{ .headers = "Content-Type: text/html\r\n", .body = "<p>Page" } }});
+    defer site.stop();
+    for ([_][]const u8{ "html", "markdown", "screenshot", "pdf", "crawl" }) |name| for ([_]?[]const u8{ null, "compat", "privacy" }) |profile| {
+        errdefer std.debug.print("{s} {?s}\n", .{ name, profile });
+        var buf: [2][64]u8 = undefined;
+        const url = try std.fmt.bufPrint(&buf[0], "http://127.0.0.1:{d}/?{s}-{?s}", .{ site.port, name, profile });
+        const run: Run = try .of(if (profile) |chosen| &.{ name, url, "--profile", chosen } else &.{ name, url });
+        defer run.deinit();
+        try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, run.result.term);
+        const asked = site.request(try std.fmt.bufPrint(&buf[1], "GET /?{s}-{?s} ", .{ name, profile })) orelse return error.NotAsked;
+        const is_private = std.mem.eql(u8, profile orelse "", "privacy");
+        try testing.expectEqualDeep(@as(?[]const u8, if (is_private) "1" else null), site_mod.headerOf(asked, "sec-gpc"));
+    };
+    var robots: [2]usize = @splat(0);
+    for (site.requests.items) |asked| if (std.mem.startsWith(u8, asked, "GET /robots.txt ")) {
+        robots[@intFromBool(site_mod.headerOf(asked, "sec-gpc") != null)] += 1;
+    };
+    try testing.expectEqual([2]usize{ 2, 1 }, robots);
+    const script = "tabs.open({ url: 'data:text/html,<p id=p></p><script>p.textContent = `asks ${navigator.globalPrivacyControl}`</script>' })\\nreturn read.markdown({}).text";
+    try expectAgent(&.{ program, "mcp" }, script, "asks undefined");
+    try expectAgent(&.{ program, "mcp", "--profile", "privacy" }, script, "asks true");
+
+    // Agents over HTTP have a host of their own.
+    const message = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"exec\",\"arguments\":{\"script\":\"" ++ script ++ "\"}}}";
+    const request = std.fmt.comptimePrint("POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {d}\r\n\r\n{s}", .{ message.len, message });
+    var child = try std.process.spawn(io, .{ .argv = &.{ program, "serve", "--port", "0", "--mcp", "--profile", "privacy" }, .stderr = .pipe });
+    defer child.kill(io);
+    var buffer: [1024]u8 = undefined;
+    var reader = child.stderr.?.readerStreaming(io, &buffer);
+    const port, _ = try placeOf(try reader.interface.takeDelimiterExclusive('\n'));
+    const answer = try askAt(port, request);
+    defer testing.allocator.free(answer);
+    errdefer std.debug.print("{s}\n", .{answer});
+    try testing.expect(std.mem.find(u8, answer, "asks true") != null);
 }
 
 pub const agent_messages = [3][]const u8{
@@ -283,7 +328,7 @@ test "agents over HTTP have the same limits" {
 }
 
 test "a client starts the program, uses it and ends it" {
-    var child = try std.process.spawn(io, .{ .argv = &.{ program, "serve", "--port", "0", "--width", "500" }, .stderr = .pipe });
+    var child = try std.process.spawn(io, .{ .argv = &.{ program, "serve", "--port", "0", "--width", "500", "--profile", "privacy" }, .stderr = .pipe });
     defer child.kill(io);
     var buffer: [1024]u8 = undefined;
     var reader = child.stderr.?.readerStreaming(io, &buffer);
@@ -293,7 +338,7 @@ test "a client starts the program, uses it and ends it" {
     defer client.close();
     const page = try client.openPage();
     _ = try page.go("data:text/html,<title>Real</title>");
-    try page.expect("document.title + innerWidth", "Real500");
+    try page.expect("document.title + innerWidth + navigator.globalPrivacyControl", "Real500true");
     _ = try client.call(null, "Browser.close", "{}");
     try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, try child.wait(io));
 }

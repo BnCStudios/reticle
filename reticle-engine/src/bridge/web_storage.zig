@@ -62,7 +62,7 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    if (self.isWithoutData()) return refuse(self);
+    if (self.isWithoutData() or self.isRefusedGuest()) return refuse(self);
     const storage_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, storage_proto, "getItem", self, jsStorageGetItem);
     try addHostMethod(vm, storage_proto, "setItem", self, jsStorageSetItem);
@@ -85,7 +85,7 @@ fn refuse(self: *Bridge) !void {
     inline for (.{ "localStorage", "sessionStorage" }) |name| {
         try addHostAccessor(vm, vm.realm.global_object, name, self, struct {
             fn get(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-                return vmFromOpaque(vm_p).throwJsError("SecurityError", "Failed to read the '" ++ name ++ "' property from 'Window': The document has no origin that could have storage.");
+                return vmFromOpaque(vm_p).throwJsError("SecurityError", "Failed to read the '" ++ name ++ "' property from 'Window': Access is denied for this document.");
             }
         }.get, null);
     }

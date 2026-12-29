@@ -64,7 +64,9 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
         .version => try print(init.io, browser_methods.product ++ "\n"),
         .mcp => |options| {
             if (options.@"print-config") |client| return printConfig(init, client, options, notes);
-            var host: host_mod.Host = try .init(init.gpa, init.io, mcp.hostOptions(.{ .private_addresses = options.private, .files = options.files }));
+            var host_options = mcp.hostOptions(.{ .private_addresses = options.private, .files = options.files });
+            host_options.profile = options.profile;
+            var host: host_mod.Host = try .init(init.gpa, init.io, host_options);
             defer host.deinit();
             const server: *mcp.Server = try .create(&host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of, .limits = command_mod.limitsOf(options) });
             defer server.destroy();
@@ -86,7 +88,9 @@ fn print(io: Io, text: []const u8) !void {
 
 fn serve(init: std.process.Init, options: command_mod.Serving, notes: *Io.Writer) !void {
     var address: Io.net.IpAddress = try .parse(options.host, options.port);
-    var agents_host: host_mod.Host = try .init(init.gpa, init.io, mcp.hostOptions(.{ .private_addresses = options.@"mcp-private", .files = options.@"mcp-files" }));
+    var agents_options = mcp.hostOptions(.{ .private_addresses = options.@"mcp-private", .files = options.@"mcp-files" });
+    agents_options.profile = options.profile;
+    var agents_host: host_mod.Host = try .init(init.gpa, init.io, agents_options);
     defer agents_host.deinit();
     const limits = command_mod.limitsOf(options);
     // Its thread could tell nobody.
@@ -95,7 +99,7 @@ fn serve(init: std.process.Init, options: command_mod.Serving, notes: *Io.Writer
     if (options.mcp) try agents.start(&agents_host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of, .limits = limits });
     defer if (options.mcp) agents.stop();
 
-    var host: host_mod.Host = try .init(init.gpa, init.io, .{});
+    var host: host_mod.Host = try .init(init.gpa, init.io, .{ .profile = options.profile });
     defer host.deinit();
     var server: serve_mod.Server = undefined;
     try server.start(&host, .{

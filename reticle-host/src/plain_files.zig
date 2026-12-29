@@ -43,6 +43,7 @@ pub fn get(host: *Host, gpa: std.mem.Allocator, address: []const u8, options: Op
         defer if (limit != null) host.gate.leave(host.io, &place);
         var response = try fetch.fetch(gpa, host.io, url, .{
             .policy = policy,
+            .headers = host.profileHeaders(),
             .network = &host.network,
             .keep_redirects = true,
             .max_response_bytes = options.max_bytes,

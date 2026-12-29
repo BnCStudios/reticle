@@ -54,6 +54,21 @@ The lines are in the same order for every `-j`: first the given addresses, then 
 
 The exit code is 1 when no page could be read.
 
+## Profiles
+
+Each command that opens pages takes `--profile`:
+
+- `compat`, without the flag: cookies, storage and `Referer` as in Chrome.
+- `privacy`: other sites that a page has inside it, as frames, images, scripts or what it fetches, neither get
+  nor set cookies. Their frames have no `localStorage`, `sessionStorage`, `indexedDB` and `caches`. No request
+  to another site has a `Referer`, also when the user goes there. Each request has `Sec-GPC: 1`, and
+  `navigator.globalPrivacyControl` is true.
+
+Some logins and embedded players need what `privacy` takes away. It does not hide the address of this computer
+or keep a page from recognising it by its fonts, its canvas or exact times, and `Origin` still names the site
+that asks where CORS needs it. In both profiles the storage of a frame from another site is apart for each site
+around it.
+
 ## `serve`
 
 Puppeteer and Playwright connect to it as they connect to Chrome:

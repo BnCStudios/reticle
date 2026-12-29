@@ -61,6 +61,7 @@ pub const CookieSetResult = enum {
     rejected_domain,
     rejected_samesite_insecure,
     rejected_samesite_foreign,
+    rejected_third_party,
     rejected_httponly_from_script,
     rejected_too_large,
     rejected_secure_from_insecure,
@@ -71,6 +72,8 @@ pub const CookieJar = struct {
     limits: CookieLimits,
     cookies: std.ArrayList(Cookie) = .empty,
     next_seq: u64 = 1,
+    /// Whether what a page has of other sites neither gets cookies nor sets them, whatever they say of themselves.
+    blocks_third_parties: bool = false,
 
     pub fn init(allocator: std.mem.Allocator, limits: CookieLimits) CookieJar {
         return .{
@@ -130,6 +133,7 @@ pub const CookieJar = struct {
         now_epoch_s: i64,
         context: struct { is_http_api: bool, is_same_site: bool = true },
     ) !CookieSetResult {
+        if (self.blocks_third_parties and !context.is_same_site) return .rejected_third_party;
         const is_http_api = context.is_http_api;
         if (set_cookie_header.len == 0) return .rejected_invalid;
         if (set_cookie_header.len > self.limits.max_cookie_bytes) return .rejected_too_large;
@@ -370,6 +374,7 @@ pub const CookieJar = struct {
         now_epoch_s: i64,
         ctx: CookieAccessContext,
     ) ![]u8 {
+        if (self.blocks_third_parties and !ctx.is_same_site and !ctx.is_top_level_navigation) return allocator.dupe(u8, "");
         var parsed_url = origin_mod.ParsedUrl.parse(allocator, request_url) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return allocator.dupe(u8, ""),

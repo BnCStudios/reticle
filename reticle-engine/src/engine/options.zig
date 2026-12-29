@@ -63,6 +63,9 @@ pub const EngineOptions = struct {
     clipboard: ?clipboard_mod.Clipboard = null,
     /// Answers the dialogs that clients of DevTools hear of. Without it nobody is asked.
     dialogs: ?@import("dialogs.zig").Asker = null,
+    /// Frames of other sites have no storage, and `navigator` has `globalPrivacyControl`. What the host
+    /// sends is up to the host, and cookies to `CookieJar.blocks_third_parties`.
+    is_private: bool = false,
     ssrf_mode: security_mod.SsrfMode = .disabled,
     /// The wall clock at the start, in milliseconds since 1970. It moves on with
     /// the timers, or when the embedder sets it.

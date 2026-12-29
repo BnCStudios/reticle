@@ -120,8 +120,8 @@ pub const Traffic = struct {
         const own = &job.request;
         own.url = try arena.dupe(u8, request.url);
         own.body = try arena.dupe(u8, request.body);
-        const headers = try arena.alloc(fetch.Header, request.headers.len);
-        for (request.headers, headers) |from, *to| to.* = .{ .name = try arena.dupe(u8, from.name), .value = try arena.dupe(u8, from.value) };
+        const headers = try std.mem.concat(arena, fetch.Header, &.{ request.headers, host.profileHeaders() });
+        for (headers) |*header| header.* = .{ .name = try arena.dupe(u8, header.name), .value = try arena.dupe(u8, header.value) };
         own.headers = headers;
         own.kind = try arena.dupe(u8, request.kind);
         try intercept.prepare(self, job);

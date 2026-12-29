@@ -147,6 +147,8 @@ pub const Bridge = struct {
     /// Whether the document, or one between it and the page, is of another site than the page, so that the
     /// servers of its site are not to know the user by it.
     is_cross_site: bool = false,
+    /// `EngineOptions.is_private`
+    is_private: bool = false,
     /// Under which `localStorage` and the like are kept, where that is not under the origin.
     storage_origin: ?*storage_mod.Origin = null,
     /// What views of other windows gave the scripts of this one.
@@ -313,6 +315,11 @@ pub const Bridge = struct {
     /// origin. A page without one is the user's own.
     pub fn isWithoutData(self: *const Bridge) bool {
         return self.sandbox.origin or self.current_origin.is_opaque and self.origin_number != self.shared.page().origin_number;
+    }
+
+    /// Whether the document keeps nothing as it is a guest in a page that protects its user.
+    pub fn isRefusedGuest(self: *const Bridge) bool {
+        return self.is_private and self.is_cross_site;
     }
 
     /// The window itself, whose scripts are those of the page.

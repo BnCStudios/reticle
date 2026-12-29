@@ -198,6 +198,7 @@ pub fn crawlTo(gpa: Allocator, io: Io, options: *const command.Crawling, spaces:
         .io = io,
         .options = options,
         .host = try .init(gpa, io, .{
+            .profile = options.profile,
             .files = .none,
             .space_overrides = spaces,
             .max_requests_per_server_in_all = options.@"per-host",

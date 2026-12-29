@@ -39,6 +39,7 @@ fn argsOf(arena: Allocator, options: command.Agents) ![]const []const u8 {
         const value = @field(options, name);
         if (value != @field(usual, name)) try args.append(arena, try std.fmt.allocPrint(arena, "--" ++ name ++ "={d}", .{value}));
     }
+    if (options.profile != usual.profile) try args.append(arena, try std.fmt.allocPrint(arena, "--profile={t}", .{options.profile}));
     if (options.width != usual.width) try args.append(arena, try std.fmt.allocPrint(arena, "--width={d}", .{options.width}));
     if (options.height != usual.height) try args.append(arena, try std.fmt.allocPrint(arena, "--height={d}", .{options.height}));
     return args.items;
@@ -154,7 +155,7 @@ test "no limit gets lost on the way to a client" {
 }
 
 test "flags and a path with special characters" {
-    try expect(.@"claude-code", "/home/a b/it's/reticle", .{ .private = true, .files = true, .width = 800, .height = 600 },
+    try expect(.@"claude-code", "/home/a b/it's/reticle", .{ .private = true, .files = true, .profile = .privacy, .width = 800, .height = 600 },
         \\{
         \\  "mcpServers": {
         \\    "reticle": {
@@ -164,6 +165,7 @@ test "flags and a path with special characters" {
         \\        "mcp",
         \\        "--private",
         \\        "--files",
+        \\        "--profile=privacy",
         \\        "--width=800",
         \\        "--height=600"
         \\      ]
@@ -173,7 +175,7 @@ test "flags and a path with special characters" {
         \\
     , "Put this into .mcp.json of a project, or run this command:\nclaude mcp add --transport stdio reticle -- " ++
         (if (@import("builtin").os.tag == .windows) "'/home/a b/it''s/reticle'" else "'/home/a b/it'\\''s/reticle'") ++
-        " mcp --private --files --width=800 --height=600\n");
+        " mcp --private --files --profile=privacy --width=800 --height=600\n");
 
     // `+`, `/` and `=` of base64 mean something else in an address.
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);

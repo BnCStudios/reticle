@@ -17,6 +17,7 @@ pub fn install(self: *Bridge) !void {
         try fetch_mod.installApis(fh);
     }
 
+    if (self.isRefusedGuest()) self.storage_host = null;
     if (self.storage_host) |*sh| {
         sh.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
         try storage_bindings_mod.installApis(sh);
