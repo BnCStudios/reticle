@@ -65,10 +65,12 @@ pub const CornerRadiiSpec = corner_radii.CornerRadiiSpec;
 pub const BoxShadow = box_shadow.BoxShadow;
 
 pub const Affine2D = transform.Affine2D;
+pub const matrixOf = transform.matrixOf;
 
 pub const RenderCommand = stacking.RenderCommand;
 
 pub const FontLibrary = font_mod.Library;
+pub const fontUnits = @import("font_units.zig").of;
 pub const InstalledFonts = font_mod.InstalledFonts;
 
 pub const ResourceEntry = page_mod.ResourceEntry;

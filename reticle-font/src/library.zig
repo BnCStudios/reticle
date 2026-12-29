@@ -492,14 +492,23 @@ pub const Library = struct {
         return if (choice < self.choices.items.len) self.choices.items[choice].uses[0..self.choices.items[choice].count] else &.{};
     }
 
+    /// The first face that can be used.
+    fn faceFor(self: *Library, choice: u32) error{OutOfMemory}!?*Loaded {
+        for (self.usesOf(choice)) |use| if (try self.loadedFace(use.face)) |loaded| return loaded;
+        const other = try self.find(choice, 'x') orelse return null;
+        return self.loadedFace(other.use.face);
+    }
+
+    /// How high a lower case `x` is, in pixels. Null when the font does not say it.
+    pub fn xHeight(self: *Library, choice: u32, size: f32) error{OutOfMemory}!?f32 {
+        const loaded = try self.faceFor(choice) orelse return null;
+        const height = loaded.font.xHeight() orelse return null;
+        return @as(f32, @floatFromInt(height)) * size / @as(f32, @floatFromInt(loaded.font.head.units_per_em));
+    }
+
     /// Whole pixels, as text lines are laid out. Null without a usable font.
     pub fn lineMetrics(self: *Library, choice: u32, size: f32) error{OutOfMemory}!?LineMetrics {
-        const loaded = for (self.usesOf(choice)) |use| {
-            if (try self.loadedFace(use.face)) |loaded| break loaded;
-        } else blk: {
-            const other = try self.find(choice, 'x') orelse return null;
-            break :blk try self.loadedFace(other.use.face) orelse return null;
-        };
+        const loaded = try self.faceFor(choice) orelse return null;
         const m = loaded.font.lineMetrics();
         const scale = size / @as(f32, @floatFromInt(loaded.font.head.units_per_em));
         return .{

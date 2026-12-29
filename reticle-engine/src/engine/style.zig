@@ -1,5 +1,6 @@
 const std = @import("std");
 const css_mod = @import("css");
+const render_mod = @import("render");
 const dom_runtime_mod = @import("dom_runtime");
 const computed_style = @import("../computed_style.zig");
 const style_sheets = @import("../bridge/style_sheets.zig");
@@ -50,6 +51,7 @@ pub fn styleInput(self: *BrowserEngine) !Input {
         .viewport_height = @floatFromInt(st.options.viewport_height),
         .color_scheme = st.options.color_scheme,
         .reduced_motion = st.options.reduced_motion,
+        .fonts = render_mod.fontUnits(st.options.fonts),
     };
     try style_sheets.flush(&st.bridge, media);
     return .{

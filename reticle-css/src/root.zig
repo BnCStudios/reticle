@@ -79,6 +79,7 @@ pub const properties = struct {
     /// What a name such as `margin-inline-start` stands for in a style.
     pub const physicalName = @import("logical.zig").physicalName;
     pub const pxText = serialize.pxText;
+    pub const numberWith = serialize.numberWith;
     pub const colorText = serialize.colorText;
 };
 
@@ -125,6 +126,7 @@ pub const Limits = stylesheet.Limits;
 pub const ColorScheme = media_query.ColorScheme;
 pub const ReducedMotion = media_query.ReducedMotion;
 pub const MediaContext = media_query.MediaContext;
+pub const FontUnits = length_value.FontUnits;
 pub const ContainerContext = container_query.ContainerContext;
 pub const StyleSheet = stylesheet.StyleSheet;
 pub const Tokenizer = tokenizer.Tokenizer;

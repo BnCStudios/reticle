@@ -5,6 +5,7 @@ const calc = @import("calc.zig");
 const color_text = @import("color_text.zig");
 const component = @import("component.zig");
 const images = @import("images.zig");
+const individual_transforms = @import("individual_transforms.zig");
 const names = @import("names.zig");
 const positions = @import("positions.zig");
 const serialize = @import("../serialize.zig");
@@ -47,6 +48,9 @@ const Other = enum {
     position,
     shifted_position,
     transform_origin,
+    scale,
+    rotation,
+    translation,
     background_size,
     repeat_style,
     ratio,
@@ -135,6 +139,9 @@ pub fn match(a: Allocator, t: Type, items: []const Component, used: *usize) Erro
         .position => return positions.position(a, items, used, false),
         .shifted_position => return positions.position(a, items, used, true),
         .transform_origin => return positions.transformOrigin(a, items, used),
+        .scale => return individual_transforms.scale(a, items, used),
+        .rotation => return individual_transforms.rotation(a, items, used),
+        .translation => return individual_transforms.translation(a, items, used),
         .background_size => return positions.backgroundSize(a, items, used),
         .repeat_style => return positions.repeatStyle(a, items, used),
         .ratio => {
@@ -218,7 +225,8 @@ fn number(a: Allocator, n: Numeric, c: Component) Error!?[]const u8 {
         .function => {
             if (!calc.isMath(c)) return null;
             const result = try calc.parse(a, c, n.percent and n.length) orelse return null;
-            return if (allows(n, result.type)) result.text else null;
+            // Where no percentage is allowed, there is nothing that one could be of.
+            return if (allows(n, result.type) and (n.percent or !result.has_percentage)) result.text else null;
         },
         else => return null,
     };

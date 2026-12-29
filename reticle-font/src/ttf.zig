@@ -331,6 +331,19 @@ pub const Font = struct {
         return std.math.cast(i16, std.math.clamp(total, std.math.minInt(i16), std.math.maxInt(i16))) orelse 0;
     }
 
+    /// How high a lower case `x` is, in units of the font. Null when nothing says it.
+    pub fn xHeight(self: Font) ?i32 {
+        if (self.lookupTable("OS/2".*)) |os2| if (os2.len >= 88 and (readU16(os2, 0) catch 0) >= 2) {
+            const known = readI16(os2, 86) catch 0;
+            if (known > 0) return known;
+        };
+        const glyph = self.glyphIndex('x');
+        if (glyph == 0) return null;
+        const outline = self.glyphRange(glyph) catch return null;
+        const top = readI16(outline, 8) catch return null;
+        return if (top > 0) top else null;
+    }
+
     pub fn glyphRange(self: Font, glyph_id: u16) Error![]const u8 {
         if (glyph_id >= self.num_glyphs) return error.InvalidGlyphId;
         const idx: usize = glyph_id;

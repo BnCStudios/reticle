@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine_mod = @import("engine");
+const render_mod = @import("render");
 
 const testing = std.testing;
 const BrowserEngine = engine_mod.BrowserEngine;
@@ -107,6 +108,34 @@ test "images of a computed style have absolute addresses" {
     try expect(&engine, "read('d', 'background-image')", "url(\"https://b.example/x.png\"), url(\"https://b.example/dir/a%20b.png\")");
     try expect(&engine, "read('d', 'list-style')", "outside url(\"https://c.example/x\") disc");
     try expect(&engine, "read('e', 'background-image')", "url(\"#f\"), url(\"\"), url(\"data:image/png;base64,AAAA\"), url(\"https://b.example/dir/page.html?r\"), url(\"http://d.example/\")");
+    try engine.navigateHtml("https://b.example/dir/page.html", "<base href='//c.example/e/'><style>:root { --i: url(x.png) } #d { background-image: url(x.png), var(--i) }</style><div id='d'></div>");
+    try expect(&engine, "getComputedStyle(document.getElementById('d')).backgroundImage", "url(\"https://c.example/e/x.png\"), url(\"https://c.example/e/x.png\")");
+}
+
+test "a transform is read as one matrix" {
+    var engine = try open("<div id='d' style='width: 50px; height: 20px'></div>");
+    defer engine.deinit();
+    const cases = [_][2][]const u8{
+        .{ "translate(10%, 1em) scale(calc(1 + 1), 3)", "matrix(2, 0, 0, 3, 5, 16)" },
+        .{ "rotate(90deg)", "matrix(0, 1, -1, 0, 0, 0)" },
+        .{ "translateX(calc(50% - 5px))", "matrix(1, 0, 0, 1, 20, 0)" },
+        .{ "none", "none" },
+    };
+    for (cases) |case| {
+        const script = try std.fmt.allocPrint(testing.allocator, "document.getElementById('d').style.transform = '{s}'; getComputedStyle(document.getElementById('d')).transform", .{case[0]});
+        defer testing.allocator.free(script);
+        try expect(&engine, script, case[1]);
+    }
+}
+
+test "ex and ch follow the fonts in the layout and for scripts" {
+    // Without a face every character is as wide as the letters that are built in.
+    var fonts: render_mod.FontLibrary = .init(testing.allocator, .{});
+    defer fonts.deinit();
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240, .fonts = &fonts });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "<div id='d' style='font-size: 20px; width: 4ch; max-width: 5ch; height: 2ex'></div>");
+    try expect(&engine, "var d = document.getElementById('d'), s = getComputedStyle(d); d.offsetWidth + ' ' + d.offsetHeight + ' ' + s.maxWidth", "48 20 60px");
 }
 
 test "rules stay until the style sheets change" {

@@ -1,8 +1,10 @@
 const std = @import("std");
+const computed_math = @import("computed_math.zig");
 const property_table = @import("property_table.zig");
 const source_text = @import("source_text.zig");
 const declarations = @import("declarations.zig");
 const selector_parser = @import("selector_parser.zig");
+const specified = @import("specified/specified.zig");
 
 const skipWsAndComments = source_text.skipWsAndComments;
 const findBalancedParen = source_text.findBalancedParen;
@@ -121,5 +123,15 @@ pub fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
         return prop.len > 2 and val.len > 0;
     }
 
-    return property_table.supportsValue(prop, val);
+    return validFunction(prop, val) orelse property_table.supportsValue(prop, val);
+}
+
+/// Whether `val` is valid. Null without a math function in it that every element has a value for.
+fn validFunction(prop: []const u8, val: []const u8) ?bool {
+    if (std.mem.findScalar(u8, val, '(') == null or property_table.find(prop) == null) return null;
+    var room: [8192]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&room);
+    if (!(computed_math.hasFunction(fixed.allocator(), val) catch return null)) return null;
+    fixed.reset();
+    return specified.accepts(fixed.allocator(), prop, val) catch null;
 }

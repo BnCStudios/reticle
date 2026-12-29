@@ -43,6 +43,8 @@ pub const Kind = enum {
     paint,
     alignment,
     shadow,
+    /// `translate`, `rotate` and `scale`.
+    individual_transform,
     decoration_line,
     /// `none`, a URL or a gradient, or a list of them.
     image,

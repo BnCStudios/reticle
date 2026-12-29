@@ -161,6 +161,9 @@ const table = .{
         "skew( <zero-angle> [ , <zero-angle> ]? ) | skewX( <zero-angle> ) | skewY( <zero-angle> ) | " ++
         "matrix( <number> [ , <number> ]{5} ) | matrix3d( <number> [ , <number> ]{15} ) | perspective( [ none | <length [0,]> ] ) ]+", .{"transform"} },
     .{ "<transform-origin>", .{"transform-origin"} },
+    .{ "none | <scale>", .{"scale"} },
+    .{ "none | <rotation>", .{"rotate"} },
+    .{ "none | <translation>", .{"translate"} },
     .{ "none | [ blur( <length [0,]>? ) | brightness( <number-percentage [0,]>? ) | contrast( <number-percentage [0,]>? ) | grayscale( <fraction [0,]>? ) | " ++
         "invert( <fraction [0,]>? ) | opacity( <fraction [0,]>? ) | saturate( <number-percentage [0,]>? ) | sepia( <fraction [0,]>? ) | " ++
         "hue-rotate( <zero-angle>? ) | drop-shadow( [ <color>? && [ " ++ shadow_lengths ++ " ] ] ) | <url> ]+", .{"filter"} },

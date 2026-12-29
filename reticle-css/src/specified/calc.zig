@@ -2,6 +2,8 @@
 
 const std = @import("std");
 const component = @import("component.zig");
+const computed_math = @import("../computed_math.zig");
+const LengthContext = @import("../length_value.zig").LengthContext;
 const serialize = @import("../serialize.zig");
 
 const Allocator = std.mem.Allocator;
@@ -19,6 +21,17 @@ pub const Type = struct {
 
     pub const number: Type = .{};
 
+    /// Whether a value of it can be written without a function.
+    fn isOfOneValue(self: Type) bool {
+        var ones: usize = 0;
+        inline for (comptime std.meta.fieldNames(Type)) |name| switch (@field(self, name)) {
+            0 => {},
+            1 => ones += 1,
+            else => return false,
+        };
+        return ones < 2;
+    }
+
     fn combined(a: Type, b: Type, sign: i8) ?Type {
         var out: Type = undefined;
         inline for (comptime std.meta.fieldNames(Type)) |name| {
@@ -28,7 +41,7 @@ pub const Type = struct {
     }
 };
 
-const Value = struct {
+pub const Value = struct {
     number: f64,
     /// Empty for a number and `%` for a percentage.
     unit: []const u8 = "",
@@ -52,23 +65,34 @@ pub const Result = struct {
     type: Type,
     /// Set when the whole is one number.
     number: ?f64 = null,
+    /// Whether there is a percentage in it, also when the type does not say so.
+    has_percentage: bool = false,
 };
 
 const functions = std.StaticStringMap(Function).initComptime(.{
-    .{ "calc", .calc },   .{ "-webkit-calc", .calc }, .{ "min", .min },     .{ "max", .max },   .{ "clamp", .clamp },
-    .{ "round", .round }, .{ "mod", .mod },           .{ "rem", .rem },     .{ "sin", .sin },   .{ "cos", .cos },
-    .{ "tan", .tan },     .{ "asin", .asin },         .{ "acos", .acos },   .{ "atan", .atan }, .{ "atan2", .atan2 },
-    .{ "pow", .pow },     .{ "sqrt", .sqrt },         .{ "hypot", .hypot }, .{ "log", .log },   .{ "exp", .exp },
-    .{ "abs", .abs },     .{ "sign", .sign },
+    .{ "calc", .calc },   .{ "-webkit-calc", .calc }, .{ "min", .min },           .{ "max", .max },   .{ "clamp", .clamp },
+    .{ "round", .round }, .{ "mod", .mod },           .{ "rem", .rem },           .{ "sin", .sin },   .{ "cos", .cos },
+    .{ "tan", .tan },     .{ "asin", .asin },         .{ "acos", .acos },         .{ "atan", .atan }, .{ "atan2", .atan2 },
+    .{ "pow", .pow },     .{ "sqrt", .sqrt },         .{ "hypot", .hypot },       .{ "log", .log },   .{ "exp", .exp },
+    .{ "abs", .abs },     .{ "sign", .sign },         .{ "progress", .progress },
 });
 
-const Function = enum { calc, min, max, clamp, round, mod, rem, sin, cos, tan, asin, acos, atan, atan2, pow, sqrt, hypot, log, exp, abs, sign };
+const Function = enum { calc, min, max, clamp, round, mod, rem, sin, cos, tan, asin, acos, atan, atan2, pow, sqrt, hypot, log, exp, abs, sign, progress };
 
 pub fn isMath(c: Component) bool {
     return c.kind == .function and (functions.has(c.text) or isTreeCount(c));
 }
 
-fn isTreeCount(c: Component) bool {
+/// Whether the name of a math function is at the end of `text`.
+pub fn endsInFunction(text: []const u8) bool {
+    var start = text.len;
+    while (start > 0 and (std.ascii.isAlphanumeric(text[start - 1]) or text[start - 1] == '-')) start -= 1;
+    var buf: [16]u8 = undefined;
+    const name = text[start..];
+    return name.len <= buf.len and functions.has(std.ascii.lowerString(&buf, name));
+}
+
+pub fn isTreeCount(c: Component) bool {
     return c.children.len == 0 and (c.isFunction("sibling-index") or c.isFunction("sibling-count"));
 }
 
@@ -77,28 +101,48 @@ fn isTreeCount(c: Component) bool {
 pub fn parse(a: Allocator, c: Component, percent_is_length: bool) Error!?Result {
     var parser: Parser = .{ .a = a, .percent_is_length = percent_is_length };
     const typed = try parser.leaf(c) orelse return null;
-    var out: std.ArrayList(u8) = .empty;
-    switch (typed.node) {
-        .function, .opaque_value => try write(a, &out, typed.node, false),
-        else => {
-            try out.appendSlice(a, "calc(");
-            try write(a, &out, typed.node, false);
-            try out.append(a, ')');
-        },
-    }
     return .{
-        .text = out.items,
+        .text = try whole(a, typed.node),
         .type = typed.type,
         .number = switch (typed.node) {
             .value => |v| v.number,
             else => null,
         },
+        .has_percentage = parser.has_percentage,
     };
+}
+
+fn whole(a: Allocator, node: Node) Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    switch (node) {
+        .function, .opaque_value => try write(a, &out, node, false),
+        else => {
+            try out.appendSlice(a, "calc(");
+            try write(a, &out, node, false);
+            try out.append(a, ')');
+        },
+    }
+    return out.items;
+}
+
+/// What a math function is for an element: one number, or what remains with a percentage in it.
+pub const Computed = union(enum) { value: Value, text: []const u8 };
+
+/// Null when `c` is not valid, or something in it is still not known.
+pub fn compute(a: Allocator, c: Component, percent_is_length: bool, ctx: LengthContext) Error!?Computed {
+    var parser: Parser = .{ .a = a, .percent_is_length = percent_is_length, .ctx = ctx };
+    const typed = try parser.leaf(c) orelse return null;
+    if (typed.node == .value) return .{ .value = typed.node.value };
+    return if (parser.has_unknown) null else .{ .text = try whole(a, typed.node) };
 }
 
 const Parser = struct {
     a: Allocator,
     percent_is_length: bool,
+    /// Set for an element, where fonts and the viewport have a size.
+    ctx: ?LengthContext = null,
+    has_unknown: bool = false,
+    has_percentage: bool = false,
 
     fn sum(self: *Parser, items: []const Component) Error!?Typed {
         var terms: std.ArrayList(Node) = .empty;
@@ -142,13 +186,22 @@ const Parser = struct {
     fn leaf(self: *Parser, c: Component) Error!?Typed {
         switch (c.kind) {
             .number => return .{ .node = .{ .value = .{ .number = c.number } }, .type = .number },
-            .percentage => return .{
-                .node = .{ .value = .{ .number = c.number, .unit = "%" } },
-                .type = if (self.percent_is_length) .{ .length = 1 } else .{ .percent = 1 },
+            .percentage => {
+                self.has_percentage = true;
+                return .{
+                    .node = .{ .value = .{ .number = c.number, .unit = "%" } },
+                    .type = if (self.percent_is_length) .{ .length = 1 } else .{ .percent = 1 },
+                };
             },
             .dimension => {
                 const type_of = typeOfUnit(c.text) orelse return null;
-                return .{ .node = .{ .value = canonical(.{ .number = c.number, .unit = c.text }) }, .type = type_of };
+                var value = canonical(.{ .number = c.number, .unit = c.text });
+                if (self.ctx) |ctx| if (type_of.length == 1) {
+                    if (computed_math.pixelsPer(value.unit, ctx)) |px| {
+                        value = .{ .number = value.number * px, .unit = "px" };
+                    } else self.has_unknown = true;
+                };
+                return .{ .node = .{ .value = value }, .type = type_of };
             },
             .ident => return .{ .node = .{ .value = .{ .number = constant(c.text) orelse return null } }, .type = .number },
             .parens => return self.sum(c.children),
@@ -158,13 +211,17 @@ const Parser = struct {
     }
 
     fn call(self: *Parser, c: Component) Error!?Typed {
-        if (isTreeCount(c)) return .{ .node = .{ .opaque_value = try std.fmt.allocPrint(self.a, "{s}()", .{c.text}) }, .type = .number };
+        if (isTreeCount(c)) {
+            self.has_unknown = true;
+            return .{ .node = .{ .opaque_value = try std.fmt.allocPrint(self.a, "{s}()", .{c.text}) }, .type = .number };
+        }
         const function = functions.get(c.text) orelse return null;
         if (function == .calc) return self.sum(c.children);
 
         var args: std.ArrayList(Typed) = .empty;
         var limits = [2]bool{ true, true };
-        var strategy: []const u8 = "";
+        // What stands before the first argument, as it is written.
+        var before: []const u8 = "";
         var rest = c.children;
         var index: usize = 0;
         while (true) : (index += 1) {
@@ -173,7 +230,10 @@ const Parser = struct {
             } else rest.len;
             const arg = rest[0..end];
             if (function == .round and index == 0 and arg.len == 1 and arg[0].isAny(&.{ "nearest", "up", "down", "to-zero" })) {
-                strategy = try std.ascii.allocLowerString(self.a, arg[0].text);
+                before = if (arg[0].is("nearest")) "" else try std.fmt.allocPrint(self.a, "{s}, ", .{try std.ascii.allocLowerString(self.a, arg[0].text)});
+            } else if (function == .progress and index == 0 and arg.len > 1 and arg[0].is("no-clamp")) {
+                before = "no-clamp ";
+                try args.append(self.a, try self.sum(arg[1..]) orelse return null);
             } else if (function == .clamp and (index == 0 or index == 2) and arg.len == 1 and arg[0].is("none")) {
                 limits[index / 2] = false;
             } else try args.append(self.a, try self.sum(arg) orelse return null);
@@ -189,6 +249,7 @@ const Parser = struct {
             },
             .round, .log => .{ 1, 2 },
             .mod, .rem, .atan2, .pow => .{ 2, 2 },
+            .progress => .{ 3, 3 },
             else => .{ 1, 1 },
         };
         if (args.items.len < count[0] or args.items.len > count[1]) return null;
@@ -199,20 +260,21 @@ const Parser = struct {
             .round => if (args.items.len == 1 and !is_number) return null,
             .sin, .cos, .tan => if (!is_number and !std.meta.eql(first, Type{ .angle = 1 })) return null,
             .asin, .acos, .atan, .pow, .sqrt, .log, .exp => if (!is_number) return null,
+            .progress => if (!first.isOfOneValue()) return null,
             else => {},
         }
         const type_of: Type = switch (function) {
             .asin, .acos, .atan, .atan2 => .{ .angle = 1 },
-            .sin, .cos, .tan, .sign => .number,
+            .sin, .cos, .tan, .sign, .progress => .number,
             else => first,
         };
         const nodes = try self.a.alloc(Node, args.items.len);
         for (nodes, args.items) |*node, arg| node.* = arg.node;
-        return .{ .node = try self.evaluated(function, c.text, nodes, limits, strategy), .type = type_of };
+        return .{ .node = try self.evaluated(function, c.text, nodes, limits, before), .type = type_of };
     }
 
     /// The value of the function when all arguments are known in the same unit.
-    fn evaluated(self: *Parser, function: Function, name: []const u8, args: []const Node, limits: [2]bool, strategy: []const u8) Error!Node {
+    fn evaluated(self: *Parser, function: Function, name: []const u8, args: []const Node, limits: [2]bool, before: []const u8) Error!Node {
         const known = for (args) |arg| {
             if (arg != .value or !isKnown(arg.value.unit, self.percent_is_length)) break false;
             if (!std.mem.eql(u8, arg.value.unit, args[0].value.unit)) break false;
@@ -232,12 +294,12 @@ const Parser = struct {
                     if (limits[0]) value = extreme(&.{ value, v[0] }, .gt);
                     break :blk .{ .number = value, .unit = unit };
                 },
-                .round => .{ .number = round(v[0], if (v.len == 2) v[1] else 1, strategy), .unit = unit },
+                .round => .{ .number = round(v[0], if (v.len == 2) v[1] else 1, std.mem.trimEnd(u8, before, ", ")), .unit = unit },
                 .mod => .{ .number = if (std.math.isInf(v[1]) and std.math.isFinite(v[0]))
                     (if (std.math.signbit(v[0]) == std.math.signbit(v[1])) v[0] else std.math.nan(f64))
                 else
-                    v[0] - v[1] * @floor(v[0] / v[1]), .unit = unit },
-                .rem => .{ .number = if (std.math.isInf(v[1]) and std.math.isFinite(v[0])) v[0] else v[0] - v[1] * @trunc(v[0] / v[1]), .unit = unit },
+                    withSignAtZero(v[0] - v[1] * @floor(v[0] / v[1]), v[1]), .unit = unit },
+                .rem => .{ .number = if (std.math.isInf(v[1]) and std.math.isFinite(v[0])) v[0] else withSignAtZero(v[0] - v[1] * @trunc(v[0] / v[1]), v[0]), .unit = unit },
                 .sin => .{ .number = sine(in_radians) },
                 .cos => .{ .number = sine(in_radians + std.math.pi / 2.0) },
                 .tan => .{ .number = tangent(in_radians) },
@@ -256,6 +318,7 @@ const Parser = struct {
                 .exp => .{ .number = @exp(v[0]) },
                 .abs => .{ .number = @abs(v[0]), .unit = unit },
                 .sign => .{ .number = if (v[0] > 0) 1 else if (v[0] < 0) -1 else v[0] },
+                .progress => .{ .number = progress(v[0], v[1], v[2], before.len == 0) },
             };
             return .{ .value = result };
         }
@@ -263,7 +326,6 @@ const Parser = struct {
         if (function == .clamp and args.len == 2) {
             return .{ .function = .{ .name = if (limits[0]) "max" else "min", .args = args } };
         }
-        const before = if (std.mem.eql(u8, strategy, "nearest")) "" else strategy;
         return .{ .function = .{ .name = name, .before = before, .args = args } };
     }
 
@@ -391,9 +453,26 @@ fn extreme(values: []const f64, comptime order: std.math.CompareOperator) f64 {
     var out = values[0];
     for (values[1..]) |v| {
         if (std.math.isNan(v) or std.math.isNan(out)) return std.math.nan(f64);
-        if (std.math.compare(v, order, out)) out = v;
+        // A negative zero is less than a positive one.
+        const signs_differ = v == 0 and out == 0 and std.math.signbit(v) != std.math.signbit(out);
+        if (if (signs_differ) std.math.signbit(v) == (order == .lt) else std.math.compare(v, order, out)) out = v;
     }
     return out;
+}
+
+fn withSignAtZero(value: f64, sign: f64) f64 {
+    return if (value == 0) std.math.copysign(@as(f64, 0), sign) else value;
+}
+
+/// How far `value` is on the way from `start` to `end`.
+fn progress(value: f64, start: f64, end: f64, clamped: bool) f64 {
+    const share = if (start != end)
+        (value - start) / (end - start)
+    else if (value == start or clamped)
+        0
+    else
+        std.math.copysign(std.math.inf(f64), value - start);
+    return if (clamped and !std.math.isNan(share)) std.math.clamp(share, 0, 1) else share;
 }
 
 fn round(value: f64, step_in: f64, strategy: []const u8) f64 {
@@ -484,6 +563,12 @@ fn canonical(value: Value) Value {
     return .{ .number = value.number * factor, .unit = unit };
 }
 
+/// Null when `unit` is not one of an angle.
+pub fn degrees(number: f64, unit: []const u8) ?f64 {
+    const value = canonical(.{ .number = number, .unit = unit });
+    return if (std.mem.eql(u8, value.unit, "deg")) value.number else null;
+}
+
 fn write(a: Allocator, out: *std.ArrayList(u8), node: Node, nested: bool) Error!void {
     switch (node) {
         .value => |v| try writeValue(a, out, v),
@@ -525,7 +610,7 @@ fn write(a: Allocator, out: *std.ArrayList(u8), node: Node, nested: bool) Error!
         .function => |f| {
             try out.print(a, "{s}({s}", .{ f.name, f.before });
             for (f.args, 0..) |arg, i| {
-                if (i > 0 or f.before.len > 0) try out.appendSlice(a, ", ");
+                if (i > 0) try out.appendSlice(a, ", ");
                 try write(a, out, arg, false);
             }
             try out.append(a, ')');

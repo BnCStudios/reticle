@@ -9,6 +9,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const style_resolver = @import("../style_resolver.zig");
 const security_mod = @import("../security.zig");
 const used_values = @import("../used_values.zig");
+const documents = @import("documents.zig");
 const host_fn_mod = @import("host_fn.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
@@ -28,6 +29,7 @@ fn bridgeMediaContext(bridge: *const Bridge) css_mod.MediaContext {
         .viewport_height = vh,
         .color_scheme = scheme,
         .reduced_motion = if (bridge.reduced_motion_ptr) |p| p.* else .no_preference,
+        .fonts = bridge.font_units,
     };
 }
 
@@ -125,28 +127,39 @@ fn valueNow(a: std.mem.Allocator, asking: *Bridge, node: dom_runtime_mod.NodeId,
         return css_mod.properties.joinShorthand(a, try bridge.styles.styleOf(node, input), p, values);
     };
     if (property) |p| if (p.kind == .image) {
-        const urls: css_mod.properties.UrlResolver = .{ .ctx = bridge, .resolve = absoluteUrl };
+        const base = try documents.baseOf(bridge, bridge.dom.documentOf(node));
+        defer bridge.allocator.free(base);
+        const urls: css_mod.properties.UrlResolver = .{ .ctx = &Start{ .address = base }, .resolve = absoluteUrl };
         return css_mod.properties.computedImages(a, try bridge.styles.styleOf(node, input), p.name, media, urls);
     };
     const computed = try css_mod.properties.computedValue(a, try bridge.styles.styleOf(node, input), name, media);
     const longhand = css_mod.properties.physicalName(try bridge.styles.styleOf(node, input), (property orelse return computed).name);
+    if (std.mem.eql(u8, longhand, "transform")) {
+        // Only a percentage needs the layout.
+        const find = if (std.mem.findScalar(u8, computed, '%') == null) null else bridge.host.element_box;
+        const box = if (find) |f| try f(bridge.host.ctx, node) else null;
+        return try used_values.transformText(a, try bridge.styles.styleOf(node, input), media, box) orelse computed;
+    }
     if (!used_values.dependsOnBox(try bridge.styles.styleOf(node, input), longhand, computed)) return computed;
     const find = bridge.host.element_box orelse return computed;
     const box = try find(bridge.host.ctx, node) orelse return computed;
     return try used_values.valueOf(a, try bridge.styles.styleOf(node, input), longhand, box) orelse computed;
 }
 
+/// Where relative addresses start.
+const Start = struct { address: []const u8 };
+
 /// The address that a URL of a style sheet stands for. Style sheets do not know their own address,
-/// so it is relative to the document.
+/// so it is relative to the base of the document, a `Start`.
 fn absoluteUrl(ctx: *const anyopaque, a: std.mem.Allocator, url: []const u8) std.mem.Allocator.Error![]const u8 {
-    const bridge: *const Bridge = @ptrCast(@alignCast(ctx));
+    const start: *const Start = @ptrCast(@alignCast(ctx));
     const resolved = blk: {
-        const base = net_mod.url.Url.parse(bridge.base_url orelse bridge.current_url.*) catch break :blk null;
+        const base = net_mod.url.Url.parse(start.address) catch break :blk null;
         break :blk base.resolve(url) catch null;
     };
     if (resolved) |known| {
         const buf = try a.alloc(u8, 2 * net_mod.url.max_url_bytes);
         if (known.formatHrefWithFragment(buf)) |text| return text else |_| {}
     }
-    return security_mod.resolveUrlAlloc(a, bridge.base_url orelse bridge.current_url.*, url);
+    return security_mod.resolveUrlAlloc(a, start.address, url);
 }

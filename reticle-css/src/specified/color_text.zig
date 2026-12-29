@@ -80,7 +80,7 @@ fn channelOf(a: Allocator, c: Component) Error!?Channel {
             const result = try calc.parse(a, math, false) orelse return null;
             const number = result.number orelse return null;
             const value = if (std.math.isNan(number)) 0 else number;
-            if (std.meta.eql(result.type, angle)) return .{ .kind = .angle, .value = value };
+            if (std.meta.eql(result.type, angle)) return if (result.has_percentage) null else .{ .kind = .angle, .value = value };
             if (c.kind == .dimension) return null;
             if (std.meta.eql(result.type, calc.Type.number)) return .{ .kind = .number, .value = value };
             if (std.meta.eql(result.type, calc.Type{ .percent = 1 })) return .{ .kind = .percentage, .value = value };

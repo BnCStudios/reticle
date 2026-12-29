@@ -10,6 +10,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
+const render_mod = @import("render");
 const storage_mod = @import("storage");
 const Bridge = @import("../bridge.zig").Bridge;
 const console_mod = @import("../console.zig");
@@ -130,6 +131,7 @@ fn newBridge(st: *EngineState, sharing: Bridge.Sharing) !Bridge {
     bridge.viewport_height_ptr = &st.options.viewport_height;
     bridge.color_scheme_ptr = &st.options.color_scheme;
     bridge.reduced_motion_ptr = &st.options.reduced_motion;
+    bridge.font_units = render_mod.fontUnits(st.options.fonts);
     bridge.cookies = st.cookies;
     bridge.user_agent = st.options.user_agent;
     bridge.accept_language = st.options.accept_language;

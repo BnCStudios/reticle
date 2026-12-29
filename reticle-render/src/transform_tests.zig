@@ -127,3 +127,25 @@ test "exact inverse-matrix hit-testing across translate, rotate, scale, nested t
     const h_sing = render.hitTestPage(&page, 175.0, 95.0) orelse return error.TestUnexpectedResult;
     try std.testing.expectEqualStrings("html", h_sing.tag);
 }
+
+test "translate, rotate and scale come before transform, in this order" {
+    const cases = [_][2][]const u8{
+        .{ "translate: 10px calc(50% + 0px); rotate: 90deg; scale: 2 3; transform: translate(1px, 2px)", "transform: translate(10px, 50%) rotate(90deg) scale(2, 3) translate(1px, 2px)" },
+        .{ "translate: calc(50% - 5px); rotate: z 45deg; scale: 50%", "transform: translate(5px) rotate(45deg) scale(0.5)" },
+        .{ "rotate: 0 0 2 30deg; translate: calc(2 * 3px) 4px 9px", "transform: translate(6px, 4px) rotate(30deg)" },
+        .{ "rotate: 30deg 0 0 -1", "transform: rotate(-30deg)" },
+        .{ "rotate: x 90deg; translate: none; scale: 1px", "transform: none" },
+    };
+    for (cases) |case| {
+        var pages: [2]render.RenderedPage = undefined;
+        var count: usize = 0;
+        defer for (pages[0..count]) |*page| page.deinit();
+        for (&pages, case) |*page, style| {
+            const html = try std.mem.concat(std.testing.allocator, u8, &.{ "<!doctype html><div style='position: absolute; left: 60px; top: 60px; width: 20px; height: 10px; background: linear-gradient(red, blue); ", style, "'></div>" });
+            defer std.testing.allocator.free(html);
+            page.* = try render.renderPage(std.testing.allocator, html, .{ .viewport_width = 160, .viewport_height = 160 });
+            count += 1;
+        }
+        try std.testing.expectEqualSlices(u8, pages[1].framebuffer.pixels, pages[0].framebuffer.pixels);
+    }
+}

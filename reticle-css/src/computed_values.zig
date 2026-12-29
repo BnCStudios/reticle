@@ -2,10 +2,12 @@
 //! another property of the same element.
 
 const std = @import("std");
+const computed_math = @import("computed_math.zig");
 const computed_style = @import("computed_style.zig");
 const length_value = @import("length_value.zig");
 const source_text = @import("source_text.zig");
 const media_query = @import("media_query.zig");
+const property_table = @import("property_table.zig");
 const selector = @import("selector.zig");
 
 const Allocator = std.mem.Allocator;
@@ -44,9 +46,57 @@ pub const Inheritance = struct {
     role: Role,
 };
 
-pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, media: media_query.MediaContext) Allocator.Error!void {
-    try finishFont(a, style, from, media);
-    const ctx = style.lengthContext(media);
+/// The properties whose values may have math functions.
+pub const Functions = struct {
+    scratch: Allocator,
+    names: []const []const u8,
+
+    /// Those of the font come before the rest, which can be relative to it.
+    fn resolve(self: Functions, a: Allocator, style: *ComputedStyle, ctx: length_value.LengthContext, of_font: bool) Allocator.Error!void {
+        for (self.names) |name| {
+            if (isOfFont(name) != of_font) continue;
+            const property = property_table.find(name) orelse continue;
+            const raw = style.properties.get(name) orelse continue;
+            const text = try computed_math.resolved(self.scratch, property, raw, ctx) orelse continue;
+            try style.properties.put(a, name, try a.dupe(u8, text));
+        }
+    }
+
+    fn mayMeasureFont(self: Functions, style: *const ComputedStyle, of_font: bool) bool {
+        for (self.names) |name| {
+            if (isOfFont(name) != of_font) continue;
+            if (computed_math.mayMeasureFont(style.properties.get(name) orelse continue)) return true;
+        }
+        return false;
+    }
+
+    fn isOfFont(name: []const u8) bool {
+        return std.mem.eql(u8, name, "font-size") or std.mem.eql(u8, name, "font-weight");
+    }
+
+    /// Whether the size of the font is one that follows another, which its pixels no longer say.
+    fn sizeIsRelative(self: Functions, style: *const ComputedStyle) Allocator.Error!bool {
+        for (self.names) |name| if (std.mem.eql(u8, name, "font-size")) {
+            return computed_math.isRelativeToFont(self.scratch, style.properties.get(name) orelse return false);
+        };
+        return false;
+    }
+};
+
+pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, functions: Functions, media: media_query.MediaContext) Allocator.Error!void {
+    const size_is_relative = try functions.sizeIsRelative(style);
+    var of_parent: length_value.LengthContext = if (from.parent) |p| p.lengthContext(media) else .{
+        .viewport_width = media.viewport_width,
+        .viewport_height = media.viewport_height,
+    };
+    if (from.parent) |p| if (functions.mayMeasureFont(style, true)) {
+        of_parent.font = sizesOf(p, media);
+    };
+    try functions.resolve(a, style, of_parent, true);
+    try finishFont(a, style, from, size_is_relative, media);
+    var ctx = style.lengthContext(media);
+    if (functions.mayMeasureFont(style, false)) ctx.font = sizesOf(style, media);
+    try functions.resolve(a, style, ctx, false);
     for ([_][]const u8{ "letter-spacing", "word-spacing", "text-indent", "line-height" }) |name| {
         const raw = style.properties.get(name) orelse continue;
         const len = length_value.parseLength(raw) orelse continue;
@@ -59,11 +109,16 @@ pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, media: med
     try finishBox(a, style, from);
 }
 
+fn sizesOf(style: *const ComputedStyle, media: media_query.MediaContext) ?length_value.FontUnits.Sizes {
+    const fonts = media.fonts orelse return null;
+    return fonts.measure(fonts.ctx, style);
+}
+
 fn putPx(a: Allocator, style: *ComputedStyle, name: []const u8, px: f32) Allocator.Error!void {
     try style.properties.put(a, name, try std.fmt.allocPrint(a, "{d}px", .{px}));
 }
 
-fn finishFont(a: Allocator, style: *ComputedStyle, from: Inheritance, media: media_query.MediaContext) Allocator.Error!void {
+fn finishFont(a: Allocator, style: *ComputedStyle, from: Inheritance, size_is_relative: bool, media: media_query.MediaContext) Allocator.Error!void {
     const parent_size: f32 = if (from.parent) |p| p.font_size else 16;
     const parent_monospace = if (from.parent) |p| p.monospace else false;
     style.font_size = parent_size;
@@ -95,7 +150,7 @@ fn finishFont(a: Allocator, style: *ComputedStyle, from: Inheritance, media: med
                 .percent_base = parent_size,
             }) orelse parent_size;
             style.font_size = @max(0, px);
-            if (!len.isRelativeToFont()) style.fixed_font_size = true;
+            if (!size_is_relative and !len.isRelativeToFont()) style.fixed_font_size = true;
         }
     }
     // Sizes that go back to the default one follow the family.

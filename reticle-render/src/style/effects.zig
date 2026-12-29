@@ -24,9 +24,7 @@ pub fn map(m: *StyleMap) void {
     }
 
     // 2D CSS transforms & transform-origin.
-    if (cs.get("transform")) |tr| {
-        extra.transforms = transform.parseTransform(tr, len_ctx);
-    }
+    extra.transforms = transform.ofStyle(cs, len_ctx);
     if (cs.get("transform-origin")) |to| {
         extra.transform_origin = transform.parseTransformOrigin(to, len_ctx);
     }

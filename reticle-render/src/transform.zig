@@ -182,11 +182,22 @@ pub const TransformList = struct {
 
     pub fn resolve(self: TransformList, box: layout_mod.Rect, origin: TransformOrigin) Affine2D {
         if (self.len == 0) return Affine2D.identity;
+        const m = self.product(box.w, box.h);
+        const orig = origin.resolve(box);
+        const res = Affine2D.translation(orig.x, orig.y)
+            .multiply(m)
+            .multiply(Affine2D.translation(-orig.x, -orig.y));
+        if (!res.isFinite()) return Affine2D.identity;
+        return res;
+    }
+
+    /// The matrix around the origin itself, for a box of this size.
+    fn product(self: TransformList, width: f32, height: f32) Affine2D {
         var m = Affine2D.identity;
         var i: usize = 0;
         while (i < self.len) : (i += 1) {
             const op_mat: Affine2D = switch (self.ops[i]) {
-                .translate => |t| Affine2D.translation(t.x.resolve(box.w), t.y.resolve(box.h)),
+                .translate => |t| Affine2D.translation(t.x.resolve(width), t.y.resolve(height)),
                 .scale => |s| Affine2D.scaling(s.x, s.y),
                 .rotate => |rad| Affine2D.rotation(rad),
                 .skew => |sk| Affine2D.skew(sk.x, sk.y),
@@ -194,12 +205,7 @@ pub const TransformList = struct {
             };
             m = m.multiply(op_mat);
         }
-        const orig = origin.resolve(box);
-        const res = Affine2D.translation(orig.x, orig.y)
-            .multiply(m)
-            .multiply(Affine2D.translation(-orig.x, -orig.y));
-        if (!res.isFinite()) return Affine2D.identity;
-        return res;
+        return m;
     }
 };
 
@@ -266,6 +272,79 @@ fn parseOriginCoord(tok: []const u8, len_ctx: css_mod.LengthContext) ?OriginCoor
         .percent => .{ .pct = l.value * 0.01, .px = 0.0 },
         else => .{ .pct = 0.0, .px = l.toPx(len_ctx) },
     };
+}
+
+/// The matrix that `raw`, a value of `transform`, is for a box of this size. Null for what is no
+/// matrix of the plane.
+pub fn matrixOf(raw: []const u8, len_ctx: css_mod.LengthContext, width: f32, height: f32) ?Affine2D {
+    const list = parseTransform(raw, len_ctx);
+    if (list.len == 0 or list.len == max_transform_ops) return null;
+    const matrix = list.product(width, height);
+    return if (matrix.isFinite()) matrix else null;
+}
+
+/// `translate`, `rotate` and `scale` come before `transform`.
+pub fn ofStyle(cs: *const css_mod.ComputedStyle, len_ctx: css_mod.LengthContext) TransformList {
+    var list: TransformList = .{};
+    for ([_][]const u8{ "translate", "rotate", "scale" }) |name| {
+        const raw = css_mod.parser.trimCss(cs.get(name) orelse continue);
+        list.ops[list.len] = parseIndividual(name, raw, len_ctx) orelse continue;
+        list.len += 1;
+    }
+    const rest = parseTransform(cs.get("transform") orelse return list, len_ctx);
+    const count = @min(rest.len, max_transform_ops - list.len);
+    @memcpy(list.ops[list.len..][0..count], rest.ops[0..count]);
+    list.len += count;
+    return list;
+}
+
+/// Null for `none`, and for turns that are not around the axis that points at the user.
+fn parseIndividual(name: []const u8, raw: []const u8, len_ctx: css_mod.LengthContext) ?TransformOp {
+    var room: [4][]const u8 = undefined;
+    const parts = splitParts(raw, &room);
+    if (parts.len == 0) return null;
+    if (std.mem.eql(u8, name, "translate")) {
+        const x = parseTransformLength(parts[0], len_ctx) orelse return null;
+        return .{ .translate = .{ .x = x, .y = if (parts.len > 1) parseTransformLength(parts[1], len_ctx) orelse return null else .{} } };
+    }
+    if (std.mem.eql(u8, name, "scale")) {
+        const x = parseScaleFactor(parts[0]) orelse return null;
+        return .{ .scale = .{ .x = x, .y = if (parts.len > 1) parseScaleFactor(parts[1]) orelse return null else x } };
+    }
+    // The axis is on either side of the angle.
+    const angle, const axis = if (parseAngleRad(parts[parts.len - 1])) |last|
+        .{ last, parts[0 .. parts.len - 1] }
+    else
+        .{ parseAngleRad(parts[0]) orelse return null, parts[1..] };
+    switch (axis.len) {
+        0 => return .{ .rotate = angle },
+        1 => return if (std.ascii.eqlIgnoreCase(axis[0], "z")) .{ .rotate = angle } else null,
+        3 => {
+            var along: [3]f32 = undefined;
+            for (&along, axis) |*to, text| to.* = std.fmt.parseFloat(f32, text) catch return null;
+            if (along[0] != 0 or along[1] != 0 or along[2] == 0) return null;
+            return .{ .rotate = if (along[2] < 0) -angle else angle };
+        },
+        else => return null,
+    }
+}
+
+/// The first parts of a value between spaces, which also stand inside of functions.
+fn splitParts(raw: []const u8, room: *[4][]const u8) []const []const u8 {
+    var count: usize = 0;
+    var rest = raw;
+    while (rest.len > 0 and count < room.len) : (count += 1) {
+        var depth: usize = 0;
+        const end = for (rest, 0..) |c, i| switch (c) {
+            '(' => depth += 1,
+            ')' => depth -|= 1,
+            ' ', '\t', '\n', '\r', '\x0c' => if (depth == 0) break i,
+            else => {},
+        } else rest.len;
+        room[count] = rest[0..end];
+        rest = css_mod.parser.trimCss(rest[end..]);
+    }
+    return room[0..count];
 }
 
 pub fn parseTransform(raw: []const u8, len_ctx: css_mod.LengthContext) TransformList {
@@ -392,9 +471,12 @@ fn parseTransformLength(raw: []const u8, len_ctx: css_mod.LengthContext) ?Transf
     if (std.mem.eql(u8, s, "0")) return .{ .px = 0.0, .pct = 0.0 };
     const l = css_mod.values.parseLength(s) orelse return null;
     if (!std.math.isFinite(l.value)) return null;
+    var plain = len_ctx;
+    plain.percent_base = 0;
     return switch (l.unit) {
         .percent => .{ .px = 0.0, .pct = l.value },
-        else => .{ .px = l.toPx(len_ctx), .pct = 0.0 },
+        // Without a base for its percentages this is only the rest of a sum.
+        else => .{ .px = l.toPx(plain), .pct = if (l.is_calc and !l.has_math_expr) l.calc_terms.percent else 0.0 },
     };
 }
 

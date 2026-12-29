@@ -114,7 +114,7 @@ fn spacing(m: *const StyleMap, property: []const u8) f32 {
     return @trunc(std.math.clamp(px, -10_000, 10_000) * 65536) / 65536;
 }
 
-fn selectFont(fonts: *font_mod.Library, cs: *const css_mod.ComputedStyle) error{OutOfMemory}!u32 {
+pub fn selectFont(fonts: *font_mod.Library, cs: *const css_mod.ComputedStyle) error{OutOfMemory}!u32 {
     const weight = css_mod.parser.trimCss(cs.get("font-weight") orelse "normal");
     const slant = css_mod.parser.trimCss(cs.get("font-style") orelse "normal");
     const number: u16 = if (std.ascii.eqlIgnoreCase(weight, "bold") or std.ascii.eqlIgnoreCase(weight, "bolder"))

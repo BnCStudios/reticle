@@ -2,6 +2,7 @@ const std = @import("std");
 const selector = @import("selector.zig");
 const stylesheet = @import("stylesheet.zig");
 const computed_style = @import("computed_style.zig");
+const computed_math = @import("computed_math.zig");
 const computed_values = @import("computed_values.zig");
 const media_query = @import("media_query.zig");
 const container_query = @import("container_query.zig");
@@ -204,12 +205,15 @@ const Settling = struct {
     limits: stylesheet.Limits,
     /// What shorthands with variables stand for, by the place of their text.
     expanded: std.AutoHashMapUnmanaged([*]const u8, []const property_table.PropertyDecl) = .empty,
+    /// The properties whose values may have math functions.
+    functions: std.ArrayList([]const u8) = .empty,
 
     fn settle(self: *Settling, prop: []const u8, winner: Declared) std.mem.Allocator.Error!void {
         var declared = winner;
         while (true) {
             const value = try self.resolved(declared) orelse "unset";
             switch (keywordOf(value) orelse {
+                if (computed_math.mayApply(value)) try self.functions.append(self.scratch, prop);
                 return self.result.properties.put(self.aa, prop, try self.aa.dupe(u8, value));
             }) {
                 .revert, .revert_layer => |keyword| declared = try self.rollback.before(declared, keyword) orelse return self.unset(prop),
@@ -459,7 +463,7 @@ pub fn computeStyle(
         .parent = parent_style,
         .font_size = inherited_font_size,
         .role = role,
-    }, media_ctx);
+    }, .{ .scratch = sa, .names = settling.functions.items }, media_ctx);
     return result;
 }
 

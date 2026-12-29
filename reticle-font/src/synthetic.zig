@@ -20,6 +20,8 @@ pub const Options = struct {
     /// Kerning in a GPOS table, which replaces the kern table: "AC" stands 200 closer.
     pair_table: bool = false,
     instructions: ?Instructions = null,
+    /// How high the font says that a lower case `x` is.
+    x_height: ?i16 = null,
     /// What A looks like instead of a box. O looks the same, and hinting takes
     /// the usual thickness of strokes from it. Needs format 12.
     outline: ?[]const Point = null,
@@ -385,6 +387,12 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
             try hdmx.appendSlice(allocator, &.{ w.size, w.width });
             try hdmx.appendNTimes(allocator, w.width, num_glyphs + 1);
         }
+    }
+
+    if (opts.x_height) |height| {
+        try os2.appendNTimes(allocator, 0, 88 - os2.items.len);
+        std.mem.writeInt(u16, os2.items[0..2], 2, .big);
+        std.mem.writeInt(i16, os2.items[86..88], height, .big);
     }
 
     const TableDef = struct { tag: [4]u8, bytes: []const u8 };

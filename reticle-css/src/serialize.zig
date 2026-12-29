@@ -3,11 +3,13 @@
 const std = @import("std");
 const background_text = @import("background_text.zig");
 const color_mod = @import("color.zig");
+const computed_math = @import("computed_math.zig");
 const computed_style = @import("computed_style.zig");
 const computed_values = @import("computed_values.zig");
 const decorations = @import("properties/text.zig");
 const grammar = @import("properties/grammar.zig");
 const image_text = @import("image_text.zig");
+const individual_transforms = @import("specified/individual_transforms.zig");
 const length_value = @import("length_value.zig");
 const logical = @import("logical.zig");
 const media_query = @import("media_query.zig");
@@ -55,6 +57,7 @@ pub fn computedValue(a: Allocator, style: *const ComputedStyle, name: []const u8
         .background_repeat => layersText(a, style, raw, ctx, background_text.repeat),
         .background_keyword => layersText(a, style, raw, ctx, background_text.keyword),
         .font_family => familyText(a, raw),
+        .individual_transform => try individual_transforms.computed(a, property.name, raw, ctx) orelse "none",
         .shadow => shadowText(a, style, raw, ctx, media.color_scheme, if (std.mem.eql(u8, property.name, "box-shadow")) 4 else 3),
     };
 }
@@ -303,7 +306,7 @@ fn lengthText(a: Allocator, property: *const grammar.Property, raw: []const u8, 
         if (eql(raw, "auto") and std.mem.startsWith(u8, property.name, "min-") and !style.flex_or_grid_item) return "0px";
         return std.ascii.allocLowerString(a, raw);
     };
-    if (!len.dependsOnPercentage()) return pxText(a, len.toPx(ctx));
+    if (!len.dependsOnPercentage()) return pxText(a, std.math.clamp(len.toPx(ctx), -computed_math.max_px, computed_math.max_px));
     if (len.has_math_expr) return collapsed(a, raw);
     if (!len.is_calc) return numberWith(a, len.value, "%");
     var fixed = len;

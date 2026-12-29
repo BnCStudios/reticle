@@ -174,6 +174,14 @@ test "line metrics are whole pixels" {
     try testing.expectEqual(Library.LineMetrics{ .ascent = 11, .descent = 3, .line_gap = 1 }, (try l.lineMetrics(choice, 14)).?);
 }
 
+test "the height of an x comes from the font, if it says one" {
+    var fonts: Fonts = try .init(.{}, &.{ .{ .family = "Known", .x_height = 750 }, .{ .family = "Unknown" } });
+    defer fonts.deinit();
+    const l = &fonts.library;
+    try testing.expectEqual(15, try l.xHeight(try l.select("Known", 400, false), 20));
+    try testing.expectEqual(null, try l.xHeight(try l.select("Unknown", 400, false), 20));
+}
+
 const Files = struct {
     good: []const u8,
     loads: usize = 0,

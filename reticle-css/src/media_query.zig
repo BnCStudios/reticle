@@ -95,6 +95,8 @@ pub const MediaContext = struct {
     viewport_height: f32 = 720.0,
     color_scheme: ColorScheme = .light,
     reduced_motion: ReducedMotion = .no_preference,
+    /// The fonts of the page, for units that depend on them.
+    fonts: ?@import("length_value.zig").FontUnits = null,
 };
 
 pub const MediaFeature = union(enum) {

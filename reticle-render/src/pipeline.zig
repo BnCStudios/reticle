@@ -218,6 +218,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         .viewport_height = vp_h,
         .color_scheme = options.color_scheme,
         .reduced_motion = options.reduced_motion,
+        .fonts = @import("font_units.zig").of(options.fonts),
     };
     const styles = try (options.style_cache orelse &own_cache).begin(sources.items, media_ctx, .{});
     const computed = try ca.alloc(?*const css_mod.StyleSet.Shared, elem_count);

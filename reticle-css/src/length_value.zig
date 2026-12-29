@@ -24,6 +24,21 @@ pub const LengthContext = struct {
     viewport_width: f32 = 1280.0,
     viewport_height: f32 = 720.0,
     percent_base: f32 = 0.0,
+    /// Without them both are half of an `em`.
+    font: ?FontUnits.Sizes = null,
+};
+
+/// What the units of a font measure in it.
+pub const FontUnits = struct {
+    ctx: *const anyopaque,
+    /// Another one for other fonts.
+    serial: u32,
+    measure: *const fn (ctx: *const anyopaque, style: *const ComputedStyle) Sizes,
+
+    /// Pixels of `1ex` and `1ch`.
+    pub const Sizes = struct { ex: f32, ch: f32 };
+
+    const ComputedStyle = @import("computed_style.zig").ComputedStyle;
 };
 
 pub const Length = struct {

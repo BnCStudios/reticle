@@ -426,3 +426,111 @@ test "the caret has the colour of the text unless something sets it" {
     try expect("color: red; caret-color: auto", &.{.{ "caret-color", "rgb(255, 0, 0)" }});
     try expectIn("caret-color: blue", "color: red", &.{.{ "caret-color", "rgb(0, 0, 255)" }});
 }
+
+test "math functions are numbers for an element" {
+    try expectIn("font-size: 10px", "z-index: calc(sign(-3) * 7.5); order: round(up, 2.1, 1); flex-grow: calc(1 / 4); opacity: calc(20% + 5%); font-size: calc(1em + 10px)", &.{
+        .{ "z-index", "-7" },   .{ "order", "3" },        .{ "flex-grow", "0.25" },
+        .{ "opacity", "0.25" }, .{ "font-size", "20px" },
+    });
+    try expectIn("font-size: 10px", "width: round(2em, 15px); height: hypot(3em, 40px); margin-left: calc(50% - 2em); margin-right: min(10%, 2em); top: calc(abs(-1em) + 1vw)", &.{
+        .{ "width", "15px" },                  .{ "height", "50px" }, .{ "margin-left", "calc(50% - 20px)" },
+        .{ "margin-right", "min(10%, 20px)" }, .{ "top", "13.2px" },
+    });
+    try expect("transition-delay: max(1s, 200ms); z-index: calc(infinity); order: calc(NaN); left: calc(infinity * 1px); right: calc(-1px * infinity)", &.{
+        .{ "transition-delay", "1s" }, .{ "z-index", "2147483647" },   .{ "order", "0" },
+        .{ "left", "3.35544e+07px" },  .{ "right", "-3.35544e+07px" },
+    });
+}
+
+test "a size of the font with a function follows the default size of the family like one without" {
+    for ([_][]const u8{ "1em", "calc(1em + 0px)", "max(100%, 1px)", "2ex" }) |size| {
+        const parent = try std.mem.concat(std.testing.allocator, u8, &.{ "font-size: ", size });
+        defer std.testing.allocator.free(parent);
+        try expectIn(parent, "font-family: monospace", &.{.{ "font-size", "13px" }});
+    }
+    try expectIn("font-size: calc(10px + 6px)", "font-family: monospace", &.{.{ "font-size", "16px" }});
+}
+
+test "a line of a grid with a function is a whole number" {
+    try expect("grid-row-start: calc(5 / 2); grid-column-end: span calc(1.2 * 2)", &.{ .{ "grid-row-start", "3" }, .{ "grid-column-end", "span 2" } });
+}
+
+test "units that depend on the viewport or a font are pixels" {
+    try expect("font-size: 20px; width: 10vmin; height: 10VMAX; margin-top: 10svh; margin-left: 40Q; padding-left: 3ch; padding-top: calc(1dvw + 1px)", &.{
+        .{ "width", "24px" },            .{ "height", "32px" },       .{ "margin-top", "24px" },
+        .{ "margin-left", "37.7953px" }, .{ "padding-left", "30px" }, .{ "padding-top", "4.2px" },
+    });
+}
+
+test "what only looks like a function or a unit stays" {
+    try expect("background-image: url(calc\\(1px\\).png); content: 'min(1px, 2px) 3ch'; grid-template-columns: [a3ch] minmax(calc(1px + 1px), 1fr)", &.{
+        .{ "content", "'min(1px, 2px) 3ch'" }, .{ "grid-template-columns", "[a3ch] minmax(2px, 1fr)" },
+    });
+}
+
+test "translate, rotate and scale" {
+    try expect("", &.{ .{ "translate", "none" }, .{ "rotate", "none" }, .{ "scale", "none" } });
+    try expect("translate: 1em 0; rotate: 0 0 1 0.5turn; scale: 50%", &.{ .{ "translate", "16px" }, .{ "rotate", "180deg" }, .{ "scale", "0.5" } });
+    try expect("translate: 10% 0% 1in; rotate: 45deg 0 1 0; scale: 2 2 1", &.{ .{ "translate", "10% 0% 96px" }, .{ "rotate", "y 45deg" }, .{ "scale", "2" } });
+    try expect("translate: calc(1em + 10%); rotate: atan(1); scale: 1 calc(pow(2, 3))", &.{ .{ "translate", "calc(10% + 16px)" }, .{ "rotate", "45deg" }, .{ "scale", "1 8" } });
+    try expect("translate: 1 2; rotate: 45; scale: 1px", &.{ .{ "translate", "none" }, .{ "rotate", "none" }, .{ "scale", "none" } });
+}
+
+test "math functions in colours" {
+    try expect("--h: 100; color: hsl(calc(var(--h) + 20) 100% 50%); background-color: rgb(calc(5% + 15%), calc(40% / 2), calc(5% * 4)); border-top-color: rgb(clamp(10, 20, 30) 0 max(1, 2) / calc(1 / 2))", &.{
+        .{ "color", "rgb(0, 255, 0)" }, .{ "background-color", "rgb(51, 51, 51)" }, .{ "border-top-color", "rgba(20, 0, 2, 0.5)" },
+    });
+}
+
+test "progress and the sign of zero" {
+    try expect("flex-grow: progress(5em, 0px, 10em); opacity: progress(200px, 0px, 100px); order: calc(10 * progress(no-clamp 3, 1, 2)); flex-shrink: progress(2, 1, 1)", &.{
+        .{ "flex-grow", "0.5" }, .{ "opacity", "1" }, .{ "order", "20" }, .{ "flex-shrink", "0" },
+    });
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "min(0, -0)", "-1" }, .{ "max(-0, 0)", "1" }, .{ "mod(-1, -1)", "-1" }, .{ "mod(-1, 1)", "1" }, .{ "rem(-1, 1)", "-1" }, .{ "rem(1, -1)", "1" },
+    }) |case| {
+        const style = try std.mem.concat(testing.allocator, u8, &.{ "z-index: clamp(-1, 1 / sign(", case[0], "), 1)" });
+        defer testing.allocator.free(style);
+        try expect(style, &.{.{ "z-index", case[1] }});
+    }
+}
+
+test "a small difference of large lengths is exact" {
+    try expect("width: calc((1vw - 3.1999px) * 10000000); height: calc((100vh - 239px) * 60000)", &.{ .{ "width", "1000px" }, .{ "height", "60000px" } });
+}
+
+test "values with math functions are supported when they are valid" {
+    const supported = [_][2][]const u8{
+        .{ "width", "calc(NaN * 1px)" }, .{ "color", "rgb(clamp(10, 20, 30) 0 0)" }, .{ "letter-spacing", "clamp(none, 30px, 33px)" }, .{ "z-index", "round(1.5, 1)" }, .{ "transform", "scale(sqrt(4))" },
+    };
+    for (supported) |case| testing.expect(css.supportsDeclaration(case[0], case[1])) catch |err| {
+        std.debug.print("{s}: {s}\n", .{ case[0], case[1] });
+        return err;
+    };
+    const others = [_][2][]const u8{
+        .{ "width", "calc(1s)" }, .{ "z-index", "calc(1px)" }, .{ "width", "calc(1px * sibling-index())" }, .{ "transition-delay", "calc(sign(50%) * 1s)" }, .{ "color", "hsl(calc(sign(50%) * 1deg) 82% 43%)" }, .{ "no-such", "calc(1px)" }, .{ "opacity", "progress(1px * 1px, 1px * 1px, 1px * 1px)" },
+    };
+    for (others) |case| testing.expect(!css.supportsDeclaration(case[0], case[1])) catch |err| {
+        std.debug.print("{s}: {s}\n", .{ case[0], case[1] });
+        return err;
+    };
+}
+
+test "ex and ch are what the font of the element says" {
+    const Fake = struct {
+        fn measure(_: *const anyopaque, style: *const css.ComputedStyle) css.FontUnits.Sizes {
+            const wide = std.mem.eql(u8, style.getOrInitial("font-family"), "Wide");
+            return .{ .ex = style.font_size * 0.75, .ch = style.font_size * @as(f32, if (wide) 2 else 1) };
+        }
+    };
+    var with_fonts = media;
+    with_fonts.fonts = .{ .ctx = &media, .serial = 1, .measure = Fake.measure };
+    const elements = [_]css.Element{.{ .tag = "div" }};
+    var parent = try css.cascade.computeElementStyle(testing.allocator, &elements, 0, &.{}, "font-size: 20px; font-family: Wide", null, with_fonts, .{});
+    defer parent.deinit();
+    var style = try css.cascade.computeElementStyle(testing.allocator, &elements, 0, &.{}, "font-size: 2ch; font-family: Narrow; width: 3CH; height: calc(1ex + 1px)", &parent, with_fonts, .{});
+    defer style.deinit();
+    try testing.expectEqual(80, style.font_size);
+    try testing.expectEqualStrings("240px", style.get("width").?);
+    try testing.expectEqualStrings("61px", style.get("height").?);
+}

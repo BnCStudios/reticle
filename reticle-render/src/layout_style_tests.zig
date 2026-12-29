@@ -4,6 +4,7 @@ const std = @import("std");
 const render = @import("render");
 const layout_mod = @import("layout");
 const css = @import("css");
+const font = @import("font");
 
 const testing = std.testing;
 
@@ -146,4 +147,16 @@ test "all that the style sheet of the browser says is valid" {
         errdefer for (rule.declarations) |d| std.debug.print("{s}: {s}\n", .{ d.property, d.value });
         try testing.expectEqual(rule.declarations.len, rule.settings.len);
     }
+}
+
+test "ex and ch are measures of the chosen font" {
+    const file = try font.synthetic.build(testing.allocator, .{ .x_height = 750 });
+    defer testing.allocator.free(file);
+    var fonts: font.Library = .init(testing.allocator, .{});
+    defer fonts.deinit();
+    try fonts.addBytes(file);
+    var page = try render.buildPage(testing.allocator, "<div id=a style='font: 20px Shapes; width: 4ex; height: 3ch'></div>", .{ .viewport_width = 320, .viewport_height = 240, .fonts = &fonts });
+    defer page.deinit();
+    const b = page.tree.nodes.items[page.findLayoutNodeById("a").?].geom.border;
+    try testing.expectEqual([2]f32{ 60, 30 }, [2]f32{ b.w, b.h });
 }

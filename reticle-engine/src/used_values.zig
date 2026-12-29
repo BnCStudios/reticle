@@ -46,6 +46,15 @@ const properties = std.StaticStringMap(Property).initComptime(.{
     .{ "grid-template-rows", .rows },
 });
 
+/// The value of `transform` that scripts read, one matrix, or null for what is none of the plane.
+pub fn transformText(a: Allocator, style: *const css_mod.ComputedStyle, media: css_mod.MediaContext, box: ?Box) Allocator.Error!?[]const u8 {
+    const border: layout_mod.Rect = if (box) |b| b.page.tree.nodes.items[b.id].geom.border else .{};
+    const m = render_mod.matrixOf(style.getOrInitial("transform"), style.lengthContext(media), border.w, border.h) orelse return null;
+    var parts: [6][]const u8 = undefined;
+    for (&parts, [6]f32{ m.a, m.b, m.c, m.d, m.e, m.f }) |*part, value| part.* = try css_mod.properties.numberWith(a, value, "");
+    return try std.mem.concat(a, u8, &.{ "matrix(", try std.mem.join(a, ", ", &parts), ")" });
+}
+
 /// Whether the value that scripts read may differ from the computed one, `computed`.
 pub fn dependsOnBox(style: *const css_mod.ComputedStyle, name: []const u8, computed: []const u8) bool {
     const display = style.getOrInitial("display");
