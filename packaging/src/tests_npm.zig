@@ -93,3 +93,18 @@ test "the npm package runs nothing that is not the release" {
     try package.fails("does not come from a release");
     try testing.expectEqual(0, package.published.server.count());
 }
+
+test "the npm package speaks plain HTTP only with this machine" {
+    var package: Package = undefined;
+    try package.init(.none);
+    defer package.deinit();
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "http://192.0.2.1", "needs an https address" },
+        .{ "http://127.0.0.1.example", "needs an https address" },
+        .{ "http://localhost:x@192.0.2.1/", "must not have a user name" },
+        .{ "https://localhost@192.0.2.1/", "must not have a user name" },
+    }) |case| {
+        try package.place.environment.put("RETICLE_DOWNLOAD_URL", case[0]);
+        try package.fails(case[1]);
+    }
+}

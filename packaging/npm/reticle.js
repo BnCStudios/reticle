@@ -76,6 +76,15 @@ function unpack(tar, name) {
   throw new Error("the archive holds no program");
 }
 
+/** The folder with the archives. */
+function source() {
+  const given = process.env.RETICLE_DOWNLOAD_URL;
+  if (!given) return `https://github.com/William-BnCRocks/reticle/releases/download/v${version}`;
+  if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(given)) throw new Error(`RETICLE_DOWNLOAD_URL needs an https address: ${given}`);
+  if (/^https?:\/\/[^/?#\\]*@/.test(given)) throw new Error(`RETICLE_DOWNLOAD_URL must not have a user name: ${given}`);
+  return given.replace(/\/+$/, "");
+}
+
 async function program() {
   const archive = `reticle-${version}-${target()}.tar.gz`;
   const wanted = wantedSum(archive);
@@ -84,9 +93,9 @@ async function program() {
   const place = path.join(folder, file);
   if (fs.existsSync(place)) return place;
 
-  const base = process.env.RETICLE_DOWNLOAD_URL || `https://github.com/William-BnCRocks/reticle/releases/download/v${version}`;
+  const base = source();
   process.stderr.write(`reticle: downloading ${archive}\n`);
-  const bytes = await download(`${base.replace(/\/+$/, "")}/${archive}`);
+  const bytes = await download(`${base}/${archive}`);
   const found = createHash("sha256").update(bytes).digest("hex");
   if (found !== wanted) throw new Error(`the SHA-256 of ${archive} is wrong; nothing was run\nwanted: ${wanted}\nfound:  ${found}`);
   const content = unpack(gunzipSync(bytes, { maxOutputLength: MAX_UNPACKED }), file);

@@ -59,6 +59,20 @@ pub const diff = struct {
 };
 
 pub const CornerRadiiSpec = corner_radii.CornerRadiiSpec;
+pub const ResolvedCornerRadii = corner_radii.ResolvedCornerRadii;
+
+/// Where painting puts things in a box, for those that paint by other means.
+pub const placing = struct {
+    pub const objectFit = @import("image_fit.zig").placeObjectFit;
+    pub const backgroundTile = @import("paint_image.zig").resolveBackgroundTileSize;
+    pub const ellipsis = @import("paint_text.zig").planEllipsis;
+    pub const Stretches = @import("text_measurer.zig").Stretches;
+    pub const Side = @import("border_shade.zig").Side;
+    pub const borderLines = @import("border_shade.zig").linesOf;
+    pub const areSidesJoined = @import("paint_border.zig").hasJoins;
+    pub const borderWidths = raster.resolveBorderWidths;
+    pub const cornerRadii = raster.resolveCmdRadii;
+};
 
 pub const BoxShadow = box_shadow.BoxShadow;
 
@@ -80,6 +94,8 @@ pub const isSvg = @import("page_images.zig").isSvg;
 pub const svgSize = @import("page_images.zig").svgSize;
 pub const RenderOptions = page_mod.RenderOptions;
 pub const PageContext = page_mod.PageContext;
+pub const NodePaintExtra = page_mod.NodePaintExtra;
+pub const DecodedImage = page_mod.DecodedImage;
 pub const buildPage = pipeline_mod.buildPage;
 pub const buildPageFrom = pipeline_mod.buildPageFrom;
 pub const text_direction = @import("text_direction.zig");

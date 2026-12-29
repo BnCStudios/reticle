@@ -48,19 +48,36 @@ pub fn paint(allocator: std.mem.Allocator, page: *const PageContext, part: Part,
 ///
 /// After an error the page has to be made again.
 pub fn paintDocument(allocator: std.mem.Allocator, page: *PageContext, part: Part, background: layout_mod.Color) ![]u8 {
-    const root = &page.tree.nodes.items[page.tree.root];
-    const scrolled = [2]f32{ root.scroll_x, root.scroll_y };
-    _ = layout_mod.scrollTo(&page.tree, page.tree.root, .{ 0, 0 });
-    const geom = root.geom;
-    root.geom.border.w = @max(geom.border.w, geom.scroll_size.w);
-    root.geom.border.h = @max(geom.border.h, geom.scroll_size.h);
-    root.geom.padding.w = @max(geom.padding.w, geom.scroll_size.w);
-    root.geom.padding.h = @max(geom.padding.h, geom.scroll_size.h);
-    try page.rebuildRenderList();
+    const whole: Whole = try .show(page);
     const pixels = try paint(allocator, page, part, background);
     errdefer allocator.free(pixels);
-    root.geom = geom;
-    _ = layout_mod.scrollTo(&page.tree, page.tree.root, .{ scrolled[0], scrolled[1] });
-    try page.rebuildRenderList();
+    try whole.restore();
     return pixels;
 }
+
+/// The render list as if the window were as large as the document. After an error the page has to be
+/// made again.
+pub const Whole = struct {
+    page: *PageContext,
+    root: layout_mod.LayoutNode,
+
+    pub fn show(page: *PageContext) !Whole {
+        const root = &page.tree.nodes.items[page.tree.root];
+        const self: Whole = .{ .page = page, .root = root.* };
+        _ = layout_mod.scrollTo(&page.tree, page.tree.root, .{ 0, 0 });
+        const geom = self.root.geom;
+        root.geom.border.w = @max(geom.border.w, geom.scroll_size.w);
+        root.geom.border.h = @max(geom.border.h, geom.scroll_size.h);
+        root.geom.padding.w = @max(geom.padding.w, geom.scroll_size.w);
+        root.geom.padding.h = @max(geom.padding.h, geom.scroll_size.h);
+        try page.rebuildRenderList();
+        return self;
+    }
+
+    pub fn restore(self: *const Whole) !void {
+        const tree = &self.page.tree;
+        tree.nodes.items[tree.root].geom = self.root.geom;
+        _ = layout_mod.scrollTo(tree, tree.root, .{ self.root.scroll_x, self.root.scroll_y });
+        try self.page.rebuildRenderList();
+    }
+};

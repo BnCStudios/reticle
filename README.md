@@ -72,11 +72,12 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `reticle-storage` | cookies, web storage, IndexedDB, Cache API, security policies | |
 | `reticle-dom-runtime` | live document, events, focus, forms, observers | html, css, net |
 | `reticle-render` | page building, painting, compositing | html, css, font, layout, media, svg |
+| `reticle-pdf` | pages as PDF | html, font, layout, render |
 | `reticle-devtools` | DevTools protocol, input, accessibility tree | html, css, layout, dom-runtime, render, js |
 | `reticle-engine` | the browser: loading, script bridge, sessions | html, css, js, layout, media, net, storage, dom-runtime, render, devtools |
 | `reticle-host` | pages from the network and from files, for the programs below | net, storage, fetch, engine |
 | `reticle-mcp` | lets agents drive the browser over MCP, with turret | media, storage, dom-runtime, devtools, engine, host |
-| `reticle-cli` | the program `reticle`: pages as HTML, Markdown and pictures, and a server for Puppeteer, Playwright and agents | media, storage, dom-runtime, render, engine, host, mcp |
+| `reticle-cli` | the program `reticle`: pages as HTML, Markdown, pictures and PDF, and a server for Puppeteer, Playwright and agents | media, storage, dom-runtime, render, pdf, engine, host, mcp |
 | `reticle-window` | desktop window on Windows, with Burin | engine, host |
 
 Evidence: `reticle-wpt` (authored cases, not upstream WPT), `reticle-test262` (original Test262 files, ours and Chrome), `reticle-web-tests` (original web platform tests, ours and Chrome), `reticle-paired` (same pages in our engine and a pinned Chrome), `reticle-scorecard` (one table from those reports), `reticle-release-gates` (which gates exist).

@@ -478,7 +478,7 @@ pub fn needsSurface(page: *const page_mod.PageContext, commands: []const RenderC
 }
 
 /// The radii belong to the box that layout made; they must fit the painted one.
-fn resolveCmdRadii(
+pub fn resolveCmdRadii(
     extra: ?*const page_mod.NodePaintExtra,
     cmd: RenderCommand,
     box: layout_mod.Rect,
@@ -516,7 +516,7 @@ fn paintsOnce(page: *const page_mod.PageContext, commands: []const RenderCommand
     return false;
 }
 
-fn resolveBorderWidths(extra: ?*const page_mod.NodePaintExtra, cmd_sw: f32) border_style.BorderWidths {
+pub fn resolveBorderWidths(extra: ?*const page_mod.NodePaintExtra, cmd_sw: f32) border_style.BorderWidths {
     if (extra) |ex| {
         if (ex.border_widths.maxWidth() > 0.0) {
             return ex.border_widths;

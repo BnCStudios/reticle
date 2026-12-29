@@ -1,0 +1,19 @@
+.{
+    .name = .reticle_pdf,
+    .version = "0.1.0",
+    .fingerprint = 0x6e89c0ad5e2a91c7,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+        .font = .{ .path = "../reticle-font" },
+        .html = .{ .path = "../reticle-html" },
+        .layout = .{ .path = "../reticle-layout" },
+        .render = .{ .path = "../reticle-render" },
+    },
+    .paths = .{
+        "README.md",
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

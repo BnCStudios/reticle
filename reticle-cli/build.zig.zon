@@ -10,6 +10,7 @@
         .host = .{ .path = "../reticle-host" },
         .media = .{ .path = "../reticle-media" },
         .mcp = .{ .path = "../reticle-mcp" },
+        .pdf = .{ .path = "../reticle-pdf" },
         .render = .{ .path = "../reticle-render" },
         .storage = .{ .path = "../reticle-storage" },
         .punch = .{

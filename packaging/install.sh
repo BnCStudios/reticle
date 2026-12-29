@@ -117,6 +117,8 @@ main() {
     esac
     [ -n "$dir" ] || dir=${HOME:?"is not set; use --dir"}/.local/bin
     protocols='=https'
+    host=${from#*://}
+    case ${host%%[/?#\\]*} in *@*) fail "--from must not have a user name: $from" ;; esac
     case $from in
         '' | https://*) ;;
         http://127.0.0.1[:/]* | http://localhost[:/]*) protocols='=http,https' ;;

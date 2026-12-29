@@ -40,6 +40,7 @@ pub const native = [_]Gate{
     .{ .package = "reticle-fetch", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "reticle-storage", .selects = true },
     .{ .package = "reticle-render", .selects = true },
+    .{ .package = "reticle-pdf", .selects = true },
     .{ .package = "reticle-dom-runtime", .selects = true },
     .{ .package = "reticle-devtools", .selects = true },
     .{ .package = "reticle-engine", .selects = true },

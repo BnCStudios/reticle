@@ -13,7 +13,7 @@
         .{ .rule = "files", .path = "packaging/src/tests_sh.zig", .count = 1, .reason = "reads install.sh to run a part of it" },
         .{ .rule = "system", .path = "packaging/src/tests_sh.zig", .count = 1, .reason = "looks at how that part ended" },
         .{ .rule = "files", .path = "reticle-cli/src/main.zig", .count = 3, .reason = "a program: writes its help, its settings and its errors" },
-        .{ .rule = "files", .path = "reticle-cli/src/reading.zig", .count = 4, .reason = "a program: writes the page or the picture that it was asked for" },
+        .{ .rule = "files", .path = "reticle-cli/src/reading.zig", .count = 5, .reason = "a program: writes the page, the picture or the PDF that it was asked for" },
         .{ .rule = "network.open", .path = "reticle-cli/src/server.zig", .count = 12, .reason = "listens for the programs that drive the browser" },
         .{ .rule = "network.open", .path = "reticle-cli/src/client.zig", .count = 2, .reason = "holds the connection of one such program" },
         .{ .rule = "system", .path = "reticle-cli/src/server.zig", .count = 4, .reason = "std.Io has no option to send small messages at once" },

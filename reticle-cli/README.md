@@ -6,6 +6,7 @@ The program `reticle`: the browser without a window, for scripts and for tools o
 reticle html https://example.org/
 reticle markdown page.html --json -o page.json
 reticle screenshot example.org --full-page -o page.png
+reticle pdf example.org -o page.pdf
 reticle serve --port 9222
 reticle mcp
 reticle version
@@ -16,7 +17,7 @@ reticle version
 `zig build` puts it into `zig-out/bin`, and `--help` shows its commands. `zig build
 -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl` makes one file that needs nothing else.
 
-## `html`, `markdown`, `screenshot`
+## `html`, `markdown`, `screenshot`, `pdf`
 
 They open one address or file, let it load and run its scripts until it is settled, and end. Errors and
 notes go to standard error. The exit code is 0 when there was a page, whatever its server said about it, 1
@@ -25,6 +26,10 @@ status as well.
 
 Markdown has headings, lists, links with whole addresses, tables, code and images. What is not displayed is
 left out. A table whose cells hold more than a line becomes text, as Markdown has no such tables.
+
+`pdf` lays the page out for the width of the paper, A4 or `--format letter`, and does not cut lines or
+pictures. Its text can be selected and searched, links work, and the same page gives the same file each time.
+[`reticle-pdf`](../reticle-pdf/README.md) says what is missing.
 
 ## `serve`
 

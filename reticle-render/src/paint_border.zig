@@ -314,7 +314,7 @@ pub fn drawStrokeRectTransformed(
 }
 
 /// Whether it can be seen how the sides of a border meet. Dashes and dots do not meet.
-fn hasJoins(widths: border_style.BorderWidths, styles: border_style.BorderEdgeStyles, colors: [4]layout_mod.Color) bool {
+pub fn hasJoins(widths: border_style.BorderWidths, styles: border_style.BorderEdgeStyles, colors: [4]layout_mod.Color) bool {
     var is_shaded = false;
     var seen: ?layout_mod.Color = null;
     var differs = false;

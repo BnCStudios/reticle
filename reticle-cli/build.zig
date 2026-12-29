@@ -10,7 +10,7 @@ pub fn build(b: *std.Build) void {
 
     const realtime: Import = .{ .name = "realtime", .module = b.dependency("sluice", .{ .target = target, .optimize = optimize }).module("realtime") };
     const punch: Import = .{ .name = "punch", .module = b.dependency("punch", .{ .target = target, .optimize = optimize }).module("punch") };
-    const used = package.modules(b, &.{ "dom_runtime", "engine", "host", "mcp", "render", "storage" }, target, optimize);
+    const used = package.modules(b, &.{ "dom_runtime", "engine", "host", "mcp", "pdf", "render", "storage" }, target, optimize);
     const imports = std.mem.concat(b.allocator, Import, &.{ used, &.{ realtime, punch } }) catch @panic("OOM");
 
     const program = b.addExecutable(.{ .name = "reticle", .root_module = b.createModule(.{

@@ -29,7 +29,7 @@ const computeAaScale = clip_state_mod.computeAaScale;
 const Pen = @import("glyph_paint.zig").Pen;
 const bitmap5x7 = bitmap_font.bitmap5x7;
 
-const EllipsisPlan = struct {
+pub const EllipsisPlan = struct {
     prefix_len: usize,
     append_ellipsis: bool,
     rendered_width: f32,
@@ -86,7 +86,7 @@ fn ellipsisFor(fonts: ?*font_mod.Library) []const u8 {
     return if (fonts == null) "..." else "\u{2026}";
 }
 
-fn planEllipsis(
+pub fn planEllipsis(
     measurer: layout_mod.TextMeasurer,
     ellipsis: []const u8,
     text: []const u8,

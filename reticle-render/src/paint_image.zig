@@ -147,7 +147,7 @@ fn resolveBackgroundAxisLength(
     };
 }
 
-fn resolveBackgroundTileSize(
+pub fn resolveBackgroundTileSize(
     box: layout_mod.Rect,
     img_w: f32,
     img_h: f32,

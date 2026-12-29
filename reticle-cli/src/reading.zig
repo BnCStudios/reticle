@@ -3,6 +3,7 @@
 const std = @import("std");
 const engine_mod = @import("engine");
 const host_mod = @import("host");
+const pdf = @import("pdf");
 const render = @import("render");
 const command = @import("command.zig");
 const markdown = @import("markdown.zig");
@@ -67,6 +68,23 @@ const Opened = struct {
         try json.objectField("settled");
         try json.write(self.visit.end == .settled);
     }
+
+    /// Writes JSON to standard output, with `more` at its end.
+    fn tell(self: *Opened, gpa: Allocator, more: anytype) !void {
+        var arena: std.heap.ArenaAllocator = .init(gpa);
+        defer arena.deinit();
+        var buffer: [4096]u8 = undefined;
+        var writer = Io.File.stdout().writerStreaming(self.io, &buffer);
+        var json: std.json.Stringify = .{ .writer = &writer.interface };
+        try self.begin(&json, arena.allocator());
+        inline for (@typeInfo(@TypeOf(more)).@"struct".field_names) |name| {
+            try json.objectField(name);
+            try json.write(@field(more, name));
+        }
+        try json.endObject();
+        try writer.interface.writeByte('\n');
+        try writer.interface.flush();
+    }
 };
 
 pub fn read(gpa: Allocator, io: Io, kind: Kind, options: command.Reading, notes: *Io.Writer) !void {
@@ -130,20 +148,61 @@ pub fn picture(gpa: Allocator, io: Io, options: command.Picture, notes: *Io.Writ
         defer out.close();
         try out.file.writeStreamingAll(io, png);
     }
-    if (!options.json) return;
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    var buffer: [4096]u8 = undefined;
-    var writer = Io.File.stdout().writerStreaming(io, &buffer);
-    var json: std.json.Stringify = .{ .writer = &writer.interface };
-    try opened.begin(&json, arena.allocator());
-    try json.objectField("width");
-    try json.write(part.width);
-    try json.objectField("height");
-    try json.write(part.height);
-    try json.endObject();
-    try writer.interface.writeByte('\n');
-    try writer.interface.flush();
+    if (options.json) try opened.tell(gpa, .{ .width = part.width, .height = part.height });
+}
+
+pub fn paper(gpa: Allocator, io: Io, options: command.Paper, notes: *Io.Writer) !void {
+    if (options.out == null and options.json) return reported(notes, "--json needs --out for the PDF");
+    if (options.out == null and try Io.File.stdout().isTty(io)) return reported(notes, "a PDF is nothing for a terminal; use -o FILE");
+    const upright: pdf.Paper = switch (options.format) {
+        .a4 => .a4,
+        .letter => .letter,
+    };
+    var sheet: pdf.Options = .{
+        .paper = if (options.landscape) upright.turned() else upright,
+        .margins = .{
+            .top = points(options.@"margin-top" orelse options.margin),
+            .right = points(options.@"margin-right" orelse options.margin),
+            .bottom = points(options.@"margin-bottom" orelse options.margin),
+            .left = points(options.@"margin-left" orelse options.margin),
+        },
+        .background = !options.@"no-background",
+    };
+    const window = sheet.window(options.scale) catch return reported(notes, "the margins leave no room on the paper, or the scale is not above 0");
+    var opened: Opened = undefined;
+    try opened.init(gpa, io, .{ .url = options.url, .width = window.width, .height = window.height, .@"timeout-ms" = options.@"timeout-ms" }, notes);
+    defer opened.deinit();
+    const engine = &opened.page.engine;
+    sheet.title = try engine.titleAlloc(gpa);
+    defer gpa.free(sheet.title);
+    sheet.links = .{ .ctx = engine, .resolve = targetOf };
+    const result = printed: {
+        var buffer: [64 * 1024]u8 = undefined;
+        var out: Output = try .open(io, options.out);
+        defer out.close();
+        var writer = out.file.writerStreaming(io, &buffer);
+        const result = try pdf.write(gpa, try engine.ensureLayout(), sheet, &writer.interface);
+        try writer.interface.flush();
+        break :printed result;
+    };
+    if (result.truncated) try notes.print("reticle: the page is too large, so something is missing after {d} pages\n", .{result.pages});
+    if (options.json) try opened.tell(gpa, .{ .pages = result.pages, .complete = !result.truncated });
+}
+
+fn points(millimetres: f32) f32 {
+    return millimetres * 72 / 25.4;
+}
+
+/// Where a link leads.
+fn targetOf(ctx: *anyopaque, arena: Allocator, href: []const u8) anyerror!?pdf.Target {
+    const engine: *engine_mod.BrowserEngine = @ptrCast(@alignCast(ctx));
+    const found = try engine.resolveUrl(href) orelse return null;
+    defer engine.state.allocator.free(found);
+    const url = try arena.dupe(u8, found);
+    const own = engine.currentUrl();
+    const start = std.mem.findScalar(u8, url, '#') orelse return .{ .address = url };
+    const same = std.mem.eql(u8, url[0..start], own[0 .. std.mem.findScalar(u8, own, '#') orelse own.len]);
+    return if (same) .{ .place = url[start + 1 ..] } else .{ .address = url };
 }
 
 /// What is too large for a picture stays too large.

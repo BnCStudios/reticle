@@ -27,6 +27,7 @@ param([string]$Version, [string]$Dir, [string]$From)
     if ($Version -notmatch '^[0-9A-Za-z.+-]*$') { throw "reticle: not a version: $Version" }
     $From = $From.TrimEnd('/')
     if ($From -and $From -notmatch '^(https://|http://(127\.0\.0\.1|localhost)[:/])') { throw "reticle: -From needs an https address: $From" }
+    if ($From -match '^https?://[^/?#\\]*@') { throw "reticle: -From must not have a user name: $From" }
     $protocols = if ($From -like 'http:*') { '=http,https' } else { '=https' }
     if (-not $Dir) { $Dir = Join-Path $env:LOCALAPPDATA 'Programs\reticle' }
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }

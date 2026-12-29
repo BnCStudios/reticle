@@ -57,6 +57,7 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
         .html => |options| try reading.read(init.gpa, init.io, .html, options, notes),
         .markdown => |options| try reading.read(init.gpa, init.io, .markdown, options, notes),
         .screenshot => |options| try reading.picture(init.gpa, init.io, options, notes),
+        .pdf => |options| try reading.paper(init.gpa, init.io, options, notes),
         .serve => |options| try serve(init, options, notes),
         .version => try print(init.io, browser_methods.product ++ "\n"),
         .mcp => |options| {

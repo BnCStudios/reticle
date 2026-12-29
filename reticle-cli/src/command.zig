@@ -11,6 +11,8 @@ pub const Command = union(enum) {
     markdown: Reading,
     /// Take a picture of a page, as PNG
     screenshot: Picture,
+    /// Print a page to a PDF, with text that can be selected and links
+    pdf: Paper,
     /// Let Puppeteer, Playwright and other clients of the DevTools protocol use the browser
     serve: Serving,
     /// Let an agent use the browser, with the Model Context Protocol on standard input and output
@@ -53,6 +55,35 @@ pub const Picture = struct {
     @"timeout-ms": u32 = 30_000,
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Picture");
+};
+
+pub const Paper = struct {
+    /// An address or a file. `reticle pdf ADDRESS` is enough
+    url: []const u8,
+    /// The file to write, also -o. Without it the PDF goes to standard output
+    out: ?[]const u8 = null,
+    /// The size of the paper
+    format: Format = .a4,
+    /// Turn the paper
+    landscape: bool = false,
+    /// The size of what is printed, 1 for the size that the page gives itself
+    scale: f32 = 1,
+    /// How much stays free at each side of the paper, in millimetres
+    margin: f32 = 10,
+    @"margin-top": ?f32 = null,
+    @"margin-right": ?f32 = null,
+    @"margin-bottom": ?f32 = null,
+    @"margin-left": ?f32 = null,
+    /// Leave out what lies behind text, as colours of boxes. Bright text becomes dark
+    @"no-background": bool = false,
+    /// Write JSON with `url`, `title`, `status`, `settled`, `pages` and `complete` to standard output. This needs --out
+    json: bool = false,
+    /// After so long the page counts as it is
+    @"timeout-ms": u32 = 30_000,
+
+    pub const Format = enum { a4, letter };
+
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Paper");
 };
 
 pub const Serving = struct {
@@ -182,6 +213,7 @@ test plain {
         .{ &.{ "screenshot", "--full-page", "a.html", "-o", "b.png" }, &.{ "screenshot", "--full-page", "--url=a.html", "--out", "b.png" } },
         .{ &.{ "markdown", "--width", "500", "--json", "x" }, &.{ "markdown", "--width", "500", "--json", "--url=x" } },
         .{ &.{ "markdown", "--width=500", "x", "y" }, &.{ "markdown", "--width=500", "--url=x", "--url=y" } },
+        .{ &.{ "pdf", "--landscape", "x", "--margin", "5" }, &.{ "pdf", "--landscape", "--url=x", "--margin", "5" } },
         .{ &.{ "html", "-o" }, &.{ "html", "--out" } },
         .{ &.{ "html", "-h" }, &.{ "html", "-h" } },
         .{ &.{ "serve", "x" }, &.{ "serve", "x" } },

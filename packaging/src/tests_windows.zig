@@ -42,6 +42,10 @@ test "install.ps1 speaks plain HTTP only with this machine" {
     for ([_][]const u8{ "http://192.0.2.1", "http://127.0.0.1.example" }) |url| {
         try place.expect(&(powershell ++ .{ "-File", "install.ps1", "-From", url, "-Dir", try place.join("bin") }), 1, "-From needs an https address");
     }
+    // What stands before the @ is no host.
+    for ([_][]const u8{ "http://localhost:x@192.0.2.1/", "http://127.0.0.1:1@192.0.2.1" }) |url| {
+        try place.expect(&(powershell ++ .{ "-File", "install.ps1", "-From", url, "-Dir", try place.join("bin") }), 1, "-From must not have a user name");
+    }
     try place.expectFiles(".", &.{});
     // Nothing listens there.
     try place.expect(&(powershell ++ .{ "-File", "install.ps1", "-From", "http://127.0.0.1:1", "-Dir", try place.join("bin") }), 1, "cannot download http://127.0.0.1:1/SHA256SUMS");

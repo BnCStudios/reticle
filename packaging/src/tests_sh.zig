@@ -44,6 +44,10 @@ test "install.sh speaks plain HTTP only with this machine" {
     for ([_][]const u8{ "http://192.0.2.1", "http://127.0.0.1.example", "ftp://127.0.0.1/" }) |url| {
         try place.expect(&.{ "sh", "install.sh", "--from", url, "--dir", try place.join("bin") }, 1, "--from needs an https address");
     }
+    // What stands before the @ is no host.
+    for ([_][]const u8{ "http://localhost:x@192.0.2.1/", "http://127.0.0.1:1@192.0.2.1", "https://localhost@192.0.2.1/" }) |url| {
+        try place.expect(&.{ "sh", "install.sh", "--from", url, "--dir", try place.join("bin") }, 1, "--from must not have a user name");
+    }
     // Nothing listens there.
     try place.expect(&.{ "sh", "install.sh", "--from", "http://127.0.0.1:1", "--dir", try place.join("bin") }, 1, "cannot download http://127.0.0.1:1/SHA256SUMS");
     try place.expectFiles("bin", &.{});

@@ -50,6 +50,8 @@ test "the program explains itself" {
         .{ &.{ program, "html" }, 2, "--url" },
         .{ &.{ program, "html", "a.example", "b.example" }, 2, "--url" },
         .{ &.{ program, "screenshot", "about:blank", "--json" }, 2, "--out" },
+        .{ &.{ program, "pdf", "about:blank", "--json" }, 2, "--out" },
+        .{ &.{ program, "pdf", "about:blank", "--margin", "150" }, 2, "no room" },
     }) |case| {
         const result = try std.process.run(testing.allocator, io, .{ .argv = case[0] });
         defer testing.allocator.free(result.stdout);
@@ -83,6 +85,35 @@ const page_html =
     \\<!doctype html><title>A "title"</title><body style="margin: 0"><p id="p"></p><script>document.getElementById('p').textContent = 'made < here'</script>
     \\<div style="height: 1000px; width: 900px; background: #ff0000"></div></body>
 ;
+
+test "a page as PDF" {
+    var site: site_mod.Server = undefined;
+    try site.start(testing.allocator, io, &.{.{ "/page", .{ .headers = "Content-Type: text/html\r\n", .body = "<title>Two</title><p><a href=\"other?a\">Other</a> <a href=\"page#end\">End</a><div style=\"height: 1200px\"></div><p id=\"end\">End" } }});
+    defer site.stop();
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const url = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/page", .{site.port});
+    {
+        const run: Run = try .of(&.{ "pdf", "--format", "letter", "--landscape", url });
+        defer run.deinit();
+        const bytes = run.result.stdout;
+        try testing.expectEqualStrings("", run.result.stderr);
+        try testing.expect(std.mem.startsWith(u8, bytes, "%PDF-1.7\n"));
+        const link = try std.fmt.allocPrint(arena, "/URI(http://127.0.0.1:{d}/other?a)", .{site.port});
+        for ([_][]const u8{ link, "/MediaBox[0 0 792 612 ]", "/Count 2>>", "/Dest[", "/Title<FEFF00540077006F>", "\n%%EOF\n" }) |part| {
+            errdefer std.debug.print("no {s}\n", .{part});
+            try testing.expect(std.mem.find(u8, bytes, part) != null);
+        }
+    }
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try std.fs.path.join(arena, &.{ ".zig-cache", "tmp", &tmp.sub_path, "a.pdf" });
+    const run: Run = try .of(&.{ "pdf", "--json", "--scale", "0.5", "-o", file, url });
+    defer run.deinit();
+    try run.expect(0, try std.fmt.allocPrint(arena, "{{\"url\":\"{s}\",\"title\":\"Two\",\"status\":200,\"settled\":true,\"pages\":1,\"complete\":true}}\n", .{url}), "");
+    try testing.expect(std.mem.startsWith(u8, try tmp.dir.readFileAlloc(io, "a.pdf", arena, .unlimited), "%PDF-"));
+}
 
 test "a page as HTML, as Markdown and as a picture" {
     const html = "Content-Type: text/html\r\n";
