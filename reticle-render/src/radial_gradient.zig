@@ -2,13 +2,11 @@ const std = @import("std");
 const layout_mod = @import("layout");
 const css_mod = @import("css");
 const gradient_stops = @import("gradient_stops.zig");
-const linear_gradient = @import("linear_gradient.zig");
 
 const StopPosition = gradient_stops.StopPosition;
 const max_stops = gradient_stops.max_stops;
 const ColorStop = gradient_stops.ColorStop;
 const ResolvedStop = gradient_stops.ResolvedStop;
-const LinearGradient = linear_gradient.LinearGradient;
 const max_gradient_input_bytes = gradient_stops.max_gradient_input_bytes;
 const GradientCall = gradient_stops.GradientCall;
 const isIdentChar = gradient_stops.isIdentChar;
@@ -157,12 +155,7 @@ pub const RadialGradient = struct {
 
     /// Resolves stop positions against the ending shape's gradient ray length `ray_len`.
     pub fn resolveStops(self: *const RadialGradient, ray_len: f32, out: *[max_stops]ResolvedStop) usize {
-        var tmp: LinearGradient = .{
-            .repeating = self.repeating,
-            .stops = self.stops,
-            .stop_count = self.stop_count,
-        };
-        return tmp.resolveStops(ray_len, out);
+        return gradient_stops.resolve(self.stops[0..@min(self.stop_count, max_stops)], ray_len, out);
     }
 };
 

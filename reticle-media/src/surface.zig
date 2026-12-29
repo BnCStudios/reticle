@@ -1,3 +1,5 @@
+//! The decoded image and the limits that every decoder enforces.
+
 const std = @import("std");
 
 pub const AlphaMode = enum {
@@ -5,6 +7,8 @@ pub const AlphaMode = enum {
     premultiplied,
 };
 
+/// Bounds on what a decoder accepts. They are checked before any allocation
+/// whose size comes from the input.
 pub const Limits = struct {
     max_width: u32 = 4096,
     max_height: u32 = 4096,
@@ -12,7 +16,14 @@ pub const Limits = struct {
     max_compressed_bytes: usize = 16 * 1024 * 1024,
     max_chunks: usize = 4096,
 
-    pub fn validateDimensions(self: Limits, width: u32, height: u32) !u64 {
+    pub const DimensionError = error{
+        InvalidDimensions,
+        DimensionsExceedLimit,
+        PixelBudgetExceeded,
+    };
+
+    /// Returns the pixel count of an image that is within these limits.
+    pub fn validateDimensions(self: Limits, width: u32, height: u32) DimensionError!u64 {
         if (width == 0 or height == 0) return error.InvalidDimensions;
         if (width > self.max_width or height > self.max_height) return error.DimensionsExceedLimit;
         const pixels: u64 = @as(u64, width) * @as(u64, height);
@@ -45,8 +56,10 @@ pub const RgbaSurface = struct {
         std.debug.assert(self.pixels.len == self.byteLen());
     }
 
+    /// The pixel in column `x` of row `y`, or transparent black outside of the
+    /// image.
     pub fn pixelAt(self: RgbaSurface, x: u32, y: u32) [4]u8 {
-        std.debug.assert(x < self.width and y < self.height);
+        if (x >= self.width or y >= self.height) return @splat(0);
         const offset = (@as(usize, y) * @as(usize, self.width) + @as(usize, x)) * 4;
         return self.pixels[offset..][0..4].*;
     }
@@ -56,7 +69,7 @@ pub const RgbaSurface = struct {
         if (self.alpha_mode == .premultiplied) return;
         var i: usize = 0;
         while (i < self.pixels.len) : (i += 4) {
-            const a: u16 = self.pixels[i + 3];
+            const a = self.pixels[i + 3];
             self.pixels[i + 0] = premulChannel(self.pixels[i + 0], a);
             self.pixels[i + 1] = premulChannel(self.pixels[i + 1], a);
             self.pixels[i + 2] = premulChannel(self.pixels[i + 2], a);
@@ -70,6 +83,14 @@ pub const RgbaSurface = struct {
     }
 };
 
-pub fn premulChannel(channel: u8, alpha: u16) u8 {
+/// Whether two byte ranges share a byte. An empty range shares none.
+pub fn overlap(a: []const u8, b: []const u8) bool {
+    if (a.len == 0 or b.len == 0) return false;
+    const x = @intFromPtr(a.ptr);
+    const y = @intFromPtr(b.ptr);
+    return if (x <= y) y - x < a.len else x - y < b.len;
+}
+
+pub fn premulChannel(channel: u8, alpha: u8) u8 {
     return @intCast((@as(u16, channel) * alpha + 127) / 255);
 }

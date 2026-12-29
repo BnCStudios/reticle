@@ -34,8 +34,15 @@ pub const Direction = union(enum) {
         var dy: f32 = 1.0;
         switch (self) {
             .angle_rad => |a| {
-                dx = @sin(a);
-                dy = -@cos(a);
+                // Like Chrome, along the sides exactly: the sine of pi as an f32
+                // is not zero, and would tilt a hard stop.
+                if (wholeQuarters(a)) |quarters| {
+                    dx = ([4]f32{ 0.0, 1.0, 0.0, -1.0 })[quarters];
+                    dy = ([4]f32{ -1.0, 0.0, 1.0, 0.0 })[quarters];
+                } else {
+                    dx = @sin(a);
+                    dy = -@cos(a);
+                }
             },
             .to_corner => |c| {
                 const hyp = @sqrt(w * w + h * h);
@@ -68,6 +75,20 @@ pub const Direction = union(enum) {
     }
 };
 
+/// The quarter turns, without whole turns, when `a` is the nearest f32 to them.
+/// Beyond 1024 turns an f32 is too coarse for that to mean something, but the
+/// parser takes whole turns off other units than radians before.
+fn wholeQuarters(a: f32) ?u2 {
+    if (!(@abs(a) <= radians(1024, 1))) return null;
+    const quarters: i32 = @intFromFloat(@round(@as(f64, a) / (std.math.pi / 2.0)));
+    return if (a == radians(@floatFromInt(quarters), 4)) @intCast(@mod(quarters, 4)) else null;
+}
+
+/// `v` as an angle of which `turn` make a turn.
+fn radians(v: f32, turn: f64) f32 {
+    return @floatCast(@as(f64, v) / turn * (2.0 * std.math.pi));
+}
+
 /// Parsed, bounded CSS `linear-gradient(...)` or `repeating-linear-gradient(...)`.
 pub const LinearGradient = struct {
     direction: Direction = .{ .angle_rad = std.math.pi },
@@ -75,75 +96,9 @@ pub const LinearGradient = struct {
     stops: [max_stops]ColorStop = undefined,
     stop_count: u8 = 0,
 
-    /// Resolves stop positions against gradient line length `line_len` per CSS Images 3 §3.4.3.
+    /// Resolves stop positions against the gradient line length `line_len`.
     pub fn resolveStops(self: *const LinearGradient, line_len: f32, out: *[max_stops]ResolvedStop) usize {
-        const n: usize = @min(@as(usize, self.stop_count), max_stops);
-        if (n == 0) return 0;
-
-        var specified: [max_stops]bool = @splat(false);
-        var i: usize = 0;
-        while (i < n) : (i += 1) {
-            out[i].color = self.stops[i].color;
-            switch (self.stops[i].pos) {
-                .auto => {
-                    out[i].t = 0.0;
-                    specified[i] = false;
-                },
-                .percent => |p| {
-                    out[i].t = p / 100.0;
-                    specified[i] = true;
-                },
-                .px => |px| {
-                    out[i].t = if (line_len > 1e-6) px / line_len else 0.0;
-                    specified[i] = true;
-                },
-            }
-        }
-
-        // Step 1: Default first stop to 0% and last stop to 100%.
-        if (!specified[0]) {
-            out[0].t = 0.0;
-            specified[0] = true;
-        }
-        if (n > 1 and !specified[n - 1]) {
-            out[n - 1].t = 1.0;
-            specified[n - 1] = true;
-        }
-
-        // Step 2: Clamp specified stops to be monotonically non-decreasing.
-        var max_so_far: f32 = out[0].t;
-        i = 1;
-        while (i < n) : (i += 1) {
-            if (specified[i]) {
-                if (out[i].t < max_so_far) {
-                    out[i].t = max_so_far;
-                } else {
-                    max_so_far = out[i].t;
-                }
-            }
-        }
-
-        // Step 3: Evenly space any unspecified runs between surrounding specified stops.
-        var start: usize = 0;
-        while (start < n) {
-            if (!specified[start]) {
-                var end = start + 1;
-                while (end < n and !specified[end]) : (end += 1) {}
-                const prev_t = out[start - 1].t;
-                const next_t = out[end].t;
-                const span_count: f32 = @floatFromInt(end - (start - 1));
-                var k = start;
-                while (k < end) : (k += 1) {
-                    const step: f32 = @floatFromInt(k - (start - 1));
-                    out[k].t = prev_t + (next_t - prev_t) * (step / span_count);
-                }
-                start = end + 1;
-            } else {
-                start += 1;
-            }
-        }
-
-        return n;
+        return gradient_stops.resolve(self.stops[0..@min(self.stop_count, max_stops)], line_len, out);
     }
 };
 
@@ -316,19 +271,24 @@ fn parseAngleRad(s: []const u8) ?f32 {
     if (std.mem.eql(u8, s, "0")) return 0.0;
     if (s.len > 3 and std.ascii.endsWithIgnoreCase(s, "deg")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 3]) catch return null;
-        return if (std.math.isFinite(v)) v * (std.math.pi / 180.0) else null;
+        return withinTurn(v, 360);
     }
     if (s.len > 4 and std.ascii.endsWithIgnoreCase(s, "grad")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 4]) catch return null;
-        return if (std.math.isFinite(v)) v * (std.math.pi / 200.0) else null;
+        return withinTurn(v, 400);
     }
     if (s.len > 4 and std.ascii.endsWithIgnoreCase(s, "turn")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 4]) catch return null;
-        return if (std.math.isFinite(v)) v * (std.math.pi * 2.0) else null;
+        return withinTurn(v, 1);
     }
     if (s.len > 3 and std.ascii.endsWithIgnoreCase(s, "rad")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 3]) catch return null;
         return if (std.math.isFinite(v)) v else null;
     }
     return null;
+}
+
+/// Radians, without whole turns. The remainder is exact.
+fn withinTurn(v: f32, turn: f32) ?f32 {
+    return if (std.math.isFinite(v)) radians(@rem(v, turn), turn) else null;
 }

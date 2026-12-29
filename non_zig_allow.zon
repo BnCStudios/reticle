@@ -141,6 +141,7 @@
         .{ .path = "reticle-scorecard/src/testdata/wpt-synthetic.json", .category = .fixture, .reason = "synthetic report that the scorecard tests read" },
         .{ .path = "reticle-storage/README.md", .category = .platform_shim, .reason = "GitHub shows Markdown as the front page of the package" },
         .{ .path = "reticle-svg/README.md", .category = .platform_shim, .reason = "GitHub shows Markdown as the front page of the package" },
+        .{ .path = "reticle-svg/src/LICENSE.musl", .category = .platform_shim, .reason = "license text that has to come with what is taken from musl" },
         .{ .path = "reticle-test262/README.md", .category = .platform_shim, .reason = "GitHub shows Markdown as the front page of the package" },
         .{ .path = "reticle-web-tests/README.md", .category = .platform_shim, .reason = "GitHub shows Markdown as the front page of the package" },
         .{ .path = "reticle-web-tests/src/harness_report.js", .category = .platform_shim, .reason = "runs in the page of a web platform test and hands its results to the runner" },

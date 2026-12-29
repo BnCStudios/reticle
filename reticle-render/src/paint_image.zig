@@ -19,51 +19,6 @@ const roundedRectSdf = box_sdf.roundedRectSdf;
 const rectSdf = box_sdf.rectSdf;
 const clampByte = framebuffer.clampByte;
 
-fn resolveObjectFitRect(
-    box: layout_mod.Rect,
-    img_w: f32,
-    img_h: f32,
-    fit: image_fit.ObjectFit,
-    pos: image_fit.Position2D,
-) layout_mod.Rect {
-    if (img_w <= 0.0 or img_h <= 0.0 or box.w <= 0.0 or box.h <= 0.0) return box;
-
-    var draw_w = box.w;
-    var draw_h = box.h;
-
-    switch (fit) {
-        .fill => {},
-        .contain => {
-            const scale = @min(box.w / img_w, box.h / img_h);
-            draw_w = img_w * scale;
-            draw_h = img_h * scale;
-        },
-        .cover => {
-            const scale = @max(box.w / img_w, box.h / img_h);
-            draw_w = img_w * scale;
-            draw_h = img_h * scale;
-        },
-        .none => {
-            draw_w = img_w;
-            draw_h = img_h;
-        },
-        .scale_down => {
-            const contain_scale = @min(box.w / img_w, box.h / img_h);
-            const scale = @min(1.0, contain_scale);
-            draw_w = img_w * scale;
-            draw_h = img_h * scale;
-        },
-    }
-
-    const off = pos.resolve(box.w, box.h, draw_w, draw_h);
-    return .{
-        .x = box.x + off.x,
-        .y = box.y + off.y,
-        .w = draw_w,
-        .h = draw_h,
-    };
-}
-
 fn sampleImageResampled(
     img: *const page.DecodedImage,
     u: f32,
@@ -120,7 +75,7 @@ pub fn drawImageEnhanced(
     const bounds = imageBounds(rect, clip_state, xf);
     if (bounds.isEmpty()) return;
 
-    const content_rect = resolveObjectFitRect(rect, @floatFromInt(img.width), @floatFromInt(img.height), fit, pos);
+    const content_rect = image_fit.placeObjectFit(rect, @floatFromInt(img.width), @floatFromInt(img.height), fit, pos);
     if (content_rect.w <= 1e-4 or content_rect.h <= 1e-4) return;
 
     const has_radii = !radii.isZero();

@@ -2,6 +2,10 @@ const std = @import("std");
 const xml = @import("xml.zig");
 const path = @import("path.zig");
 const transform = @import("transform.zig");
+const css_mod = @import("css");
+
+/// The most dash lengths a `stroke-dasharray` keeps.
+pub const max_dashes = 16;
 
 pub const Limits = struct {
     max_input_bytes: usize = 512 * 1024,
@@ -15,8 +19,22 @@ pub const Limits = struct {
     max_segments_per_curve: usize = 64,
     max_total_points: usize = 32_768,
     max_stops: usize = 32,
-    max_dash_len: usize = 16,
+    /// Elements drawn, counting each `use` and each clip path child again, and
+    /// each element measured for a clip path in bounding box units.
     max_render_ops: usize = 4_096,
+    /// Path commands in one `d` attribute.
+    max_path_commands: usize = 65_536,
+    /// Width times height of the output.
+    max_pixels: usize = 2_048 * 2_048,
+    /// Pixels of all opacity layers held at once. A layer covers what is drawn in it.
+    max_layer_pixels: usize = 4 * 2_048 * 2_048,
+    /// Work of one render: eight units for each byte of attribute text each time
+    /// its element is read, one for each edge, for each row a shape covers the
+    /// picture width and four samples of every edge, and each clip mask's size.
+    /// Strokes add eight units for each step along a dash pattern, and eight and
+    /// the points for each polygon. Layers add their size when they are allocated
+    /// and when they are composited.
+    max_raster_work: u64 = 1 << 30,
 
     pub fn xmlLimits(self: Limits) xml.XmlLimits {
         return .{
@@ -31,6 +49,7 @@ pub const Limits = struct {
         return .{
             .max_segments_per_curve = self.max_segments_per_curve,
             .max_total_points = self.max_total_points,
+            .max_commands = self.max_path_commands,
         };
     }
 };
@@ -42,6 +61,10 @@ pub const SvgError = error{
     UseCycleDetected,
     UseDepthExceeded,
     RenderOpLimitExceeded,
+    RenderWorkLimitExceeded,
+    LayerLimitExceeded,
+    PointLimitExceeded,
+    CommandLimitExceeded,
     OutOfMemory,
 } || xml.XmlError;
 
@@ -79,8 +102,52 @@ pub const FillRule = enum {
     evenodd,
 };
 
+/// A number of user units, or a share of a length that is known later.
+pub const Length = struct {
+    /// A share is a fraction: `50%` is 0.5.
+    value: f32,
+    percent: bool = false,
+
+    pub fn of(self: Length, reference: f32) f32 {
+        return if (self.percent) self.value * reference else self.value;
+    }
+};
+
 pub const DashArray = struct {
-    values: [16]f32 = @splat(0.0),
+    values: [max_dashes]Length = @splat(.{ .value = 0.0 }),
+    len: usize = 0,
+    offset: Length = .{ .value = 0.0 },
+
+    /// Percentages are shares of `diagonal`, as `Size.diagonal` gives it.
+    pub fn resolve(self: *const DashArray, diagonal: f32) Dashes {
+        var out: Dashes = .{ .len = self.len, .offset = self.offset.of(diagonal) };
+        for (self.values[0..self.len], out.values[0..self.len]) |from, *to| to.* = from.of(diagonal);
+        return out;
+    }
+
+    /// A list of lengths, or null if one of them is negative or not a length.
+    /// Those beyond `max_dashes` are checked and dropped.
+    fn parseValues(self: *const DashArray, raw: []const u8) ?DashArray {
+        var out: DashArray = .{ .offset = self.offset };
+        var parts = std.mem.splitScalar(u8, raw, ',');
+        while (parts.next()) |part| {
+            var words = std.mem.tokenizeAny(u8, part, " \t\n\r");
+            if (words.peek() == null) return null;
+            while (words.next()) |word| {
+                const length = parseDashLength(word) orelse return null;
+                if (!(length.value >= 0.0)) return null;
+                if (out.len == out.values.len) continue;
+                out.values[out.len] = length;
+                out.len += 1;
+            }
+        }
+        return out;
+    }
+};
+
+/// Dash lengths in user units.
+pub const Dashes = struct {
+    values: [max_dashes]f32 = @splat(0.0),
     len: usize = 0,
     offset: f32 = 0.0,
 };
@@ -99,29 +166,48 @@ pub const Presentation = struct {
     stroke_opacity: f32 = 1.0,
     clip_path: ?[]const u8 = null,
     color: Color = Color.black,
+    /// False hides the element and everything in it.
+    displayed: bool = true,
+    /// Inherited, but a child may turn it on again.
+    visible: bool = true,
 
     pub fn inherit(parent: Presentation, node: xml.Node) Presentation {
         var p = parent;
         // Group opacity multiplies at draw time rather than cascading as an inherited attribute.
         p.opacity = 1.0;
         p.clip_path = null;
+        p.displayed = true;
 
+        // `color` first, so that `currentColor` does not depend on attribute order.
+        const style = node.getAttr("style");
         for (node.attrs) |a| {
-            p.applyAttr(a.name, a.value);
+            if (isColorName(a.name)) p.applyAttr(a.name, a.value);
         }
-        if (node.getAttr("style")) |style_str| {
-            p.applyStyle(style_str);
+        if (style) |style_str| p.applyDeclarations(style_str, true);
+        for (node.attrs) |a| {
+            if (!isColorName(a.name)) p.applyAttr(a.name, a.value);
         }
+        if (style) |style_str| p.applyDeclarations(style_str, false);
         return p;
     }
 
     pub fn applyStyle(self: *Presentation, style_str: []const u8) void {
+        self.applyDeclarations(style_str, true);
+        self.applyDeclarations(style_str, false);
+    }
+
+    fn isColorName(name: []const u8) bool {
+        return std.ascii.eqlIgnoreCase(name, "color");
+    }
+
+    /// Applies either the `color` declarations or all the others.
+    fn applyDeclarations(self: *Presentation, style_str: []const u8, colors: bool) void {
         var it = std.mem.splitScalar(u8, style_str, ';');
         while (it.next()) |decl| {
             const colon = std.mem.indexOfScalar(u8, decl, ':') orelse continue;
             const name = trimWs(decl[0..colon]);
             const val = trimWs(decl[colon + 1 ..]);
-            if (name.len > 0 and val.len > 0) {
+            if (name.len > 0 and val.len > 0 and isColorName(name) == colors) {
                 self.applyAttr(name, val);
             }
         }
@@ -130,7 +216,11 @@ pub const Presentation = struct {
     pub fn applyAttr(self: *Presentation, name: []const u8, raw: []const u8) void {
         const val = trimWs(raw);
         if (std.ascii.eqlIgnoreCase(name, "color")) {
-            if (parseColor(val)) |c| self.color = c;
+            if (parseColorIn(val, self.color)) |c| self.color = c;
+        } else if (std.ascii.eqlIgnoreCase(name, "display")) {
+            if (parseDisplay(val)) |v| self.displayed = v;
+        } else if (std.ascii.eqlIgnoreCase(name, "visibility")) {
+            if (parseVisibility(val)) |v| self.visible = v;
         } else if (std.ascii.eqlIgnoreCase(name, "fill")) {
             if (parsePaint(val, self.color)) |pt| self.fill = pt;
         } else if (std.ascii.eqlIgnoreCase(name, "stroke")) {
@@ -150,21 +240,12 @@ pub const Presentation = struct {
         } else if (std.ascii.eqlIgnoreCase(name, "stroke-dasharray")) {
             if (std.ascii.eqlIgnoreCase(val, "none")) {
                 self.stroke_dasharray.len = 0;
-            } else {
-                var i: usize = 0;
-                var len: usize = 0;
-                while (len < self.stroke_dasharray.values.len) {
-                    const num = path.readFloat(val, &i) orelse break;
-                    if (num >= 0.0 and std.math.isFinite(num)) {
-                        self.stroke_dasharray.values[len] = num;
-                        len += 1;
-                    }
-                }
-                self.stroke_dasharray.len = len;
+            } else if (self.stroke_dasharray.parseValues(val)) |dashes| {
+                self.stroke_dasharray = dashes;
             }
         } else if (std.ascii.eqlIgnoreCase(name, "stroke-dashoffset")) {
-            if (parseLength(val)) |v| {
-                if (std.math.isFinite(v)) self.stroke_dasharray.offset = v;
+            if (parseLengthOrShare(val)) |v| {
+                if (std.math.isFinite(v.value)) self.stroke_dasharray.offset = v;
             }
         } else if (std.ascii.eqlIgnoreCase(name, "fill-rule")) {
             if (std.ascii.eqlIgnoreCase(val, "evenodd")) self.fill_rule = .evenodd else if (std.ascii.eqlIgnoreCase(val, "nonzero")) self.fill_rule = .nonzero;
@@ -212,15 +293,16 @@ pub const Gradient = struct {
     spread: SpreadMethod = .pad,
     transform: transform.Matrix = transform.Matrix.identity,
     stops: []GradientStop = &.{},
-    x1: f32 = 0.0,
-    y1: f32 = 0.0,
-    x2: f32 = 1.0,
-    y2: f32 = 0.0,
-    cx: f32 = 0.5,
-    cy: f32 = 0.5,
-    r: f32 = 0.5,
-    fx: f32 = 0.5,
-    fy: f32 = 0.5,
+    x1: Length = .{ .value = 0.0, .percent = true },
+    y1: Length = .{ .value = 0.0, .percent = true },
+    x2: Length = .{ .value = 1.0, .percent = true },
+    y2: Length = .{ .value = 0.0, .percent = true },
+    cx: Length = .{ .value = 0.5, .percent = true },
+    cy: Length = .{ .value = 0.5, .percent = true },
+    r: Length = .{ .value = 0.5, .percent = true },
+    /// Null is the center.
+    fx: ?Length = null,
+    fy: ?Length = null,
 };
 
 pub const ViewBox = struct {
@@ -347,6 +429,27 @@ pub const Document = struct {
     pub fn getGradient(self: *const Document, id: []const u8) ?Gradient {
         return self.gradients.get(id);
     }
+
+    /// The user space that percentages of shapes refer to.
+    pub fn viewport(self: *const Document) Size {
+        return if (self.view_box) |vb|
+            .{ .width = vb.width, .height = vb.height }
+        else
+            .{ .width = self.width, .height = self.height };
+    }
+};
+
+pub const Size = struct {
+    width: f32,
+    height: f32,
+
+    /// SVG's reference for a length with no direction: the diagonal over root two.
+    pub fn diagonal(self: Size) f32 {
+        // The square of a large size only fits into double precision.
+        const w: f64 = self.width;
+        const h: f64 = self.height;
+        return @floatCast(@sqrt((w * w + h * h) * 0.5));
+    }
 };
 
 pub fn parseDocument(allocator: std.mem.Allocator, source: []const u8, limits: Limits) SvgError!Document {
@@ -404,13 +507,9 @@ pub fn parseDocument(allocator: std.mem.Allocator, source: []const u8, limits: L
             width = h * (vb.width / vb.height);
         };
     }
-    if (width > @as(f32, @floatFromInt(limits.max_width)) or
-        height > @as(f32, @floatFromInt(limits.max_height)))
-    {
-        return error.DimensionLimitExceeded;
-    }
 
     var gradients: std.StringHashMapUnmanaged(Gradient) = .{};
+    var bases: GradientBases = .empty;
     for (xml_doc.nodes) |node| {
         const tag = localTag(node.tag);
         const kind: ?GradientKind = if (std.ascii.eqlIgnoreCase(tag, "linearGradient"))
@@ -423,7 +522,7 @@ pub fn parseDocument(allocator: std.mem.Allocator, source: []const u8, limits: L
         const id = node.getAttr("id") orelse continue;
         if (id.len == 0) continue;
 
-        const g = try parseGradient(aa, &xml_doc, &id_map, node, kind.?, limits);
+        const g = try parseGradient(aa, &xml_doc, &id_map, &bases, node, kind.?, limits);
         try gradients.put(aa, id, g);
     }
 
@@ -443,54 +542,60 @@ pub fn parseDocument(allocator: std.mem.Allocator, source: []const u8, limits: L
     };
 }
 
+/// Referenced gradients by node and by the kind that reads them. Each is read
+/// once, however many gradients refer to it.
+const GradientBases = std.AutoHashMapUnmanaged(struct { usize, GradientKind }, Gradient);
+
 fn parseGradient(
     aa: std.mem.Allocator,
     xml_doc: *const xml.Document,
     id_map: *const std.StringHashMapUnmanaged(usize),
+    bases: *GradientBases,
     node: xml.Node,
     kind: GradientKind,
     limits: Limits,
 ) !Gradient {
     var g = Gradient{ .kind = kind };
 
-    // Resolve optional href/xlink:href parent gradient once (bounded depth 8).
-    var base_node: ?xml.Node = null;
+    // An optional href/xlink:href parent gradient is followed once, not as a chain.
     if (node.getAttr("href") orelse node.getAttr("xlink:href")) |href| {
         if (href.len > 1 and href[0] == '#') {
             if (id_map.get(href[1..])) |ref_idx| {
-                base_node = xml_doc.nodes[ref_idx];
+                const entry = try bases.getOrPut(aa, .{ ref_idx, kind });
+                if (!entry.found_existing) {
+                    var base = Gradient{ .kind = kind };
+                    applyGradientAttrs(&base, xml_doc.nodes[ref_idx]);
+                    base.stops = try readStops(aa, xml_doc, xml_doc.nodes[ref_idx], limits.max_stops);
+                    entry.value_ptr.* = base;
+                }
+                g = entry.value_ptr.*;
             }
         }
-    }
-
-    if (base_node) |bn| {
-        applyGradientAttrs(&g, bn);
     }
     applyGradientAttrs(&g, node);
 
-    var stops: std.ArrayList(GradientStop) = .empty;
-    try collectStops(aa, xml_doc, node, &stops, limits.max_stops);
-    if (stops.items.len == 0) {
-        if (base_node) |bn| {
-            try collectStops(aa, xml_doc, bn, &stops, limits.max_stops);
-        }
-    }
-
-    // Sort stops by offset (insertion sort for small bounded slice).
-    if (stops.items.len > 1) {
-        var i: usize = 1;
-        while (i < stops.items.len) : (i += 1) {
-            const key = stops.items[i];
-            var j = i;
-            while (j > 0 and stops.items[j - 1].offset > key.offset) : (j -= 1) {
-                stops.items[j] = stops.items[j - 1];
-            }
-            stops.items[j] = key;
-        }
-    }
-
-    g.stops = try stops.toOwnedSlice(aa);
+    // Stops of its own replace the referenced ones.
+    const own = try readStops(aa, xml_doc, node, limits.max_stops);
+    if (own.len > 0) g.stops = own;
     return g;
+}
+
+/// The stops of a gradient element. An offset below one before it is raised to that one.
+fn readStops(
+    aa: std.mem.Allocator,
+    xml_doc: *const xml.Document,
+    node: xml.Node,
+    max_stops: usize,
+) ![]GradientStop {
+    var stops: std.ArrayList(GradientStop) = .empty;
+    try collectStops(aa, xml_doc, node, &stops, max_stops);
+
+    var highest: f32 = 0.0;
+    for (stops.items) |*stop| {
+        highest = @max(highest, stop.offset);
+        stop.offset = highest;
+    }
+    return stops.toOwnedSlice(aa);
 }
 
 fn applyGradientAttrs(g: *Gradient, node: xml.Node) void {
@@ -514,41 +619,26 @@ fn applyGradientAttrs(g: *Gradient, node: xml.Node) void {
         g.transform = transform.Matrix.parseList(t);
     }
     if (g.kind == .linear) {
-        if (node.getAttr("x1")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.x1 = v;
-        };
-        if (node.getAttr("y1")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.y1 = v;
-        };
-        if (node.getAttr("x2")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.x2 = v;
-        };
-        if (node.getAttr("y2")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.y2 = v;
-        };
+        readCoord(node, "x1", &g.x1);
+        readCoord(node, "y1", &g.y1);
+        readCoord(node, "x2", &g.x2);
+        readCoord(node, "y2", &g.y2);
     } else {
-        var saw_fx = false;
-        var saw_fy = false;
-        if (node.getAttr("cx")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.cx = v;
-        };
-        if (node.getAttr("cy")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.cy = v;
-        };
-        if (node.getAttr("r")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.r = @max(0.0, v);
-        };
-        if (node.getAttr("fx")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.fx = v;
-            saw_fx = true;
-        };
-        if (node.getAttr("fy")) |s| if (parseCoordOrPercent(s)) |v| {
-            g.fy = v;
-            saw_fy = true;
-        };
-        if (!saw_fx) g.fx = g.cx;
-        if (!saw_fy) g.fy = g.cy;
+        readCoord(node, "cx", &g.cx);
+        readCoord(node, "cy", &g.cy);
+        readCoord(node, "r", &g.r);
+        g.r.value = @max(0.0, g.r.value);
+        if (attrCoord(node, "fx")) |v| g.fx = v;
+        if (attrCoord(node, "fy")) |v| g.fy = v;
     }
+}
+
+fn attrCoord(node: xml.Node, name: []const u8) ?Length {
+    return parseLengthOrShare(node.getAttr(name) orelse return null);
+}
+
+fn readCoord(node: xml.Node, name: []const u8, out: *Length) void {
+    if (attrCoord(node, name)) |v| out.* = v;
 }
 
 fn collectStops(
@@ -608,6 +698,81 @@ pub fn parseViewBox(raw: []const u8) ?ViewBox {
     return .{ .x = x, .y = y, .width = w, .height = h };
 }
 
+pub fn parseLength(raw: []const u8) ?f32 {
+    const s = trimWs(raw);
+    if (s.len == 0) return null;
+    var i: usize = 0;
+    const val = path.readFloat(s, &i) orelse return null;
+    const unit = trimWs(s[i..]);
+    if (std.mem.eql(u8, unit, "%")) return val * 0.01;
+    return val * (unitSize(unit) orelse 1.0);
+}
+
+/// User units in one of `unit`, or null for a unit that is not absolute.
+fn unitSize(unit: []const u8) ?f32 {
+    if (unit.len == 0 or std.ascii.eqlIgnoreCase(unit, "px")) return 1.0;
+    if (std.ascii.eqlIgnoreCase(unit, "pt")) return 96.0 / 72.0;
+    if (std.ascii.eqlIgnoreCase(unit, "pc")) return 16.0;
+    if (std.ascii.eqlIgnoreCase(unit, "in")) return 96.0;
+    if (std.ascii.eqlIgnoreCase(unit, "cm")) return 96.0 / 2.54;
+    if (std.ascii.eqlIgnoreCase(unit, "mm")) return 96.0 / 25.4;
+    return null;
+}
+
+/// A length that keeps `%` for later.
+pub fn parseLengthOrShare(raw: []const u8) ?Length {
+    return .{ .value = parseLength(raw) orelse return null, .percent = isPercent(raw) };
+}
+
+/// One entry of a dash list: a finite number with an absolute unit, `%` or none.
+fn parseDashLength(word: []const u8) ?Length {
+    var i: usize = 0;
+    const val = path.readFloat(word, &i) orelse return null;
+    const unit = word[i..];
+    const out: Length = if (std.mem.eql(u8, unit, "%"))
+        .{ .value = val * 0.01, .percent = true }
+    else
+        .{ .value = val * (unitSize(unit) orelse return null) };
+    return if (std.math.isFinite(out.value)) out else null;
+}
+
+/// Whether something with this `display` is there, or null for no such value.
+fn parseDisplay(val: []const u8) ?bool {
+    if (std.ascii.eqlIgnoreCase(val, "none")) return false;
+    // What is `inherit` has a parent that is displayed.
+    const shown = [_][]const u8{
+        "inline",             "block",               "contents",            "flow-root",     "inline-block",
+        "flex",               "inline-flex",         "grid",                "inline-grid",   "list-item",
+        "table",              "inline-table",        "table-row",           "table-cell",    "table-row-group",
+        "table-header-group", "table-footer-group",  "table-column",        "table-caption", "table-column-group",
+        "run-in",             "flow",                "math",                "ruby",          "ruby-base",
+        "ruby-text",          "ruby-base-container", "ruby-text-container", "compact",       "marker",
+        "inherit",            "initial",             "unset",               "revert",        "revert-layer",
+    };
+    for (shown) |keyword| if (std.ascii.eqlIgnoreCase(val, keyword)) return true;
+    return null;
+}
+
+/// Whether something of this `visibility` shows, or null for no such value.
+fn parseVisibility(val: []const u8) ?bool {
+    if (std.ascii.eqlIgnoreCase(val, "visible")) return true;
+    if (std.ascii.eqlIgnoreCase(val, "hidden") or std.ascii.eqlIgnoreCase(val, "collapse")) return false;
+    return null;
+}
+
+/// The visibility an element sets for itself, or null if it inherits it.
+pub fn ownVisibility(node: xml.Node) ?bool {
+    var out: ?bool = null;
+    if (node.getAttr("visibility")) |raw| out = parseVisibility(trimWs(raw));
+    var it = std.mem.splitScalar(u8, node.getAttr("style") orelse "", ';');
+    while (it.next()) |decl| {
+        const colon = std.mem.indexOfScalar(u8, decl, ':') orelse continue;
+        if (!std.ascii.eqlIgnoreCase(trimWs(decl[0..colon]), "visibility")) continue;
+        if (parseVisibility(trimWs(decl[colon + 1 ..]))) |v| out = v;
+    }
+    return out;
+}
+
 fn rootLength(raw: ?[]const u8) SvgError!?f32 {
     const s = trimWs(raw orelse return null);
     if (std.mem.endsWith(u8, s, "%")) return null;
@@ -615,20 +780,21 @@ fn rootLength(raw: ?[]const u8) SvgError!?f32 {
     return if (std.math.isFinite(v) and v > 0) v else error.DimensionLimitExceeded;
 }
 
-pub fn parseLength(raw: []const u8) ?f32 {
-    const s = trimWs(raw);
-    if (s.len == 0) return null;
-    var i: usize = 0;
-    const val = path.readFloat(s, &i) orelse return null;
-    const unit = trimWs(s[i..]);
-    if (unit.len == 0 or std.ascii.eqlIgnoreCase(unit, "px")) return val;
-    if (std.ascii.eqlIgnoreCase(unit, "pt")) return val * (96.0 / 72.0);
-    if (std.ascii.eqlIgnoreCase(unit, "pc")) return val * 16.0;
-    if (std.ascii.eqlIgnoreCase(unit, "in")) return val * 96.0;
-    if (std.ascii.eqlIgnoreCase(unit, "cm")) return val * (96.0 / 2.54);
-    if (std.ascii.eqlIgnoreCase(unit, "mm")) return val * (96.0 / 25.4);
-    if (std.mem.eql(u8, unit, "%")) return val * 0.01;
-    return val;
+/// A length in which `%` is a share of `reference`.
+pub fn parseLengthOf(raw: []const u8, reference: f32) ?f32 {
+    const value = parseLength(raw) orelse return null;
+    return if (isPercent(raw)) value * reference else value;
+}
+
+fn isPercent(raw: []const u8) bool {
+    return std.mem.endsWith(u8, trimWs(raw), "%");
+}
+
+/// Rounds to a byte. Values outside 0..255 are clamped and NaN is 0.
+pub fn toByte(value: f32) u8 {
+    if (!(value > 0.0)) return 0;
+    if (value >= 255.0) return 255;
+    return @intFromFloat(std.math.round(value));
 }
 
 pub fn parseCoordOrPercent(raw: []const u8) ?f32 {
@@ -666,121 +832,17 @@ pub fn parsePaint(raw: []const u8, current_color: Color) ?Paint {
     return null;
 }
 
+/// A CSS color. `currentColor` is black here.
 pub fn parseColor(raw: []const u8) ?Color {
-    const s = trimWs(raw);
-    if (s.len == 0) return null;
-
-    if (s[0] == '#') {
-        const hex = s[1..];
-        if (hex.len == 3) {
-            const r = hexNibble(hex[0]) orelse return null;
-            const g = hexNibble(hex[1]) orelse return null;
-            const b = hexNibble(hex[2]) orelse return null;
-            return .{ .r = r * 17, .g = g * 17, .b = b * 17, .a = 255 };
-        } else if (hex.len == 4) {
-            const r = hexNibble(hex[0]) orelse return null;
-            const g = hexNibble(hex[1]) orelse return null;
-            const b = hexNibble(hex[2]) orelse return null;
-            const a = hexNibble(hex[3]) orelse return null;
-            return .{ .r = r * 17, .g = g * 17, .b = b * 17, .a = a * 17 };
-        } else if (hex.len == 6) {
-            const r = hexByte(hex[0..2]) orelse return null;
-            const g = hexByte(hex[2..4]) orelse return null;
-            const b = hexByte(hex[4..6]) orelse return null;
-            return .{ .r = r, .g = g, .b = b, .a = 255 };
-        } else if (hex.len == 8) {
-            const r = hexByte(hex[0..2]) orelse return null;
-            const g = hexByte(hex[2..4]) orelse return null;
-            const b = hexByte(hex[4..6]) orelse return null;
-            const a = hexByte(hex[6..8]) orelse return null;
-            return .{ .r = r, .g = g, .b = b, .a = a };
-        }
-        return null;
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "rgb(") or std.ascii.startsWithIgnoreCase(s, "rgba(")) {
-        const open = std.mem.indexOfScalar(u8, s, '(') orelse return null;
-        const close = std.mem.lastIndexOfScalar(u8, s, ')') orelse return null;
-        if (close <= open) return null;
-        const inner = s[open + 1 .. close];
-        var i: usize = 0;
-        const r = readRgbChannel(inner, &i) orelse return null;
-        const g = readRgbChannel(inner, &i) orelse return null;
-        const b = readRgbChannel(inner, &i) orelse return null;
-        var a: u8 = 255;
-        if (path.readFloat(inner, &i)) |af| {
-            a = @intFromFloat(std.math.round(std.math.clamp(af, 0.0, 1.0) * 255.0));
-        }
-        return .{ .r = r, .g = g, .b = b, .a = a };
-    }
-
-    return parseNamedColor(s);
+    return parseColorIn(raw, Color.black);
 }
 
-fn readRgbChannel(s: []const u8, i: *usize) ?u8 {
-    const val = path.readFloat(s, i) orelse return null;
-    if (i.* < s.len and s[i.*] == '%') {
-        i.* += 1;
-        return @intFromFloat(std.math.round(std.math.clamp(val, 0.0, 100.0) * 2.55));
-    }
-    return @intFromFloat(std.math.round(std.math.clamp(val, 0.0, 255.0)));
-}
-
-fn hexNibble(c: u8) ?u8 {
-    if (c >= '0' and c <= '9') return c - '0';
-    if (c >= 'a' and c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' and c <= 'F') return c - 'A' + 10;
-    return null;
-}
-
-fn hexByte(s: []const u8) ?u8 {
-    const hi = hexNibble(s[0]) orelse return null;
-    const lo = hexNibble(s[1]) orelse return null;
-    return (hi << 4) | lo;
-}
-
-fn parseNamedColor(name: []const u8) ?Color {
-    const Entry = struct { []const u8, u8, u8, u8, u8 };
-    const table = [_]Entry{
-        .{ "transparent", 0, 0, 0, 0 },
-        .{ "black", 0, 0, 0, 255 },
-        .{ "white", 255, 255, 255, 255 },
-        .{ "red", 255, 0, 0, 255 },
-        .{ "green", 0, 128, 0, 255 },
-        .{ "lime", 0, 255, 0, 255 },
-        .{ "blue", 0, 0, 255, 255 },
-        .{ "yellow", 255, 255, 0, 255 },
-        .{ "cyan", 0, 255, 255, 255 },
-        .{ "aqua", 0, 255, 255, 255 },
-        .{ "magenta", 255, 0, 255, 255 },
-        .{ "fuchsia", 255, 0, 255, 255 },
-        .{ "gray", 128, 128, 128, 255 },
-        .{ "grey", 128, 128, 128, 255 },
-        .{ "silver", 192, 192, 192, 255 },
-        .{ "maroon", 128, 0, 0, 255 },
-        .{ "olive", 128, 128, 0, 255 },
-        .{ "purple", 128, 0, 128, 255 },
-        .{ "teal", 0, 128, 128, 255 },
-        .{ "navy", 0, 0, 128, 255 },
-        .{ "orange", 255, 165, 0, 255 },
-        .{ "pink", 255, 192, 203, 255 },
-        .{ "brown", 165, 42, 42, 255 },
-        .{ "gold", 255, 215, 0, 255 },
-        .{ "indigo", 75, 0, 130, 255 },
-        .{ "violet", 238, 130, 238, 255 },
-        .{ "coral", 255, 127, 80, 255 },
-        .{ "tomato", 255, 99, 71, 255 },
-        .{ "steelblue", 70, 130, 180, 255 },
-        .{ "slategray", 112, 128, 144, 255 },
-        .{ "darkgray", 169, 169, 169, 255 },
-        .{ "lightgray", 211, 211, 211, 255 },
+fn parseColorIn(raw: []const u8, current: Color) ?Color {
+    return switch (css_mod.parseColor(raw) orelse return null) {
+        .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },
+        .transparent => Color.transparent,
+        .current_color => current,
     };
-    for (table) |e| {
-        if (std.ascii.eqlIgnoreCase(name, e[0])) {
-            return .{ .r = e[1], .g = e[2], .b = e[3], .a = e[4] };
-        }
-    }
-    return null;
 }
 
 fn trimWs(s: []const u8) []const u8 {

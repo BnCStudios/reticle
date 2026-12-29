@@ -60,7 +60,10 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8, limits: XmlLimits)
 
     var i: usize = 0;
     while (i < input.len) {
-        const lt = std.mem.indexOfScalarPos(u8, input, i, '<') orelse break;
+        const lt = std.mem.indexOfScalarPos(u8, input, i, '<') orelse input.len;
+        const after_root = root != null and stack.items.len == 0;
+        if (after_root) for (input[i..lt]) |c| if (!isWs(c)) return error.MalformedXml;
+        if (lt == input.len) break;
         i = lt + 1;
         if (i >= input.len) return error.MalformedXml;
 
@@ -71,17 +74,20 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8, limits: XmlLimits)
             continue;
         }
 
-        if (std.mem.startsWith(u8, input[i..], "![CDATA[")) {
-            i += 8;
-            const end = std.mem.indexOfPos(u8, input, i, "]]>") orelse return error.MalformedXml;
-            i = end + 3;
-            continue;
-        }
-
         if (input[i] == '?') {
             i += 1;
             const end = std.mem.indexOfPos(u8, input, i, "?>") orelse return error.MalformedXml;
             i = end + 2;
+            continue;
+        }
+
+        // Only comments, processing instructions and white space follow the root.
+        if (after_root) return error.MalformedXml;
+
+        if (std.mem.startsWith(u8, input[i..], "![CDATA[")) {
+            i += 8;
+            const end = std.mem.indexOfPos(u8, input, i, "]]>") orelse return error.MalformedXml;
+            i = end + 3;
             continue;
         }
 
@@ -206,9 +212,13 @@ pub fn unescapeEntities(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
     errdefer out.deinit(allocator);
 
     var i: usize = 0;
+    // The first `;` after `i`, kept between steps so that many `&` stay linear.
+    var next_semi: usize = 0;
     while (i < raw.len) {
         if (raw[i] == '&') {
-            if (std.mem.indexOfScalarPos(u8, raw, i + 1, ';')) |semi| {
+            if (next_semi <= i) next_semi = std.mem.indexOfScalarPos(u8, raw, i + 1, ';') orelse raw.len;
+            if (next_semi < raw.len) {
+                const semi = next_semi;
                 const ent = raw[i + 1 .. semi];
                 if (std.mem.eql(u8, ent, "lt")) {
                     try out.append(allocator, '<');

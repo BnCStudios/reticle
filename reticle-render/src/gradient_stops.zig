@@ -21,6 +21,60 @@ pub const ResolvedStop = struct {
     t: f32,
 };
 
+/// Positions as parts of the gradient line, which is `line_len` pixels long, per
+/// CSS Images 3 §3.4.3. A position that is no finite number counts as missing.
+pub fn resolve(stops: []const ColorStop, line_len: f32, out: *[max_stops]ResolvedStop) usize {
+    const n = @min(stops.len, max_stops);
+    if (n == 0) return 0;
+
+    var specified: [max_stops]bool = @splat(false);
+    for (stops[0..n], out[0..n], specified[0..n]) |stop, *to, *known| {
+        const t: f32 = switch (stop.pos) {
+            .auto => std.math.nan(f32),
+            .percent => |p| p / 100.0,
+            .px => |px| if (line_len > 1e-6) px / line_len else px * 0.0,
+        };
+        known.* = !std.math.isNan(t) and switch (stop.pos) {
+            .auto => false,
+            inline else => |v| std.math.isFinite(v),
+        };
+        to.* = .{ .color = stop.color, .t = if (known.*) std.math.clamp(t, -farthest, farthest) else 0.0 };
+    }
+
+    // Step 1: Default first stop to 0% and last stop to 100%.
+    specified[0] = true;
+    if (n > 1 and !specified[n - 1]) {
+        out[n - 1].t = 1.0;
+        specified[n - 1] = true;
+    }
+
+    // Step 2: Clamp specified stops to be monotonically non-decreasing.
+    var max_so_far: f32 = out[0].t;
+    for (out[1..n], specified[1..n]) |*stop, known| if (known) {
+        max_so_far = @max(max_so_far, stop.t);
+        stop.t = max_so_far;
+    };
+
+    // Step 3: Evenly space any unspecified runs between surrounding specified stops.
+    var start: usize = 1;
+    while (start < n) : (start += 1) {
+        if (specified[start]) continue;
+        var end = start + 1;
+        while (!specified[end]) end += 1;
+        const before = out[start - 1].t;
+        const after = out[end].t;
+        const parts: f32 = @floatFromInt(end - (start - 1));
+        for (out[start..end], 1..) |*stop, k| {
+            stop.t = before + (after - before) * (@as(f32, @floatFromInt(k)) / parts);
+        }
+        start = end;
+    }
+    return n;
+}
+
+/// Positions beyond this are moved here, so that sums of them stay finite.
+const farthest = 1e30;
+
 pub const GradientCall = struct {
     repeating: bool,
     inner: []const u8,

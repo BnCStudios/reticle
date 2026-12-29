@@ -1,20 +1,54 @@
 const std = @import("std");
 const transform = @import("transform.zig");
+const trig = @import("trig.zig");
 
 pub const Point = transform.Point;
 
 pub const Subpath = struct {
     points: []Point,
     closed: bool = false,
+    /// Whether something was drawn or closed. A lone `moveTo` has no caps.
+    drawn: bool = true,
+    /// Where it sets off and arrives, if segments too short to keep say so. They
+    /// turn its square caps.
+    start_direction: ?Point = null,
+    end_direction: ?Point = null,
 };
+
+/// How far a flattened curve may leave the true one, in pixels.
+pub const tolerance: f32 = 0.05;
 
 pub const PathLimits = struct {
     max_segments_per_curve: usize = 64,
     max_total_points: usize = 32_768,
+    max_commands: usize = 65_536,
+    /// Pixels in one user unit, at most. Curves are as smooth as this needs.
+    scale: f32 = 1.0,
+    /// Divides curves as if `scale` were one. Points stay as close as it allows.
+    coarse: bool = false,
+
+    /// At least one, so that shrinking coarsens nothing, and never without an order.
+    pub fn fineness(self: PathLimits) f32 {
+        return if (self.scale > 1.0) @min(self.scale, 1e6) else 1.0;
+    }
+
+    /// Lines for a curve that leaves `n` chords by `bend / (n * n)` user units,
+    /// and no fewer than `coarse`.
+    fn segments(self: PathLimits, coarse: usize, bend: f32, most: usize) usize {
+        if (self.coarse) return coarse;
+        const fine = segmentCount(@sqrt(bend * self.fineness() / tolerance), 0, 1, most);
+        return @max(coarse, fine);
+    }
+
+    /// Lines for `turn` radians of a circle or an ellipse.
+    pub fn arcSegments(self: PathLimits, coarse: usize, radius: f32, turn: f32) usize {
+        return self.segments(coarse, radius * turn * turn / 8.0, self.max_segments_per_curve *| 4);
+    }
 };
 
 pub const PathError = error{
     PointLimitExceeded,
+    CommandLimitExceeded,
     InvalidPath,
     OutOfMemory,
 };
@@ -24,6 +58,13 @@ pub const PathBuilder = struct {
     subpaths: std.ArrayList(Subpath) = .empty,
     cur_points: std.ArrayList(Point) = .empty,
     cur_closed: bool = false,
+    cur_drawn: bool = false,
+    /// The end of the last segment, kept or not.
+    pen: Point = .{ .x = 0.0, .y = 0.0 },
+    start_direction: ?Point = null,
+    end_direction: ?Point = null,
+    /// Where drawing resumes when no `moveTo` follows a closed subpath.
+    resume_point: ?Point = null,
     total_points: usize = 0,
     limits: PathLimits,
 
@@ -49,34 +90,64 @@ pub const PathBuilder = struct {
         try self.subpaths.append(self.allocator, .{
             .points = pts,
             .closed = self.cur_closed,
+            .drawn = self.cur_drawn,
+            .start_direction = self.start_direction,
+            .end_direction = self.end_direction,
         });
+        self.start_direction = null;
+        self.end_direction = null;
         self.cur_closed = false;
+        self.cur_drawn = false;
     }
 
     pub fn moveTo(self: *PathBuilder, p: Point) PathError!void {
         try self.flushCurrent();
+        self.resume_point = null;
         try self.pushPoint(p);
     }
 
     pub fn lineTo(self: *PathBuilder, p: Point) PathError!void {
+        if (self.cur_points.items.len == 0) if (self.resume_point) |start| {
+            self.resume_point = null;
+            try self.pushPoint(start);
+        };
         if (self.cur_points.items.len == 0) {
             try self.pushPoint(p);
             return;
         }
+        self.cur_drawn = true;
         const prev = self.cur_points.items[self.cur_points.items.len - 1];
-        if (@abs(prev.x - p.x) < 1e-4 and @abs(prev.y - p.y) < 1e-4) return;
+        if (self.near(prev, p)) {
+            if (transform.direction(p.x - self.pen.x, p.y - self.pen.y)) |u| {
+                if (self.cur_points.items.len == 1 and self.start_direction == null) self.start_direction = u;
+                self.end_direction = u;
+            }
+            self.pen = p;
+            return;
+        }
         try self.pushPoint(p);
+    }
+
+    /// Whether a line between these is too short to keep.
+    fn near(self: *const PathBuilder, a: Point, b: Point) bool {
+        const least = 1e-4 / self.limits.fineness();
+        return @abs(a.x - b.x) < least and @abs(a.y - b.y) < least;
     }
 
     pub fn closePath(self: *PathBuilder) PathError!void {
         if (self.cur_points.items.len == 0) return;
+        self.resume_point = self.cur_points.items[0];
         self.cur_closed = true;
+        self.cur_drawn = true;
         try self.flushCurrent();
     }
 
     pub fn quadTo(self: *PathBuilder, p0: Point, p1: Point, p2: Point) PathError!void {
+        // Steps along such a curve would point where rounding leads.
+        if (self.near(p0, p1) and self.near(p0, p2)) return self.lineTo(p2);
         const est = dist(p0, p1) + dist(p1, p2);
-        const segs = segmentCount(est * 0.5, 4, 4, self.limits.max_segments_per_curve);
+        const bend = secondDifference(p0, p1, p2) / 4.0;
+        const segs = self.limits.segments(segmentCount(est * 0.5, 4, 4, self.limits.max_segments_per_curve), bend, self.limits.max_segments_per_curve);
         var step: usize = 1;
         while (step <= segs) : (step += 1) {
             const t = @as(f32, @floatFromInt(step)) / @as(f32, @floatFromInt(segs));
@@ -90,8 +161,10 @@ pub const PathBuilder = struct {
     }
 
     pub fn cubicTo(self: *PathBuilder, p0: Point, p1: Point, p2: Point, p3: Point) PathError!void {
+        if (self.near(p0, p1) and self.near(p0, p2) and self.near(p0, p3)) return self.lineTo(p3);
         const est = dist(p0, p1) + dist(p1, p2) + dist(p2, p3);
-        const segs = segmentCount(est * 0.5, 6, 6, self.limits.max_segments_per_curve);
+        const bend = @max(secondDifference(p0, p1, p2), secondDifference(p1, p2, p3)) * 0.75;
+        const segs = self.limits.segments(segmentCount(est * 0.5, 6, 6, self.limits.max_segments_per_curve), bend, self.limits.max_segments_per_curve);
         var step: usize = 1;
         while (step <= segs) : (step += 1) {
             const t = @as(f32, @floatFromInt(step)) / @as(f32, @floatFromInt(segs));
@@ -117,20 +190,90 @@ pub const PathBuilder = struct {
         sweep: bool,
         p1: Point,
     ) PathError!void {
-        if (@abs(p0.x - p1.x) < 1e-5 and @abs(p0.y - p1.y) < 1e-5) return;
-        var rx = @abs(rx_in);
-        var ry = @abs(ry_in);
-        if (rx < 1e-5 or ry < 1e-5) {
+        const least = 1e-5 / self.limits.fineness();
+        if (p0.x == p1.x and p0.y == p1.y) return;
+        if (@abs(p0.x - p1.x) < least and @abs(p0.y - p1.y) < least) return self.lineTo(p1);
+        const rx_abs = @abs(rx_in);
+        const ry_abs = @abs(ry_in);
+        if (rx_abs < least or ry_abs < least) {
             try self.lineTo(p1);
             return;
         }
 
         const phi = x_rot_deg * (std.math.pi / 180.0);
-        const cos_phi = @cos(phi);
-        const sin_phi = @sin(phi);
+        const cos_phi = trig.cos(phi);
+        const sin_phi = trig.sin(phi);
+        const opposite = large_arc != sweep;
+        // The fourth power of a large radius only fits into double precision.
+        const arc = ArcCenter.find(f32, p0, p1, rx_abs, ry_abs, cos_phi, sin_phi, opposite) orelse
+            ArcCenter.find(f64, p0, p1, rx_abs, ry_abs, cos_phi, sin_phi, opposite) orelse return;
+        const rx = arc.rx;
+        const ry = arc.ry;
+        const cx = arc.cx;
+        const cy = arc.cy;
+        const ux = arc.ux;
+        const uy = arc.uy;
+        const vx = arc.vx;
+        const vy = arc.vy;
 
-        const dx = (p0.x - p1.x) * 0.5;
-        const dy = (p0.y - p1.y) * 0.5;
+        const theta1 = vecAngle(1.0, 0.0, ux, uy);
+        var dtheta = vecAngle(ux, uy, vx, vy);
+        if (!sweep and dtheta > 0.0) {
+            dtheta -= 2.0 * std.math.pi;
+        } else if (sweep and dtheta < 0.0) {
+            dtheta += 2.0 * std.math.pi;
+        }
+
+        const arc_len_est = @abs(dtheta) * @max(rx, ry);
+        const coarse = segmentCount(arc_len_est * 0.5, 4, 4, self.limits.max_segments_per_curve);
+        const segs = self.limits.arcSegments(coarse, @max(rx, ry), @abs(dtheta));
+
+        var step: usize = 1;
+        while (step <= segs) : (step += 1) {
+            const t = @as(f32, @floatFromInt(step)) / @as(f32, @floatFromInt(segs));
+            const ang = theta1 + dtheta * t;
+            const ca = trig.cos(ang);
+            const sa = trig.sin(ang);
+            const pt = Point{
+                .x = cos_phi * rx * ca - sin_phi * ry * sa + cx,
+                .y = sin_phi * rx * ca + cos_phi * ry * sa + cy,
+            };
+            try self.lineTo(pt);
+        }
+    }
+
+    fn pushPoint(self: *PathBuilder, p: Point) PathError!void {
+        if (self.total_points >= self.limits.max_total_points) return error.PointLimitExceeded;
+        try self.cur_points.append(self.allocator, p);
+        self.pen = p;
+        self.end_direction = null;
+        self.total_points += 1;
+    }
+};
+
+/// An arc by its center, with radii large enough to reach both ends.
+const ArcCenter = struct {
+    rx: f32,
+    ry: f32,
+    cx: f32,
+    cy: f32,
+    /// From the center to the ends, where the ellipse is the unit circle.
+    ux: f32,
+    uy: f32,
+    vx: f32,
+    vy: f32,
+
+    /// Calculates in `T`. Null if something does not fit into it or the result.
+    fn find(comptime T: type, p0: Point, p1: Point, rx_in: T, ry_in: T, cos_phi: T, sin_phi: T, opposite: bool) ?ArcCenter {
+        const x0: T = p0.x;
+        const y0: T = p0.y;
+        const x1: T = p1.x;
+        const y1: T = p1.y;
+        var rx = rx_in;
+        var ry = ry_in;
+
+        const dx = (x0 - x1) * 0.5;
+        const dy = (y0 - y1) * 0.5;
         const x1p = cos_phi * dx + sin_phi * dy;
         const y1p = -sin_phi * dx + cos_phi * dy;
 
@@ -146,51 +289,28 @@ pub const PathBuilder = struct {
         const x1p2 = x1p * x1p;
         const y1p2 = y1p * y1p;
 
-        const num = @max(0.0, rx2 * ry2 - rx2 * y1p2 - ry2 * x1p2);
+        const whole = rx2 * ry2;
         const den = rx2 * y1p2 + ry2 * x1p2;
-        const coef_mag = if (den > 1e-12) @sqrt(num / den) else 0.0;
-        const coef = if (large_arc == sweep) -coef_mag else coef_mag;
+        if (!(std.math.isFinite(whole) and std.math.isFinite(den))) return null;
+        const num = @max(0.0, whole - rx2 * y1p2 - ry2 * x1p2);
+        const coef_mag = if (den > 0.0) @sqrt(num / den) else 0.0;
+        const coef = if (opposite) coef_mag else -coef_mag;
 
         const cxp = coef * (rx * y1p / ry);
         const cyp = coef * -(ry * x1p / rx);
 
-        const cx = cos_phi * cxp - sin_phi * cyp + (p0.x + p1.x) * 0.5;
-        const cy = sin_phi * cxp + cos_phi * cyp + (p0.y + p1.y) * 0.5;
-
-        const ux = (x1p - cxp) / rx;
-        const uy = (y1p - cyp) / ry;
-        const vx = (-x1p - cxp) / rx;
-        const vy = (-y1p - cyp) / ry;
-
-        const theta1 = vecAngle(1.0, 0.0, ux, uy);
-        var dtheta = vecAngle(ux, uy, vx, vy);
-        if (!sweep and dtheta > 0.0) {
-            dtheta -= 2.0 * std.math.pi;
-        } else if (sweep and dtheta < 0.0) {
-            dtheta += 2.0 * std.math.pi;
-        }
-
-        const arc_len_est = @abs(dtheta) * @max(rx, ry);
-        const segs = segmentCount(arc_len_est * 0.5, 4, 4, self.limits.max_segments_per_curve);
-
-        var step: usize = 1;
-        while (step <= segs) : (step += 1) {
-            const t = @as(f32, @floatFromInt(step)) / @as(f32, @floatFromInt(segs));
-            const ang = theta1 + dtheta * t;
-            const ca = @cos(ang);
-            const sa = @sin(ang);
-            const pt = Point{
-                .x = cos_phi * rx * ca - sin_phi * ry * sa + cx,
-                .y = sin_phi * rx * ca + cos_phi * ry * sa + cy,
-            };
-            try self.lineTo(pt);
-        }
-    }
-
-    fn pushPoint(self: *PathBuilder, p: Point) PathError!void {
-        if (self.total_points >= self.limits.max_total_points) return error.PointLimitExceeded;
-        try self.cur_points.append(self.allocator, p);
-        self.total_points += 1;
+        const out: ArcCenter = .{
+            .rx = @floatCast(rx),
+            .ry = @floatCast(ry),
+            .cx = @floatCast(cos_phi * cxp - sin_phi * cyp + (x0 + x1) * 0.5),
+            .cy = @floatCast(sin_phi * cxp + cos_phi * cyp + (y0 + y1) * 0.5),
+            .ux = @floatCast((x1p - cxp) / rx),
+            .uy = @floatCast((y1p - cyp) / ry),
+            .vx = @floatCast((-x1p - cxp) / rx),
+            .vy = @floatCast((-y1p - cyp) / ry),
+        };
+        for ([_]f32{ out.rx, out.ry, out.cx, out.cy, out.ux, out.uy, out.vx, out.vy }) |v| if (!std.math.isFinite(v)) return null;
+        return out;
     }
 };
 
@@ -209,6 +329,7 @@ pub fn parsePathData(allocator: std.mem.Allocator, d: []const u8, limits: PathLi
     var start = Point{ .x = 0, .y = 0 };
     var last_ctrl = Point{ .x = 0, .y = 0 };
     var prev_cmd: u8 = 0;
+    var commands: usize = 0;
 
     while (true) {
         skipSep(d, &i);
@@ -220,6 +341,9 @@ pub fn parsePathData(allocator: std.mem.Allocator, d: []const u8, limits: PathLi
         } else if (cmd == 0) {
             return error.InvalidPath;
         }
+
+        if (commands >= limits.max_commands) return error.CommandLimitExceeded;
+        commands += 1;
 
         switch (cmd) {
             'M', 'm' => {
@@ -338,7 +462,8 @@ pub fn parsePathData(allocator: std.mem.Allocator, d: []const u8, limits: PathLi
 
 /// How many lines stand for a curve. `wanted` may be infinite or no number.
 fn segmentCount(wanted: f32, extra: usize, least: usize, most: usize) usize {
-    return std.math.clamp(std.math.lossyCast(usize, @ceil(wanted)) +| extra, least, most);
+    // `most` wins over `least`, and there is always one line.
+    return @min(@max(std.math.lossyCast(usize, @ceil(wanted)) +| extra, least), @max(most, 1));
 }
 
 pub fn buildRect(
@@ -362,7 +487,8 @@ pub fn buildRect(
     rx = @min(rx, w * 0.5);
     ry = @min(ry, h * 0.5);
 
-    if (rx <= 1e-4 or ry <= 1e-4) {
+    const least = 1e-4 / limits.fineness();
+    if (rx <= least or ry <= least) {
         try b.moveTo(.{ .x = x, .y = y });
         try b.lineTo(.{ .x = x + w, .y = y });
         try b.lineTo(.{ .x = x + w, .y = y + h });
@@ -396,11 +522,12 @@ pub fn buildEllipse(
     if (rx <= 0 or ry <= 0) return b.finish();
 
     const perim_est = 2.0 * std.math.pi * @max(rx, ry);
-    const segs = segmentCount(perim_est * 0.75, 12, 16, limits.max_segments_per_curve * 4);
+    const coarse = segmentCount(perim_est * 0.75, 12, 16, limits.max_segments_per_curve *| 4);
+    const segs = @max(coarse, limits.arcSegments(0, @max(rx, ry), 2.0 * std.math.pi));
     var s: usize = 0;
     while (s < segs) : (s += 1) {
         const ang = (2.0 * std.math.pi) * @as(f32, @floatFromInt(s)) / @as(f32, @floatFromInt(segs));
-        const p = Point{ .x = cx + rx * @cos(ang), .y = cy + ry * @sin(ang) };
+        const p = Point{ .x = cx + rx * trig.cos(ang), .y = cy + ry * trig.sin(ang) };
         if (s == 0) try b.moveTo(p) else try b.lineTo(p);
     }
     try b.closePath();
@@ -435,10 +562,13 @@ pub fn buildPoly(allocator: std.mem.Allocator, points_str: []const u8, closed: b
     return b.finish();
 }
 
+/// Twice the distance of `b` from the middle of `a` and `c`.
+fn secondDifference(a: Point, b: Point, c: Point) f32 {
+    return dist(.{ .x = 2.0 * b.x - a.x, .y = 2.0 * b.y - a.y }, c);
+}
+
 fn dist(a: Point, b: Point) f32 {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    return @sqrt(dx * dx + dy * dy);
+    return transform.length(b.x - a.x, b.y - a.y);
 }
 
 fn vecAngle(ux: f32, uy: f32, vx: f32, vy: f32) f32 {

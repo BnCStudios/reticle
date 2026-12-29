@@ -5,6 +5,7 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .browser_build = .{ .path = "../reticle-build" },
+        .css = .{ .path = "../reticle-css" },
     },
     .paths = .{
         "build.zig",

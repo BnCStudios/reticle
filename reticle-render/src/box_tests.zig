@@ -31,6 +31,11 @@ fn touch(mask: *const Mask) !void {
     }
 }
 
+test {
+    _ = @import("gradient_tests.zig");
+    _ = @import("image_fit_tests.zig");
+}
+
 test "shadows and borders that end where coordinates do have a pixel for every place" {
     const end = 1_000_000;
     for ([_][2]f32{ .{ 999_900, 500 }, .{ 998_000, 5000 }, .{ 999_990, 400 }, .{ -1_000_300, 600 } }) |c| for ([_]f32{ 0, 100, 30 }) |radius| for ([_]bool{ false, true }) |upright| {

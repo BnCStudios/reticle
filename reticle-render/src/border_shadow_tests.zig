@@ -255,3 +255,22 @@ test "a page may have borders of boxes that are almost nothing" {
         page.deinit();
     }
 }
+
+test "hard stops along the sides do not tilt" {
+    // The middle of the only row or column is at the stop. Chrome paints all of these blue.
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "180deg", "width:100px;height:1px" }, .{ "0deg", "width:100px;height:1px" },   .{ "900deg", "width:100px;height:1px" },
+        .{ "90deg", "width:1px;height:100px" },  .{ "-90deg", "width:1px;height:100px" }, .{ "to left", "width:1px;height:100px" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const style = try std.fmt.allocPrint(std.testing.allocator, "{s};background:linear-gradient({s},red 50%,blue 50%)", .{ case[1], case[0] });
+        defer std.testing.allocator.free(style);
+        var page = try paintBox(100, 100, "left:0;top:0", style);
+        defer page.deinit();
+        for (0..100) |i| {
+            const at: [2]u32 = if (std.mem.endsWith(u8, case[1], "height:1px")) .{ @intCast(i), 0 } else .{ 0, @intCast(i) };
+            const p = page.framebuffer.getPixel(at[0], at[1]);
+            try std.testing.expectEqual([3]u8{ 0, 0, 255 }, .{ p.r, p.g, p.b });
+        }
+    }
+}

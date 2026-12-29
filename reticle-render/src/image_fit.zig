@@ -1,5 +1,6 @@
 const std = @import("std");
 const css_mod = @import("css");
+const Rect = @import("layout").Rect;
 
 pub const ImageRendering = enum(u8) {
     auto,
@@ -58,7 +59,7 @@ pub fn parsePosition2D(raw: []const u8, len_ctx: css_mod.LengthContext, default_
 
     var tokens: [2][]const u8 = undefined;
     var count: usize = 0;
-    var it = std.mem.tokenizeAny(u8, s, " \t\r\n");
+    var it = std.mem.tokenizeAny(u8, s, " \t\r\n\x0c");
     while (it.next()) |tok| {
         if (count < 2) {
             tokens[count] = tok;
@@ -81,11 +82,10 @@ pub fn parsePosition2D(raw: []const u8, len_ctx: css_mod.LengthContext, default_
     var t0 = tokens[0];
     var t1 = tokens[1];
     const t0_is_y = std.ascii.eqlIgnoreCase(t0, "top") or std.ascii.eqlIgnoreCase(t0, "bottom");
+    // Keywords name their axis, so `top left` and `center left` are read in the other order.
     const t1_is_x = std.ascii.eqlIgnoreCase(t1, "left") or std.ascii.eqlIgnoreCase(t1, "right");
-    if (t0_is_y and (t1_is_x or std.ascii.eqlIgnoreCase(t1, "center"))) {
-        const tmp = t0;
-        t0 = t1;
-        t1 = tmp;
+    if ((t0_is_y and (t1_is_x or std.ascii.eqlIgnoreCase(t1, "center"))) or (std.ascii.eqlIgnoreCase(t0, "center") and t1_is_x)) {
+        std.mem.swap([]const u8, &t0, &t1);
     }
 
     const x = parsePosCoord(t0, true, len_ctx) orelse return default_pos;
@@ -108,4 +108,53 @@ fn parsePosCoord(tok: []const u8, is_x: bool, len_ctx: css_mod.LengthContext) ?s
         .percent => .{ .pct = l.value * 0.01, .px = 0.0 },
         else => .{ .pct = 0.0, .px = l.toPx(len_ctx) },
     };
+}
+
+const nothing: Rect = .{ .x = 0, .y = 0, .w = 0, .h = 0 };
+
+/// The rectangle that an image of `img_w` by `img_h` is drawn into, for the
+/// content box `box`. It can reach outside `box`, which the caller clips to.
+///
+/// The result is always finite. It has no area when an input is not finite
+/// or the result would overflow. A box or image with no area gives `box`.
+pub fn placeObjectFit(
+    box: Rect,
+    img_w: f32,
+    img_h: f32,
+    fit: ObjectFit,
+    pos: Position2D,
+) Rect {
+    if (!isFinite(box) or !std.math.isFinite(img_w) or !std.math.isFinite(img_h)) return nothing;
+    if (img_w <= 0.0 or img_h <= 0.0 or box.w <= 0.0 or box.h <= 0.0) return box;
+
+    var draw_w = box.w;
+    var draw_h = box.h;
+
+    // The scale of a tiny image may be larger than any `f32`.
+    const across = @as(f64, box.w) / img_w;
+    const down = @as(f64, box.h) / img_h;
+    const scale: ?f64 = switch (fit) {
+        .fill => null,
+        .contain => @min(across, down),
+        .cover => @max(across, down),
+        .none => 1.0,
+        .scale_down => @min(1.0, across, down),
+    };
+    if (scale) |by| {
+        draw_w = @floatCast(img_w * by);
+        draw_h = @floatCast(img_h * by);
+    }
+
+    const off = pos.resolve(box.w, box.h, draw_w, draw_h);
+    const placed: Rect = .{
+        .x = box.x + off.x,
+        .y = box.y + off.y,
+        .w = draw_w,
+        .h = draw_h,
+    };
+    return if (isFinite(placed)) placed else nothing;
+}
+
+fn isFinite(r: Rect) bool {
+    return std.math.isFinite(r.x) and std.math.isFinite(r.y) and std.math.isFinite(r.w) and std.math.isFinite(r.h);
 }

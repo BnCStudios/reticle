@@ -66,7 +66,7 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `reticle-layout` | block, inline, flex, grid and table layout | |
 | `reticle-font` | TrueType reading and glyph raster | |
 | `reticle-media` | PNG and JPEG | |
-| `reticle-svg` | SVG | |
+| `reticle-svg` | SVG | css |
 | `reticle-net` | URLs, cookies, HTTP cache and network policy | |
 | `reticle-fetch` | HTTP and HTTPS requests; the only package that connects to other computers | net, storage |
 | `reticle-storage` | cookies, web storage, IndexedDB, Cache API, security policies | |

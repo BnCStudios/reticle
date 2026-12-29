@@ -45,7 +45,7 @@ pub const Shader = struct {
             .repeating = repeating,
             .first = stops[0].t,
             .last = stops[stops.len - 1].t,
-            .opacity = opacity,
+            .opacity = if (std.math.isNan(opacity)) 0 else std.math.clamp(opacity, 0, 1),
             .clears = for (stops) |stop| {
                 if (stop.color.a == 0) break true;
             } else false,
@@ -79,7 +79,8 @@ pub const Shader = struct {
             const v = py * self.ay + self.base[1];
             break :blk @sqrt(u * u + v * v);
         } else px * self.ax + (py * self.ay + self.base[0]);
-        if (!std.math.isFinite(t)) return self.first;
+        // Too far away to tell.
+        if (!std.math.isFinite(t)) return if (self.radial) self.last else self.first;
         if (!self.repeating) return t;
         const period = self.last - self.first;
         if (period <= 1e-6) return self.last;

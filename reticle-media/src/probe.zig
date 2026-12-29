@@ -1,3 +1,8 @@
+//! Formats and header sizes, read without decoding.
+//!
+//! The sizes come straight from the header and are not checked against any
+//! `Limits`. GIF and WebP are recognised here but have no decoder.
+
 const std = @import("std");
 
 pub const Format = enum {

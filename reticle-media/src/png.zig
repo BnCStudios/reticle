@@ -1,3 +1,10 @@
+//! PNG decoding: grayscale and indexed at 1, 2, 4 and 8 bits, and RGB,
+//! grayscale with alpha and RGBA at 8 bits. Interlaced and 16-bit files are
+//! rejected.
+//!
+//! Every chunk CRC is checked. The Adler-32 at the end of the zlib stream is
+//! read and not checked.
+
 const std = @import("std");
 const surface = @import("surface.zig");
 
@@ -28,6 +35,8 @@ pub const DecodeError = error{
     PaletteIndexOutOfBounds,
     OutputBufferTooSmall,
     ScratchBufferTooSmall,
+    /// Two of the buffers given to `decodeInto`, `input` included, share bytes.
+    BuffersOverlap,
     OutOfMemory,
 };
 
@@ -75,7 +84,12 @@ pub const ParsedHeader = struct {
     color_type: ColorType,
     bits_per_pixel: u8,
     row_bytes: usize,
+    /// Length of the filtered scanlines that the zlib stream must hold.
     raw_len: usize,
+    /// Length `decodeInto` needs for its `scratch_raw`: `raw_len` and one
+    /// spare byte. A zlib stream may end with an empty stored block, and the
+    /// inflater wants room in its output even to copy nothing.
+    scratch_raw_len: usize,
     rgba_len: usize,
     idat_len: usize,
     has_plte: bool = false,
@@ -107,6 +121,7 @@ pub fn inspect(input: []const u8, limits: Limits) DecodeError!ParsedHeader {
         .bits_per_pixel = 0,
         .row_bytes = 0,
         .raw_len = 0,
+        .scratch_raw_len = 0,
         .rgba_len = 0,
         .idat_len = 0,
     };
@@ -160,6 +175,7 @@ pub fn inspect(input: []const u8, limits: Limits) DecodeError!ParsedHeader {
             info.bits_per_pixel = bpp;
             info.row_bytes = std.math.cast(usize, row_bytes_u64) orelse return error.PixelBudgetExceeded;
             info.raw_len = std.math.cast(usize, raw_len_u64) orelse return error.PixelBudgetExceeded;
+            info.scratch_raw_len = std.math.add(usize, info.raw_len, 1) catch return error.PixelBudgetExceeded;
             info.rgba_len = std.math.cast(usize, rgba_len_u64) orelse return error.PixelBudgetExceeded;
             has_ihdr = true;
             continue;
@@ -172,6 +188,8 @@ pub fn inspect(input: []const u8, limits: Limits) DecodeError!ParsedHeader {
             if (info.color_type == .grayscale or info.color_type == .grayscale_alpha) return error.InvalidChunk;
             if (data.len == 0 or data.len > 768 or data.len % 3 != 0) return error.InvalidChunk;
             const count = data.len / 3;
+            // Of an RGB image it is only a suggestion.
+            if (info.color_type == .indexed and count > @as(usize, 1) << @intCast(info.bit_depth)) return error.InvalidChunk;
             for (0..count) |i| {
                 info.palette[i] = .{ data[i * 3], data[i * 3 + 1], data[i * 3 + 2] };
             }
@@ -241,7 +259,7 @@ pub fn decode(
     const idat_buf = try allocator.alloc(u8, info.idat_len);
     defer allocator.free(idat_buf);
 
-    const raw_buf = try allocator.alloc(u8, info.raw_len);
+    const raw_buf = try allocator.alloc(u8, info.scratch_raw_len);
     defer allocator.free(raw_buf);
 
     const rgba_buf = try allocator.alloc(u8, info.rgba_len);
@@ -250,6 +268,9 @@ pub fn decode(
     return decodeWithHeader(input, info, alpha_mode, rgba_buf, idat_buf, raw_buf);
 }
 
+/// Decodes without allocating. `inspect` gives the three lengths needed:
+/// `rgba_len`, `idat_len` and `scratch_raw_len`. The parts of those lengths
+/// must not overlap each other or `input`; nothing is written if they do.
 pub fn decodeInto(
     input: []const u8,
     limits: Limits,
@@ -260,15 +281,17 @@ pub fn decodeInto(
 ) DecodeError!RgbaSurface {
     const info = try inspect(input, limits);
     if (rgba_out.len < info.rgba_len) return error.OutputBufferTooSmall;
-    if (scratch_idat.len < info.idat_len or scratch_raw.len < info.raw_len) return error.ScratchBufferTooSmall;
-    return decodeWithHeader(
-        input,
-        info,
-        alpha_mode,
-        rgba_out[0..info.rgba_len],
-        scratch_idat[0..info.idat_len],
-        scratch_raw[0..info.raw_len],
-    );
+    if (scratch_idat.len < info.idat_len or scratch_raw.len < info.scratch_raw_len) return error.ScratchBufferTooSmall;
+    const rgba = rgba_out[0..info.rgba_len];
+    const idat = scratch_idat[0..info.idat_len];
+    const raw = scratch_raw[0..info.scratch_raw_len];
+    const ranges = [_][]const u8{ input, rgba, idat, raw };
+    for (ranges, 0..) |a, i| {
+        for (ranges[i + 1 ..]) |b| {
+            if (surface.overlap(a, b)) return error.BuffersOverlap;
+        }
+    }
+    return decodeWithHeader(input, info, alpha_mode, rgba, idat, raw);
 }
 
 fn decodeWithHeader(
@@ -286,12 +309,15 @@ fn decodeWithHeader(
     var decomp: std.compress.flate.Decompress = .init(&in_reader, .zlib, &.{});
     const written = decomp.reader.streamRemaining(&out_writer) catch |err| switch (err) {
         error.WriteFailed => return error.DecompressionOverflow,
-        error.ReadFailed => return error.InvalidDeflateStream,
+        // A stream that filled the spare byte was too long before it was bad.
+        error.ReadFailed => return if (out_writer.end > info.raw_len) error.DecompressionOverflow else error.InvalidDeflateStream,
     };
-    if (written != info.raw_len) return error.TruncatedData;
+    if (written > info.raw_len) return error.DecompressionOverflow;
+    if (written < info.raw_len) return error.TruncatedData;
+    const scanlines = raw_buf[0..info.raw_len];
 
-    try unfilterScanlines(raw_buf, info.height, info.row_bytes, @max(@as(usize, 1), @as(usize, info.bits_per_pixel) / 8));
-    try expandPixels(raw_buf, rgba_buf, info);
+    try unfilterScanlines(scanlines, info.height, info.row_bytes, @max(@as(usize, 1), @as(usize, info.bits_per_pixel) / 8));
+    try expandPixels(scanlines, rgba_buf, info);
 
     var result: RgbaSurface = .{
         .width = info.width,

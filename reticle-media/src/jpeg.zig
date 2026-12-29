@@ -1,3 +1,16 @@
+//! Baseline and extended sequential JPEG, 8-bit, grayscale, YCbCr or RGB.
+//!
+//! Three components are read as libjpeg reads them: YCbCr if there is a JFIF
+//! marker; else by the transform flag of an Adobe marker, where 0 means RGB;
+//! else RGB if the component ids are 'R', 'G' and 'B', and YCbCr otherwise.
+//! Chroma is upsampled by repeating samples. ICC profiles are not applied.
+//!
+//! Not supported, and refused before any pixel is written:
+//! - progressive, arithmetic-coded, lossless and hierarchical files;
+//! - sequential files that put their components in separate scans;
+//! - CMYK and YCCK (four components);
+//! - sampling factors that do not divide the largest ones (`UnsupportedSampling`).
+
 const std = @import("std");
 const surface = @import("surface.zig");
 
@@ -12,6 +25,8 @@ pub const JpegError = error{
     TooManyMarkers,
     InvalidMarker,
     UnsupportedFormat,
+    /// A component's sampling factors do not divide the largest ones.
+    UnsupportedSampling,
     InvalidDimensions,
     DimensionsExceedLimit,
     PixelBudgetExceeded,
@@ -24,8 +39,13 @@ pub const JpegError = error{
     InvalidRestartMarker,
     TruncatedData,
     OutputBufferTooSmall,
+    /// The part of `rgba_out` to be written shares bytes with `input`.
+    BuffersOverlap,
     OutOfMemory,
 };
+
+/// The most blocks an interleaved MCU may hold (ITU-T T.81, B.2.3).
+const max_mcu_blocks = 10;
 
 const zigzag_to_natural = [64]u8{
     0,  1,  8,  16, 9,  2,  3,  10,
@@ -77,7 +97,9 @@ const HuffmanTable = struct {
         for (1..17) |bits| {
             const count: u32 = counts[bits - 1];
             const max_for_len: u32 = @as(u32, 1) << @intCast(bits);
-            if (code + count > max_for_len) return error.InvalidHuffmanTable;
+            // The code of ones only is reserved in every length (ITU-T T.81, annex C), so that the
+            // bits which pad a byte are no code.
+            if (code + count >= max_for_len) return error.InvalidHuffmanTable;
             if (count == 0) {
                 self.min_code[bits] = 0;
                 self.max_code[bits] = -1;
@@ -104,11 +126,15 @@ const Component = struct {
     ac_table_id: u8 = 0,
 };
 
+/// How the component samples become RGB.
+pub const ColorSpace = enum { grayscale, ycbcr, rgb };
+
 pub const ParsedFrame = struct {
     width: u32 = 0,
     height: u32 = 0,
     rgba_len: usize = 0,
     num_comp: u8 = 0,
+    color_space: ColorSpace = .ycbcr,
     max_h: u8 = 1,
     max_v: u8 = 1,
     components: [3]Component = @splat(.{}),
@@ -129,6 +155,8 @@ pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
     var frame: ParsedFrame = .{};
     var has_sof = false;
     var has_sos = false;
+    var has_jfif = false;
+    var adobe_transform: ?u8 = null;
     var pos: usize = 2;
     var markers: usize = 0;
 
@@ -230,7 +258,7 @@ pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
                     const tq = payload[base + 2];
                     const h = hv >> 4;
                     const v = hv & 0x0f;
-                    if (h == 0 or v == 0 or h > 2 or v > 2) return error.UnsupportedFormat;
+                    if (h == 0 or v == 0 or h > 4 or v > 4) return error.UnsupportedFormat;
                     if (tq >= 4) return error.InvalidQuantTable;
                     for (0..ci) |prev| {
                         if (frame.components[prev].id == id) return error.InvalidMarker;
@@ -246,7 +274,20 @@ pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
                     mcu_blocks += @as(usize, h) * @as(usize, v);
                 }
 
-                if (mcu_blocks == 0 or mcu_blocks > 10) return error.UnsupportedFormat;
+                // A scan of one component is not interleaved, so each of its
+                // MCUs is one block whatever sampling factors the frame gives
+                // (ITU-T T.81, A.2.2), and the limits on an MCU do not apply.
+                if (num_comp == 1) {
+                    frame.components[0].h_samp = 1;
+                    frame.components[0].v_samp = 1;
+                    max_h = 1;
+                    max_v = 1;
+                } else {
+                    if (mcu_blocks > max_mcu_blocks) return error.UnsupportedFormat;
+                    for (frame.components[0..num_comp]) |comp| {
+                        if (max_h % comp.h_samp != 0 or max_v % comp.v_samp != 0) return error.UnsupportedSampling;
+                    }
+                }
                 frame.width = width;
                 frame.height = height;
                 frame.rgba_len = rgba_len;
@@ -259,11 +300,14 @@ pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
             0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf => {
                 return error.UnsupportedFormat;
             },
+            // DHP and EXP: only hierarchical files, whose first frame is not the whole picture, have them
+            0xde, 0xdf => return error.UnsupportedFormat,
             // SOS: Start of Scan
             0xda => {
                 if (!has_sof) return error.InvalidMarker;
                 if (payload.len < 4) return error.InvalidMarker;
                 const ns = payload[0];
+                // Every component must be in this one scan.
                 if (ns != frame.num_comp) return error.UnsupportedFormat;
                 if (payload.len != 1 + @as(usize, ns) * 2 + 3) return error.InvalidMarker;
 
@@ -306,13 +350,31 @@ pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
                 has_sos = true;
                 break;
             },
-            // APP0..APP15, COM, DNL, etc.: skip validated segment payload
+            // APP0 and APP14 say how to read three components. libjpeg asks
+            // for these lengths before it believes either.
+            0xe0 => if (payload.len >= 14 and std.mem.startsWith(u8, payload, "JFIF\x00")) {
+                has_jfif = true;
+            },
+            0xee => if (payload.len >= 12 and std.mem.startsWith(u8, payload, "Adobe")) {
+                adobe_transform = payload[11];
+            },
+            // Other APPn, COM, DNL, etc.: skip validated segment payload
             else => {},
         }
     }
 
     if (!has_sof or !has_sos) return error.MissingImageData;
+    frame.color_space = colorSpace(&frame, has_jfif, adobe_transform);
     return frame;
+}
+
+/// The choice libjpeg makes (jdapimin.c, `default_decompress_parms`).
+fn colorSpace(frame: *const ParsedFrame, has_jfif: bool, adobe_transform: ?u8) ColorSpace {
+    if (frame.num_comp == 1) return .grayscale;
+    if (has_jfif) return .ycbcr;
+    if (adobe_transform) |transform| return if (transform == 0) .rgb else .ycbcr;
+    const c = &frame.components;
+    return if (c[0].id == 'R' and c[1].id == 'G' and c[2].id == 'B') .rgb else .ycbcr;
 }
 
 pub fn decode(
@@ -327,6 +389,8 @@ pub fn decode(
     return decodeWithFrame(input, &frame, alpha_mode, rgba_buf);
 }
 
+/// Decodes without allocating into `rgba_out`, whose first `rgba_len` bytes
+/// (see `inspect`) must not overlap `input`; nothing is written if they do.
 pub fn decodeInto(
     input: []const u8,
     limits: Limits,
@@ -335,6 +399,7 @@ pub fn decodeInto(
 ) JpegError!RgbaSurface {
     const frame = try inspect(input, limits);
     if (rgba_out.len < frame.rgba_len) return error.OutputBufferTooSmall;
+    if (surface.overlap(input, rgba_out[0..frame.rgba_len])) return error.BuffersOverlap;
     return decodeWithFrame(input, &frame, alpha_mode, rgba_out[0..frame.rgba_len]);
 }
 
@@ -458,9 +523,11 @@ fn decodeBlock(
         const rs = try br.decodeHuffman(ac_table);
         if (rs == 0x00) break; // EOB
         if (rs == 0xf0) {
-            // ZRL: 16 zeros
+            // ZRL: 16 zeros. They may be the last of the block: T.81 F.2.2.2
+            // tests for the end only after a coefficient, and libjpeg ends the
+            // block here.
             k += 16;
-            if (k >= 64) return error.InvalidEntropyData;
+            if (k > 64) return error.InvalidEntropyData;
             continue;
         }
         const run: usize = rs >> 4;
@@ -509,6 +576,18 @@ inline fn clampByte(v: i32) u8 {
     return @intCast(std.math.clamp(v, 0, 255));
 }
 
+/// Full-range ITU-R BT.601 YCbCr to RGB, in 16-bit fixed point.
+fn ycbcrToRgb(y: u8, cb_sample: u8, cr_sample: u8) [3]u8 {
+    const luma: i32 = y;
+    const cb = @as(i32, cb_sample) - 128;
+    const cr = @as(i32, cr_sample) - 128;
+    return .{
+        clampByte(luma + ((91881 * cr + 32768) >> 16)),
+        clampByte(luma - ((22554 * cb + 46802 * cr + 32768) >> 16)),
+        clampByte(luma + ((116130 * cb + 32768) >> 16)),
+    };
+}
+
 fn decodeWithFrame(
     input: []const u8,
     frame: *const ParsedFrame,
@@ -530,8 +609,14 @@ fn decodeWithFrame(
     var mcu_index: u64 = 0;
     var rst_num: u8 = 0;
 
-    // Stack-only MCU block buffers: up to 3 components, up to 2x2 = 4 blocks per component.
-    var mcu_blocks: [3][4][64]u8 = undefined;
+    // The blocks of one MCU, on the stack: component after component, each in
+    // rows of `h_samp` blocks.
+    var mcu_blocks: [max_mcu_blocks][64]u8 = undefined;
+    var first_block: [3]usize = @splat(0);
+    for (1..frame.num_comp) |ci| {
+        const before = frame.components[ci - 1];
+        first_block[ci] = first_block[ci - 1] + @as(usize, before.h_samp) * before.v_samp;
+    }
 
     for (0..mcus_y) |my| {
         for (0..mcus_x) |mx| {
@@ -545,7 +630,7 @@ fn decodeWithFrame(
             for (0..frame.num_comp) |si| {
                 const ci = frame.scan_order[si];
                 const comp = frame.components[ci];
-                var bi: usize = 0;
+                var bi = first_block[ci];
                 for (0..comp.v_samp) |_| {
                     for (0..comp.h_samp) |_| {
                         try decodeBlock(
@@ -554,7 +639,7 @@ fn decodeWithFrame(
                             &frame.ac_tables[comp.ac_table_id],
                             &frame.qtables[comp.qtable_id],
                             &dc_pred[ci],
-                            &mcu_blocks[ci][bi],
+                            &mcu_blocks[bi],
                         );
                         bi += 1;
                     }
@@ -584,7 +669,7 @@ fn decodeWithFrame(
                         const cx = dx / sx;
                         const bx = cx / 8;
                         const ix = cx % 8;
-                        const yv = mcu_blocks[0][by * comp0.h_samp + bx][iy * 8 + ix];
+                        const yv = mcu_blocks[by * comp0.h_samp + bx][iy * 8 + ix];
                         const dst = row_off + @as(usize, px) * 4;
                         rgba_out[dst + 0] = yv;
                         rgba_out[dst + 1] = yv;
@@ -625,23 +710,20 @@ fn decodeWithFrame(
                         const px = base_x + dx;
 
                         const cx0 = dx / sx0;
-                        const y_val: i32 = mcu_blocks[0][by0 * c0.h_samp + (cx0 / 8)][iy0 * 8 + (cx0 % 8)];
+                        const s0 = mcu_blocks[by0 * c0.h_samp + (cx0 / 8)][iy0 * 8 + (cx0 % 8)];
 
                         const cx1 = dx / sx1;
-                        const cb: i32 = @as(i32, mcu_blocks[1][by1 * c1.h_samp + (cx1 / 8)][iy1 * 8 + (cx1 % 8)]) - 128;
+                        const s1 = mcu_blocks[first_block[1] + by1 * c1.h_samp + (cx1 / 8)][iy1 * 8 + (cx1 % 8)];
 
                         const cx2 = dx / sx2;
-                        const cr: i32 = @as(i32, mcu_blocks[2][by2 * c2.h_samp + (cx2 / 8)][iy2 * 8 + (cx2 % 8)]) - 128;
+                        const s2 = mcu_blocks[first_block[2] + by2 * c2.h_samp + (cx2 / 8)][iy2 * 8 + (cx2 % 8)];
 
-                        // Full-range ITU-R BT.601 YCbCr -> RGB (16-bit fixed-point)
-                        const r = y_val + ((91881 * cr + 32768) >> 16);
-                        const g = y_val - ((22554 * cb + 46802 * cr + 32768) >> 16);
-                        const b = y_val + ((116130 * cb + 32768) >> 16);
+                        const rgb: [3]u8 = if (frame.color_space == .rgb) .{ s0, s1, s2 } else ycbcrToRgb(s0, s1, s2);
 
                         const dst = row_off + @as(usize, px) * 4;
-                        rgba_out[dst + 0] = clampByte(r);
-                        rgba_out[dst + 1] = clampByte(g);
-                        rgba_out[dst + 2] = clampByte(b);
+                        rgba_out[dst + 0] = rgb[0];
+                        rgba_out[dst + 1] = rgb[1];
+                        rgba_out[dst + 2] = rgb[2];
                         rgba_out[dst + 3] = 255;
                     }
                 }
