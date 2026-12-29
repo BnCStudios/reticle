@@ -13,11 +13,11 @@
         .render = .{ .path = "../reticle-render" },
         .storage = .{ .path = "../reticle-storage" },
         .punch = .{
-            .url = "git+https://github.com/William-BnCRocks/punch#8a9ade886eee0ec4e9319529953021070403892f",
+            .url = "git+https://github.com/BnCStudios/punch#8a9ade886eee0ec4e9319529953021070403892f",
             .hash = "punch-0.2.1-FDBdaMp0AwCcEY3qRuJ2r483tcr6giW_LQM5BoMf79Gw",
         },
         .sluice = .{
-            .url = "git+https://github.com/William-BnCRocks/sluice#2c65c9fb42f16347b1c50469b6776d30184b1e55",
+            .url = "git+https://github.com/BnCStudios/sluice#2c65c9fb42f16347b1c50469b6776d30184b1e55",
             .hash = "sluice-0.4.0-ZuzMs8UwjABmLaIDeD2Tk394xhHchidmO7cAGTPsuwKP",
         },
     },

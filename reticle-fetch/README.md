@@ -1,6 +1,6 @@
 # reticle-fetch
 
-HTTP and HTTPS requests under the rules of [`reticle-net`](../reticle-net/README.md). [Sluice](https://github.com/William-BnCRocks/sluice) carries them: name lookup, TCP, TLS 1.2 and 1.3, HTTP/1.1 and content codings, all in pure Zig. This is the only package that opens sockets, and only programs that do so should depend on it.
+HTTP and HTTPS requests under the rules of [`reticle-net`](../reticle-net/README.md). [Sluice](https://github.com/BnCStudios/sluice) carries them: name lookup, TCP, TLS 1.2 and 1.3, HTTP/1.1 and content codings, all in pure Zig. This is the only package that opens sockets, and only programs that do so should depend on it.
 
 ```zig
 var network: fetch.Network = .init(gpa);

@@ -84,7 +84,7 @@ async function program() {
   const place = path.join(folder, file);
   if (fs.existsSync(place)) return place;
 
-  const base = process.env.RETICLE_DOWNLOAD_URL || `https://github.com/William-BnCRocks/reticle/releases/download/v${version}`;
+  const base = process.env.RETICLE_DOWNLOAD_URL || `https://github.com/BnCStudios/reticle/releases/download/v${version}`;
   process.stderr.write(`reticle: downloading ${archive}\n`);
   const bytes = await download(`${base.replace(/\/+$/, "")}/${archive}`);
   const found = createHash("sha256").update(bytes).digest("hex");
