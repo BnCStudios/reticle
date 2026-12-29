@@ -317,6 +317,5 @@ pub const BrowserEngine = struct {
     pub const scrollToElement = scroll_mod.scrollToElement;
     pub const scrollElementTo = scroll_mod.scrollElementTo;
     pub const submitFormNode = submission_mod.submitFormNode;
-    pub const prepareFormSubmission = submission_mod.prepareFormSubmission;
-    pub const navigateSubmission = submission_mod.navigateSubmission;
+    pub const planSubmission = submission_mod.planSubmission;
 };

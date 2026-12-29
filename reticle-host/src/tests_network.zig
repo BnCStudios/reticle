@@ -461,6 +461,31 @@ test "a policy of the page holds after a redirect" {
     try testing.expectEqual(0, servers.second.count());
 }
 
+test "a form in a frame is posted, and goes on as the server says" {
+    const shown = "<script>parent.postMessage(location.pathname, '*')</script>";
+    var servers: Net = undefined;
+    try servers.init(&.{
+        .{ "/a", .{ .headers = html, .body = start ++ "<iframe name=in></iframe><form method=post target=in action=/kept><input name=q value='x y'></form>" } },
+        .{ "POST /kept", .{ .status = "307 Temporary Redirect", .headers = "Location: /form\r\n" } },
+        .{ "POST /form", .{ .status = "302 Found", .headers = "Location: /b\r\n" } },
+        .{ "GET /b", .{ .headers = html, .body = shown } },
+    }, .{});
+    defer servers.deinit();
+    _ = try servers.goto("/a", .{});
+    _ = try servers.page.engine.evalJs("onmessage = e => out.push(e.data); document.forms[0].submit()");
+    _ = try servers.page.settle(.{});
+    try expectJs(servers.page, "out.join() + location.pathname", "/b/a");
+    for ([_][]const u8{ "POST /kept ", "POST /form " }) |line| {
+        const form = servers.first.request(line).?;
+        try testing.expect(std.mem.endsWith(u8, form, "\r\n\r\nq=x+y"));
+        try testing.expectEqualStrings("application/x-www-form-urlencoded", headerOf(form, "content-type").?);
+        try testing.expect(std.mem.startsWith(u8, headerOf(form, "origin").?, "http://127.0.0.1:"));
+    }
+    const last = servers.first.request("GET /b ").?;
+    try testing.expect(std.mem.endsWith(u8, last, "\r\n\r\n"));
+    try testing.expectEqual(null, headerOf(last, "content-type"));
+}
+
 test "pages send the user on, and only the last one stays in the history" {
     const routes = [_]Route{
         .{ "/a", .{ .headers = html, .body = start ++ "<form id=f method=post action=/form><input name=q value='x y'></form>" } },

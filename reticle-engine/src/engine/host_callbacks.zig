@@ -348,9 +348,7 @@ fn hostLocationReload(ctx: ?*anyopaque) anyerror!void {
 
 fn hostSubmitForm(ctx: ?*anyopaque, form_id: NodeId, submitter_id: ?NodeId, bypass: bool) anyerror!bool {
     var eng = engineFromCtx(ctx);
-    const nav = try eng.prepareFormSubmission(form_id, submitter_id, bypass) orelse return false;
-    eng.queueNavigation(nav);
-    return true;
+    return eng.planSubmission(form_id, submitter_id, bypass);
 }
 
 fn hostSendClick(ctx: ?*anyopaque, node: NodeId, event: *dom_runtime_mod.Event) anyerror!bool {

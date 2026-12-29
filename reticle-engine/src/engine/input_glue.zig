@@ -300,9 +300,7 @@ pub const InputHost = struct {
         if (!self.is_script) return self.engine.submitFormNode(form, submitter);
         const st = self.engine.state;
         if (st.dom.isInert(form)) return false;
-        const nav = self.engine.prepareFormSubmission(form, submitter, false) catch |err| return self.refused(err);
-        self.engine.queueNavigation(nav orelse return false);
-        return true;
+        return self.engine.planSubmission(form, submitter, false) catch |err| self.refused(err);
     }
 
     pub fn inputFollowLink(self: InputHost, href: []const u8) anyerror!bool {

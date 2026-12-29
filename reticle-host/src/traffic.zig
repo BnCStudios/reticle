@@ -128,6 +128,7 @@ pub const Traffic = struct {
             const file = &own.purpose.file;
             file.asked = try arena.dupe(u8, file.asked);
             file.from.url = try arena.dupe(u8, file.from.url);
+            if (file.content_type) |text| file.content_type = try arena.dupe(u8, text);
         }
         const start = (std.mem.indexOf(u8, own.url, "://") orelse return error.InvalidUrl) + 3;
         job.server = own.url[0 .. std.mem.indexOfAnyPos(u8, own.url, start, "/?#") orelse own.url.len];

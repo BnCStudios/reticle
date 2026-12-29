@@ -140,6 +140,8 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         if (st.current_doc_id != doc_id) return fired;
         try lifecycle_mod.noteNetwork(self);
         try frames_mod.flushNavigations(self);
+        // A window that waited for a frame that is gone has nothing else to tell it.
+        try self.finishWindows();
 
         if (try self.runNextLoad()) {
             try self.finishWindows();

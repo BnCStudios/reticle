@@ -205,7 +205,7 @@ test "a page cannot catch or ignore an engine failure of a nested dispatch or do
     try expectClickFails(.{}, "go.setAttribute('type', 'button'); on(go, 'click', function() { try { f.requestSubmit(); } catch (e) {} });" ++
         cancel ++ "while (true) {} });", error.InstructionLimitExceeded);
     // And when the binding itself is the listener, so that no script runs after the failure.
-    try expectClickFails(.{}, "go.setAttribute('type', 'button'); on(f, 'click', f.requestSubmit);" ++ cancel ++ "while (true) {} });", error.InstructionLimitExceeded);
+    try expectClickFails(.{}, "go.setAttribute('type', 'button'); on(f, 'click', f.requestSubmit.bind(f, null));" ++ cancel ++ "while (true) {} });", error.InstructionLimitExceeded);
 }
 
 test "a failure three dispatches deep fails all of them" {

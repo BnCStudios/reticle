@@ -8,6 +8,7 @@ const fragment_mod = @import("fragment.zig");
 const loads_mod = @import("loads.zig");
 const options_mod = @import("options.zig");
 const state_mod = @import("state.zig");
+const submission_mod = @import("submission.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const PendingNavigation = state_mod.PendingNavigation;
@@ -34,17 +35,16 @@ pub fn takeUnloadedNavigation(self: *BrowserEngine) ?SubmissionRecord {
 pub fn dropUnloadedNavigation(self: *BrowserEngine) void {
     if (self.state.unloaded) |*nav| nav.deinit(self.state.allocator);
     self.state.unloaded = null;
-    self.state.is_unloaded_form = false;
+    if (self.state.unloaded_form) |sent| sent.destroy();
+    self.state.unloaded_form = null;
 }
 
 /// Whether the host may follow a redirect to `url`, which is absolute, while it loads what
 /// `takeUnloadedNavigation` gave. Where a form may go is for the page that has it, so this is only
 /// good until the next document. `navigateHtmlWithHeaders` checks the document itself again.
 pub fn allowsNavigationRedirect(self: *BrowserEngine, url: []const u8) !bool {
-    const st = self.state;
-    const sent = if (st.last_submission) |*form| form.url else "";
-    const rules: ?csp_mod.Rules = if (st.is_unloaded_form) .{ .directive = .form_action } else null;
-    return csp_mod.allowsHop(self, rules, sent, url);
+    if (!try csp_mod.allowsHop(self, null, "", url)) return false;
+    return if (self.state.unloaded_form) |sent| sent.allowsHop(self, url) else true;
 }
 
 pub fn noteUnloadedNavigation(
@@ -83,10 +83,10 @@ pub fn navigateHtmlWithHeaders(
 fn mayAnswerForm(self: *BrowserEngine, url: []const u8) !bool {
     const st = self.state;
     // Until the host has taken the form, what it loads is something else.
-    if (!st.is_unloaded_form or st.unloaded != null) return true;
-    const sent = (st.last_submission orelse return true).url;
-    if (std.mem.eql(u8, loads_mod.withoutFragment(url), loads_mod.withoutFragment(sent))) return true;
-    if (try csp_mod.allowsRequest(self, .{ .directive = .form_action }, url, sent)) return true;
+    if (st.unloaded != null) return true;
+    const sent = st.unloaded_form orelse return true;
+    if (std.mem.eql(u8, loads_mod.withoutFragment(url), loads_mod.withoutFragment(sent.url))) return true;
+    if (try sent.allows(self, url)) return true;
     st.console.push(.err, "csp blocked form submission") catch {};
     return false;
 }
@@ -164,17 +164,18 @@ pub fn dropPendingNavigation(self: *BrowserEngine) void {
 }
 
 /// Runs the navigation that scripts asked for, then any that the new page asks for while it
-/// loads. Must only be called when no script is running.
+/// loads. Must only be called when no script is running. Where a frame goes waits for the next tick.
 pub fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
     const st = self.state;
-    if (st.flushing_nav) return;
+    if (st.flushing_nav or !st.isPage()) return;
     st.flushing_nav = true;
     defer st.flushing_nav = false;
 
     var chained: usize = 0;
     while (st.pending_nav) |nav| : (chained += 1) {
         st.pending_nav = null;
-        defer nav.deinit(st.allocator);
+        var is_taken = false;
+        defer if (!is_taken) nav.deinit(st.allocator);
         if (chained >= max_chained_navigations) {
             st.console.push(.err, "navigation stopped: too many redirects") catch {};
             return;
@@ -185,7 +186,10 @@ pub fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
             .traverse => |delta| if (delta != 0) {
                 _ = try self.go(delta);
             },
-            .submission => |s| try self.navigateSubmission(s.url),
+            .submission => |sent| {
+                is_taken = true;
+                try submission_mod.navigateSubmission(self, sent);
+            },
             .location => |l| try navigateLocation(self, l.url, l.replace),
         }
     }

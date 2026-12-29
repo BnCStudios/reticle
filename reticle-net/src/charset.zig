@@ -124,6 +124,49 @@ pub fn toUtf8(gpa: std.mem.Allocator, bytes: []const u8, encoding: Encoding) ![]
     }
 }
 
+/// The name of an encoding as the Encoding Standard has it.
+pub fn nameOf(encoding: Encoding) []const u8 {
+    return switch (encoding) {
+        .utf8 => "UTF-8",
+        .utf16le => "UTF-16LE",
+        .utf16be => "UTF-16BE",
+        .windows1252 => "windows-1252",
+    };
+}
+
+/// "Get an output encoding": nothing is written in UTF-16.
+pub fn outputOf(encoding: Encoding) Encoding {
+    return switch (encoding) {
+        .utf16le, .utf16be => .utf8,
+        else => encoding,
+    };
+}
+
+/// `text` in the output encoding of `encoding`, as forms send it: what the encoding lacks becomes a
+/// numeric character reference, and half a surrogate pair U+FFFD. The caller frees it.
+pub fn encodeForForm(gpa: std.mem.Allocator, text: []const u8, encoding: Encoding) ![]u8 {
+    const is_utf8 = outputOf(encoding) == .utf8;
+    if (is_utf8 and std.unicode.utf8ValidateSlice(text)) return gpa.dupe(u8, text);
+    var out: std.ArrayList(u8) = try .initCapacity(gpa, text.len);
+    errdefer out.deinit(gpa);
+    var i: usize = 0;
+    while (i < text.len) {
+        // Half a pair has the length that its first byte says.
+        const len: usize = std.unicode.utf8ByteSequenceLength(text[i]) catch 0;
+        const is_whole = len > 0 and i + len <= text.len;
+        const code: u21 = if (is_whole) std.unicode.utf8Decode(text[i..][0..len]) catch 0xfffd else 0xfffd;
+        i += if (is_whole) len else 1;
+        if (is_utf8) try append(gpa, &out, code) else if (toWindows1252(code)) |byte| try out.append(gpa, byte) else try out.print(gpa, "&#{d};", .{code});
+    }
+    return out.toOwnedSlice(gpa);
+}
+
+fn toWindows1252(code: u21) ?u8 {
+    if (code < 0x80 or (code >= 0xa0 and code <= 0xff)) return @intCast(code);
+    const place = std.mem.indexOfScalar(u21, &high_controls, code) orelse return null;
+    return @intCast(0x80 + place);
+}
+
 fn append(gpa: std.mem.Allocator, out: *std.ArrayList(u8), code: u21) !void {
     var buf: [4]u8 = undefined;
     try out.appendSlice(gpa, buf[0 .. std.unicode.utf8Encode(code, &buf) catch unreachable]);
@@ -174,5 +217,19 @@ test "XML says in its declaration how to read it" {
     }) |case| {
         errdefer std.debug.print("{s}\n", .{case[0]});
         try std.testing.expectEqual(case[1], ofXmlDeclaration(case[0]));
+    }
+}
+
+test "a form is written in its encoding, with references for what that lacks" {
+    const gpa = std.testing.allocator;
+    for ([_]struct { []const u8, Encoding, []const u8 }{
+        .{ "a\u{e1}\u{20ac}\u{4e00}\u{1f4a9}\u{81}", .windows1252, "a\xe1\x80&#19968;&#128169;\x81" },
+        .{ "\xed\xa0\x80!", .windows1252, "&#65533;!" },
+        .{ "\xed\xa0\x80!\xff", .utf8, "\u{fffd}!\u{fffd}" },
+        .{ "\u{e1}", .utf16be, "\u{e1}" },
+    }) |case| {
+        const got = try encodeForForm(gpa, case[0], case[1]);
+        defer gpa.free(got);
+        try std.testing.expectEqualStrings(case[2], got);
     }
 }

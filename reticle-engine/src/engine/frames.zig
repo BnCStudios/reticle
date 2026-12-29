@@ -31,6 +31,7 @@ const files_mod = @import("files.zig");
 const isFragmentChange = @import("fragment.zig").isFragmentChange;
 const loads_mod = @import("loads.zig");
 const windows_mod = @import("windows.zig");
+const SentForm = @import("sent_form.zig").SentForm;
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const EngineState = engine_mod.EngineState;
@@ -118,10 +119,7 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
     if (bridge_frames.of(bridge, id) == null and (!is_inserted or !try add(self, id))) return;
     const frame = bridge_frames.of(bridge, id).?;
 
-    if (st.dom.getAttribute(id, "srcdoc")) |markup| {
-        frame.is_waiting = true;
-        return files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:srcdoc", .rules = null, .content = markup, .tag = @backingInt(Source.markup), .finish = show });
-    }
+    if (st.dom.getAttribute(id, "srcdoc")) |markup| return showMarkup(self, id, markup);
     // Scripts in addresses are not supported. Running one would not take the document away.
     if (!is_inserted and isScript(st.dom.getAttribute(id, "src") orelse "")) return;
     const address = try addressOf(self, id);
@@ -185,16 +183,50 @@ pub fn go(self: *BrowserEngine, id: NodeId, url: []const u8, from: ?[]const u8, 
     if (isBlank(url)) try showLater(self, id, if (from == null) .blank else .nothing, asker) else try ask(self, id, url, from, asker);
 }
 
+/// The same for a form, which this takes.
+fn send(self: *BrowserEngine, id: NodeId, sent: *SentForm) !void {
+    errdefer sent.destroy();
+    const st = self.state;
+    dropLoad(self, id);
+    if (!isBlank(sent.url)) return askWith(self, id, sent.url, null, null, sent);
+    const is_own = sent.document == st.current_doc_id or st.current_origin.isSameOrigin(&sent.origin);
+    bridge_frames.of(&st.bridge, id).?.is_waiting = true;
+    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:blank", .rules = null, .content = "", .form = sent, .tag = @backingInt(if (is_own) Source.blank else Source.nothing), .finish = show });
+}
+
+/// The document again that the frame shows now, which is that of `window`.
+fn showAgain(self: *BrowserEngine, id: NodeId, window: *const EngineState) !void {
+    const frame = bridge_frames.of(&self.state.bridge, id).?;
+    // The one that comes first is still on its way.
+    if (frame.is_initial and frame.is_waiting) return;
+    if (std.mem.startsWith(u8, window.current_url, "about:srcdoc")) if (self.state.dom.getAttribute(id, "srcdoc")) |markup| {
+        dropLoad(self, id);
+        return showMarkup(self, id, markup);
+    };
+    // Without a server it keeps the policies that it has, whoever sent the frame there.
+    return go(self, id, window.current_url, null, window);
+}
+
+fn showMarkup(self: *BrowserEngine, id: NodeId, markup: []const u8) !void {
+    bridge_frames.of(&self.state.bridge, id).?.is_waiting = true;
+    return files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:srcdoc", .rules = null, .content = markup, .tag = @backingInt(Source.markup), .finish = show });
+}
+
 /// Asks for the document at `url`, unless the policies of this one are against it. `from` is the address
 /// of the document that wants it there, if that is of another origin than this one. `asker` is that
 /// document in any case, or null for this one: what comes from no server is made of it.
 fn ask(self: *BrowserEngine, id: NodeId, url: []const u8, from: ?[]const u8, asker: ?*const EngineState) !void {
+    return askWith(self, id, url, from, asker, null);
+}
+
+/// The request takes `form` unless this fails. A form says itself who asks.
+fn askWith(self: *BrowserEngine, id: NodeId, url: []const u8, from: ?[]const u8, asker: ?*const EngineState, form: ?*SentForm) !void {
     const st = self.state;
     const rules = self.rulesFor(.frame_src, null);
     const is_allowed = try self.allowsRequest(rules, url, null);
     if (!is_allowed) st.console.push(.err, "csp blocked frame") catch {};
     bridge_frames.of(&st.bridge, id).?.is_waiting = true;
-    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = if (is_allowed) url else "", .rules = rules, .from = from, .asker = if (data_url.isDataUrl(url)) asker else null, .tag = @backingInt(Source.address), .finish = show });
+    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = if (is_allowed) url else "", .rules = rules, .from = from, .asker = if (data_url.isDataUrl(url)) asker else null, .form = form, .tag = @backingInt(Source.address), .finish = show });
 }
 
 fn showLater(self: *BrowserEngine, id: NodeId, source: Source, asker: ?*const EngineState) !void {
@@ -393,13 +425,19 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     const id = load.node;
     _ = st.files.open.remove(id);
     const frame = bridge_frames.of(&st.bridge, id) orelse return;
-    frame.is_initial = false;
     const source: Source = @fromBackingInt(@intCast(load.tag));
+    // The server has no other document for the frame.
+    if (source == .address) if (load.response) |*response| if (response.status == 204 or response.status == 205) {
+        frame.is_waiting = false;
+        return devtools_navigation.failFrame(st.devtools, frame.number, aborted);
+    };
+    frame.is_initial = false;
     const content = try contentOf(self, load, source);
     defer if (content.kind == .fetched or content.kind == .local) st.allocator.free(content.markup);
     const reason = if (load.response == null) "net::ERR_FAILED" else "net::ERR_BLOCKED_BY_RESPONSE";
     if (content.kind == .nothing and source != .nothing) devtools_navigation.failFrame(st.devtools, frame.number, reason);
-    if (try open(self, id, content, load.id, if (load.asker) |*by| by else null)) |window| {
+    const asker: ?*Asker = if (load.asker) |*by| by else if (load.form) |form| (if (content.kind != .fetched) &form.asker else null) else null;
+    if (try open(self, id, content, load.id, asker)) |window| {
         var child: BrowserEngine = .{ .state = window };
         const before = window.bridge.enter();
         defer window.bridge.leave(before);
@@ -536,7 +574,8 @@ pub fn flushNavigations(page: *BrowserEngine) !void {
         var self = engineOf(window);
         const nav = self.state.pending_nav orelse continue;
         self.state.pending_nav = null;
-        defer nav.deinit(self.state.allocator);
+        var is_taken = false;
+        defer if (!is_taken) nav.deinit(self.state.allocator);
         const frame = bridge_frames.holding(window) orelse continue;
         const before = window.enter();
         defer window.leave(before);
@@ -555,7 +594,12 @@ pub fn flushNavigations(page: *BrowserEngine) !void {
                 }
                 try go(&parent, frame.element, to.url, to.from, asker);
             },
-            else => self.state.console.push(.err, "navigation in a frame is not supported") catch {},
+            .submission => |sent| {
+                is_taken = true;
+                try send(&parent, frame.element, sent);
+            },
+            .reload => try showAgain(&parent, frame.element, self.state),
+            .traverse => self.state.console.push(.err, "navigation in a frame is not supported") catch {},
         }
     }
 }

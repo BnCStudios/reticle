@@ -657,9 +657,8 @@ test "methods refuse a receiver of another kind" {
 
 test "a form is not taken from a number that is no node" {
     try expectLines(
-        \\[1e300, -1, NaN, 4294967295, "0"].forEach(function(id) { new FormData({ __zbe_nid: id }); });
-        \\console.log(new FormData({ __zbe_nid: 1e300 }).entries().length);
-    , &.{"0"});
+        \\console.log([1e300, -1, NaN, 4294967295, "0"].map(function(id) { try { new FormData({ __zbe_nid: id }); } catch (e) { return e.name; } }).join());
+    , &.{"TypeError,TypeError,TypeError,TypeError,TypeError"});
 }
 
 test "a cache takes only responses" {

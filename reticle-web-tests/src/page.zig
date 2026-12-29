@@ -180,7 +180,7 @@ pub const Host = struct {
     /// Gives the engine what the page asks for while it runs.
     fn load(ctx: ?*anyopaque, asked: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
         const self: *Host = @ptrCast(@alignCast(ctx.?));
-        const response = try self.answerTo(.{ .target = asked.url }) orelse return .failed;
+        const response = try self.answerTo(.{ .target = asked.url, .method = @tagName(asked.method) }) orelse return .failed;
         const answer: engine_mod.loads.Answer = .{ .status = response.status, .headers = try self.headersOf(response), .body = response.body };
         if (response.delay_ms == 0 or asked.is_blocking) return .{ .answer = answer };
         try self.late.append(self.arena, .{ .due = self.clock + response.delay_ms, .answer = .{ .load = .{ .id = asked.id, .answer = answer } } });

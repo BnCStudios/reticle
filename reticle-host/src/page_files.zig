@@ -36,6 +36,9 @@ pub const File = struct {
     space: net.policy.AddressSpace,
     /// Another server than the page's redirected to a third one, which is not told who asks.
     is_tainted: bool = false,
+    /// A form in a frame can be sent with `POST`. Its body is that of the request.
+    method: fetch.Method = .GET,
+    content_type: ?[]const u8 = null,
 };
 
 pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
@@ -52,7 +55,9 @@ pub fn load(ctx: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
         .asked = request.url,
         .from = request.from,
         .space = page.origins.spaceOf(from),
-    }, request.url);
+        .method = if (request.method == .POST) .POST else .GET,
+        .content_type = request.content_type,
+    }, request.url, request.body);
     if (!request.is_blocking) return .later;
     while (true) {
         const done = page.traffic.next(job, page.nextLook()) catch |err| {
@@ -129,7 +134,13 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
         const there = try headers_mod.originOf(arena, url);
         if (!own.isSameOrigin(&here) and !here.isSameOrigin(&there)) next.is_tainted = true;
         if (!job.held.is_moved) try page.engine.noteLoadRedirect(file.id, file.kind, file.place, try intercept.redirectFrom(arena, job.request.url, response), url);
-        return .{ .again = send(page, next, url) catch |err| return failed(err) };
+        // As for the document of the page.
+        const becomes_get = next.method == .POST and switch (response.status) {
+            301, 302, 303 => true,
+            else => false,
+        };
+        if (becomes_get) next.method = .GET;
+        return .{ .again = send(page, next, url, if (becomes_get) "" else job.request.body) catch |err| return failed(err) };
     }
 
     if (file.kind == .frame) try page.origins.note(page.host.gpa, job.request.url, job.farthest() orelse .public, .parse(response.headers.get("referrer-policy")));
@@ -154,7 +165,7 @@ fn isSameSite(arena: std.mem.Allocator, file: *const File, url: []const u8) !boo
     return !file.from.is_cross_site and !file.from.is_opaque and try headers_mod.isSameSite(arena, file.from.url, url);
 }
 
-fn send(page: *Page, file: File, url: []const u8) !*Job {
+fn send(page: *Page, file: File, url: []const u8, body: []const u8) !*Job {
     const from = file.from.url;
     var arena_state: std.heap.ArenaAllocator = .init(page.host.gpa);
     defer arena_state.deinit();
@@ -162,9 +173,12 @@ fn send(page: *Page, file: File, url: []const u8) !*Job {
     var headers: std.ArrayList(fetch.Header) = .empty;
     try headers.append(arena, .{ .name = "Accept", .value = headers_mod.acceptOf(file.kind) });
     var buf: [net.url.max_url_bytes]u8 = undefined;
-    if (page.origins.referrerOf(from).referer(from, url, &buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
-    if (file.cors != .none) {
-        const origin = if (file.is_tainted) "null" else try (try originOf(arena, &file)).serialize(arena);
+    const referrer = page.origins.referrerOf(from);
+    if (referrer.referer(from, url, &buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
+    if (body.len > 0) if (file.content_type) |kind| try headers.append(arena, .{ .name = "Content-Type", .value = kind });
+    if (file.cors != .none or file.method == .POST) {
+        const is_hidden = file.is_tainted or file.cors == .none and referrer == .no_referrer;
+        const origin = if (is_hidden) "null" else try (try originOf(arena, &file)).serialize(arena);
         try headers.append(arena, .{ .name = "Origin", .value = origin });
     }
     const is_trusted = try sendsCredentials(arena, &file, url);
@@ -180,6 +194,8 @@ fn send(page: *Page, file: File, url: []const u8) !*Job {
         .kind = loads.typeName(file.kind),
         .takes_login = is_trusted,
         .url = url,
+        .method = file.method,
+        .body = body,
         .headers = headers.items,
         .space = file.space,
     });

@@ -14,6 +14,7 @@ const timers_mod = @import("../timers.zig");
 const loads_mod = @import("loads.zig");
 const options_mod = @import("options.zig");
 const clipboard_mod = @import("clipboard.zig");
+const SentForm = @import("sent_form.zig").SentForm;
 
 const input = @import("devtools").input;
 const Dom = dom_runtime_mod.Dom;
@@ -79,7 +80,7 @@ pub const PendingNavigation = union(enum) {
     location: struct { url: []u8, replace: bool, from: ?[]u8 = null, asker: u64 },
     reload,
     traverse: i32,
-    submission: struct { url: []u8 },
+    submission: *SentForm,
 
     pub fn deinit(self: PendingNavigation, allocator: std.mem.Allocator) void {
         switch (self) {
@@ -87,7 +88,7 @@ pub const PendingNavigation = union(enum) {
                 allocator.free(l.url);
                 if (l.from) |url| allocator.free(url);
             },
-            .submission => |s| allocator.free(s.url),
+            .submission => |sent| sent.destroy(),
             .reload, .traverse => {},
         }
     }
@@ -185,8 +186,8 @@ pub const EngineState = struct {
     last_submission: ?SubmissionRecord = null,
     last_navigated_href: ?[]u8 = null,
     unloaded: ?SubmissionRecord = null,
-    /// Whether the last one of these was a form, also after the host took it.
-    is_unloaded_form: bool = false,
+    /// The last one of these if it was a form, also after the host took it.
+    unloaded_form: ?*SentForm = null,
     pending_nav: ?PendingNavigation = null,
     flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,

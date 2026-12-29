@@ -18,7 +18,7 @@ const observeAndAct = input_support_mod.observeAndAct;
 const page_url = input_support_mod.page_url;
 
 const leaving_page =
-    \\<!doctype html><html><body><form id="f" action="/next"><input id="name"><button id="go" type="button">Go</button></form>
+    \\<!doctype html><html><body><form id="f" method="post" action="/next"><input id="name"><button id="go" type="button">Go</button></form>
     \\<script>
     \\  var f = document.getElementById("f"); var after = "";
     \\  function on(id, type, fn) { document.getElementById(id).addEventListener(type, fn); }
@@ -52,6 +52,15 @@ test "a listener that leaves the document finishes before the document is replac
         try testing.expectEqualStrings(case.url, engine.currentUrl());
         try testing.expectEqualStrings("ran f", engine.consoleRing().get(engine.consoleRing().len() - 1).?.message);
     }
+}
+
+test "a button submits the form that it names" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.addRoute(next_url, next_page);
+    try engine.navigateHtml(page_url, "<form id=f method=post action=/next></form><button id=go form=f>Go</button>");
+    try testing.expect((try clickId(&engine, "go")).navigated);
+    try testing.expectEqualStrings(next_url, engine.currentUrl());
 }
 
 test "a listener's navigation survives a link that stays in the document" {

@@ -204,6 +204,27 @@ pub fn named(self: *Bridge, wanted: []const u8) ?*const Frame {
     return null;
 }
 
+/// The window that a target names, seen from `self`: HTML, "find a navigable by target name". The nearest
+/// windows come first: its own and those in it, then the same of each one around it.
+pub fn findNamed(self: *Bridge, wanted: []const u8) ?*Bridge {
+    var around: ?*Bridge = self.main();
+    while (around) |window| : (around = window.parent) {
+        const own = if (window.parent == null) window.shared.name else if (holding(window)) |frame| nameOf(frame, window.parent.?) else "";
+        if (std.mem.eql(u8, own, wanted)) return window;
+        if (findInside(window, wanted)) |found| return found;
+    }
+    return null;
+}
+
+fn findInside(window: *Bridge, wanted: []const u8) ?*Bridge {
+    for (window.frames.items) |*frame| {
+        const inner = frame.window orelse continue;
+        if (std.mem.eql(u8, nameOf(frame, window), wanted)) return inner;
+        if (findInside(inner, wanted)) |found| return found;
+    }
+    return null;
+}
+
 fn name(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self = bridgeFromCtx(ctx);
     const heap = &host_fn_mod.vmFromOpaque(vm_p).heap;

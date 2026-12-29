@@ -25,6 +25,7 @@ const Bridge = @import("../bridge.zig").Bridge;
 const frames_mod = @import("frames.zig");
 const security_mod = @import("../security.zig");
 const storage_mod = @import("storage");
+const SentForm = @import("sent_form.zig").SentForm;
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const DomEvent = dom_runtime_mod.Event;
@@ -57,6 +58,10 @@ pub const Request = struct {
     is_blocking: bool,
     /// The host sends `Origin` for all but `none`. The engine looks at the answer.
     cors: Cors = .none,
+    /// `POST` for a form, which then has a body. As with documents, a redirect can make it `GET`.
+    method: dom_runtime_mod.forms.FormMethod = .GET,
+    body: []const u8 = "",
+    content_type: ?[]const u8 = null,
     /// The document that asks, for `Referer`, `Origin`, cookies and which servers it may reach.
     from: From,
     /// For clients of DevTools.
@@ -74,6 +79,16 @@ pub const From = struct {
     /// Whether it is in a page of another site, so that no server is asked as one of the same site.
     is_cross_site: bool = false,
 };
+
+/// What servers learn of a document that asks for something itself.
+pub fn senderOf(st: *const EngineState) From {
+    return .{
+        .url = st.address(),
+        // With an address of its own it has the origin of that, unless a sandbox took it.
+        .is_opaque = st.bridge.sandbox.origin or st.current_origin.is_opaque and st.source_url != null,
+        .is_cross_site = st.bridge.is_cross_site,
+    };
+}
 
 /// What the host asks before it follows a redirect.
 pub const Redirects = struct {
@@ -173,6 +188,7 @@ pub const Load = struct {
     url: []u8,
     /// `Wanted.from`
     from: ?[]u8,
+    form: ?*SentForm = null,
     /// Whose address and policies a document without a server gets, if not those of the one with the frame.
     asker: ?Asker,
     in_order: bool,
@@ -189,6 +205,7 @@ pub const Load = struct {
     fn deinit(self: *Load, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         if (self.from) |url| allocator.free(url);
+        if (self.form) |form| form.destroy();
         if (self.asker) |*asker| asker.deinit(allocator);
         if (self.rules) |*rules| rules.deinit(allocator);
         if (self.response) |*response| response.deinit(allocator);
@@ -317,6 +334,8 @@ pub const Wanted = struct {
     rules: ?Rules,
     /// The address of a document of another origin that wants the file, if not this one does.
     from: ?[]const u8 = null,
+    /// The form that asks. The request takes it once it is made.
+    form: ?*SentForm = null,
     /// The document that `Load.asker` is to be of.
     asker: ?*const EngineState = null,
     /// What is already there and only waits for its turn. Then the host is not asked.
@@ -348,6 +367,7 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
         .node = wanted.node,
         .url = try st.allocator.dupe(u8, wanted.url),
         .from = from,
+        .form = wanted.form,
         .asker = asker,
         .in_order = wanted.in_order,
         .delays_window = wanted.delays_window,
@@ -392,7 +412,7 @@ pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
     const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return;
     if (answer) |given| {
-        var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign, .kind = load.kind };
+        var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign, .kind = load.kind, .form = load.form };
         load.response = try admit(&hops, given, load.cors);
     }
     try if (load.response) |*response| tellEnd(window.state, load.id, load.kind, load.place, response) else tellFailure(window.state, load.id, load.kind, unknown_reason);
@@ -426,7 +446,7 @@ pub fn allowsRedirect(self: *BrowserEngine, id: u64, url: []const u8) !bool {
     const queue = &window.state.loads;
     const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return false;
-    var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign, .kind = load.kind };
+    var hops: Hops = .{ .engine = window, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign, .kind = load.kind, .form = load.form };
     defer load.is_foreign = hops.is_foreign;
     return hops.allows(url);
 }
@@ -440,6 +460,7 @@ const Hops = struct {
     /// Whether any of the addresses belongs to another origin.
     is_foreign: bool,
     kind: Kind,
+    form: ?*SentForm,
     /// The last address that the host asked about and may go to.
     allowed: ?[]u8 = null,
 
@@ -454,6 +475,7 @@ const Hops = struct {
         if (self.kind == .request and self.is_foreign) return false;
         if (self.rules) |rules| if (rules.directive == .connect_src and try isMixed(&self.engine, next)) return false;
         if (!try csp_mod.allowsHop(&self.engine, self.rules, withoutFragment(self.url), next)) return false;
+        if (self.form) |form| if (!try form.allowsHop(&self.engine, next)) return false;
         if (!self.is_foreign) self.is_foreign = !try isOwn(&self.engine, next);
         return true;
     }
@@ -527,7 +549,7 @@ pub fn isSharedWith(self: *BrowserEngine, response: *const Response, cors: Cors)
 }
 
 /// `url` may have a fragment, which the host does not see.
-const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules, place: Place, from: ?[]const u8 = null };
+const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules, place: Place, from: ?[]const u8 = null, form: ?*SentForm = null };
 
 fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     const st = self.state;
@@ -539,7 +561,9 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     }
     const loader = st.options.loader orelse return .failed;
     self.checkUrlAllowed(url) catch |err| return if (err == error.OutOfMemory) err else .failed;
-    var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url), .kind = wanted.kind };
+    var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url), .kind = wanted.kind, .form = wanted.form };
+    const method: dom_runtime_mod.forms.FormMethod = if (wanted.form) |form| form.method else .GET;
+    const body = if (wanted.form) |form| form.body else "";
     defer hops.deinit();
     try st.devtools.noteSent(st.epoch_s, st.timers.now_ms, .{
         .id = wanted.id,
@@ -547,6 +571,8 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
         .document_url = if (wanted.kind == .frame) url else st.current_url,
         .url = url,
         .kind = typeName(wanted.kind),
+        .method = @tagName(method),
+        .body = body,
     });
     const reply = loader.load(loader.ctx, .{
         .id = wanted.id,
@@ -554,12 +580,14 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
         .url = url,
         .is_blocking = wanted.is_blocking,
         .cors = wanted.cors,
-        .from = if (wanted.from) |other| .{ .url = other, .is_cross_site = true } else .{
-            .url = st.address(),
-            // With an address of its own it has the origin of that, unless a sandbox took it.
-            .is_opaque = st.bridge.sandbox.origin or st.current_origin.is_opaque and st.source_url != null,
-            .is_cross_site = st.bridge.is_cross_site,
-        },
+        .method = method,
+        .body = body,
+        .content_type = if (wanted.form) |form| form.content_type else null,
+        .from = if (wanted.form) |form| .{
+            .url = form.from.url,
+            .is_opaque = form.from.is_opaque,
+            .is_cross_site = form.from.is_cross_site or st.bridge.is_cross_site,
+        } else if (wanted.from) |other| .{ .url = other, .is_cross_site = true } else senderOf(st),
         .place = wanted.place,
         .redirects = .{ .ctx = &hops, .decide = Hops.decide },
     }) catch |err| if (err == error.OutOfMemory) return err else .failed;
@@ -654,7 +682,7 @@ fn nextAnswered(self: *BrowserEngine) !?usize {
     var i: usize = 0;
     while (i < queue.items.items.len) : (i += 1) {
         const open = &queue.items.items[i];
-        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules, .place = open.place, .from = open.from })) {
+        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules, .place = open.place, .from = open.from, .form = open.form })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
             .later => |is_foreign| {

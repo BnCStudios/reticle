@@ -51,6 +51,7 @@ test {
     _ = @import("tests_element_style.zig");
     _ = @import("tests_focus.zig");
     _ = @import("tests_frames.zig");
+    _ = @import("tests_frame_forms.zig");
     _ = @import("tests_host_objects.zig");
     _ = @import("tests_input.zig");
     _ = @import("tests_memory.zig");

@@ -4,6 +4,11 @@ const forms_mod = @import("../forms.zig");
 const bridge_mod = @import("../bridge/host_fn.zig");
 const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
+const Bridge = @import("../bridge.zig").Bridge;
+const dom_exception = @import("../bridge/dom_exception.zig");
+const form_api = @import("../bridge/form_api.zig");
+const form_entries = @import("../bridge/form_entries.zig");
+const shared_mod = @import("../bridge/shared.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -13,7 +18,8 @@ const hostFromCtx = host_mod.hostFromCtx;
 const setCtorProto = host_mod.setCtorProto;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub const max_form_data_entries: usize = 256;
+/// As many as a form can have.
+pub const max_form_data_entries = forms_mod.max_form_entries;
 
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
@@ -26,6 +32,7 @@ pub fn install(host: *FetchHost) !void {
     try addMethod(vm, fd_proto, "delete", host, jsFormDataDelete);
     try addMethod(vm, fd_proto, "forEach", host, jsFormDataForEach);
     try addMethod(vm, fd_proto, "entries", host, jsFormDataEntries);
+    _ = try fd_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(fd_proto.getOwn("entries").?));
     try addMethod(vm, fd_proto, "keys", host, jsFormDataKeys);
     try addMethod(vm, fd_proto, "values", host, jsFormDataValues);
     host.form_data_proto = fd_proto;
@@ -49,22 +56,55 @@ fn receiver(vm: *Vm, this_val: Value) !*js_mod.value.JsArray {
 fn jsFormDataCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
+    if (args.len == 0 or args[0] == .undefined) return make(host, &.{});
+    const own: *Bridge = @ptrCast(@alignCast(host.end_ctx.?));
+    const form = form: {
+        const id = bridge_mod.extractNodeId(args[0]) orelse break :form null;
+        const n = host.dom.get(id) orelse break :form null;
+        break :form if (std.mem.eql(u8, n.tag, "form")) id else null;
+    } orelse return vm.throwJsError("TypeError", "Failed to construct 'FormData': parameter 1 is not of type 'HTMLFormElement'.");
+    const window = shared_mod.at(own, form);
+    const submitter = try form_api.submitterOf(own, form, if (args.len > 1) args[1] else .undefined);
+    const entries = form_entries.construct(window, form, submitter, "UTF-8") catch |err| return own.failDispatch(err);
+    const found = entries orelse return dom_exception.throw(own, "InvalidStateError", "Failed to construct 'FormData': The form is constructing entry list.");
+    defer forms_mod.freeEntries(window.allocator, found);
+    return make(host, found);
+}
+
+/// A new `FormData` with these entries.
+pub fn make(host: *FetchHost, entries: []const forms_mod.FormFieldEntry) !Value {
+    const vm = &host.js.inner;
     const ha = vm.heap.alloc();
     const arr = try vm.heap.newArray();
     const obj = try Slot.create(vm, host.form_data_proto.?, .{ .entries = arr });
-
-    if (args.len > 0) if (bridge_mod.extractNodeId(args[0])) |form_id| {
-        const entries = try forms_mod.collectFormEntries(host.allocator, host.dom, form_id, null);
-        defer forms_mod.freeEntries(host.allocator, entries);
-        for (entries) |e| {
-            if (arr.items.items.len >= max_form_data_entries) break;
-            const pair = try vm.heap.newArray();
-            try pair.items.append(ha, .{ .string = try vm.heap.newString(e.name) });
-            try pair.items.append(ha, .{ .string = try vm.heap.newString(e.value) });
-            try arr.items.append(ha, .{ .array = pair });
-        }
-    };
+    for (entries[0..@min(entries.len, max_form_data_entries)]) |e| {
+        const pair = try vm.heap.newArray();
+        try pair.items.append(ha, .{ .string = try vm.toUsvString(.{ .string = try vm.heap.newString(e.name) }) });
+        try pair.items.append(ha, .{ .string = try vm.toUsvString(.{ .string = try vm.heap.newString(e.value) }) });
+        // There are no `File` objects yet, so script sees an empty text where no file was chosen.
+        if (e.is_file) try pair.items.append(ha, .{ .bool_val = true });
+        try arr.items.append(ha, .{ .array = pair });
+    }
     return obj;
+}
+
+/// The entries of a `FormData`, which the caller frees.
+pub fn entriesOf(allocator: std.mem.Allocator, fd_val: Value) ![]forms_mod.FormFieldEntry {
+    const arr = getFormDataArray(fd_val).?;
+    var entries: std.ArrayList(forms_mod.FormFieldEntry) = .empty;
+    errdefer {
+        for (entries.items) |*e| e.deinit(allocator);
+        entries.deinit(allocator);
+    }
+    for (arr.items.items) |item| {
+        const pair = item.array.items.items;
+        const name = try allocator.dupe(u8, pair[0].string.bytes);
+        errdefer allocator.free(name);
+        const value = try allocator.dupe(u8, pair[1].string.bytes);
+        errdefer allocator.free(value);
+        try entries.append(allocator, .{ .name = name, .value = value, .is_file = pair.len > 2 });
+    }
+    return entries.toOwnedSlice(allocator);
 }
 
 fn jsFormDataAppend(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -96,6 +136,7 @@ fn jsFormDataSet(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
             std.mem.eql(u8, item.array.items.items[0].string.bytes, ks.bytes))
         {
             if (!replaced) {
+                item.array.items.items.len = 2;
                 item.array.items.items[1] = .{ .string = vs };
                 arr.items.items[write_idx] = item;
                 write_idx += 1;
@@ -212,7 +253,7 @@ fn jsFormDataEntries(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []con
             try out.items.append(ha, .{ .array = pair });
         }
     }
-    return .{ .array = out };
+    return try vm.makeArrayIterator(out);
 }
 
 fn jsFormDataKeys(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -225,7 +266,7 @@ fn jsFormDataKeys(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const 
             try out.items.append(ha, item.array.items.items[0]);
         }
     }
-    return .{ .array = out };
+    return try vm.makeArrayIterator(out);
 }
 
 fn jsFormDataValues(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -238,26 +279,12 @@ fn jsFormDataValues(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
             try out.items.append(ha, item.array.items.items[1]);
         }
     }
-    return .{ .array = out };
+    return try vm.makeArrayIterator(out);
 }
 
 pub fn serializeFormDataValueAlloc(allocator: std.mem.Allocator, fd_val: Value) !?[]u8 {
-    const arr = getFormDataArray(fd_val) orelse return null;
-    var entries: std.ArrayList(forms_mod.FormFieldEntry) = .empty;
-    defer {
-        for (entries.items) |*e| e.deinit(allocator);
-        entries.deinit(allocator);
-    }
-    for (arr.items.items) |item| {
-        if (item == .array and item.array.items.items.len >= 2 and
-            item.array.items.items[0] == .string and item.array.items.items[1] == .string)
-        {
-            const n = try allocator.dupe(u8, item.array.items.items[0].string.bytes);
-            errdefer allocator.free(n);
-            const v = try allocator.dupe(u8, item.array.items.items[1].string.bytes);
-            errdefer allocator.free(v);
-            try entries.append(allocator, .{ .name = n, .value = v });
-        }
-    }
-    return try forms_mod.encodeMultipartAlloc(allocator, entries.items);
+    if (getFormDataArray(fd_val) == null) return null;
+    const entries = try entriesOf(allocator, fd_val);
+    defer forms_mod.freeEntries(allocator, entries);
+    return try forms_mod.encodeMultipartAlloc(allocator, entries);
 }

@@ -179,7 +179,7 @@ fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anye
 
 fn implicitSubmit(host: anytype, field: NodeId, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
     const doc = host.inputDom();
-    const form = dom_rt.forms.findAncestorForm(doc, field) orelse return;
+    const form = dom_rt.forms.formOwner(doc, field) orelse return;
     if (findSubmitButton(doc, form, 0)) |button| {
         if (isDisabledControl(doc, button)) return;
         return clickNode(host, button, keyboardClickData(in), origin, out);

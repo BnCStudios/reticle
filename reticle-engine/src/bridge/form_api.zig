@@ -3,6 +3,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const forms_mod = @import("../forms.zig");
+const dom_exception = @import("dom_exception.zig");
 const validation_mod = @import("../validation.zig");
 const host_fn_mod = @import("host_fn.zig");
 
@@ -101,9 +102,18 @@ fn jsFormReset(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Valu
 fn jsFormRequestSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
     const nid = extractNodeId(this_val) orelse return .undefined;
-    const submitter: ?NodeId = if (args.len > 0) extractNodeId(args[0]) else null;
+    const submitter = try submitterOf(bridge, nid, if (args.len > 0) args[0] else .undefined);
     if (bridge.host.submit_form) |f| {
         _ = f(bridge.host.ctx, nid, submitter, false) catch |err| return bridge.refused(err, .undefined);
     }
     return .undefined;
+}
+
+/// The button that a script names as the one that sends the form.
+pub fn submitterOf(bridge: *Bridge, form: NodeId, given: Value) !?NodeId {
+    if (given.isNullish()) return null;
+    const id = extractNodeId(given) orelse return bridge.js.inner.throwJsError("TypeError", "The submitter is not of type 'HTMLElement'.");
+    if (!forms_mod.isSubmitButton(bridge.dom, id)) return bridge.js.inner.throwJsError("TypeError", "The specified element is not a submit button.");
+    if (dom_runtime_mod.forms.formOwner(bridge.dom, id) != form) return dom_exception.throw(bridge, "NotFoundError", "The specified element is not owned by this form element.");
+    return id;
 }

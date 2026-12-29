@@ -251,6 +251,7 @@ fn free(st: *EngineState) void {
     if (st.last_submission) |*sent| sent.deinit(allocator);
     if (st.last_navigated_href) |href| allocator.free(href);
     if (st.unloaded) |*asked| asked.deinit(allocator);
+    if (st.unloaded_form) |sent| sent.destroy();
     if (st.pending_nav) |nav| nav.deinit(allocator);
     allocator.destroy(st);
 }

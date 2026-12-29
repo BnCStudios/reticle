@@ -254,11 +254,11 @@ fn activate(
     switch (action.kind) {
         .none, .toggle => {},
         .submit => {
-            const form = dom_rt.forms.findAncestorForm(doc, action.node) orelse return;
+            const form = dom_rt.forms.formOwner(doc, action.node) orelse return;
             out.submitted = try host.inputSubmit(form, action.node);
         },
         .reset => {
-            const form = dom_rt.forms.findAncestorForm(doc, action.node) orelse return;
+            const form = dom_rt.forms.formOwner(doc, action.node) orelse return;
             var ev = Event{ .type_name = "reset", .is_trusted = true, .origin = click.origin };
             if (!try fire(host, form, &ev)) return;
             dom_rt.forms.resetForm(doc, form);

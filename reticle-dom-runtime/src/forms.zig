@@ -409,7 +409,7 @@ fn chooseOnly(doc: *dom.Dom, select_id: dom.NodeId, chosen: dom.NodeId) void {
     doc.markDirty();
 }
 
-/// Whether a form sends the `select`.
+/// Whether the `select` has a chosen option.
 pub fn hasChosenOption(doc: *const dom.Dom, select_id: dom.NodeId) bool {
     return getOptionAt(doc, select_id, getSelectedIndex(doc, select_id) orelse return false) != null;
 }
