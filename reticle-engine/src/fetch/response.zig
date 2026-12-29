@@ -25,7 +25,8 @@ pub fn install(host: *FetchHost) !void {
     const resp_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addMethod(vm, resp_proto, "text", host, body_mod.reader(.response, .text));
     try addMethod(vm, resp_proto, "json", host, body_mod.reader(.response, .json));
-    try addMethod(vm, resp_proto, "arrayBuffer", host, body_mod.reader(.response, .bytes));
+    try addMethod(vm, resp_proto, "arrayBuffer", host, body_mod.reader(.response, .array_buffer));
+    try addMethod(vm, resp_proto, "bytes", host, body_mod.reader(.response, .bytes));
     try addMethod(vm, resp_proto, "clone", host, jsResponseClone);
     host.response_proto = resp_proto;
 

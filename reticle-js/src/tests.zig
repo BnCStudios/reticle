@@ -45,6 +45,7 @@ comptime {
     _ = @import("tests/temporal.zig");
     _ = @import("tests/temporal_plain.zig");
     _ = @import("tests/test262.zig");
+    _ = @import("tests/syntax_errors.zig");
     _ = @import("tests/text.zig");
     _ = @import("tests/patterns_generators_proxies.zig");
     _ = @import("tests/bigint_async_clone.zig");

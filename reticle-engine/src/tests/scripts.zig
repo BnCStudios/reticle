@@ -260,7 +260,7 @@ test "the element and the window hear what went wrong" {
         \\<script src=gone onload="note('no')" onerror="note('parser ' + event.type)"></script>
     );
     defer engine.deinit();
-    const expected = "Uncaught inline,on,parser error,1,Uncaught Error: no,load throws,Uncaught SyntaxError: Invalid or unexpected code,load syntax,error a.csv,txt,load a.txt,error 404,error gone,mark,load mark,error ,error bad";
+    const expected = "Uncaught inline,on,parser error,1,Uncaught Error: no,load throws,Uncaught SyntaxError: Unexpected token '}',load syntax,error a.csv,txt,load a.txt,error 404,error gone,mark,load mark,error ,error bad";
     try expectLog(&engine, expected);
 }
 

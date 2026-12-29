@@ -193,7 +193,15 @@ fn collectEntriesRec(
                     include = true;
                 }
             } else if (std.mem.eql(u8, n.tag, "select")) {
-                include = dom_runtime_mod.forms.hasChosenOption(doc, cur);
+                var chosen = dom_runtime_mod.forms.nextChosen(doc, cur, null);
+                while (chosen) |option| : (chosen = dom_runtime_mod.forms.nextChosen(doc, cur, option)) {
+                    if (dom_runtime_mod.forms.isOptionDisabled(doc, option)) continue;
+                    const name_dup = try allocator.dupe(u8, name);
+                    errdefer allocator.free(name_dup);
+                    const val_dup = try dom_runtime_mod.forms.optionValue(doc, allocator, option);
+                    errdefer allocator.free(val_dup);
+                    try out.append(allocator, .{ .name = name_dup, .value = val_dup });
+                }
             } else {
                 include = true;
             }

@@ -19,7 +19,7 @@ pub const Failure = union(enum) {
     pub fn of(vm: *js_mod.vm.Vm, err: anyerror) !Failure {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         // Script has no value for what it could not be read from.
-        const thrown = if (err == error.InvalidSyntax or err == error.CompileError) vm.throwJsError("SyntaxError", "Invalid or unexpected code") else err;
+        const thrown = if (err == error.InvalidSyntax or err == error.CompileError) vm.throwSyntaxError() else err;
         if (thrown == error.OutOfMemory) return error.OutOfMemory;
         if (thrown != error.JsException) return .{ .stopped = thrown };
         defer vm.thrown = null;

@@ -60,6 +60,15 @@ test "cross-context localStorage StorageEvent fan-out and origin isolation" {
         "theme:null->dark@https://app.example/tab1|theme:dark->solarized@https://app.example/tab1|theme:solarized->null@https://app.example/tab1",
         joined.string.bytes,
     );
+
+    // The pages have one localStorage together, but each its own sessionStorage.
+    _ = try ctx_a.evalJs("localStorage.setItem('both', 1); sessionStorage.setItem('own', 'a')");
+    _ = try ctx_b.evalJs("sessionStorage.setItem('own', 'b')");
+    for ([_]struct { *BrowserEngine, []const u8 }{ .{ &ctx_a, "1a1" }, .{ &ctx_b, "1b1" }, .{ &ctx_other, "nullnull0" } }) |page| {
+        const seen = try page[0].evalJs("'' + localStorage.getItem('both') + sessionStorage.getItem('own') + sessionStorage.length");
+        try std.testing.expectEqualStrings(page[1], seen.string.bytes);
+    }
+    try std.testing.expectEqualStrings("a", (try ctx_a.getStorageItem(.session, "own")).?);
 }
 
 test "CacheStorage JS bindings (caches & Cache) with origin isolation" {

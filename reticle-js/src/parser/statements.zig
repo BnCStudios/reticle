@@ -125,7 +125,7 @@ pub fn parseStmt(self: *Parser) Error!*Stmt {
             break :blk try self.newStmt(.{ .continue_stmt = label });
         },
         .kw_return => blk: {
-            if (!self.ctx.is_function or self.inStaticBlock()) return error.InvalidSyntax;
+            if (!self.ctx.is_function or self.inStaticBlock()) return self.refuse("Illegal return statement{s}", "");
             _ = self.advance();
             var val: ?*Expr = null;
             if (!self.canEndStmt()) {
@@ -136,7 +136,7 @@ pub fn parseStmt(self: *Parser) Error!*Stmt {
         },
         .kw_throw => blk: {
             _ = self.advance();
-            if (self.peek().had_newline_before) return error.InvalidSyntax;
+            if (self.peek().had_newline_before) return self.refuse("Illegal newline after throw{s}", "");
             const val = try self.parseExpr();
             try self.consumeSemicolon();
             break :blk try self.newStmt(.{ .throw_stmt = val });
@@ -218,8 +218,10 @@ fn parseVarDecls(self: *Parser, kind: VarKind, first: *Pattern) Error!*Stmt {
         var init_expr: ?*Expr = null;
         if (self.match(.eq)) {
             init_expr = try self.parseAssignExpr();
-        } else if (kind == .const_kind or pat.* != .ident) {
-            return error.InvalidSyntax;
+        } else if (pat.* != .ident) {
+            return self.refuse("Missing initializer in destructuring declaration{s}", "");
+        } else if (kind == .const_kind) {
+            return self.refuse("Missing initializer in const declaration{s}", "");
         }
         try self.declarePattern(pat, kind);
         try decls.append(self.alloc, .{ .pattern = pat, .init = init_expr });
@@ -371,11 +373,11 @@ fn parseSwitchStmt(self: *Parser) Error!*Stmt {
             test_expr = try self.parseExpr();
             _ = try self.expect(.colon);
         } else if (self.match(.kw_default)) {
-            if (has_default) return error.InvalidSyntax;
+            if (has_default) return self.refuse("More than one default clause in switch statement{s}", "");
             has_default = true;
             _ = try self.expect(.colon);
         } else {
-            return error.InvalidSyntax;
+            return self.unexpected();
         }
         var body: std.ArrayListUnmanaged(*Stmt) = .empty;
         while (self.peek().kind != .kw_case and
@@ -413,7 +415,7 @@ fn parseTryStmt(self: *Parser) Error!*Stmt {
     if (self.match(.kw_finally)) {
         finally_block = try parseBlockStmts(self);
     }
-    if (catch_block == null and finally_block == null) return error.InvalidSyntax;
+    if (catch_block == null and finally_block == null) return self.refuse("Missing catch or finally after try{s}", "");
     return try self.newStmt(.{
         .try_stmt = .{
             .block = try_block,

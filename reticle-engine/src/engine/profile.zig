@@ -3,6 +3,7 @@ const storage_mod = @import("storage");
 const engine_mod = @import("../engine.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
+const EngineState = engine_mod.EngineState;
 
 pub fn setCookieHeader(
     self: *BrowserEngine,
@@ -37,12 +38,16 @@ pub fn idbFactory(self: *BrowserEngine) *storage_mod.IdbFactory {
     return self.state.idb;
 }
 
+fn storageOf(st: *const EngineState, area: storage_mod.StorageArea) *storage_mod.StorageManager {
+    return if (area == .session) &st.profile.storage else st.shared_storage orelse &st.profile.storage;
+}
+
 pub fn getStorageItem(
     self: *const BrowserEngine,
     area: storage_mod.StorageArea,
     key: []const u8,
 ) !?[]const u8 {
-    const sm = self.state.shared_storage orelse &self.state.profile.storage;
+    const sm = storageOf(self.state, area);
     return sm.getItem(area, &self.state.current_origin, key);
 }
 
@@ -53,7 +58,7 @@ pub fn setStorageItem(
     value: []const u8,
 ) !void {
     const st = self.state;
-    const sm = st.shared_storage orelse &st.profile.storage;
+    const sm = storageOf(st, area);
     try sm.setItemInContext(area, &st.current_origin, key, value, st.context_id, st.current_url);
 }
 

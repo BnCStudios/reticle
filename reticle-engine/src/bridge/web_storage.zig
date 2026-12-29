@@ -4,17 +4,28 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const guard = @import("../guard.zig");
 const host_fn_mod = @import("host_fn.zig");
+const owners = @import("owners.zig");
 const strings_mod = @import("strings.zig");
 const window_mod = @import("window.zig");
 
+const Error = js_mod.Error;
+const JsObject = js_mod.value.JsObject;
 const Value = js_mod.Value;
+const Vm = js_mod.vm.Vm;
 const Bridge = bridge_mod.Bridge;
 const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
+const internal = js_mod.internal;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
-const Areas = js_mod.internal.Slot(struct { area: storage_mod.StorageArea }, "Storage");
+const Area = struct {
+    pub const names: internal.Names = .{ .get = getNamed, .list = listNames, .change = .{ .set = setNamed, .delete = deleteNamed } };
+
+    area: storage_mod.StorageArea,
+};
+
+const Areas = internal.Slot(Area, "Storage");
 
 pub fn isArea(val: Value) bool {
     return Areas.of(val) != null;
@@ -80,7 +91,12 @@ fn refuse(self: *Bridge) !void {
     }
 }
 
-fn areaOf(vm: *js_mod.vm.Vm, this_val: Value) !storage_mod.StorageArea {
+/// `localStorage` is one for all pages of a browser context, `sessionStorage` one for each page.
+fn managerOf(bridge: *Bridge, area: storage_mod.StorageArea) *storage_mod.StorageManager {
+    return if (area == .session) &bridge.profile.storage else bridge.storage_manager;
+}
+
+fn areaOf(vm: *Vm, this_val: Value) !storage_mod.StorageArea {
     return (try guard.receiver(vm, Areas, this_val)).area;
 }
 
@@ -88,7 +104,7 @@ fn jsStorageLength(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []con
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    const n = bridge.storage_manager.length(area, bridge.storageOrigin()) catch |err| switch (err) {
+    const n = managerOf(bridge, area).length(area, bridge.storageOrigin()) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
@@ -101,7 +117,7 @@ fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const area = try areaOf(vm, this_val);
     if (args.len == 0) return .null_val;
     const key_str = try vm.valueToString(args[0]);
-    const val = try bridge.storage_manager.getItem(area, bridge.storageOrigin(), key_str.bytes);
+    const val = try managerOf(bridge, area).getItem(area, bridge.storageOrigin(), key_str.bytes);
     if (val) |v| {
         return .{ .string = try strings_mod.newCharged(vm, v) };
     }
@@ -115,15 +131,19 @@ fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     if (args.len < 2) return .undefined;
     const key_str = try vm.valueToString(args[0]);
     const val_str = try vm.valueToString(args[1]);
-    try bridge.storage_manager.setItemInContext(area, bridge.storageOrigin(), key_str.bytes, val_str.bytes, bridge.context_id, bridge.current_url.*);
+    try store(bridge, area, key_str.bytes, val_str.bytes);
+    return .undefined;
+}
+
+fn store(bridge: *Bridge, area: storage_mod.StorageArea, key: []const u8, text: []const u8) !void {
+    try managerOf(bridge, area).setItemInContext(area, bridge.storageOrigin(), key, text, bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
         .storage,
         if (area == .local) "localStorage.setItem" else "sessionStorage.setItem",
-        key_str.bytes,
+        key,
     );
-    return .undefined;
 }
 
 fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -131,23 +151,26 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
     if (args.len == 0) return .undefined;
-    const key_str = try vm.valueToString(args[0]);
-    try bridge.storage_manager.removeItemInContext(area, bridge.storageOrigin(), key_str.bytes, bridge.context_id, bridge.current_url.*);
+    try remove(bridge, area, (try vm.valueToString(args[0])).bytes);
+    return .undefined;
+}
+
+fn remove(bridge: *Bridge, area: storage_mod.StorageArea, key: []const u8) !void {
+    try managerOf(bridge, area).removeItemInContext(area, bridge.storageOrigin(), key, bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
         .storage,
         if (area == .local) "localStorage.removeItem" else "sessionStorage.removeItem",
-        key_str.bytes,
+        key,
     );
-    return .undefined;
 }
 
 fn jsStorageClear(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    try bridge.storage_manager.clearInContext(area, bridge.storageOrigin(), bridge.context_id, bridge.current_url.*);
+    try managerOf(bridge, area).clearInContext(area, bridge.storageOrigin(), bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
@@ -168,8 +191,40 @@ fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
         return .null_val;
     }
     const idx: usize = @intFromFloat(idx_f);
-    if (try bridge.storage_manager.key(area, bridge.storageOrigin(), idx)) |k| {
+    if (try managerOf(bridge, area).key(area, bridge.storageOrigin(), idx)) |k| {
         return .{ .string = try strings_mod.newCharged(vm, k) };
     }
     return .null_val;
+}
+
+fn areaOfObject(obj: *const JsObject) storage_mod.StorageArea {
+    return Areas.of(.{ .object = @constCast(obj) }).?.area;
+}
+
+/// The items as properties. What every storage has, such as `getItem`, comes first.
+fn getNamed(vm: *Vm, obj: *const JsObject, key: []const u8) Error!?js_mod.value.Property {
+    if (obj.proto) |proto| if (try vm.find(proto, key) != null) return null;
+    const bridge = owners.bridgeOf(vm, obj);
+    const area = areaOfObject(obj);
+    const text = managerOf(bridge, area).getItem(area, bridge.storageOrigin(), key) catch |err| return vm.mapNativeError(err);
+    return .{ .key = key, .val = .{ .string = try strings_mod.newCharged(vm, text orelse return null) } };
+}
+
+fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) Error!void {
+    const bridge = owners.bridgeOf(vm, obj);
+    const area = areaOfObject(obj);
+    var i: usize = 0;
+    while (managerOf(bridge, area).key(area, bridge.storageOrigin(), i) catch |err| return vm.mapNativeError(err)) |key| : (i += 1) {
+        try out.items.append(vm.heap.alloc(), .{ .string = try strings_mod.newCharged(vm, key) });
+    }
+}
+
+fn setNamed(vm: *Vm, obj: *JsObject, key: []const u8, val: Value) Error!void {
+    const text = (try vm.valueToString(val)).bytes;
+    if (obj.proto) |proto| if (try vm.find(proto, key) != null) return;
+    store(owners.bridgeOf(vm, obj), areaOfObject(obj), key, text) catch |err| return vm.mapNativeError(err);
+}
+
+fn deleteNamed(vm: *Vm, obj: *JsObject, key: []const u8) Error!void {
+    remove(owners.bridgeOf(vm, obj), areaOfObject(obj), key) catch |err| return vm.mapNativeError(err);
 }

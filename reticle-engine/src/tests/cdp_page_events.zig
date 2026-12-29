@@ -68,7 +68,7 @@ test "a client hears of exceptions that nothing caught" {
         _ = try c.send("Runtime.enable");
         try c.engine.navigateHtml(url, "<!doctype html><script>addEventListener('error', e => { [1].map(x => ({ x })); if (e.message.includes('mine')) e.preventDefault() }); throw new RangeError('far')</script><script>throw 'text'</script><script>throw new Error('mine')</script><script>(</script><script>setTimeout(() => nowhere(), 1)</script>");
         _ = try c.engine.tickTimers(5);
-        try testing.expectEqualStrings("Uncaught RangeError: far at " ++ url ++ "\nUncaught text at " ++ url ++ "\nUncaught SyntaxError: Invalid or unexpected code at " ++ url ++ "\nUncaught ReferenceError: nowhere is not defined at " ++ url ++ "\n", try told(&c));
+        try testing.expectEqualStrings("Uncaught RangeError: far at " ++ url ++ "\nUncaught text at " ++ url ++ "\nUncaught SyntaxError: Unexpected end of input at " ++ url ++ "\nUncaught ReferenceError: nowhere is not defined at " ++ url ++ "\n", try told(&c));
         _ = try c.engine.evalJs("Promise.reject(new Error('lost')); Promise.reject(1).catch(() => {})");
         _ = try c.engine.tickTimers(5);
         try testing.expectEqualStrings("Uncaught (in promise) Error: lost at " ++ url ++ "\n", try told(&c));

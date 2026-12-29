@@ -10,11 +10,13 @@ const ObjectPatternProp = ast.ObjectPatternProp;
 const Parser = parser.Parser;
 const Pattern = ast.Pattern;
 
+const bad_target = "Invalid left-hand side in assignment{s}";
+
 /// Reject assignment to something that is not a target.
 pub fn checkTarget(self: *const Parser, expr: *const Expr) Error!void {
     switch (expr.*) {
         .ident => |name| if (self.strict and scopes.isRestricted(name)) return error.InvalidSyntax,
-        .member => if (hasOptional(expr)) return error.InvalidSyntax,
+        .member => if (hasOptional(expr)) return self.refuse(bad_target, ""),
         .array_lit => |elems| {
             if (self.last_paren == expr) return error.InvalidSyntax;
             for (elems, 0..) |el, i| {
@@ -37,7 +39,7 @@ pub fn checkTarget(self: *const Parser, expr: *const Expr) Error!void {
                 .method => return error.InvalidSyntax,
             };
         },
-        else => return error.InvalidSyntax,
+        else => return self.refuse(bad_target, ""),
     }
 }
 

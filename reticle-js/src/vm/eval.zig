@@ -54,7 +54,7 @@ fn begin(vm: *Vm, kind: Policy.Kind, source: []const u8) Error!void {
 fn throwRejected(vm: *Vm, err: (parser.Error || compiler.Error)) Error {
     return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.InvalidSyntax, error.CompileError => vm.throwJsError("SyntaxError", "Invalid or unexpected code"),
+        error.InvalidSyntax, error.CompileError => vm.throwSyntaxError(),
         else => throwTooLarge(vm),
     };
 }
@@ -95,7 +95,7 @@ fn evaluate(vm: *Vm, code: Value, context: parser.Context, caller: Caller) Error
     vm.call_depth += 1;
     defer vm.call_depth -= 1;
 
-    var prog = parser.parseIn(vm.backing, source, vm.limits.parser, context) catch |err| return throwRejected(vm, err);
+    var prog = parser.parseIn(vm.backing, source, vm.parserLimits(), context) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
     for (prog.private_uses) |name| {
         const variable = try std.mem.concat(prog.arena.allocator(), u8, &.{ "#", name });
@@ -205,7 +205,7 @@ pub fn functionWithin(vm: *Vm, name: []const u8, params: []const u8, body: []con
         .whole = whole,
         .is_async = false,
         .is_generator = false,
-    }, vm.limits.parser) catch |err| return throwRejected(vm, err);
+    }, vm.parserLimits()) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
     const chunk = try load(vm, &prog, .{ .function = .{ .name = name, .in_with = objects.len > 0 } }, true);
     var env = vm.realm.global_env;
@@ -253,7 +253,7 @@ pub fn makeFunction(
         .whole = whole,
         .is_async = is_async,
         .is_generator = is_generator,
-    }, vm.limits.parser) catch |err| return throwRejected(vm, err);
+    }, vm.parserLimits()) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
     const func_proto = try instances.instanceProto(vm, new_target, proto);
     const chunk = try load(vm, &prog, .{ .function = .{ .name = name } }, false);

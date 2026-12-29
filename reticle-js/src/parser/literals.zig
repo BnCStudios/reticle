@@ -72,7 +72,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
                 .dot, .l_bracket => self.ctx.super_property,
                 else => false,
             };
-            if (!allowed) return error.InvalidSyntax;
+            if (!allowed) return self.refuse("'super' keyword unexpected here{s}", "");
             if (self.peek().kind == .l_paren) self.noteNewTarget();
             self.noteThis();
             break :blk try self.newExpr(.super_expr);
@@ -84,7 +84,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
                 _ = self.advance(); // async
                 break :blk try self.parseFuncExpr(true);
             }
-            if (!self.isBindingName(tok)) return error.InvalidSyntax;
+            if (!self.isBindingName(tok)) return self.unexpected();
             try self.noteReference(tok.lexeme);
             _ = self.advance();
             break :blk try self.newExpr(.{ .ident = tok.lexeme });
@@ -106,7 +106,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
             _ = self.advance();
             break :blk try self.newExpr(.{ .class_expr = try self.parseClass(false) });
         },
-        else => error.InvalidSyntax,
+        else => self.unexpected(),
     };
 }
 

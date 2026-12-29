@@ -111,7 +111,7 @@ fn create(vm: *Vm, host: usize) Error!*Module {
 /// A module with this text. An error in its syntax is thrown.
 pub fn fromSource(vm: *Vm, source: []const u8, host: usize) Error!*Module {
     return compile(vm, source, host) catch |err| switch (err) {
-        error.InvalidSyntax, error.CompileError => vm.throwJsError("SyntaxError", "Invalid module"),
+        error.InvalidSyntax, error.CompileError => vm.throwSyntaxError(),
         else => err,
     };
 }
@@ -121,7 +121,7 @@ fn compile(vm: *Vm, source: []const u8, host: usize) Error!*Module {
     const text = try vm.backing.alloc(u8, shape.len);
     defer vm.backing.free(text);
     value.string.writeText(text, source);
-    var program = try parser.parseModule(vm.backing, text, vm.limits.parser);
+    var program = try parser.parseModule(vm.backing, text, vm.parserLimits());
     defer program.deinit();
     const module = try create(vm, host);
     const added = try vm.units.add(&vm.chunks, vm.heap.cells, &program, .script);

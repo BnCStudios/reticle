@@ -84,6 +84,8 @@ pub const What = union(enum) {
     of_document: OfDocument,
     /// Those of the `select` that the list belongs to.
     options,
+    /// The chosen ones of them, which can change without the tree.
+    selected_options,
     /// The labels of the form control that the list belongs to.
     labels,
 
@@ -93,7 +95,7 @@ pub const What = union(enum) {
             .classes => |classes| other == .classes and eql(u8, classes, other.classes),
             .name => |own| other == .name and eql(u8, own, other.name),
             .global => |own| other == .global and eql(u8, own, other.global),
-            .options => other == .options,
+            .options, .selected_options => std.meta.activeTag(self) == std.meta.activeTag(other),
             else => false,
         };
     }
@@ -202,6 +204,15 @@ fn idsOf(bridge: *Bridge, list: *List) ![]const NodeId {
     const alloc = vm.heap.alloc();
     list.version = null;
     list.ids.clearRetainingCapacity();
+    if (list.what == .selected_options) {
+        var next = dom_runtime_mod.forms.nextOption(doc, list.root_id, null);
+        var looked: usize = 1;
+        while (next) |id| : (next = dom_runtime_mod.forms.nextOption(doc, list.root_id, id)) looked += 1;
+        try vm.chargeElements(16 * looked);
+        next = dom_runtime_mod.forms.nextChosen(doc, list.root_id, null);
+        while (next) |id| : (next = dom_runtime_mod.forms.nextChosen(doc, list.root_id, id)) try list.ids.append(alloc, id);
+        return list.ids.items;
+    }
     if (list.what == .labels) {
         const looked = try labels.find(doc, alloc, list.root_id, &list.ids);
         list.version = version;

@@ -18,6 +18,7 @@ const max_bytes = 65536;
 const window: []const members.Member = &.{
     getter("crypto", ofWindow),
     getter("isSecureContext", isSecureContext),
+    getter("crossOriginIsolated", crossOriginIsolated),
 };
 
 pub const crypto: []const members.Member = &.{method("getRandomValues", 1, getRandomValues)};
@@ -36,6 +37,11 @@ pub fn isSecure(self: *const Bridge) bool {
 
 fn isSecureContext(it: *Call) !Value {
     return members.boolean(isSecure(it.bridge));
+}
+
+/// No page is alone in its process, whatever its headers ask for.
+fn crossOriginIsolated(_: *Call) !Value {
+    return members.boolean(false);
 }
 
 fn ofWindow(it: *Call) !Value {

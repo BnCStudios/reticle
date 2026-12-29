@@ -175,7 +175,7 @@ test "properties that script sets do not make an object stand for something else
         \\made.controller.signal = AbortSignal.timeout(1000); made.controller.abort(); out.push(made.signal.aborted, made.controller.signal.aborted);
         \\made.socket.close(); out.push(made.socket.readyState, made.source.readyState);
         \\out.join()
-    , "true,false,true,INPUT,block,true,,1,true,false,3,0");
+    , "true,false,true,INPUT,block,true,,12,true,false,3,0");
     try expectJs(&engine,
         \\var later = [];
         \\var tx = made.database.transaction('kept', 'readwrite'), store = tx.objectStore('kept');

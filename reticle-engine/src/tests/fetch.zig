@@ -111,14 +111,14 @@ test "fetch API: Headers, Request, Response text/json/arrayBuffer/clone and Form
         \\fetch("/api/bytes").then(function(r) {
         \\  return r.arrayBuffer();
         \\}).then(function(ab) {
-        \\  console.log("ab:" + ab.byteLength + ":" + ab.bytes[0] + "," + ab.bytes[1] + "," + ab.bytes[2]);
+        \\  console.log("ab:" + ab.byteLength + ":" + new Uint8Array(ab).join());
         \\});
     );
     _ = try eng.evalJs(
         \\fetch("/api/binary").then(function(r) {
         \\  r.clone().text().then(function(t) { console.log(escapeUnits(t)); });
         \\  return r.arrayBuffer();
-        \\}).then(function(ab) { console.log(ab.bytes.join()); });
+        \\}).then(function(ab) { console.log(new Uint8Array(ab).join()); });
         \\function escapeUnits(t) { return t.split("").map(function(c) { return c.charCodeAt(0); }).join(); }
         \\fetch("/api/echo", { method: "POST", body: "a\ud83d" });
     );
@@ -542,7 +542,7 @@ test "a body is decoded as UTF-8, which has no halves of pairs" {
         \\fetch("/half").then(function(r) {
         \\  r.clone().text().then(function(t) { console.log(t === "\ufffd".repeat(6)); });
         \\  return r.arrayBuffer();
-        \\}).then(function(ab) { console.log(ab.bytes.join()); });
+        \\}).then(function(ab) { console.log(new Uint8Array(ab).join()); });
     , &.{ "true", "237,160,189,237,184,128" });
 }
 
@@ -552,8 +552,21 @@ test "a request and its clone keep the bytes that they were given" {
         \\var req = new Request("/x", { method: "POST", body: view.buffer });
         \\var copy = req.clone();
         \\view[0] = 66;
-        \\Promise.all([req.arrayBuffer(), copy.arrayBuffer()]).then(function(r) { console.log(r[0].bytes + ":" + r[1].bytes); });
+        \\Promise.all([req.arrayBuffer(), copy.arrayBuffer()]).then(function(r) { console.log(r.map(function(b) { return new Uint8Array(b).join(); }).join(":")); });
     , &.{"65:65"});
+}
+
+test "the bytes of a body are a real ArrayBuffer or Uint8Array of their own" {
+    try expectLines(
+        \\(async function() {
+        \\  var given = new Uint8Array([0, 200, 10]), r = new Response(given), buffer = await r.clone().arrayBuffer(), view = await r.clone().bytes();
+        \\  console.log(buffer instanceof ArrayBuffer, buffer.byteLength, new DataView(buffer).getUint8(1), buffer.slice(1).byteLength);
+        \\  console.log(view instanceof Uint8Array, view.join(), view.byteLength, (await new Request("/x", { method: "POST", body: "h\u00e9" }).bytes()).join());
+        \\  view[0] = 9; new Uint8Array(buffer)[0] = 9;
+        \\  console.log((await r.bytes()).join(), r.bodyUsed, (await new Response().arrayBuffer()).byteLength);
+        \\  await r.bytes().catch(function(e) { console.log(e.name); });
+        \\})();
+    , &.{ "true 3 200 2", "true 0,200,10 3 104,195,169", "0,200,10 true 0", "TypeError" });
 }
 
 test "a response takes the bytes of a buffer or a view" {
@@ -563,7 +576,7 @@ test "a response takes the bytes of a buffer or a view" {
         \\all.push(all[1].clone());
         \\bytes.fill(1);
         \\Promise.all(all.map(function(r) { return r.arrayBuffer(); })).then(function(r) {
-        \\  console.log(r.map(function(b) { return b.bytes.join(); }).join(" "));
+        \\  console.log(r.map(function(b) { return new Uint8Array(b).join(); }).join(" "));
         \\});
         \\var view = new Uint16Array([0x4241]);
         \\new Request("/x", { method: "POST", body: view }).text().then(function(t) { console.log(t); });
@@ -584,7 +597,7 @@ test "script cannot get at the data of requests, responses, headers and forms" {
         \\console.log(objects[2].get("a"), form.get("a"), objects[4].headers.get("a"));
         \\objects[0].headers.set("a", "c");
         \\console.log(objects[4].headers.get("a"));
-        \\Promise.all([0, 1, 4, 5].map(function(i) { return objects[i].arrayBuffer(); })).then(function(r) { console.log(r.map(function(b) { return b.bytes.join(); }).join(" ")); });
+        \\Promise.all([0, 1, 4, 5].map(function(i) { return objects[i].arrayBuffer(); })).then(function(r) { console.log(r.map(function(b) { return new Uint8Array(b).join(); }).join(" ")); });
         \\Response.prototype.text.call({ __zbe_body: "forged" }).catch(function(e) { console.log(e.name); });
     , &.{ "0,0,0,0,0,0", "b 1 b", "b", "TypeError", "255,1 255,1 255,1 255,1" });
 }
@@ -639,7 +652,7 @@ test "methods refuse a receiver of another kind" {
         \\  check("CacheStorage", caches, pair, [headers, form, request, response, cache]);
         \\  return Promise.all(waiting);
         \\}).then(function() { console.log(count, failed.join()); });
-    , &.{"721 "});
+    , &.{"748 "});
 }
 
 test "a form is not taken from a number that is no node" {

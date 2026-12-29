@@ -124,20 +124,34 @@ pub fn setValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
 /// Chooses the first option with `value`, or none.
 fn selectValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     var index: usize = 0;
-    while (getOptionAt(doc, id, index)) |option| : (index += 1) {
+    var next = nextOption(doc, id, null);
+    while (next) |option| : (next = nextOption(doc, id, option)) {
         const other = try optionValue(doc, doc.allocator, option);
         defer doc.allocator.free(other);
         if (std.mem.eql(u8, other, value)) break;
+        index += 1;
     }
-    // Past the last option, nothing is chosen.
-    doc.getMut(id).?.form_state.selected_index = index;
-    doc.markDirty();
+    if (next == null or !setSelectedIndex(doc, id, index)) chooseNothing(doc, id);
 }
 
 /// The `value` of an option: its attribute, or else its text.
 pub fn optionValue(doc: *const dom.Dom, allocator: std.mem.Allocator, option: dom.NodeId) ![]u8 {
     if (doc.getAttribute(option, "value")) |v| return allocator.dupe(u8, v);
-    return doc.getTextContent(allocator, option);
+    return optionText(doc, allocator, option);
+}
+
+/// The text of an option with single spaces between words.
+pub fn optionText(doc: *const dom.Dom, allocator: std.mem.Allocator, option: dom.NodeId) ![]u8 {
+    const raw = try doc.getTextContent(allocator, option);
+    defer allocator.free(raw);
+    var out: std.ArrayList(u8) = try .initCapacity(allocator, raw.len);
+    errdefer out.deinit(allocator);
+    var words = std.mem.tokenizeAny(u8, raw, " \t\n\r\x0c");
+    while (words.next()) |word| {
+        if (out.items.len > 0) out.appendAssumeCapacity(' ');
+        out.appendSliceAssumeCapacity(word);
+    }
+    return out.toOwnedSlice(allocator);
 }
 
 /// Line breaks as fields hold them: line feeds, or none in a field of a single line.
@@ -274,15 +288,73 @@ fn firstLabelable(doc: *const dom.Dom, cur: dom.NodeId, depth: usize) ?dom.NodeI
 pub fn getSelectedIndex(doc: *const dom.Dom, select_id: dom.NodeId) ?usize {
     const n = doc.get(select_id) orelse return null;
     if (n.kind != .element or !std.mem.eql(u8, n.tag, "select")) return null;
-    if (n.form_state.selected_index) |idx| return idx;
+    const has_several = hasSeveral(doc, select_id);
+    if (!has_several) if (n.form_state.selected_index) |idx| return idx;
 
     var idx: usize = 0;
     var option = nextOption(doc, select_id, null);
     while (option) |id| : (option = nextOption(doc, select_id, id)) {
-        if (doc.hasAttribute(id, "selected")) return idx;
+        if (if (has_several) isAmongChosen(doc, id) else doc.hasAttribute(id, "selected")) return idx;
         idx += 1;
     }
-    return if (idx > 0) 0 else null;
+    return if (idx > 0 and !has_several) 0 else null;
+}
+
+/// Whether more than one option of the `select` can be chosen. Then each option knows for itself
+/// whether it is.
+pub fn hasSeveral(doc: *const dom.Dom, select_id: dom.NodeId) bool {
+    return doc.hasAttribute(select_id, "multiple");
+}
+
+fn isAmongChosen(doc: *const dom.Dom, option: dom.NodeId) bool {
+    return doc.get(option).?.form_state.checked orelse doc.hasAttribute(option, "selected");
+}
+
+/// The next chosen option after `after`, or the first. Its cost is that of `nextOption` for each it passes.
+pub fn nextChosen(doc: *const dom.Dom, select_id: dom.NodeId, after: ?dom.NodeId) ?dom.NodeId {
+    if (!hasSeveral(doc, select_id)) return if (after == null) getOptionAt(doc, select_id, getSelectedIndex(doc, select_id) orelse return null) else null;
+    var next = nextOption(doc, select_id, after);
+    while (next) |option| : (next = nextOption(doc, select_id, option)) if (isAmongChosen(doc, option)) return option;
+    return null;
+}
+
+/// The `select` that the option belongs to.
+pub fn selectOf(doc: *const dom.Dom, option: dom.NodeId) ?dom.NodeId {
+    var id = doc.get(option).?.parent;
+    var n = doc.get(id) orelse return null;
+    if (n.kind == .element and std.mem.eql(u8, n.tag, "optgroup")) {
+        id = n.parent;
+        n = doc.get(id) orelse return null;
+    }
+    return if (n.kind == .element and std.mem.eql(u8, n.tag, "select")) id else null;
+}
+
+pub fn optionIndex(doc: *const dom.Dom, select_id: dom.NodeId, option: dom.NodeId) ?usize {
+    var index: usize = 0;
+    var next = nextOption(doc, select_id, null);
+    while (next) |id| : (next = nextOption(doc, select_id, id)) {
+        if (id == option) return index;
+        index += 1;
+    }
+    return null;
+}
+
+pub fn isOptionChosen(doc: *const dom.Dom, option: dom.NodeId) bool {
+    const select = selectOf(doc, option) orelse return isAmongChosen(doc, option);
+    if (hasSeveral(doc, select)) return isAmongChosen(doc, option);
+    return nextChosen(doc, select, null) == option;
+}
+
+/// Chooses the option or stops doing so, as a script's `selected = ...` does.
+pub fn chooseOption(doc: *dom.Dom, option: dom.NodeId, chosen: bool) void {
+    const select = selectOf(doc, option) orelse return setChecked(doc, option, chosen);
+    if (hasSeveral(doc, select)) return setChecked(doc, option, chosen);
+    if (chosen) {
+        _ = setSelectedIndex(doc, select, optionIndex(doc, select, option) orelse return);
+    } else if (isOptionChosen(doc, option)) {
+        // One that shows a single line always has one.
+        _ = setSelectedIndex(doc, select, 0);
+    }
 }
 
 /// The options of a `select` in their order: its children, and those of its groups. Null after the last.
@@ -313,7 +385,11 @@ pub fn isOptionDisabled(doc: *const dom.Dom, option: dom.NodeId) bool {
 pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool {
     const n = doc.get(select_id) orelse return false;
     if (n.kind != .element or !std.mem.eql(u8, n.tag, "select")) return false;
-    if (getOptionAt(doc, select_id, index) == null) return false;
+    const chosen = getOptionAt(doc, select_id, index) orelse return false;
+    if (hasSeveral(doc, select_id)) {
+        chooseOnly(doc, select_id, chosen);
+        return true;
+    }
     doc.getMut(select_id).?.form_state.selected_index = index;
     doc.markDirty();
     return true;
@@ -323,6 +399,13 @@ pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool
 pub fn chooseNothing(doc: *dom.Dom, select_id: dom.NodeId) void {
     const n = doc.getMut(select_id) orelse return;
     n.form_state.selected_index = std.math.maxInt(usize);
+    if (hasSeveral(doc, select_id)) chooseOnly(doc, select_id, dom.none);
+    doc.markDirty();
+}
+
+fn chooseOnly(doc: *dom.Dom, select_id: dom.NodeId, chosen: dom.NodeId) void {
+    var next = nextOption(doc, select_id, null);
+    while (next) |option| : (next = nextOption(doc, select_id, option)) doc.getMut(option).?.form_state.checked = option == chosen;
     doc.markDirty();
 }
 
@@ -568,7 +651,15 @@ fn collectFormFields(
                         errdefer allocator.free(val);
                         try appendOwnedField(allocator, fields, owned_vals, name, val);
                     }
-                } else if (std.mem.eql(u8, n.tag, "textarea") or (std.mem.eql(u8, n.tag, "select") and hasChosenOption(doc, cur))) {
+                } else if (std.mem.eql(u8, n.tag, "select")) {
+                    var chosen = nextChosen(doc, cur, null);
+                    while (chosen) |option| : (chosen = nextChosen(doc, cur, option)) {
+                        if (isOptionDisabled(doc, option)) continue;
+                        const val = try optionValue(doc, allocator, option);
+                        errdefer allocator.free(val);
+                        try appendOwnedField(allocator, fields, owned_vals, name, val);
+                    }
+                } else if (std.mem.eql(u8, n.tag, "textarea")) {
                     const val = try getValue(doc, allocator, cur);
                     errdefer allocator.free(val);
                     try appendOwnedField(allocator, fields, owned_vals, name, val);

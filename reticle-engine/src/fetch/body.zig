@@ -65,7 +65,7 @@ pub fn bodyText(vm: *Vm, val: Value) !Value {
     return .{ .string = if (val == .array_buffer) try vm.decodeUtf8(val.array_buffer.bytes) else try vm.toUsvString(val) };
 }
 
-const Reading = enum { text, json, bytes };
+const Reading = enum { text, json, array_buffer, bytes };
 
 /// The method of an `owner` that reads its body, once.
 pub fn reader(comptime owner: Owner, comptime what: Reading) js_mod.NativeFnPtr {
@@ -81,7 +81,11 @@ pub fn reader(comptime owner: Owner, comptime what: Reading) js_mod.NativeFnPtr 
             switch (what) {
                 .text => try vm.resolvePromise(p, try bodyText(vm, body)),
                 .json => try resolveWithJson(vm, p, try bodyText(vm, body)),
-                .bytes => try vm.resolvePromise(p, try byteObject(vm, try bodyBytes(vm, body))),
+                .array_buffer => try vm.resolvePromise(p, try newBuffer(vm, try bodyBytes(vm, body))),
+                .bytes => {
+                    const buffer = try newBuffer(vm, try bodyBytes(vm, body));
+                    try vm.resolvePromise(p, .{ .typed_array = try vm.heap.newTypedArray(.uint8, buffer.array_buffer, 0, buffer.array_buffer.bytes.len) });
+                },
             }
             return .{ .promise = p };
         }
@@ -102,15 +106,4 @@ fn resolveWithJson(vm: *Vm, p: *js_mod.value.JsPromise, text: Value) !void {
         return try vm.settlePromise(p, false, reason);
     };
     try vm.resolvePromise(p, parsed);
-}
-
-/// An object like an ArrayBuffer, with `byteLength` and an array `bytes`.
-fn byteObject(vm: *Vm, bytes: []const u8) !Value {
-    const ha = vm.heap.alloc();
-    const ab = try vm.heap.newObject(vm.realm.object_proto);
-    const list = try vm.heap.newArray();
-    for (bytes) |b| try list.items.append(ha, .{ .number = @floatFromInt(b) });
-    try ab.set(ha, "byteLength", .{ .number = @floatFromInt(bytes.len) });
-    try ab.set(ha, "bytes", .{ .array = list });
-    return .{ .object = ab };
 }

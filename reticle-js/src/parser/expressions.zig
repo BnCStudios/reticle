@@ -90,7 +90,7 @@ pub fn parseAssignExpr(self: *Parser) Error!*Expr {
         if (aop == .assign) {
             try self.checkTarget(left);
         } else {
-            if (left.* != .ident and left.* != .member) return error.InvalidSyntax;
+            if (left.* != .ident and left.* != .member) return self.refuse("Invalid left-hand side in assignment{s}", "");
             try self.checkTarget(left);
         }
         _ = self.advance();
@@ -207,14 +207,14 @@ fn parseUnary(self: *Parser) Error!*Expr {
         .kw_delete => {
             _ = self.advance();
             const operand = try parseUnary(self);
-            if (self.strict and operand.* == .ident) return error.InvalidSyntax;
+            if (self.strict and operand.* == .ident) return self.refuse("Delete of an unqualified identifier in strict mode.{s}", "");
             if (operand.* == .member and operand.member.property.* == .private_name) return error.InvalidSyntax;
             return try self.newExpr(.{ .unary = .{ .op = .delete_op, .operand = operand } });
         },
         .plus_plus, .minus_minus => |kind| {
             _ = self.advance();
             const target = try parseUnary(self);
-            try checkUpdateTarget(self, target);
+            try checkUpdateTarget(self, target, "prefix");
             return try self.newExpr(.{
                 .update = .{ .is_inc = kind == .plus_plus, .is_prefix = true, .target = target },
             });
@@ -231,7 +231,7 @@ fn parseUnary(self: *Parser) Error!*Expr {
 
     const expr = try self.parseLeftHandSideExpr();
     if (!self.peek().had_newline_before) {
-        if (self.peek().kind == .plus_plus or self.peek().kind == .minus_minus) try checkUpdateTarget(self, expr);
+        if (self.peek().kind == .plus_plus or self.peek().kind == .minus_minus) try checkUpdateTarget(self, expr, "postfix");
         if (self.match(.plus_plus)) {
             return try self.newExpr(.{ .update = .{ .is_inc = true, .is_prefix = false, .target = expr } });
         }
@@ -242,8 +242,8 @@ fn parseUnary(self: *Parser) Error!*Expr {
     return expr;
 }
 
-fn checkUpdateTarget(self: *const Parser, target: *const Expr) Error!void {
-    if (target.* != .ident and target.* != .member) return error.InvalidSyntax;
+fn checkUpdateTarget(self: *const Parser, target: *const Expr, place: []const u8) Error!void {
+    if (target.* != .ident and target.* != .member) return self.refuse("Invalid left-hand side expression in {s} operation", place);
     try self.checkTarget(target);
 }
 
@@ -259,7 +259,7 @@ fn parseArgs(self: *Parser) Error![]ArrayElem {
         try args.append(self.alloc, .{ .expr = arg, .is_spread = is_spread });
         if (!self.match(.comma)) break;
     }
-    _ = try self.expect(.r_paren);
+    if (!self.match(.r_paren)) return self.refuse("missing ) after argument list{s}", "");
     return try args.toOwnedSlice(self.alloc);
 }
 

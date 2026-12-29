@@ -112,6 +112,8 @@ pub const Vm = struct {
     blind: u32 = 1,
     /// What the last script returned, until the next one runs.
     last_result: Value = .undefined,
+    /// What is wrong with the code that was parsed last.
+    problem: parser.Problem = .{},
     kept_during_job: std.ArrayListUnmanaged(Value) = .empty,
     host: ?collect_mod.Host = null,
     /// Never moves, so that calls can use what lies on it.
@@ -507,12 +509,24 @@ pub const Vm = struct {
         return self.runScript(source, origin) catch |err| switch (err) {
             error.InvalidSyntax, error.CompileError => {
                 if (!origin.has_muted_errors) return err;
-                const failure = self.throwJsError("SyntaxError", "Invalid or unexpected code");
+                const failure = self.throwSyntaxError();
                 self.leaving = .{ .val = self.thrown orelse .undefined, .is_muted = true, .thrower = null };
                 return failure;
             },
             else => err,
         };
+    }
+
+    /// How to parse code so that `throwSyntaxError` can tell what is wrong with it.
+    pub fn parserLimits(self: *Vm) parser.Limits {
+        var limits = self.limits.parser;
+        limits.problem = &self.problem;
+        return limits;
+    }
+
+    /// Throws for the code that `error.InvalidSyntax` or `error.CompileError` just refused.
+    pub fn throwSyntaxError(self: *Vm) Error {
+        return self.throwJsError("SyntaxError", self.problem.text());
     }
 
     fn runScript(self: *Vm, source: []const u8, origin: bytecode.Origin) Error!Value {
@@ -524,7 +538,7 @@ pub const Vm = struct {
         defer if (fixed) |bytes| self.backing.free(bytes);
         if (fixed) |bytes| value.string.writeText(bytes, source);
         const chunk = chunk: {
-            var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
+            var prog = try parser.parse(self.backing, fixed orelse source, self.parserLimits());
             defer prog.deinit();
             const added = try self.units.add(&self.chunks, self.heap.cells, &prog, .script);
             for (self.chunks.items[added.base..][0..added.len]) |*made| {

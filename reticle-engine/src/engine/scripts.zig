@@ -354,7 +354,7 @@ fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const
 fn asThrown(self: *BrowserEngine, err: anyerror, place: usize) anyerror {
     if (err != error.InvalidSyntax and err != error.CompileError) return err;
     const vm = &self.state.js.inner;
-    const failure = vm.throwJsError("SyntaxError", "Invalid or unexpected code");
+    const failure = vm.throwSyntaxError();
     vm.leaving = .{ .val = vm.thrown orelse .undefined, .is_muted = false, .thrower = .{ .realm = self.state.bridge.realm.id, .host = place } };
     return failure;
 }
@@ -381,7 +381,7 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
         error.JsException => return st.bridge.reportException(err),
         error.InvalidSyntax, error.CompileError => {
             const vm = &st.js.inner;
-            const failure = vm.throwJsError("SyntaxError", "Invalid or unexpected code");
+            const failure = vm.throwSyntaxError();
             // Not of the script that waits for this one.
             vm.leaving = .{ .val = vm.thrown orelse .undefined, .is_muted = false, .thrower = .{ .realm = st.bridge.realm.id } };
             return st.bridge.reportException(failure);

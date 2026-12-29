@@ -15,6 +15,7 @@ const statements = @import("parser/statements.zig");
 const Expr = ast.Expr;
 const FuncCtx = scopes.FuncCtx;
 const Pattern = ast.Pattern;
+pub const Problem = @import("problem.zig").Problem;
 const PrivateScope = scopes.PrivateScope;
 const Program = ast.Program;
 const Scope = scopes.Scope;
@@ -24,6 +25,8 @@ pub const Limits = struct {
     max_ast_nodes: usize = 1_000_000,
     max_depth: usize = 128,
     lexer: lexer.Limits = .{},
+    /// Where to say what is wrong with code that is refused.
+    problem: ?*Problem = null,
 };
 
 pub const Error = lexer.Error || error{
@@ -80,6 +83,7 @@ pub fn parseIn(allocator: std.mem.Allocator, src: []const u8, limits: Limits, co
 }
 
 fn startParser(a: std.mem.Allocator, src: []const u8, limits: Limits) Error!Parser {
+    if (limits.problem) |problem| problem.* = .{};
     var lex = try lexer.Lexer.init(a, src, limits.lexer);
     return .{ .alloc = a, .tokens = try lex.tokenizeAll(), .limits = limits };
 }
@@ -257,12 +261,32 @@ pub const Parser = struct {
     }
 
     pub fn expect(self: *Parser, kind: lexer.TokenKind) Error!lexer.Token {
-        if (self.peek().kind != kind) return error.InvalidSyntax;
+        if (self.peek().kind != kind) return self.unexpected();
         return self.advance();
     }
 
+    /// Refuses the code because of the next token.
+    pub fn unexpected(self: *const Parser) Error {
+        const tok = self.peek();
+        return switch (tok.kind) {
+            .eof => self.refuse("Unexpected end of input{s}", ""),
+            .number, .bigint => self.refuse("Unexpected number{s}", ""),
+            .string => self.refuse("Unexpected string{s}", ""),
+            .template_no_sub, .template_head => self.refuse("Unexpected template string{s}", ""),
+            .ident => self.refuse("Unexpected identifier '{s}'", tok.lexeme),
+            .escaped_keyword => self.refuse("Keyword must not contain escaped characters{s}", ""),
+            else => self.refuse("Unexpected token '{s}'", tok.lexeme),
+        };
+    }
+
+    /// Refuses the code with a message that has one place for `name`.
+    pub fn refuse(self: *const Parser, comptime format: []const u8, name: []const u8) Error {
+        if (self.limits.problem) |problem| problem.say(format, name);
+        return error.InvalidSyntax;
+    }
+
     pub fn consumeSemicolon(self: *Parser) Error!void {
-        if (!self.match(.semicolon) and !self.canEndStmt()) return error.InvalidSyntax;
+        if (!self.match(.semicolon) and !self.canEndStmt()) return self.unexpected();
     }
 
     pub fn atWord(self: *const Parser, word: []const u8) bool {

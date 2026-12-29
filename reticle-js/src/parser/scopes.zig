@@ -80,10 +80,12 @@ fn staticBlockReservesAwait(self: *Parser) bool {
 
 pub fn expectBindingName(self: *Parser) Error![]const u8 {
     const tok = self.peek();
-    if (!self.isBindingName(tok)) return error.InvalidSyntax;
-    if (self.strict and isRestricted(tok.lexeme)) return error.InvalidSyntax;
+    if (!self.isBindingName(tok)) return self.unexpected();
+    if (self.strict and isRestricted(tok.lexeme)) return self.refuse(strict_name, "");
     return self.advance().lexeme;
 }
+
+const strict_name = "Unexpected eval or arguments in strict mode{s}";
 
 /// Strict code cannot bind or assign these.
 pub fn isRestricted(name: []const u8) bool {
@@ -142,11 +144,11 @@ pub fn thisCtx(self: *Parser) *FuncCtx {
 /// `is_function`: of a kind that code which is not strict can repeat in a block.
 pub fn declareLexical(self: *Parser, name: []const u8, is_function: bool) Error!void {
     const scope = self.scope;
-    if (scope.vars.contains(name) or scope.params.contains(name)) return error.InvalidSyntax;
+    if (scope.vars.contains(name) or scope.params.contains(name)) return self.refuse("Identifier '{s}' has already been declared", name);
     const slot = try scope.lexical.getOrPut(self.alloc, name);
     if (slot.found_existing) {
         const both_functions = is_function and slot.value_ptr.* == .function;
-        if (!both_functions or self.strict) return error.InvalidSyntax;
+        if (!both_functions or self.strict) return self.refuse("Identifier '{s}' has already been declared", name);
     }
     slot.value_ptr.* = if (is_function) .function else .binding;
 }
@@ -154,7 +156,7 @@ pub fn declareLexical(self: *Parser, name: []const u8, is_function: bool) Error!
 pub fn declareVar(self: *Parser, name: []const u8) Error!void {
     var scope = self.scope;
     while (true) {
-        if (scope.lexical.get(name)) |kind| if (kind != .catch_param) return error.InvalidSyntax;
+        if (scope.lexical.get(name)) |kind| if (kind != .catch_param) return self.refuse("Identifier '{s}' has already been declared", name);
         try scope.vars.put(self.alloc, name, {});
         if (scope.is_function) return;
         scope = scope.parent orelse return;
@@ -166,7 +168,7 @@ pub fn declarePattern(self: *Parser, pat: *const Pattern, kind: VarKind) Error!v
         .ident => |name| if (kind == .var_kind) {
             try self.declareVar(name);
         } else {
-            if (std.mem.eql(u8, name, "let")) return error.InvalidSyntax;
+            if (std.mem.eql(u8, name, "let")) return self.refuse("{s} is disallowed as a lexically bound name", name);
             try self.declareLexical(name, false);
         },
         .array => |a| for (a.elems) |elem| {
@@ -179,9 +181,9 @@ pub fn declarePattern(self: *Parser, pat: *const Pattern, kind: VarKind) Error!v
 pub fn declareParam(self: *Parser, scope: *Scope, pat: *const Pattern, unique: bool) Error!void {
     switch (pat.*) {
         .ident => |name| {
-            if (self.strict and isRestricted(name)) return error.InvalidSyntax;
+            if (self.strict and isRestricted(name)) return self.refuse(strict_name, "");
             const slot = try scope.params.getOrPut(self.alloc, name);
-            if (slot.found_existing and unique) return error.InvalidSyntax;
+            if (slot.found_existing and unique) return self.refuse("Duplicate parameter name not allowed in this context{s}", "");
         },
         .array => |a| for (a.elems) |elem| {
             if (elem.pattern) |p| try self.declareParam(scope, p, unique);

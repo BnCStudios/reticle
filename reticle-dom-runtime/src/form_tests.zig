@@ -86,6 +86,33 @@ test "the options of a select are its children and those of its groups" {
     try std.testing.expectEqual(null, rt.forms.getSelectedIndex(&doc, doc.getElementById("e").?));
 }
 
+test "a select with multiple keeps and submits each chosen option that is not disabled" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<form id="f"><select id="s" name="s" multiple><option selected>a  b</option><option value="2">c</option><option selected disabled>d</option></select>
+        \\<select name="one"><option selected disabled>none</option><option>e</option></select></form>
+    , .{});
+    defer doc.deinit();
+    const select = doc.getElementById("s").?;
+    const first = rt.forms.nextOption(&doc, select, null).?;
+    const second = rt.forms.nextOption(&doc, select, first).?;
+    rt.forms.chooseOption(&doc, second, true);
+    try std.testing.expect(rt.forms.isOptionChosen(&doc, first) and rt.forms.isOptionChosen(&doc, second));
+    try expectSubmitted(&doc, "s=a+b&s=2");
+    try std.testing.expect(rt.forms.setSelectedIndex(&doc, select, 1));
+    try std.testing.expect(!rt.forms.isOptionChosen(&doc, first));
+    try expectSubmitted(&doc, "s=2");
+    rt.forms.chooseNothing(&doc, select);
+    try std.testing.expectEqual(null, rt.forms.getSelectedIndex(&doc, select));
+    try expectSubmitted(&doc, "");
+}
+
+fn expectSubmitted(doc: *rt.Dom, expected: []const u8) !void {
+    var req = try rt.forms.buildSubmission(std.testing.allocator, doc, doc.getElementById("f").?, null, "https://example.com/a", null);
+    defer req.deinit(std.testing.allocator);
+    const query = std.mem.indexOfScalar(u8, req.url, '?') orelse req.url.len - 1;
+    try std.testing.expectEqualStrings(expected, req.url[query + 1 ..]);
+}
+
 test "an edited field fires change before blur only when its value differs, and reset restores defaults" {
     const allocator = std.testing.allocator;
     var doc = try rt.Dom.loadHtml(allocator,

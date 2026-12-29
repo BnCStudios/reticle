@@ -11,6 +11,7 @@ const forms = dom_runtime_mod.forms;
 
 pub const element: []const members.Member = &.{
     members.getter("options", options),
+    members.getter("selectedOptions", selectedOptions),
     members.accessor("selectedIndex", selectedIndex, setSelectedIndex),
 };
 
@@ -20,6 +21,10 @@ pub const collection: []const members.Member = &.{
 
 fn options(it: *Call) !Value {
     return try node_lists.below(it, .options);
+}
+
+fn selectedOptions(it: *Call) !Value {
+    return try node_lists.below(it, .selected_options);
 }
 
 fn selectedIndex(it: *Call) !Value {
