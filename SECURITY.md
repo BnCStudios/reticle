@@ -1,6 +1,6 @@
 # Security Policy
 
-`William-BnCRocks/reticle` is released under the [MIT License](LICENSE).
+`BnCStudios/reticle` is released under the [MIT License](LICENSE).
 
 ## Supported versions
 
@@ -9,7 +9,7 @@ Security fixes go to the latest commit on the `main` branch. Older commits get n
 ## Reporting a vulnerability
 
 Report vulnerabilities privately at
-<https://github.com/William-BnCRocks/reticle/security/advisories/new>.
+<https://github.com/BnCStudios/reticle/security/advisories/new>.
 Do not open a public issue, pull request or discussion for them.
 
 Please include:

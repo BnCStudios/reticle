@@ -6,7 +6,7 @@
     .dependencies = .{
         .browser_build = .{ .path = "../reticle-build" },
         .jig = .{
-            .url = "git+https://github.com/William-BnCRocks/jig#03ed9cfe48e51a570a0091fc151175e7505f65f2",
+            .url = "git+https://github.com/BnCStudios/jig#03ed9cfe48e51a570a0091fc151175e7505f65f2",
             .hash = "jig-0.1.0-JcSByspPJACeToRkinc1NH_UWlT7vxvnrPaOjLVQ0IqF",
         },
     },

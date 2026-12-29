@@ -12,7 +12,7 @@
         .storage = .{ .path = "../reticle-storage" },
         .media = .{ .path = "../reticle-media" },
         .turret = .{
-            .url = "git+https://github.com/William-BnCRocks/turret#2ebad2de1a5c9c2574f450d8be47914a95af86ef",
+            .url = "git+https://github.com/BnCStudios/turret#2ebad2de1a5c9c2574f450d8be47914a95af86ef",
             .hash = "turret-0.1.0-Y5RgEzBnCgBAXglD0aFStGaVuDXu0qDWmva-xfEwakQq",
             .lazy = true,
         },
