@@ -14,12 +14,12 @@ Pointers for agents that work on this repository. Each fact lives in one place; 
 - `zig build audit-coverage`: every package has a gate, and the README table matches each `build.zig.zon`.
 - `zig fmt --check .`: formatting.
 - `zig build check` inside a package: compile errors only, without running tests.
-- [`zig-browser-release-gates/README.md`](zig-browser-release-gates/README.md): all gates, and which need `-Dvendor-dir=DIR`.
+- [`reticle-release-gates/README.md`](reticle-release-gates/README.md): all gates, and which need `-Dvendor-dir=DIR`.
 
 ## Rules with a home
 
-- Sockets, files, processes and scripts: [`placement.zon`](zig-browser-release-gates/placement.zon), with its exceptions in [`placement.allow.zon`](zig-browser-release-gates/placement.allow.zon).
-- A new package: one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig) and one in the README table.
+- Sockets, files, processes and scripts: [`placement.zon`](reticle-release-gates/placement.zon), with its exceptions in [`placement.allow.zon`](reticle-release-gates/placement.allow.zon).
+- A new package: one line in [`audit_registry.zig`](reticle-release-gates/audit_registry.zig) and one in the README table.
 - A file that is not Zig: one entry with a reason in [`non_zig_allow.zon`](non_zig_allow.zon).
 - Commits and pushes: the hooks in [`.githooks`](.githooks), turned on with `git config core.hooksPath .githooks`. CI: [`ci.yml`](.github/workflows/ci.yml).
 - Vulnerabilities: [`SECURITY.md`](SECURITY.md).

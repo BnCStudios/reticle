@@ -1,0 +1,21 @@
+# reticle-html
+
+Standalone, bounded pure-Zig 0.17.1 real-web HTML5 tokenizer, entity decoder, tree builder with error recovery, and page resource/form/accessibility extractor.
+
+## Modules
+
+The top of `src/root.zig` sums up the files. The main ones:
+
+- `src/entities.zig` - Decimal, hexadecimal, Windows-1252 C1 compat, surrogate/range replacement (`U+FFFD`), legacy semicolon-less rules, and 255+ sorted named HTML5 entities.
+- `src/tokenizer.zig` - Bounded streaming state machine for data, tags, double/single/unquoted attributes (ASCII-lowercased, first-wins duplicate rejection), standard & bogus comments, `<!DOCTYPE>`, CDATA, RAWTEXT (`<script>`, `<style>`, `<noscript>`, `<xmp>`), and RCDATA (`<textarea>`, `<title>`).
+- `src/tree.zig` - Arena-backed DOM tree builder with implicit `<html>`/`<head>`/`<body>`, void elements, `<p>` auto-closing on block tags, `<li>`/`<dt>`/`<dd>`/`<option>`/`<tr>`/`<td>`/`<th>` implicit closing, implicit `<tbody>` insertion, and active formatting element / adoption-agency recovery.
+- `src/extract.zig` - Extracts `<base href>`, `<title>`, meta charset/viewport/description, ordered `<style>`/`<link rel="stylesheet">`, ordered `<script>` (`src`, inline, `defer`, `async`, `type`), `<img>`, `<a>`, `<form>` controls, and a compact semantic/accessibility tree (`role`, `name`, `href`, `disabled`, `checked`, `value`).
+- `src/root.zig` - Public API facade (`parse`, `parseAndExtract`).
+
+## Verification
+```sh
+zig build test --summary all
+zig build test -Doptimize=ReleaseSafe --summary all
+zig build fmt-check
+zig build freestanding --summary all
+```

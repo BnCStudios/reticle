@@ -1,0 +1,15 @@
+.{
+    .name = .reticle_svg,
+    .version = "0.1.0",
+    .fingerprint = 0x633c3eb11fd47894,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "src",
+    },
+}

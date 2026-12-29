@@ -1,0 +1,16 @@
+.{
+    .name = .reticle_scorecard,
+    .version = "0.1.0",
+    .fingerprint = 0xa9f537e48a0e6511,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+        .paired = .{ .path = "../reticle-paired" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "src",
+    },
+}

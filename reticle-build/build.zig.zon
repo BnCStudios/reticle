@@ -1,0 +1,11 @@
+.{
+    .name = .reticle_build,
+    .version = "0.1.0",
+    .fingerprint = 0xbb5a4ead5580e4d7,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+    },
+}

@@ -1,0 +1,24 @@
+.{
+    .name = .reticle_engine,
+    .version = "0.1.0",
+    .fingerprint = 0x51c834389645c4c7,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+        .dom_runtime = .{ .path = "../reticle-dom-runtime" },
+        .render = .{ .path = "../reticle-render" },
+        .js = .{ .path = "../reticle-js" },
+        .html = .{ .path = "../reticle-html" },
+        .css = .{ .path = "../reticle-css" },
+        .layout = .{ .path = "../reticle-layout" },
+        .media = .{ .path = "../reticle-media" },
+        .net = .{ .path = "../reticle-net" },
+        .storage = .{ .path = "../reticle-storage" },
+        .devtools = .{ .path = "../reticle-devtools" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

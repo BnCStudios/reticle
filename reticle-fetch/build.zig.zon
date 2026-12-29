@@ -1,0 +1,21 @@
+.{
+    .name = .reticle_fetch,
+    .version = "0.1.0",
+    .fingerprint = 0x8413df35a6dc9f69,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+        .net = .{ .path = "../reticle-net" },
+        .storage = .{ .path = "../reticle-storage" },
+        .sluice = .{
+            .url = "git+https://github.com/William-BnCRocks/sluice#a2249ca0b31c2538d0abcc51fefc37299ae9bf0c",
+            .hash = "sluice-0.4.0-ZuzMs_zhbQCuKDWUJIM5MFOzcXO-hhNTQ9W6M8P7czX9",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "src",
+    },
+}

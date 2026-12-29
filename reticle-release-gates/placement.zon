@@ -1,0 +1,153 @@
+// What the source files of each package may use of the system. The README table
+// says which package builds on which. `exempt_dirs` are the packages that may do
+// what the rule forbids, and `placement.allow.zon` lists single files.
+//
+// The check reads names, not types: any `x.connect(io, ..)` counts as a
+// connection, and one that is made by a function with another name does not.
+.{
+    .rules = .{
+        .{
+            .id = "network",
+            .need = "A request to the network",
+            .use = .{.{ .module = "fetch", .path = "Network" }},
+            .bans = .{ .{ .zig_path = "std.Io.net" }, .{ .zig_path = "std.http.Client" }, .{ .zig_path = "std.http.Server" } },
+            .exempt_dirs = .{
+                "reticle-fetch",
+                // These judge addresses, and the program also listens. What opens a
+                // connection has a rule of its own, below.
+                "reticle-net",
+                "reticle-host",
+                "reticle-cli",
+                // Programs that serve pages to a browser for a proof.
+                "reticle-web-tests",
+                "reticle-window",
+            },
+            .planted = .{
+                .{
+                    .path = "reticle-engine/src/a.zig",
+                    .text =
+                    \\const Io = @import("std").Io;
+                    \\fn open(stream: Io.net.Stream) void {}
+                    ,
+                },
+                .{ .path = "reticle-storage/src/a.zig", .text = "const Client = @import(\"std\").http.Client;" },
+                .{ .path = "reticle-storage/src/b.zig", .text = "const Server = @import(\"std\").http.Server;" },
+            },
+            .lookalike = .{
+                .{ .path = "reticle-engine/src/a.zig", .text = "const net = @import(\"net\"); const Policy = net.Policy;" },
+                .{ .path = "reticle-engine/src/b.zig", .text = "const Status = @import(\"std\").http.Status;" },
+                .{ .path = "reticle-fetch/src/a.zig", .text = "const Stream = @import(\"std\").Io.net.Stream;" },
+            },
+        },
+        .{
+            .id = "network.open",
+            .need = "A connection, a server or a name lookup",
+            .use = .{.{ .module = "fetch", .path = "Network" }},
+            .bans = .{
+                .{ .zig_path = "std.Io.net.HostName" },
+                .{ .zig_path = "std.Io.net.Server" },
+                .{ .zig_path = "std.Io.net.Socket" },
+                .{ .zig_path = "std.Io.net.Stream" },
+                .{ .call = .{ .language = .zig, .name = "connect", .first_argument = "io" } },
+                .{ .call = .{ .language = .zig, .name = "listen", .first_argument = "io" } },
+                .{ .call = .{ .language = .zig, .name = "bind", .first_argument = "io" } },
+            },
+            .exempt_dirs = .{ "reticle-fetch", "reticle-web-tests", "reticle-window" },
+            .planted = .{
+                .{ .path = "reticle-net/src/a.zig", .text = "const HostName = @import(\"std\").Io.net.HostName;" },
+                .{ .path = "reticle-net/src/b.zig", .text = "const Server = @import(\"std\").Io.net.Server;" },
+                .{ .path = "reticle-net/src/c.zig", .text = "const Socket = @import(\"std\").Io.net.Socket;" },
+                .{ .path = "reticle-net/src/d.zig", .text = "const Stream = @import(\"std\").Io.net.Stream;" },
+                .{ .path = "reticle-host/src/a.zig", .text = "const stream = try address.connect(io, .{ .mode = .stream });" },
+                .{ .path = "reticle-host/src/b.zig", .text = "const listener = try address.listen(self.io, .{});" },
+                .{ .path = "reticle-host/src/c.zig", .text = "const socket = try address.bind(io, .{ .mode = .dgram });" },
+            },
+            .lookalike = .{
+                .{ .path = "reticle-net/src/a.zig", .text = "const Address = @import(\"std\").Io.net.IpAddress;" },
+                .{ .path = "reticle-net/src/b.zig", .text = "fn end(self: *Path, contour: Contour) void { self.connect(contour); }" },
+            },
+        },
+        .{
+            .id = "files",
+            .need = "A file or a standard stream",
+            .use = .{.{ .module = "host", .path = "Host" }},
+            .bans = .{ .{ .zig_path = "std.Io.Dir" }, .{ .zig_path = "std.Io.File" } },
+            .exempt_dirs = .{
+                "reticle-host",
+                "reticle-window",
+                // Programs for evidence and for the gates.
+                "reticle-paired",
+                "reticle-release-gates",
+                "reticle-scorecard",
+                "reticle-test262",
+                "reticle-web-tests",
+                "reticle-wpt",
+            },
+            .planted = .{
+                .{
+                    .path = "reticle-storage/src/a.zig",
+                    .text =
+                    \\const std = @import("std");
+                    \\const Dir = std.Io.Dir;
+                    \\const here = Dir.cwd();
+                    ,
+                },
+                .{ .path = "reticle-render/src/a.zig", .text = "const out = @import(\"std\").Io.File.stdout();" },
+            },
+            .lookalike = .{
+                .{ .path = "reticle-storage/src/a.zig", .text = "const std = @import(\"std\"); const Writer = std.Io.Writer; const base = std.fs.path.basename;" },
+            },
+        },
+        .{
+            .id = "system",
+            .need = "A process, or the system below std.Io",
+            .use = .{.{ .module = "std", .path = "Io" }},
+            .bans = .{
+                .{ .zig_path = "std.c" },
+                .{ .zig_path = "std.DynLib" },
+                .{ .zig_path = "std.os" },
+                .{ .zig_path = "std.posix" },
+                .{ .zig_path = "std.process.Child" },
+                .{ .zig_path = "std.process.run" },
+                .{ .zig_path = "std.process.spawn" },
+            },
+            .exempt_dirs = .{ "reticle-paired", "reticle-test262", "reticle-web-tests", "reticle-window" },
+            .planted = .{
+                .{ .path = "reticle-js/src/a.zig", .text = "const now = @import(\"std\").c.clock_gettime;" },
+                .{ .path = "reticle-js/src/b.zig", .text = "const Library = @import(\"std\").DynLib;" },
+                .{ .path = "reticle-js/src/c.zig", .text = "const linux = @import(\"std\").os.linux;" },
+                .{ .path = "reticle-js/src/d.zig", .text = "const posix = @import(\"std\").posix; const fd: posix.fd_t = 0;" },
+                .{ .path = "reticle-js/src/e.zig", .text = "const Child = @import(\"std\").process.Child;" },
+                .{ .path = "reticle-js/src/f.zig", .text = "const run = @import(\"std\").process.run;" },
+                .{ .path = "reticle-js/src/g.zig", .text = "const spawn = @import(\"std\").process.spawn;" },
+            },
+            .lookalike = .{
+                .{ .path = "reticle-js/src/a.zig", .text = "const std = @import(\"std\"); pub fn main(init: std.process.Init) void { std.process.fatal(\"\", .{}); }" },
+            },
+        },
+        .{
+            .id = "language",
+            .need = "A script or a checker",
+            .use = .{.{ .module = "std", .path = "Build", .note = "a program in Zig that a build step runs" }},
+            .bans = .{
+                .{ .extension = ".js" },
+                .{ .extension = ".mjs" },
+                .{ .extension = ".ts" },
+                .{ .extension = ".py" },
+                .{ .extension = ".sh" },
+                .{ .extension = ".ps1" },
+                .{ .extension = ".bat" },
+            },
+            .planted = .{
+                .{ .path = "a.js" },
+                .{ .path = "a.mjs" },
+                .{ .path = "a.ts" },
+                .{ .path = "a.py" },
+                .{ .path = "a.sh" },
+                .{ .path = "a.ps1" },
+                .{ .path = "a.bat" },
+            },
+            .lookalike = .{ .{ .path = "page.html" }, .{ .path = "src/js.zig" } },
+        },
+    },
+}

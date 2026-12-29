@@ -1,0 +1,15 @@
+.{
+    .name = .reticle_storage,
+    .version = "0.1.0",
+    .fingerprint = 0xefc83c19b3dc1c89,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "src",
+    },
+}

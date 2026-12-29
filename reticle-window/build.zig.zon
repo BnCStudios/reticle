@@ -1,0 +1,25 @@
+.{
+    .name = .reticle_window,
+    .version = "0.1.0",
+    .fingerprint = 0x3284d768195c4ad0,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+        .engine = .{ .path = "../reticle-engine" },
+        .host = .{ .path = "../reticle-host" },
+        // Only the Windows program needs it.
+        .burin = .{
+            .url = "git+https://github.com/William-BnCRocks/burin#4377063023e2b6e8e2d09553398826d986ea480b",
+            .hash = "burin-0.3.0-SQgOl7fWmgDruiaoZfF2Qaq70L7xggZpSu0uzyUITqPn",
+            .lazy = true,
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "LICENSE-dejavu.txt",
+        "src",
+        "tests",
+    },
+}

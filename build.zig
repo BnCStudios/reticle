@@ -1,5 +1,5 @@
 const std = @import("std");
-const registry = @import("zig-browser-release-gates/audit_registry.zig");
+const registry = @import("reticle-release-gates/audit_registry.zig");
 
 pub fn build(b: *std.Build) void {
     const vendor = b.option([]const u8, "vendor-dir", "Offline directory containing verified pinned packages, for the packages that need them") orelse "zig-pkg";
@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
     const coverage = b.addExecutable(.{
         .name = "browser-audit-coverage",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("zig-browser-release-gates/audit_coverage.zig"),
+            .root_source_file = b.path("reticle-release-gates/audit_coverage.zig"),
             .target = b.graph.host,
             .optimize = .ReleaseSafe,
         }),
@@ -48,7 +48,7 @@ pub fn build(b: *std.Build) void {
     const map = b.addExecutable(.{
         .name = "browser-audit-map",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("zig-browser-release-gates/audit_map.zig"),
+            .root_source_file = b.path("reticle-release-gates/audit_map.zig"),
             .target = b.graph.host,
             .optimize = .ReleaseSafe,
         }),
@@ -62,7 +62,7 @@ pub fn build(b: *std.Build) void {
     for ([_][]const u8{ "audit_map.zig", "audit_coverage.zig" }) |file| {
         const tests = b.addTest(.{
             .root_module = b.createModule(.{
-                .root_source_file = b.path(b.pathJoin(&.{ "zig-browser-release-gates", file })),
+                .root_source_file = b.path(b.pathJoin(&.{ "reticle-release-gates", file })),
                 .target = b.graph.host,
                 .optimize = test_optimize,
             }),

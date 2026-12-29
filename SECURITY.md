@@ -15,7 +15,7 @@ Do not open a public issue, pull request or discussion for them.
 Please include:
 
 - the commit you tested, your operating system and your Zig version
-- the affected package, for example `zig-browser-net`
+- the affected package, for example `reticle-net`
 - the smallest page, request or command that shows the problem
 - what an attacker gains from it
 
