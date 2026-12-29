@@ -118,7 +118,7 @@ fn initialize(vm: *Vm, module: *Module) Error!void {
     var scope = env;
     const before = vm.enter(vm.realmAt(vm.chunks.items[chunk].realm));
     defer _ = vm.enter(before);
-    _ = try vm.runCode(chunk, vm.chunks.items[chunk].body_ip, &scope, .undefined, null);
+    _ = try vm.runCode(chunk, vm.chunks.items[chunk].body_ip, &scope, .undefined, null, null);
 }
 
 fn need(vm: *Vm, module: *Module, name: []const u8) Error!resolving.Resolution {

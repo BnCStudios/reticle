@@ -36,6 +36,7 @@ fn compileFunctionBody(self: *Compiler, outer: u32, func: *const ast.Func, name:
         cb.has_eval = (func.has_eval and !func.is_strict) or self.chunks.items[outer].has_eval;
         cb.source = self.source[func.source_start..func.source_end];
         cb.is_derived_ctor = func.is_derived;
+        cb.is_plain = !func.is_generator;
         cb.awaits_returned = func.is_async and func.is_generator;
         cb.is_derived = func.is_derived or (func.is_arrow and self.chunks.items[outer].is_derived);
     }

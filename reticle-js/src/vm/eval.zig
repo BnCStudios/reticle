@@ -110,7 +110,7 @@ fn evaluate(vm: *Vm, code: Value, context: parser.Context, caller: Caller) Error
     try vm.push(vm.completion);
     vm.completion = .undefined;
     defer vm.completion = vm.stack.pop().?;
-    return try vm.runChunk(chunk, env, caller.this_val, caller.current_fn);
+    return try vm.runChunk(chunk, env, caller.this_val, caller.current_fn, null);
 }
 
 /// `eval(code)` where it is called by that name.
@@ -213,7 +213,7 @@ pub fn functionWithin(vm: *Vm, name: []const u8, params: []const u8, body: []con
         env = try vm.heap.newEnv(env);
         env.with_object = object;
     }
-    return try vm.runChunk(chunk, env, .undefined, null);
+    return try vm.runChunk(chunk, env, .undefined, null, null);
 }
 
 /// ECMA-262 `CreateDynamicFunction`: the last argument is the body, the others are parameters.
@@ -257,7 +257,7 @@ pub fn makeFunction(
     defer prog.deinit();
     const func_proto = try instances.instanceProto(vm, new_target, proto);
     const chunk = try load(vm, &prog, .{ .function = .{ .name = name } }, false);
-    const func = try vm.runChunk(chunk, vm.realm.global_env, .undefined, null);
+    const func = try vm.runChunk(chunk, vm.realm.global_env, .undefined, null, null);
     try instances.setInstanceProto(vm, func, func_proto);
     return func;
 }

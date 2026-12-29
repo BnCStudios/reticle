@@ -3,6 +3,7 @@ const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const number_mod = @import("number.zig");
 const numbers = @import("../numbers.zig");
+const quick = @import("quick.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -27,6 +28,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     for (constants) |c| try install_fn.constant(vm, math, c[0], .{ .number = c[1] });
     inline for (@typeInfo(unary).@"struct".decl_names) |name| {
         try install_fn.method(vm, math, name, 1, wrapUnary(@field(unary, name)));
+        quick.install(math, name, quick.unary(@field(unary, name)));
     }
     try install_fn.method(vm, math, "atan2", 2, mathAtan2);
     try install_fn.method(vm, math, "hypot", 2, mathHypot);
@@ -35,6 +37,9 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, math, "min", 2, mathMin);
     try install_fn.method(vm, math, "pow", 2, mathPow);
     try install_fn.method(vm, math, "random", 0, mathRandom);
+    quick.install(math, "imul", quick.binary(imul));
+    quick.install(math, "max", quick.binary(max));
+    quick.install(math, "min", quick.binary(min));
     try install_fn.toStringTag(vm, math, "Math");
     try vm.setGlobal("Math", .{ .object = math });
 }
@@ -169,24 +174,34 @@ fn mathHypot(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
 
 fn mathImul(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const a = toUint32(try vm.toNumber(number_mod.arg(args, 0)));
-    const b = toUint32(try vm.toNumber(number_mod.arg(args, 1)));
-    return .{ .number = @floatFromInt(@as(i32, @bitCast(a *% b))) };
+    const a = try vm.toNumber(number_mod.arg(args, 0));
+    const b = try vm.toNumber(number_mod.arg(args, 1));
+    return .{ .number = imul(a, b) };
+}
+
+fn imul(a: f64, b: f64) f64 {
+    return @floatFromInt(@as(i32, @bitCast(toUint32(a) *% toUint32(b))));
+}
+
+fn max(a: f64, b: f64) f64 {
+    return extreme(extreme(-inf, a, .gt), b, .gt);
+}
+
+fn min(a: f64, b: f64) f64 {
+    return extreme(extreme(inf, a, .lt), b, .lt);
 }
 
 fn extremum(vm: *Vm, args: []const Value, comptime order: std.math.Order) vm_mod.Error!Value {
     var best: f64 = if (order == .lt) inf else -inf;
-    for (args) |a| {
-        const n = try vm.toNumber(a);
-        if (std.math.isNan(n) or std.math.isNan(best)) {
-            best = nan;
-        } else if (n == 0 and best == 0) {
-            if (std.math.signbit(n) == (order == .lt)) best = n;
-        } else if (std.math.order(n, best) == order) {
-            best = n;
-        }
-    }
+    for (args) |a| best = extreme(best, try vm.toNumber(a), order);
     return .{ .number = best };
+}
+
+/// The one of two numbers that `Math.max` or `Math.min` returns.
+fn extreme(best: f64, n: f64, comptime order: std.math.Order) f64 {
+    if (std.math.isNan(n) or std.math.isNan(best)) return nan;
+    if (n == 0 and best == 0) return if (std.math.signbit(n) == (order == .lt)) n else best;
+    return if (std.math.order(n, best) == order) n else best;
 }
 
 fn mathMax(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

@@ -12,6 +12,7 @@ const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
 const object = @import("object.zig");
+const quick = @import("quick.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -79,6 +80,8 @@ pub fn install(vm: *Vm) Error!void {
         .{ "with", 2, native(array_changes.with) },
     };
     for (methods) |m| try install_fn.method(vm, proto, m[0], m[1], m[2]);
+    quick.install(proto, "pop", quick.pop);
+    quick.install(proto, "push", quick.push);
     _ = try proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(proto.get("values").?));
 }
 

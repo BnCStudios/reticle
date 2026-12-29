@@ -98,11 +98,13 @@ pub const JsObject = struct {
     pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: Property) !void {
         if (prop.key.len > 0 and prop.key[0] >= '0' and prop.key[0] <= '9') self.has_index = true;
         try self.props.append(alloc, prop);
-        if (self.props.items.len > key_index.min_length) self.extendIndex(alloc);
+        self.updateIndex(alloc);
     }
 
-    /// Without memory for the index each property is looked at.
-    fn extendIndex(self: *JsObject, alloc: std.mem.Allocator) void {
+    /// To be called when properties were added to `props` itself. Without memory for the
+    /// index each property is looked at.
+    pub fn updateIndex(self: *JsObject, alloc: std.mem.Allocator) void {
+        if (self.props.items.len <= key_index.min_length) return;
         const rare = self.ensureRare(alloc) catch return;
         if (rare.index == null) rare.index = .{};
         rare.index.?.extend(alloc, self.props.items) catch {};
@@ -116,7 +118,7 @@ pub const JsObject = struct {
             rare.index = null;
         };
         self.props.insertSlice(alloc, at, props) catch unreachable;
-        if (self.props.items.len > key_index.min_length) self.extendIndex(alloc);
+        self.updateIndex(alloc);
     }
 
     /// How many keys a search for one looks at.

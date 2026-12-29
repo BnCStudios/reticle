@@ -30,6 +30,10 @@ pub const Frame = struct {
     this_val: Value,
     function: ?*value.JsFunction,
     chunk_index: u32,
+    /// Where the slots of its variables start on the operand stack.
+    base: usize,
+    /// What a function was called with, unless its environment has it.
+    args: ?[]const Value = null,
     owner: Owner = .none,
 
     /// What goes on with the result of the frame.
@@ -110,7 +114,7 @@ pub noinline fn collect(self: *Vm) void {
     var tracer: Tracer = .{ .allocator = self.heap.cells.child, .cells = self.heap.cells, .units = &self.units, .chunks = self.chunks.items, .realms = self.realms.items };
     defer tracer.deinit();
     // These hold nothing but room for variables.
-    self.spare_frames.clearRetainingCapacity();
+    self.spare_envs.clearRetainingCapacity();
     muting.forgetFreed(self);
     visitRoots(self, &tracer);
     reachAll(self, &tracer);
@@ -147,7 +151,7 @@ fn visitRoots(self: *Vm, tracer: *Tracer) void {
     tracer.visit(.{ self.heap.empty, self.heap.chars });
     var frame = self.frames;
     while (frame) |f| : (frame = f.outer) {
-        tracer.visit(.{ f.env.*, f.handlers.*, f.this_val, f.function, f.owner });
+        tracer.visit(.{ f.env.*, f.handlers.*, f.this_val, f.function, f.args, f.owner });
         tracer.useCode(f.chunk_index);
     }
     var record = self.holds;

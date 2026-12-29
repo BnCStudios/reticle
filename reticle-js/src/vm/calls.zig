@@ -3,6 +3,7 @@ const budget_mod = @import("budget.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
 const instances = @import("instances.zig");
+const locals = @import("../compiler/locals.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -12,9 +13,6 @@ const Value = value.Value;
 const Vm = vm_mod.Vm;
 const native_call_cost = budget_mod.native_call_cost;
 const property_cost = budget_mod.property_cost;
-
-/// The variables of a call and the arguments it got.
-pub const CallFrame = struct { env: *value.Env, args: *value.JsArray };
 
 /// Call `callee` from native code. See `collect.zig` for the alternatives.
 pub fn callValue(self: *Vm, callee: Value, this_val: Value, args: []const Value) Error!Value {
@@ -79,41 +77,102 @@ pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Valu
     }
 }
 
+/// How many arguments of a call can stay on the operand stack while it runs.
+pub const max_kept_args = 16;
+/// What a call can have on that stack besides operands: its variables, `callOnStack` and `keepArgs`.
+pub const held_per_call = locals.max_slots + max_kept_args + 16;
+
 fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const Value, new_target: Value) Error!Value {
-    // Nothing but the call itself can hold on to the variables of a function
-    // that makes no closures and is not suspended.
     const code = &self.chunks.items[f.chunk_index];
     const before = self.enter(self.realmAt(code.realm));
     defer _ = self.enter(before);
-    const is_leaf = code.is_leaf and !f.is_generator and !f.is_async;
-    const spare = if (is_leaf) self.spare_frames.pop() else null;
-    const call = spare orelse CallFrame{ .env = try self.heap.newEnv(null), .args = try self.heap.newArray() };
-    defer if (is_leaf) keepFrame(self, call);
-    const call_env = call.env;
-    const args_arr = call.args;
-    call_env.parent = f.env;
-    call_env.is_var_scope = true;
     try self.chargeBytes(args.len * @sizeOf(Value));
-    try args_arr.items.appendSlice(self.heap.alloc(), args);
-    try call_env.defineKept(self.heap.alloc(), bytecode.args_name, .{ .array = args_arr }, true);
-    // Arrow functions share `this` and `new.target` with what they are in.
-    const bound_this = if (!f.is_arrow) (if (f.is_strict) this_val else try sloppyThis(self, f, this_val)) else if (f.uses_this) f.env.get(bytecode.this_name) orelse .undefined else .undefined;
-    if (!f.is_arrow) try call_env.defineKept(self.heap.alloc(), bytecode.this_name, bound_this, true);
-    if (f.uses_new_target or f.is_derived) try call_env.defineKept(self.heap.alloc(), bytecode.new_target_name, new_target, true);
-    if (f.uses_arguments) try call_env.defineKept(self.heap.alloc(), "arguments", try makeArguments(self, f, args), false);
-    const body_ip = self.chunks.items[f.chunk_index].body_ip;
-    // Where the body of a generator starts, which can be inside the variables of the call.
-    var body_env = call_env;
-    if (f.is_generator) {
-        // The parameters are bound at once; the body waits for `next`.
-        _ = try self.runCode(f.chunk_index, body_ip, &body_env, bound_this, f);
+    if (f.is_generator or f.is_async) return try startSuspendable(self, f, code.body_ip, this_val, args);
+
+    const needs = code.needs;
+    const has_env = needs.env or f.uses_new_target or f.is_derived or f.uses_arguments;
+    // Nothing but the call itself can hold on to the variables of a function
+    // that makes no closures and is not suspended.
+    const is_leaf = code.is_leaf;
+    const room = self.stack_room;
+    const top = self.stack.items.len;
+    defer {
+        self.stack_room = room;
+        self.stack.items.len = top;
     }
-    const own_proto = if (f.is_generator) try instances.ownProto(self, .{ .function = f }) else null;
-    const gen_proto = own_proto orelse if (f.is_async) self.realm.async_generator_proto else self.realm.generator_proto;
-    if (f.is_async and f.is_generator) {
+    const kept = try keepArgs(self, args);
+    defer if (kept.is_copy) self.backing.free(kept.args);
+    const bound_this = try thisOf(self, f, this_val);
+    if (!has_env) return try self.runChunk(f.chunk_index, f.env, bound_this, f, kept.args);
+
+    const spare = if (is_leaf) self.spare_envs.pop() else null;
+    const env = spare orelse try self.heap.newEnv(null);
+    defer if (is_leaf) keepEnv(self, env);
+    env.parent = f.env;
+    env.is_var_scope = true;
+    if (needs.args) try defineArgs(self, env, args);
+    if (needs.this and !f.is_arrow) try env.defineKept(self.heap.alloc(), bytecode.this_name, bound_this, true);
+    if (f.uses_new_target or f.is_derived) try env.defineKept(self.heap.alloc(), bytecode.new_target_name, new_target, true);
+    if (f.uses_arguments) try env.defineKept(self.heap.alloc(), "arguments", try makeArguments(self, f, args), false);
+    return try self.runChunk(f.chunk_index, env, bound_this, f, kept.args);
+}
+
+/// `args` where nothing changes or frees them until the call is over. Those of native code
+/// can be the elements of an array that script has.
+fn keepArgs(self: *Vm, args: []const Value) Error!struct { args: []const Value, is_copy: bool = false } {
+    const start = @intFromPtr(self.stack.items.ptr);
+    const at = @intFromPtr(args.ptr);
+    if (args.len == 0 or (at >= start and at < start + self.stack.items.len * @sizeOf(Value))) return .{ .args = args };
+    if (args.len > max_kept_args) return .{ .args = try self.backing.dupe(Value, args), .is_copy = true };
+    try self.addRoom(args.len);
+    const top = self.stack.items.len;
+    self.stack.appendSliceAssumeCapacity(args);
+    return .{ .args = self.stack.items[top..] };
+}
+
+/// Arrow functions share `this` with what they are in.
+fn thisOf(self: *Vm, f: *const value.JsFunction, this_val: Value) Error!Value {
+    if (f.is_arrow) return if (f.uses_this) f.env.get(bytecode.this_name) orelse .undefined else .undefined;
+    return if (f.is_strict) this_val else try sloppyThis(self, f, this_val);
+}
+
+fn defineArgs(self: *Vm, env: *value.Env, args: []const Value) Error!void {
+    const array = try self.heap.newArray();
+    try array.items.appendSlice(self.heap.alloc(), args);
+    try env.defineKept(self.heap.alloc(), bytecode.args_name, .{ .array = array }, true);
+}
+
+/// Call a generator or an async function.
+fn startSuspendable(self: *Vm, f: *value.JsFunction, body_ip: usize, this_val: Value, args: []const Value) Error!Value {
+    const env = try self.heap.newEnv(f.env);
+    env.is_var_scope = true;
+    try defineArgs(self, env, args);
+    const bound_this = try thisOf(self, f, this_val);
+    if (!f.is_arrow) try env.defineKept(self.heap.alloc(), bytecode.this_name, bound_this, true);
+    if (f.uses_new_target) try env.defineKept(self.heap.alloc(), bytecode.new_target_name, .undefined, true);
+    if (f.uses_arguments) try env.defineKept(self.heap.alloc(), "arguments", try makeArguments(self, f, args), false);
+    if (!f.is_generator) {
+        const result_promise = try self.heap.newPromise();
+        const frame = try self.heap.newAsyncFrame(.{
+            .chunk_index = f.chunk_index,
+            .ip = 0,
+            .env = env,
+            .this_val = bound_this,
+            .current_fn = f,
+            .result_promise = result_promise,
+        });
+        try self.stepAsyncFrame(frame, .start, .undefined);
+        return .{ .promise = result_promise };
+    }
+    // Where the body starts, which can be inside the variables of the call.
+    var body_env = env;
+    // The parameters are bound at once; the body waits for `next`.
+    _ = try self.runCode(f.chunk_index, body_ip, &body_env, bound_this, f, null);
+    const proto = try instances.ownProto(self, .{ .function = f });
+    if (f.is_async) {
         const gen = try self.heap.newAsyncGenerator(.{
             .state = .suspended_start,
-            .proto = gen_proto,
+            .proto = proto orelse self.realm.async_generator_proto,
             .chunk_index = f.chunk_index,
             .ip = body_ip,
             .env = body_env,
@@ -122,32 +181,16 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
         });
         return .{ .async_generator = gen };
     }
-    if (f.is_generator) {
-        const gen = try self.heap.newGenerator(.{
-            .state = .suspended_start,
-            .proto = gen_proto,
-            .chunk_index = f.chunk_index,
-            .ip = body_ip,
-            .env = body_env,
-            .this_val = bound_this,
-            .current_fn = f,
-        });
-        return .{ .generator = gen };
-    }
-    if (f.is_async) {
-        const result_promise = try self.heap.newPromise();
-        const frame = try self.heap.newAsyncFrame(.{
-            .chunk_index = f.chunk_index,
-            .ip = 0,
-            .env = call_env,
-            .this_val = bound_this,
-            .current_fn = f,
-            .result_promise = result_promise,
-        });
-        try self.stepAsyncFrame(frame, .start, .undefined);
-        return .{ .promise = result_promise };
-    }
-    return try self.runChunk(f.chunk_index, call_env, bound_this, f);
+    const gen = try self.heap.newGenerator(.{
+        .state = .suspended_start,
+        .proto = proto orelse self.realm.generator_proto,
+        .chunk_index = f.chunk_index,
+        .ip = body_ip,
+        .env = body_env,
+        .this_val = bound_this,
+        .current_fn = f,
+    });
+    return .{ .generator = gen };
 }
 
 /// What `this` is in a function that is not strict: always an object.
@@ -156,11 +199,10 @@ noinline fn sloppyThis(self: *Vm, f: *const value.JsFunction, this_val: Value) E
     return if (this_val.isNullish()) .{ .object = self.realm.global_object } else try self.toObject(this_val);
 }
 
-/// Keep the variables of a finished call for the next one.
-fn keepFrame(self: *Vm, frame: CallFrame) void {
-    frame.env.bindings.clearRetainingCapacity();
-    frame.args.items.clearRetainingCapacity();
-    self.spare_frames.append(self.backing, frame) catch {};
+/// Keep the environment of a finished call for the next one.
+fn keepEnv(self: *Vm, env: *value.Env) void {
+    env.bindings.clearRetainingCapacity();
+    self.spare_envs.appendAssumeCapacity(env);
 }
 
 fn makeArguments(self: *Vm, f: *value.JsFunction, args: []const Value) Error!Value {

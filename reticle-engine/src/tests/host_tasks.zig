@@ -169,6 +169,25 @@ test "the load event and storage events of another context have a budget each" {
     try expectQuiet(&reader);
 }
 
+test "the host is not asked whether to stop before there is a script" {
+    const Host = struct {
+        asked: usize = 0,
+
+        fn isDue(ctx: *anyopaque) bool {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.asked += 1;
+            return self.asked > 3;
+        }
+    };
+    var host: Host = .{};
+    var engine = try BrowserEngine.init(testing.allocator, .{ .stop = .{ .ctx = &host, .is_due = Host.isDue } });
+    defer engine.deinit();
+    try testing.expectEqual(0, host.asked);
+    try engine.navigateHtml(support.page_url, "<!doctype html><title>made</title>");
+    try testing.expectError(error.InstructionLimitExceeded, engine.evalJs("for (;;) ;"));
+    try testing.expect(host.asked > 3);
+}
+
 test "the listeners of one event share a budget" {
     var engine = try openPage("on(go, 'click', burn); on(go, 'click', burn.bind(null)); on(f, 'click', function() { log += 'outer'; });");
     defer engine.deinit();

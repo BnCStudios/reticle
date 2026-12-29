@@ -711,10 +711,12 @@ test "a module that awaits one that a limit stopped ends too" {
 }
 
 test "running out of memory leaves no module waiting" {
+    var files = waiting_files;
+    files[2][1] = "import 'leaf'; await null; const kept = []; for (let i = 0; i < 10; i++) kept.push(Array(2000).fill(i)); await null;";
     var fail_index: usize = 0;
     while (true) : (fail_index += 1) {
         var failing: std.testing.FailingAllocator = .init(std.testing.allocator, .{});
-        const site: *Site = try .init(failing.allocator(), .{}, &waiting_files);
+        const site: *Site = try .init(failing.allocator(), .{}, &files);
         defer site.deinit();
         const main = try site.find("main", null);
         _ = try site.eng.loadRequested(main);

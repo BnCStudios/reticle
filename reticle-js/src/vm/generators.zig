@@ -1,5 +1,6 @@
 const std = @import("std");
 const collect = @import("collect.zig");
+const fast = @import("fast.zig");
 const interpreter = @import("interpreter.zig");
 const muting = @import("muting.zig");
 const value = @import("../value.zig");
@@ -187,6 +188,9 @@ fn resumeGenerator(
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
+    const room = self.stack_room;
+    defer self.stack_room = room;
+    try self.addRoom(gen.saved_stack.items.len);
 
     // Restore saved operand stack and try handlers.
     for (gen.saved_stack.items) |v| {
@@ -235,12 +239,13 @@ fn resumeGenerator(
         }
     }
 
-    const frame: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .owner = .{ .generator = gen } };
+    const frame: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .base = base_stack, .owner = .{ .generator = gen } };
     self.frames = &frame;
     defer self.frames = frame.outer;
     muting.forget(self);
 
     while (ip < chunk.code.len) {
+        if (chunk.is_closed) ip = fast.run(self, &chunk, ip, base_stack, env, &gen.this_val);
         if (self.instruction_count >= self.limits.max_instructions) {
             self.stack.items.len = base_stack;
             return error.InstructionLimitExceeded;
@@ -336,7 +341,7 @@ fn resumeGenerator(
             self.blind -= 1;
             defer self.blind += 1;
             break :step self.execInstruction(
-                chunk,
+                &chunk,
                 inst,
                 &ip,
                 &env,

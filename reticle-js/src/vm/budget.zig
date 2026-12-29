@@ -20,10 +20,10 @@ pub const elements_per_instruction = 16;
 const bytes_per_element = 32;
 const scanned_per_element = 16;
 /// How many keys, or pieces of a long key, are compared for the price of an element.
-const compared_per_element = 2;
+pub const compared_per_element = 2;
 pub const key_piece = 64;
 /// A search that looks at less than this costs no more than an instruction does.
-const free_comparisons = 64;
+pub const free_comparisons = 64;
 /// What turning an element into text costs, in elements.
 pub const text_cost = 32;
 /// What listing or copying a property costs, in elements.

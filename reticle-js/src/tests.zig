@@ -19,6 +19,7 @@ comptime {
     _ = @import("tests/language.zig");
     _ = @import("tests/lazy.zig");
     _ = @import("tests/limits.zig");
+    _ = @import("tests/locals.zig");
     _ = @import("tests/memory.zig");
     _ = @import("tests/modules.zig");
     _ = @import("tests/muted_errors.zig");
@@ -28,6 +29,7 @@ comptime {
     _ = @import("tests/realms.zig");
     _ = @import("tests/promise_protocol.zig");
     _ = @import("tests/proxies.zig");
+    _ = @import("tests/quick.zig");
     _ = @import("tests/random.zig");
     _ = @import("tests/reentrancy.zig");
     _ = @import("tests/references.zig");

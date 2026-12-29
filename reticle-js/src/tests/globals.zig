@@ -178,6 +178,28 @@ test "declaring many functions does not search for each of them" {
     try testing.expectEqualStrings("0,again,4999,new,name4999,fresh,fresher", try textOf(&vm, "[name0(), name7(), name4999(), fresher(), Object.keys(globalThis).slice(-3)].join()"));
 }
 
+test "a global variable costs the same however many there are" {
+    var source: std.ArrayListUnmanaged(u8) = .empty;
+    defer source.deinit(testing.allocator);
+    for (0..4000) |i| try source.print(testing.allocator, "var v{d} = 1;", .{i});
+    for ([_][]const u8{ "v3999", "v3999 = 2", "globalThis['x' + i]; v3999" }) |use| {
+        var needed: [2]usize = undefined;
+        for ([_][]const u8{ "var v3999 = 1;", source.items }, &needed) |before, *n| {
+            var vm = try Vm.init(testing.allocator, .{ .max_instructions = 5_000_000 });
+            defer vm.deinit();
+            _ = try vm.eval(before);
+            const start = vm.instruction_count;
+            const loop = try std.fmt.allocPrint(testing.allocator, "for (let i = 0; i < 1000; i++) {{ {s}; }}", .{use});
+            defer testing.allocator.free(loop);
+            _ = try vm.eval(loop);
+            n.* = vm.instruction_count - start;
+        }
+        errdefer std.debug.print("{s}: {any}\n", .{ use, needed });
+        // Finding the place for the first time can take a few steps more.
+        try testing.expect(needed[1] <= needed[0] + needed[0] / 20);
+    }
+}
+
 test "a later script can declare what can be deleted" {
     for ([_]struct { []const []const u8, []const u8 }{
         // `var` does not make a property that exists its own.

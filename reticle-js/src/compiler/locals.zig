@@ -1,0 +1,446 @@
+//! Moves variables that nothing but their own function can see from environments to
+//! slots of the operand stack. Runs on finished code: a variable stays where it is when
+//! a function inside mentions its name, or when code that is not known yet could.
+//!
+//! An environment that has no variable left is not made at all.
+
+const std = @import("std");
+const bytecode = @import("../bytecode.zig");
+const compiler = @import("../compiler.zig");
+
+const Allocator = std.mem.Allocator;
+const ConstVal = bytecode.ConstVal;
+const Error = compiler.Error;
+const Instruction = bytecode.Instruction;
+const OpCode = bytecode.OpCode;
+
+/// Of one function. The others stay in environments. `Vm.stack` has room for this many per call.
+pub const max_slots = 64;
+
+const Id = u32;
+const none = std.math.maxInt(u32);
+
+pub const Input = struct {
+    code: []const Instruction,
+    consts: *std.ArrayListUnmanaged(ConstVal),
+    /// Where the code is entered besides its start.
+    body_ip: usize,
+    /// Whether the outermost variables belong to one call, which starts at 0 and gets to the end.
+    is_plain: bool,
+};
+
+pub const Output = struct {
+    code: []Instruction,
+    body_ip: usize,
+    needs: bytecode.Needs,
+};
+
+/// Which chunks mention a name.
+pub const Mentions = struct {
+    scratch: Allocator,
+    ids: std.StringHashMapUnmanaged(Id) = .empty,
+    /// The chunks, in their order, by id.
+    chunks: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
+    /// The last chunk inside each, itself included.
+    ends: []u32 = &.{},
+
+    /// Stands for all names.
+    const any = "%any";
+
+    pub fn collect(scratch: Allocator, inputs: []const Input) Error!Mentions {
+        var self: Mentions = .{ .scratch = scratch };
+        self.ends = try scratch.alloc(u32, inputs.len);
+        var i = inputs.len;
+        while (i > 0) {
+            i -= 1;
+            self.ends[i] = @intCast(i);
+            for (inputs[i].consts.items) |constant| if (constant == .func_proto) {
+                self.ends[i] = @max(self.ends[i], self.ends[constant.func_proto.chunk_index]);
+            };
+        }
+        for ([_][]const u8{ any, bytecode.args_name, bytecode.this_name, bytecode.new_target_name, "arguments" }) |name| _ = try self.idOf(name);
+        for (inputs, 0..) |input, chunk| for (input.code, 0..) |inst, ip| switch (inst.op) {
+            .call_eval => try self.note(any, chunk),
+            .get_this, .ret_derived, .call_super, .call_super_spread => {
+                try self.note(bytecode.this_name, chunk);
+                try self.note(bytecode.new_target_name, chunk);
+            },
+            .make_closure => {
+                const proto = input.consts.items[inst.operand].func_proto;
+                if (proto.is_arrow and proto.uses_this) try self.note(bytecode.this_name, chunk);
+            },
+            .get_var => if (!isRest(input.code, ip, input.consts.items)) try self.note(textOf(input.consts.items, inst.operand), chunk),
+            else => if (nameConst(inst)) |c| try self.note(textOf(input.consts.items, c), chunk),
+        };
+        return self;
+    }
+
+    fn idOf(self: *Mentions, name: []const u8) Error!Id {
+        const entry = try self.ids.getOrPut(self.scratch, name);
+        if (!entry.found_existing) {
+            entry.value_ptr.* = @intCast(self.chunks.items.len);
+            try self.chunks.append(self.scratch, .empty);
+        }
+        return entry.value_ptr.*;
+    }
+
+    fn note(self: *Mentions, name: []const u8, chunk: usize) Error!void {
+        const list = &self.chunks.items[try self.idOf(name)];
+        if (list.items.len == 0 or list.items[list.items.len - 1] != chunk) try list.append(self.scratch, @intCast(chunk));
+    }
+
+    /// Whether a chunk from `first` to `last` has it.
+    fn isIn(self: *const Mentions, id: Id, first: u32, last: u32) bool {
+        const list = self.chunks.items[id].items;
+        const at = std.sort.lowerBound(u32, list, first, orderOf);
+        return at < list.len and list[at] <= last;
+    }
+};
+
+fn orderOf(wanted: u32, chunk: u32) std.math.Order {
+    return std.math.order(wanted, chunk);
+}
+
+fn textOf(consts: []const ConstVal, i: usize) []const u8 {
+    return consts[i].string;
+}
+
+/// Whether the instruction at `ip` and the next make the array of a rest parameter.
+fn isRest(code: []const Instruction, ip: usize, consts: []const ConstVal) bool {
+    return code[ip].op == .get_var and ip + 1 < code.len and code[ip + 1].op == .array_slice_from and
+        std.mem.eql(u8, textOf(consts, code[ip].operand), bytecode.args_name);
+}
+
+/// The constant with the name of the variable that `inst` uses.
+fn nameConst(inst: Instruction) ?u32 {
+    return switch (inst.op) {
+        .get_var, .set_var, .set_var_strict, .delete_var, .with_find, .with_get, .with_get_strict, .ref_find, .ref_set, .ref_set_strict, .with_typeof, .with_typeof_strict, .with_delete, .define_eval_func => inst.operand,
+        .typeof_op => if (inst.operand > 0) inst.operand - 1 else null,
+        else => null,
+    };
+}
+
+pub fn isJump(op: OpCode) bool {
+    return switch (op) {
+        .jump, .jump_if_false, .jump_if_true, .jump_if_nullish, .jump_if_not_nullish, .jump_if_not_undef, .keys_next, .iter_next, .iter_async_check, .push_try, .push_finally => true,
+        else => false,
+    };
+}
+
+const Binding = struct {
+    /// Where it is defined or declared first.
+    since: u32,
+    slot: u32 = none,
+    is_const: bool = false,
+    must_stay: bool = false,
+};
+
+/// An environment, by the instruction that makes it.
+const Scope = struct {
+    parent: u32,
+    ip: u32,
+    names: std.ArrayListUnmanaged(Id) = .empty,
+    /// Slots of the scopes around it.
+    below: u32 = 0,
+    count: u32 = 0,
+    stays: bool,
+};
+
+const Pass = struct {
+    scratch: Allocator,
+    input: Input,
+    mentions: *Mentions,
+    chunk: u32,
+    scopes: std.ArrayListUnmanaged(Scope) = .empty,
+    bindings: std.AutoHashMapUnmanaged([2]u32, Binding) = .empty,
+    /// The scope before each instruction, or `none` where none was found.
+    scope_at: []u32,
+    /// The scope that an instruction makes.
+    made_at: []u32,
+    is_target: std.DynamicBitSetUnmanaged,
+    todo: std.ArrayListUnmanaged(u32) = .empty,
+
+    fn text(self: *const Pass, i: u32) []const u8 {
+        return textOf(self.input.consts.items, i);
+    }
+
+    /// Note that `ip` is reached in `scope`. False when it was in another one.
+    fn reach(self: *Pass, ip: u32, scope: u32) Error!bool {
+        if (ip >= self.input.code.len) return false;
+        if (self.scope_at[ip] == none) {
+            self.scope_at[ip] = scope;
+            try self.todo.append(self.scratch, ip);
+            return true;
+        }
+        return self.scope_at[ip] == scope;
+    }
+
+    fn declare(self: *Pass, scope: u32, name: []const u8, ip: u32, is_const: bool, must_stay: bool) Error!void {
+        const id = try self.mentions.idOf(name);
+        const entry = try self.bindings.getOrPut(self.scratch, .{ scope, id });
+        if (!entry.found_existing) {
+            entry.value_ptr.* = .{ .since = ip };
+            try self.scopes.items[scope].names.append(self.scratch, id);
+        }
+        const b = entry.value_ptr;
+        b.since = @min(b.since, ip);
+        if (is_const) b.is_const = true;
+        if (must_stay) b.must_stay = true;
+    }
+
+    /// Find the scope of every instruction and what is declared in it. False when the code
+    /// does something that this does not follow.
+    fn walk(self: *Pass) Error!bool {
+        try self.scopes.append(self.scratch, .{ .parent = none, .ip = 0, .stays = true });
+        if (!try self.reach(0, 0)) return false;
+        while (self.todo.pop()) |ip| {
+            const inst = self.input.code[ip];
+            var scope = self.scope_at[ip];
+            const outermost_stays = scope == 0 and !self.input.is_plain;
+            switch (inst.op) {
+                .push_env => {
+                    try self.scopes.append(self.scratch, .{ .parent = scope, .ip = ip, .stays = false });
+                    scope = @intCast(self.scopes.items.len - 1);
+                    self.made_at[ip] = scope;
+                    if (inst.operand > 0) for (self.input.consts.items[inst.operand - 1].names) |name| try self.declare(scope, name, ip, false, false);
+                },
+                .pop_env => {
+                    scope = self.scopes.items[scope].parent;
+                    if (scope == none) return false;
+                },
+                .declare_lets => for (self.input.consts.items[inst.operand].names) |name| try self.declare(scope, name, ip, false, outermost_stays),
+                .declare_var => {
+                    if (scope != 0) return false;
+                    try self.declare(scope, self.text(inst.operand), ip, false, outermost_stays);
+                },
+                .define_let, .define_const, .define_var => try self.declare(scope, self.text(inst.operand), ip, inst.op == .define_const, outermost_stays),
+                .define_fname => try self.declare(scope, self.text(inst.operand), ip, true, false),
+                .make_private => try self.declare(scope, self.text(inst.operand), ip, true, true),
+                .call_eval, .push_params_env, .push_vars_env, .define_eval_func, .push_with_env => return false,
+                .with_find, .with_get, .with_get_strict, .with_typeof, .with_typeof_strict, .with_delete => return false,
+                .ref_find, .ref_set, .ref_set_strict => return false,
+                .ret, .ret_derived, .throw_op => continue,
+                .jump => {
+                    self.is_target.set(inst.operand);
+                    if (!try self.reach(inst.operand, scope)) return false;
+                    continue;
+                },
+                else => {},
+            }
+            if (isJump(inst.op)) {
+                if (inst.operand >= self.input.code.len) return false;
+                self.is_target.set(inst.operand);
+                if (!try self.reach(inst.operand, scope)) return false;
+            }
+            if (!try self.reach(ip + 1, scope)) return false;
+        }
+        return true;
+    }
+
+    /// Give slots to the variables that can have one. Returns how many there are at most at a time.
+    fn place(self: *Pass) u32 {
+        const end = self.mentions.ends[self.chunk];
+        var most: u32 = 0;
+        // A scope comes after the one around it.
+        for (self.scopes.items, 0..) |*scope, n| {
+            if (scope.parent != none) scope.below = self.scopes.items[scope.parent].below + self.scopes.items[scope.parent].count;
+            for (scope.names.items) |id| {
+                const b = self.bindings.getPtr(.{ @intCast(n), id }).?;
+                // The first names are those that a call defines itself.
+                const is_internal = n == 0 and id < 5;
+                // The parameters of a generator are bound before it runs.
+                const is_early = !self.input.is_plain and scope.ip < self.input.body_ip;
+                const is_seen = self.chunk < end and self.mentions.isIn(id, self.chunk + 1, end);
+                if (b.must_stay or is_internal or is_early or is_seen or scope.below + scope.count >= max_slots) {
+                    scope.stays = true;
+                    continue;
+                }
+                b.slot = scope.below + scope.count;
+                scope.count += 1;
+            }
+            most = @max(most, scope.below + scope.count);
+        }
+        return most;
+    }
+
+    /// The variable `name` as `ip` sees it, or null when it is none of these.
+    fn find(self: *Pass, ip: u32, name: []const u8) error{Unknown}!?Binding {
+        const id = self.mentions.ids.get(name) orelse return null;
+        var scope = self.scope_at[ip];
+        while (scope != none) : (scope = self.scopes.items[scope].parent) {
+            const b = self.bindings.get(.{ scope, id }) orelse continue;
+            if (b.since <= ip) return b;
+            // Up to there the name means a variable further out, which only the search at run time finds.
+            var outer = scope;
+            while (outer != none) : (outer = self.scopes.items[outer].parent) {
+                const other = self.bindings.get(.{ outer, id }) orelse continue;
+                if (other.slot != none) return error.Unknown;
+            }
+            return null;
+        }
+        return null;
+    }
+};
+
+const Writer = struct {
+    alloc: Allocator,
+    code: std.ArrayListUnmanaged(Instruction) = .empty,
+
+    fn put(self: *Writer, op: OpCode, operand: u32) Error!void {
+        try self.code.append(self.alloc, .{ .op = op, .operand = operand });
+    }
+};
+
+/// The code of `inputs[chunk]` with slots. `alloc` keeps what is part of the code.
+pub fn rewrite(alloc: Allocator, scratch: Allocator, inputs: []const Input, chunk: u32, mentions: *Mentions) Error!Output {
+    const input = inputs[chunk];
+    const end = mentions.ends[chunk];
+    var pass: Pass = .{
+        .scratch = scratch,
+        .input = input,
+        .mentions = mentions,
+        .chunk = chunk,
+        .scope_at = try scratch.alloc(u32, input.code.len),
+        .made_at = try scratch.alloc(u32, input.code.len),
+        .is_target = try .initEmpty(scratch, input.code.len + 1),
+    };
+    @memset(pass.scope_at, none);
+    const is_known = !mentions.isIn(mentions.ids.get(Mentions.any).?, chunk, end) and try pass.walk();
+    if (!is_known) return try unchanged(alloc, input);
+    const count = pass.place();
+    const written = write(&pass, alloc, count) catch |err| switch (err) {
+        error.Unknown => return try unchanged(alloc, input),
+        else => |e| return e,
+    };
+    const args = mentions.isIn(mentions.ids.get(bytecode.args_name).?, chunk, end);
+    const this = mentions.isIn(mentions.ids.get(bytecode.this_name).?, chunk, end);
+    const outermost = &pass.scopes.items[0];
+    const env = args or this or for (outermost.names.items) |id| {
+        if (pass.bindings.get(.{ 0, id }).?.slot == none) break true;
+    } else false;
+    return .{ .code = written.code, .body_ip = written.body_ip, .needs = .{ .args = args, .this = this, .env = env } };
+}
+
+fn unchanged(alloc: Allocator, input: Input) Error!Output {
+    return .{ .code = try alloc.dupe(Instruction, input.code), .body_ip = input.body_ip, .needs = .{} };
+}
+
+fn write(pass: *Pass, alloc: Allocator, count: u32) (Error || error{Unknown})!struct { code: []Instruction, body_ip: usize } {
+    const scratch = pass.scratch;
+    const input = pass.input;
+    var out: Writer = .{ .alloc = scratch };
+    const new_ip = try scratch.alloc(u32, input.code.len + 1);
+    const entry = if (input.is_plain) 0 else input.body_ip;
+    var body_ip: usize = 0;
+    var skip: usize = 0;
+    for (input.code, 0..) |inst, i| {
+        const ip: u32 = @intCast(i);
+        if (i == input.body_ip) body_ip = out.code.items.len;
+        if (i == entry and count > 0) try out.put(.reserve_locals, count);
+        new_ip[i] = @intCast(out.code.items.len);
+        if (skip > 0) {
+            skip -= 1;
+            continue;
+        }
+        // Nothing gets there.
+        if (pass.scope_at[i] == none) continue;
+        const scope = pass.scope_at[i];
+        switch (inst.op) {
+            .push_env => {
+                const made = pass.made_at[i];
+                const names = if (inst.operand > 0) input.consts.items[inst.operand - 1].names else &.{};
+                const kept = try declare(pass, alloc, &out, made, names);
+                if (pass.scopes.items[made].stays) try out.put(.push_env, if (kept) |c| c + 1 else 0);
+            },
+            .pop_env => if (pass.scopes.items[scope].stays) try out.put(.pop_env, 0),
+            .clone_env => if (pass.scopes.items[scope].stays) try out.put(.clone_env, 0),
+            .declare_lets => if (try declare(pass, alloc, &out, scope, input.consts.items[inst.operand].names)) |c| try out.put(.declare_lets, c),
+            .declare_var, .define_let, .define_const, .define_var, .define_fname => {
+                const b = pass.bindings.get(.{ scope, pass.mentions.ids.get(pass.text(inst.operand)).? }).?;
+                if (b.slot == none) {
+                    try out.put(inst.op, inst.operand);
+                } else if (inst.op != .declare_var) try out.put(.init_local, b.slot);
+            },
+            .get_var => if (try slotOf(pass, ip, inst.operand)) |b| {
+                if (if (b.is_const) null else changeAt(pass, i)) |change| {
+                    try out.put(change.op, b.slot);
+                    skip = change.len - 1;
+                } else try out.put(.get_local, b.slot);
+            } else if (isRest(input.code, i, input.consts.items) and !pass.is_target.isSet(i + 1)) {
+                try out.put(.rest_args, input.code[i + 1].operand);
+                skip = 1;
+            } else try out.put(.get_var, inst.operand),
+            .set_var, .set_var_strict => if (try slotOf(pass, ip, inst.operand)) |b| {
+                if (b.is_const) {
+                    try out.put(.const_local, b.slot);
+                } else if (i + 1 < input.code.len and input.code[i + 1].op == .pop and !pass.is_target.isSet(i + 1)) {
+                    try out.put(.store_local, b.slot);
+                    skip = 1;
+                } else try out.put(.set_local, b.slot);
+            } else try out.put(inst.op, inst.operand),
+            .typeof_op => if (inst.operand == 0) {
+                try out.put(.typeof_op, 0);
+            } else if (try slotOf(pass, ip, inst.operand - 1)) |b| {
+                try out.put(.get_local, b.slot);
+                try out.put(.typeof_op, 0);
+            } else try out.put(.typeof_op, inst.operand),
+            .delete_var => if (try slotOf(pass, ip, inst.operand)) |_| try out.put(.push_false, 0) else try out.put(.delete_var, inst.operand),
+            else => try out.put(inst.op, inst.operand),
+        }
+    }
+    new_ip[input.code.len] = @intCast(out.code.items.len);
+    for (out.code.items) |*inst| {
+        if (isJump(inst.op)) inst.operand = new_ip[inst.operand];
+    }
+    return .{ .code = try alloc.dupe(Instruction, out.code.items), .body_ip = body_ip };
+}
+
+/// Whether the instructions from `at` on, which gets a variable, add 1 to it or subtract 1 for
+/// nobody who uses the result.
+fn changeAt(pass: *const Pass, at: usize) ?struct { op: OpCode, len: usize } {
+    for ([_][]const ?OpCode{ &.{ .get_var, .to_numeric, .dup, null, .set_var, .pop, .pop }, &.{ .get_var, null, .set_var, .pop } }) |shape| {
+        if (at + shape.len > pass.input.code.len) continue;
+        var op: OpCode = undefined;
+        const fits = for (pass.input.code[at..][0..shape.len], shape, at..) |inst, wanted, i| {
+            if (i > at and pass.is_target.isSet(i)) break false;
+            const is_same = if (wanted) |want| switch (want) {
+                .set_var => (inst.op == .set_var or inst.op == .set_var_strict) and inst.operand == pass.input.code[at].operand,
+                else => inst.op == want,
+            } else inst.op == .inc or inst.op == .dec;
+            if (!is_same) break false;
+            if (wanted == null) op = if (inst.op == .inc) .inc_local else .dec_local;
+        } else true;
+        if (fits) return .{ .op = op, .len = shape.len };
+    }
+    return null;
+}
+
+fn slotOf(pass: *Pass, ip: u32, name: u32) error{Unknown}!?Binding {
+    const b = try pass.find(ip, pass.text(name)) orelse return null;
+    return if (b.slot == none) null else b;
+}
+
+/// Make the slots among `names` unusable until they are defined. Returns a constant with the others.
+fn declare(pass: *Pass, alloc: Allocator, out: *Writer, scope: u32, names: []const []const u8) Error!?u32 {
+    var kept: std.ArrayListUnmanaged([]const u8) = .empty;
+    var first: u32 = 0;
+    var count: u32 = 0;
+    for (names) |name| {
+        const b = pass.bindings.get(.{ scope, pass.mentions.ids.get(name).? }).?;
+        if (b.slot == none) {
+            try kept.append(pass.scratch, name);
+        } else if (count > 0 and b.slot == first + count) {
+            count += 1;
+        } else {
+            if (count > 0) try out.put(.uninit_locals, @bitCast(bytecode.Slots{ .first = @intCast(first), .count = @intCast(count) }));
+            first = b.slot;
+            count = 1;
+        }
+    }
+    if (count > 0) try out.put(.uninit_locals, @bitCast(bytecode.Slots{ .first = @intCast(first), .count = @intCast(count) }));
+    if (kept.items.len == 0) return null;
+    const consts = pass.input.consts;
+    if (consts.items.len >= std.math.maxInt(u32)) return error.TooManyConstants;
+    try consts.append(alloc, .{ .names = try alloc.dupe([]const u8, kept.items) });
+    return @intCast(consts.items.len - 1);
+}

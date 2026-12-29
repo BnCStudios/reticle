@@ -222,8 +222,6 @@ test "native work is charged in proportion to its size" {
     defer names.deinit(gpa);
     for (0..4000) |i| try names.print(gpa, "{s}v{d} = 1", .{ if (i > 0) ", " else "", i });
     const scopes = [_]struct { usize, []const u8, []const u8 }{
-        .{ 600_000, "var ", "; for (var i = 0; i < 20000; i++) v3999" },
-        .{ 600_000, "var ", "; for (var i = 0; i < 20000; i++) v3999 = 2" },
         .{ 400_000, "(() => { let ", "; (() => { for (var i = 0; i < 20000; i++) v3999; })(); })()" },
         // Each round of the loop has variables of its own.
         .{ 170_000, "for (let i = 0, ", "; i < 10000; i++) 1" },

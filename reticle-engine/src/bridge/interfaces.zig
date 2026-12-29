@@ -238,6 +238,7 @@ pub fn install(self: *Bridge) !void {
     try window.props.ensureUnusedCapacity(vm.heap.alloc(), names.len + 1);
     for (names) |interface| addLazy(window, @tagName(interface));
     addLazy(window, image_element.constructor_name);
+    window.updateIndex(vm.heap.alloc());
     window.proto = try prototype(self, .Window);
 }
 

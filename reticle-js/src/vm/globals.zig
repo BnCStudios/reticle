@@ -16,9 +16,6 @@ const Property = value.Property;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-/// A search among fewer properties costs no more than an instruction does.
-const free_properties = 512;
-
 /// Where names were found last. An entry only says where to look first.
 pub const Hints = struct {
     const bits = 10;
@@ -28,7 +25,7 @@ pub const Hints = struct {
     searched: usize = 0,
 
     /// Depends on the text alone, so that all uses of a name share a place.
-    fn of(self: *Hints, name: []const u8) *u32 {
+    pub fn of(self: *Hints, name: []const u8) *u32 {
         const n = name.len;
         const text: u64 = if (n >= 4)
             @as(u64, std.mem.readInt(u32, name[0..4], .little)) << 32 | std.mem.readInt(u32, name[n - 4 ..][0..4], .little)
@@ -47,42 +44,27 @@ pub fn install(vm: *Vm) Error!void {
     try vm.setGlobal("globalThis", global);
 }
 
-/// The index of `name`, or the number of properties.
-fn search(items: []const Property, name: []const u8) usize {
-    if (name.len == 0) return for (items, 0..) |*p, i| {
-        if (p.key.len == 0) break i;
-    } else items.len;
-    const last = name[name.len - 1];
-    for (items, 0..) |*p, i| {
-        // Nearly every other name differs in one of these.
-        if (p.key.len != name.len or p.key[name.len - 1] != last) continue;
-        if (std.mem.eql(u8, p.key, name)) return i;
-    }
-    return items.len;
-}
-
 /// The own property `name` of the global object, which can be one that was not
 /// made yet (`builtins/lazy.zig`). Valid until properties are added or removed.
 pub fn findOwn(vm: *Vm, name: []const u8) Error!?*Property {
     const items = vm.realm.global_object.props.items;
     const hint = vm.realm.global_hints.of(name);
-    var place: usize = hint.*;
-    if (place >= items.len or !std.mem.eql(u8, items[place].key, name)) {
-        place = search(items, name);
-        vm.realm.global_hints.searched +|= place;
-    }
-    // The same whether the hint was right or not.
-    if (items.len > free_properties or name.len > budget_mod.key_piece) try vm.chargeSearch(@min(place + 1, items.len), name.len);
-    if (place == items.len) return null;
-    hint.* = @intCast(place);
-    return &items[place];
+    if (name.len > budget_mod.key_piece) try vm.chargeSearch(1, name.len);
+    if (hint.* < items.len and std.mem.eql(u8, items[hint.*].key, name)) return &items[hint.*];
+    var compared: usize = 0;
+    const found = vm.realm.global_object.locate(name, &compared);
+    vm.realm.global_hints.searched +|= compared;
+    try vm.chargeCompared(compared);
+    const p = found orelse return null;
+    hint.* = @intCast((@intFromPtr(p) - @intFromPtr(items.ptr)) / @sizeOf(Property));
+    return &items[hint.*];
 }
 
 /// The value of the variable `name`, or null if there is none.
 pub noinline fn get(vm: *Vm, name: []const u8) Error!?Value {
     const items = vm.realm.global_object.props.items;
     const place = vm.realm.global_hints.of(name).*;
-    if (place < items.len and items.len <= free_properties and name.len <= budget_mod.key_piece) {
+    if (place < items.len and name.len <= budget_mod.key_piece) {
         const p = &items[place];
         if (p.getter == null and p.lazy == null and std.mem.eql(u8, p.key, name)) return p.val;
     }
@@ -209,6 +191,7 @@ pub noinline fn declareScript(
         vm.noteScope(env, name);
     }
     for (added.items) |name| props.appendAssumeCapacity(.{ .key = name, .val = .undefined, .configurable = false });
+    vm.realm.global_object.updateIndex(alloc);
     for (functions, funcs) |name, func| putFunction(&props.items[places.get(name).?], func, false);
 }
 

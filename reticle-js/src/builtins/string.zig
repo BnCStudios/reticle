@@ -6,6 +6,7 @@ const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
 const number_mod = @import("number.zig");
+const quick = @import("quick.zig");
 const string_patterns = @import("string_patterns.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -54,12 +55,15 @@ pub fn install(vm: *Vm) Error!void {
         .{ "valueOf", 0, native(valueOf) },
     };
     for (methods) |m| try install_fn.method(vm, proto, m[0], m[1], m[2]);
+    quick.install(proto, "charAt", quick.charAt);
+    quick.install(proto, "charCodeAt", quick.charCodeAt);
     try proto.defineHidden(vm.heap.alloc(), "trimLeft", proto.getOwn("trimStart").?);
     try proto.defineHidden(vm.heap.alloc(), "trimRight", proto.getOwn("trimEnd").?);
     (try proto.ensureRare(vm.heap.alloc())).primitive = .{ .string = try vm.heap.newString("") };
 
     const statics = (try install_fn.constructor(vm, "String", 1, construct, proto)).props.?;
     try install_fn.method(vm, statics, "fromCharCode", 1, native(fromCharCode));
+    quick.install(statics, "fromCharCode", quick.fromCharCode);
     try install_fn.method(vm, statics, "fromCodePoint", 1, native(fromCodePoint));
     try install_fn.method(vm, statics, "raw", 1, native(raw));
 }

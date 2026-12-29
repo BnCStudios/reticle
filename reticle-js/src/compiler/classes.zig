@@ -145,6 +145,7 @@ fn compileInitializer(self: *Compiler, cidx: u32, class: *const ast.Class, key_n
 
     const chunk = try self.newChunk();
     self.chunks.items[chunk].is_strict = true;
+    self.chunks.items[chunk].is_plain = true;
     self.chunks.items[chunk].in_with = self.chunks.items[cidx].in_with;
     for (class.elems) |elem| {
         if (elem.is_static != is_static or elem.key != .private) continue;

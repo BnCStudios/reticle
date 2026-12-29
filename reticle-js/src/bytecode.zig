@@ -196,6 +196,30 @@ pub const OpCode = enum(u8) {
     import_call, // operand = 1 with a phase; stack: [specifier, options] -> [promise]
     import_meta,
     get_caught, // pushes current caught exception value
+
+    // Variables in slots of the stack; `compiler/locals.zig` makes all of these
+    reserve_locals, // operand = how many slots a call gets
+    get_local, // operand = slot
+    set_local, // operand = slot; stack: [val] -> [val]
+    store_local, // operand = slot; stack: [val] -> []
+    inc_local, // operand = slot; `x++` where nothing uses the result
+    dec_local, // operand = slot
+    init_local, // operand = slot; stack: [val] -> []; defines the variable
+    uninit_locals, // operand = Slots; they cannot be used before they are defined
+    const_local, // operand = slot; always throws, as the variable is a constant
+    rest_args, // operand = index; pushes an array of the arguments from there on
+};
+
+/// Operand of `uninit_locals`.
+pub const Slots = packed struct(u32) { first: u16, count: u16 };
+
+/// What a call has to put into an environment for its code.
+pub const Needs = packed struct {
+    /// The arguments as an array, and `this`, by their internal names.
+    args: bool = true,
+    this: bool = true,
+    /// Any environment at all.
+    env: bool = true,
 };
 
 /// Operand of `object_set` and `define_field`.
@@ -213,6 +237,8 @@ pub const for_call = 1;
 
 pub const Instruction = struct {
     op: OpCode,
+    /// Where `vm/quick.zig` found last what the instruction looks for. Only says where to look first.
+    near: u16 = 0,
     operand: u32 = 0,
 };
 
@@ -257,6 +283,9 @@ pub const Chunk = struct {
     body_ip: usize = 0,
     /// Whether no function is made in it, which would keep the variables.
     is_leaf: bool = false,
+    needs: Needs = .{},
+    /// Whether nothing but a `ret` or `throw_op` ends the code.
+    is_closed: bool = false,
     /// The text of a function, for `Function.prototype.toString`.
     source: []const u8 = "",
     /// The module that the code is part of.

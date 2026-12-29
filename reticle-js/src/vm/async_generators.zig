@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const collect = @import("collect.zig");
+const fast = @import("fast.zig");
 const interpreter = @import("interpreter.zig");
 const muting = @import("muting.zig");
 const promises = @import("promises.zig");
@@ -204,6 +205,9 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
+    const room = self.stack_room;
+    defer self.stack_room = room;
+    try self.addRoom(gen.saved_stack.items.len);
     defer self.stack.items.len = base_stack;
 
     for (gen.saved_stack.items) |v| try self.push(v);
@@ -233,7 +237,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
         },
     }
 
-    const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .owner = .{ .async_generator = gen } };
+    const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .base = base_stack, .owner = .{ .async_generator = gen } };
     self.frames = &running;
     defer self.frames = running.outer;
     muting.forget(self);
@@ -253,6 +257,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
                 return try finish(self, gen, if (returning) .{ .returns = gen.return_value } else .{ .throws = val });
             }
         }
+        if (chunk.is_closed) ip = fast.run(self, &chunk, ip, base_stack, env, &gen.this_val);
         if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
         self.instruction_count += 1;
 
@@ -261,7 +266,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
         switch (inst.op) {
             .await_op, .yield_op, .yield_star_op => {},
             else => {
-                const ended = self.execInstruction(chunk, inst, &ip, &env, gen.this_val, gen.current_fn, &try_stack) catch |err| {
+                const ended = self.execInstruction(&chunk, inst, &ip, &env, gen.this_val, gen.current_fn, &try_stack) catch |err| {
                     failure = err;
                     continue;
                 };

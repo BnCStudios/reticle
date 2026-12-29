@@ -35,7 +35,7 @@ pub fn declareScript(self: *Compiler, cidx: u32, prog: *const ast.Program) Error
 
 fn copyNames(self: *Compiler, names: []const []const u8) Error![]const []const u8 {
     const owned = try self.alloc.alloc([]const u8, names.len);
-    for (owned, names) |*to, name| to.* = try self.alloc.dupe(u8, name);
+    for (owned, names) |*to, name| to.* = try self.keepText(name);
     return owned;
 }
 

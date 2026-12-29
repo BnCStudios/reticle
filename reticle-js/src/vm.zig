@@ -36,7 +36,6 @@ const units_mod = @import("vm/units.zig");
 const value = @import("value.zig");
 
 const ArrayStringFrame = convert.ArrayStringFrame;
-const CallFrame = calls.CallFrame;
 const Microtask = promises.Microtask;
 
 pub const CodePolicy = eval_mod.Policy;
@@ -115,7 +114,11 @@ pub const Vm = struct {
     last_result: Value = .undefined,
     kept_during_job: std.ArrayListUnmanaged(Value) = .empty,
     host: ?collect_mod.Host = null,
+    /// Never moves, so that calls can use what lies on it.
     stack: std.ArrayListUnmanaged(Value) = .empty,
+    /// How many values there can be now: `limits.max_stack_size` besides the variables and
+    /// arguments of the calls that run.
+    stack_room: usize,
     microtasks: std.ArrayListUnmanaged(Microtask) = .empty,
     symbol_registry: std.ArrayListUnmanaged(SymbolRegistryEntry) = .empty,
     rejected_promises: std.ArrayListUnmanaged(*value.JsPromise) = .empty,
@@ -133,15 +136,16 @@ pub const Vm = struct {
     task_start: usize = 0,
     /// How many tasks used up their instructions.
     stopped_tasks: u6 = 0,
-    /// When `Limits.stop` is asked again.
-    next_look: usize = 0,
+    /// When `Limits.stop` is asked again. Not before the first script: the embedder may still be
+    /// getting ready what answers.
+    next_look: usize = std.math.maxInt(usize),
     /// Whether it ended the task, which then did not use up its instructions itself.
     was_stopped: bool = false,
     /// Elements that native loops visited, not yet turned into instructions.
     element_debt: usize = 0,
     call_depth: usize = 0,
     /// What finished calls leave for the next ones, at most one per level of calls.
-    spare_frames: std.ArrayListUnmanaged(CallFrame) = .empty,
+    spare_envs: std.ArrayListUnmanaged(*value.Env) = .empty,
     virtual_now_ms: i64 = 0,
     /// What comes on top of `virtual_now_ms`.
     since_now: clock_mod.Since = .{},
@@ -157,6 +161,8 @@ pub const Vm = struct {
     /// `thrown` holds this while a generator leaves because of `return()`: its
     /// `finally` blocks run, its `catch` blocks do not.
     return_marker: *value.JsSymbol,
+    /// In the slot of a variable that is not defined yet.
+    uninit_marker: *value.JsSymbol,
     missing: errors_mod.Missing = .{},
     /// The arrays passed to template tags, by the constant they come from.
     template_cache: std.AutoHashMapUnmanaged(*const bytecode.ConstVal, *value.JsArray) = .empty,
@@ -177,6 +183,8 @@ pub const Vm = struct {
 
     pub const declareLets = interpreter.declareLets;
     pub const push = interpreter.push;
+    pub const addRoom = interpreter.addRoom;
+    pub const isUninit = interpreter.isUninit;
     pub const pop = interpreter.pop;
     pub const peek = interpreter.peek;
     pub const takeHandler = interpreter.takeHandler;
@@ -350,6 +358,7 @@ pub const Vm = struct {
         const sym_split = try heap.newSymbol("Symbol.split");
         const sym_unscopables = try heap.newSymbol("Symbol.unscopables");
         const return_marker = try heap.newSymbol(null);
+        const uninit_marker = try heap.newSymbol(null);
 
         var vm = Vm{
             .backing = heap.cells.temporary(),
@@ -372,10 +381,14 @@ pub const Vm = struct {
             .sym_split = sym_split,
             .sym_unscopables = sym_unscopables,
             .return_marker = return_marker,
+            .uninit_marker = uninit_marker,
+            .stack_room = limits.max_stack_size,
         };
         heap_moved = true;
         errdefer vm.deinit();
 
+        vm.stack = try .initCapacity(vm.heap.cells.child, limits.max_stack_size + limits.max_call_depth * calls.held_per_call);
+        try vm.spare_envs.ensureTotalCapacityPrecise(vm.backing, limits.max_call_depth);
         vm.realm = try realm_mod.create(&vm);
         vm.blind = 0;
         return vm;
@@ -388,8 +401,8 @@ pub const Vm = struct {
         self.rejected_promises.deinit(self.backing);
         self.symbol_registry.deinit(self.backing);
         self.microtasks.deinit(self.backing);
-        self.stack.deinit(self.backing);
-        self.spare_frames.deinit(self.backing);
+        self.stack.deinit(self.heap.cells.child);
+        self.spare_envs.deinit(self.backing);
         self.chunks.deinit(self.backing);
         self.units.deinit();
         realm_mod.deinit(self);
@@ -504,6 +517,7 @@ pub const Vm = struct {
 
     fn runScript(self: *Vm, source: []const u8, origin: bytecode.Origin) Error!Value {
         self.last_result = .undefined;
+        if (self.limits.stop != null and self.next_look == std.math.maxInt(usize)) self.next_look = self.instruction_count;
         self.safePoint();
         const shape = value.string.shapeOf(source);
         const fixed: ?[]u8 = if (shape.changed) try self.backing.alloc(u8, shape.len) else null;
@@ -524,7 +538,7 @@ pub const Vm = struct {
         try self.push(self.completion);
         self.completion = .undefined;
         defer self.completion = self.stack.pop().?;
-        self.last_result = try self.runChunk(chunk, self.realm.global_env, .{ .object = self.realm.global_object }, null);
+        self.last_result = try self.runChunk(chunk, self.realm.global_env, .{ .object = self.realm.global_object }, null, null);
         return self.last_result;
     }
 };

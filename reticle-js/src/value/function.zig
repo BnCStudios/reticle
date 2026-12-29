@@ -61,6 +61,9 @@ pub const NativeFnPtr = *const fn (
 pub const JsNativeFn = struct {
     name: []const u8,
     func: NativeFnPtr,
+    /// Does what `func` does for the usual arguments, and gives up, with null, for others. It
+    /// calls no script, makes nothing and changes nothing before it gives up.
+    quick: ?*const fn (vm: *anyopaque, this: Value, args: []const Value) ?Value = null,
     ctx: ?*anyopaque = null,
     /// Set when `ctx` is an object of the heap, see `Heap.newClosure`.
     trace_ctx: ?*const fn (ctx: *anyopaque, tracer: *Tracer) void = null,

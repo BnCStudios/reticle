@@ -2,11 +2,13 @@ const std = @import("std");
 const bigint = @import("../bigint.zig");
 const bigint_builtins = @import("../builtins/bigint.zig");
 const bytecode = @import("../bytecode.zig");
+const calls = @import("calls.zig");
 const classes = @import("classes.zig");
 const collect = @import("collect.zig");
 const copy_props = @import("copy_props.zig");
 const dynamic_import = @import("../modules/dynamic_import.zig");
 const eval = @import("eval.zig");
+const fast = @import("fast.zig");
 const globals = @import("globals.zig");
 const iteration = @import("iteration.zig");
 const modules = @import("../modules.zig");
@@ -37,9 +39,9 @@ pub fn declareLets(self: *Vm, env: *value.Env, names: []const []const u8) Error!
     }
 }
 
-pub fn push(self: *Vm, val: Value) Error!void {
-    if (self.stack.items.len >= self.limits.max_stack_size) return error.StackOverflow;
-    try self.stack.append(self.backing, val);
+pub inline fn push(self: *Vm, val: Value) Error!void {
+    if (self.stack.items.len >= self.stack_room) return error.StackOverflow;
+    self.stack.appendAssumeCapacity(val);
 }
 
 pub fn pop(self: *Vm) Error!Value {
@@ -72,19 +74,28 @@ pub fn isReturning(self: *const Vm) bool {
     return thrown == .symbol and thrown.symbol == self.return_marker;
 }
 
+/// Make room for `count` values that do not count as operands. The caller puts
+/// `stack_room` back once they are gone.
+pub fn addRoom(self: *Vm, count: usize) Error!void {
+    if (count > self.stack.capacity - self.stack_room) return error.StackOverflow;
+    self.stack_room += count;
+}
+
 pub fn runChunk(
     self: *Vm,
     chunk_idx: u32,
     start_env: *value.Env,
     this_val: Value,
     current_fn: ?*value.JsFunction,
+    args: ?[]const Value,
 ) Error!Value {
     var env = start_env;
-    return try self.runCode(chunk_idx, self.chunks.items[chunk_idx].code.len, &env, this_val, current_fn);
+    return try self.runCode(chunk_idx, self.chunks.items[chunk_idx].code.len, &env, this_val, current_fn, args);
 }
 
 /// Run a chunk from its start until it returns or reaches `end`. `env` is left
-/// as it is there. The caller has entered the realm of the chunk.
+/// as it is there. The caller has entered the realm of the chunk, and `args` stay as
+/// they are.
 pub fn runCode(
     self: *Vm,
     chunk_idx: u32,
@@ -92,6 +103,7 @@ pub fn runCode(
     env: **value.Env,
     this_val: Value,
     current_fn: ?*value.JsFunction,
+    args: ?[]const Value,
 ) Error!Value {
     const chunk = self.chunks.items[chunk_idx];
     std.debug.assert(chunk.realm == self.realm.id);
@@ -99,13 +111,17 @@ pub fn runCode(
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
-    const frame: Frame = .{ .outer = self.frames, .env = env, .handlers = &try_stack, .this_val = this_val, .function = current_fn, .chunk_index = chunk_idx };
+    const room = self.stack_room;
+    defer self.stack_room = room;
+    const is_whole = chunk.is_closed and end == chunk.code.len;
+    const frame: Frame = .{ .outer = self.frames, .env = env, .handlers = &try_stack, .this_val = this_val, .function = current_fn, .chunk_index = chunk_idx, .base = base_stack, .args = args };
     self.frames = &frame;
     defer self.frames = frame.outer;
     muting.forget(self);
     self.safePoint();
 
     while (ip < end) {
+        if (is_whole) ip = fast.run(self, &chunk, ip, base_stack, env.*, &this_val);
         if (self.instruction_count >= self.limits.max_instructions) {
             self.stack.items.len = base_stack;
             return error.InstructionLimitExceeded;
@@ -116,7 +132,7 @@ pub fn runCode(
         ip += 1;
 
         const step_res = self.execInstruction(
-            chunk,
+            &chunk,
             inst,
             &ip,
             env,
@@ -147,6 +163,19 @@ pub fn runCode(
     return .undefined;
 }
 
+inline fn localsOf(self: *Vm) []Value {
+    return self.stack.items[self.frames.?.base..];
+}
+
+pub inline fn isUninit(self: *const Vm, val: Value) bool {
+    return val == .symbol and val.symbol == self.uninit_marker;
+}
+
+/// What the function that runs was called with. One that can be suspended has it in its environment.
+fn argsOf(self: *Vm, env: *value.Env) []const Value {
+    return self.frames.?.args orelse env.find(bytecode.args_name).?.val.array.items.items;
+}
+
 /// Every loop goes back somewhere, and gets a safe point there.
 inline fn jump(self: *Vm, ip: *usize, target: u32) void {
     const is_back = target < ip.*;
@@ -154,9 +183,25 @@ inline fn jump(self: *Vm, ip: *usize, target: u32) void {
     if (is_back) self.safePoint();
 }
 
+/// Call `callee` with the uppermost `argc` values, which are left there.
+inline fn callOnStack(self: *Vm, is_new: bool, callee: Value, this_val: Value, argc: usize) Error!Value {
+    const room = self.stack_room;
+    defer self.stack_room = room;
+    if (argc > calls.max_kept_args) {
+        const at = self.stack.items.len - argc;
+        const copy = try self.backing.dupe(Value, self.stack.items[at..]);
+        defer self.backing.free(copy);
+        self.stack.items.len = at;
+        return if (is_new) try self.constructVisible(callee, copy, callee) else try self.callVisible(callee, this_val, copy);
+    }
+    const args = self.stack.items[self.stack.items.len - argc ..];
+    try self.addRoom(argc + 2);
+    return if (is_new) try self.constructVisible(callee, args, callee) else try self.callVisible(callee, this_val, args);
+}
+
 pub fn execInstruction(
     self: *Vm,
-    chunk: bytecode.Chunk,
+    chunk: *const bytecode.Chunk,
     inst: bytecode.Instruction,
     ip: *usize,
     env: **value.Env,
@@ -662,21 +707,58 @@ pub fn execInstruction(
             return self.throwJsError("SyntaxError", "yield is only valid in generator functions");
         },
         .get_arg => {
-            const args = env.*.find(bytecode.args_name).?.val.array.items.items;
+            const args = argsOf(self, env.*);
             try self.push(if (inst.operand < args.len) args[inst.operand] else .undefined);
+        },
+        .rest_args => {
+            const args = argsOf(self, env.*);
+            const rest = args[@min(inst.operand, args.len)..];
+            const out = try self.heap.newArray();
+            try self.chargeElements(rest.len);
+            try out.items.appendSlice(self.heap.alloc(), rest);
+            try self.push(.{ .array = out });
+        },
+        .reserve_locals => {
+            try self.addRoom(inst.operand);
+            self.stack.appendNTimesAssumeCapacity(.undefined, inst.operand);
+        },
+        .uninit_locals => {
+            const slots: bytecode.Slots = @bitCast(inst.operand);
+            @memset(localsOf(self)[slots.first..][0..slots.count], .{ .symbol = self.uninit_marker });
+        },
+        .get_local => {
+            const val = localsOf(self)[inst.operand];
+            if (self.isUninit(val)) return self.throwUninit();
+            try self.push(val);
+        },
+        .set_local, .store_local => {
+            const val = try self.peek();
+            const to = &localsOf(self)[inst.operand];
+            if (self.isUninit(to.*)) return self.throwUninit();
+            to.* = val;
+            if (inst.op == .store_local) _ = try self.pop();
+        },
+        .inc_local, .dec_local => {
+            const before = localsOf(self)[inst.operand];
+            if (self.isUninit(before)) return self.throwUninit();
+            const n = try self.toNumeric(before);
+            localsOf(self)[inst.operand] = if (n == .bigint)
+                try self.bigIntUnary(if (inst.op == .inc_local) .inc else .dec, n.bigint)
+            else
+                .{ .number = n.toNumber() + @as(f64, if (inst.op == .inc_local) 1 else -1) };
+        },
+        .init_local => localsOf(self)[inst.operand] = try self.pop(),
+        .const_local => {
+            if (self.isUninit(localsOf(self)[inst.operand])) return self.throwUninit();
+            return self.throwJsError("TypeError", "Assignment to constant variable");
         },
         .call, .call_new => {
             const argc: usize = inst.operand;
             if (self.stack.items.len < argc + 1) return error.StackUnderflow;
-            const args_start = self.stack.items.len - argc;
-            const args = try self.backing.dupe(Value, self.stack.items[args_start..]);
-            defer self.backing.free(args);
-            self.stack.items.len = args_start;
-            const callee = try self.pop();
-            const res = if (inst.op == .call_new)
-                try self.constructVisible(callee, args, callee)
-            else
-                try self.callVisible(callee, .undefined, args);
+            const at = self.stack.items.len - argc - 1;
+            const callee = self.stack.items[at];
+            const res = try callOnStack(self, inst.op == .call_new, callee, .undefined, argc);
+            self.stack.items.len = at;
             try self.push(res);
         },
         .call_eval => {
@@ -700,16 +782,13 @@ pub fn execInstruction(
         .call_method => {
             const argc: usize = inst.operand;
             if (self.stack.items.len < argc + 2) return error.StackUnderflow;
-            const args_start = self.stack.items.len - argc;
-            const args = try self.backing.dupe(Value, self.stack.items[args_start..]);
-            defer self.backing.free(args);
-            self.stack.items.len = args_start;
-            const callee = try self.pop();
-            const receiver = try self.pop();
-            if (!callee.isCallable() and self.missing.slot == self.stack.items.len + 1) {
+            const at = self.stack.items.len - argc - 1;
+            const callee = self.stack.items[at];
+            if (!callee.isCallable() and self.missing.slot == at) {
                 return self.throwNamedError("TypeError", "{s} is not a function", self.missing.buf[0..self.missing.len]);
             }
-            const res = try self.callVisible(callee, receiver, args);
+            const res = try callOnStack(self, false, callee, self.stack.items[at - 1], argc);
+            self.stack.items.len = at - 1;
             try self.push(res);
         },
         .call_spread => {

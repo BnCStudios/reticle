@@ -57,7 +57,7 @@ pub const Units = struct {
     pub fn add(self: *Units, chunks: *Chunks, cells: *Cells, prog: *const ast.Program, kind: compiler.Kind) compiler.Error!Range {
         var memory: Memory = .{ .cells = cells.allocator(), .list_allocator = self.allocator };
         errdefer memory.parts.deinit(self.allocator);
-        const compiled = try compiler.compileAs(memory.allocator(), prog, kind);
+        const compiled = try compiler.compileAs(memory.allocator(), self.allocator, prog, kind);
         const len: u32 = @intCast(compiled.chunks.len);
 
         try self.list.ensureUnusedCapacity(self.allocator, 1);

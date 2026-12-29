@@ -7,6 +7,7 @@ const classes = @import("compiler/classes.zig");
 const control = @import("compiler/control.zig");
 const expressions = @import("compiler/expressions.zig");
 const functions = @import("compiler/functions.zig");
+const locals = @import("compiler/locals.zig");
 const modules = @import("compiler/modules.zig");
 const names_mod = @import("compiler/names.zig");
 const optional_chain = @import("compiler/optional_chain.zig");
@@ -51,6 +52,8 @@ const ChunkBuilder = struct {
     declares_in_caller: bool = false,
     /// A script, whose `var` and functions are properties of the global object.
     is_script: bool = false,
+    /// A function whose parameters and body run in one go.
+    is_plain: bool = false,
     body_ip: usize = 0,
     source: []const u8 = "",
 };
@@ -63,18 +66,32 @@ pub const Kind = union(enum) {
     function: struct { name: []const u8, in_with: bool = false },
 };
 
-pub fn compile(allocator: std.mem.Allocator, prog: *const ast.Program) Error!CompiledUnit {
-    return try compileAs(allocator, prog, .script);
+fn isClosed(code: []const bytecode.Instruction) bool {
+    if (code.len == 0) return false;
+    switch (code[code.len - 1].op) {
+        .ret, .ret_derived, .throw_op => {},
+        else => return false,
+    }
+    return for (code) |inst| {
+        if (locals.isJump(inst.op) and inst.operand >= code.len) break false;
+    } else true;
 }
 
-pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: Kind) Error!CompiledUnit {
+pub fn compile(allocator: std.mem.Allocator, prog: *const ast.Program) Error!CompiledUnit {
+    return try compileAs(allocator, allocator, prog, .script);
+}
+
+/// `scratch` is for what the code itself does not need.
+pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog: *const ast.Program, kind: Kind) Error!CompiledUnit {
     var arena = std.heap.ArenaAllocator.init(allocator);
     errdefer arena.deinit();
 
     var comp = Compiler{
         .alloc = arena.allocator(),
+        .scratch = scratch,
         .source = try arena.allocator().dupe(u8, prog.source),
     };
+    defer comp.names.deinit(scratch);
     const root_idx = try comp.newChunk();
     comp.chunks.items[root_idx].is_strict = prog.is_strict;
     if (prog.module != null) {
@@ -100,16 +117,27 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
     }
     try comp.emit(root_idx, .ret, 0);
 
+    var temporary = std.heap.ArenaAllocator.init(scratch);
+    defer temporary.deinit();
+    const inputs = try temporary.allocator().alloc(locals.Input, comp.chunks.items.len);
+    for (comp.chunks.items, inputs) |*cb, *input| input.* = .{ .code = cb.code.items, .consts = &cb.consts, .body_ip = cb.body_ip, .is_plain = cb.is_plain };
+    var mentions = try locals.Mentions.collect(temporary.allocator(), inputs);
+    var own = std.heap.ArenaAllocator.init(scratch);
+    defer own.deinit();
     const out_chunks = try comp.alloc.alloc(Chunk, comp.chunks.items.len);
     for (comp.chunks.items, 0..) |*cb, i| {
-        const is_leaf = for (cb.code.items) |inst| {
+        const made = try locals.rewrite(comp.alloc, own.allocator(), inputs, @intCast(i), &mentions);
+        _ = own.reset(.free_all);
+        const is_leaf = for (made.code) |inst| {
             if (inst.op == .make_closure or inst.op == .call_eval) break false;
         } else true;
         out_chunks[i] = .{
-            .code = try cb.code.toOwnedSlice(comp.alloc),
+            .code = made.code,
             .consts = try cb.consts.toOwnedSlice(comp.alloc),
             .is_leaf = is_leaf,
-            .body_ip = cb.body_ip,
+            .needs = made.needs,
+            .is_closed = isClosed(made.code),
+            .body_ip = made.body_ip,
             .source = cb.source,
         };
     }
@@ -119,8 +147,13 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
 /// Several times what the parser lets through without copies.
 const max_code_len = 8_000_000;
 
+/// Longer texts are seldom names.
+const max_name_length = 64;
+
 pub const Compiler = struct {
     alloc: std.mem.Allocator,
+    scratch: std.mem.Allocator,
+    names: std.StringHashMapUnmanaged(void) = .empty,
     /// Kept with the code, for `Function.prototype.toString`.
     source: []const u8,
     chunks: std.ArrayListUnmanaged(ChunkBuilder) = .empty,
@@ -223,9 +256,20 @@ pub const Compiler = struct {
         return idx;
     }
 
+    /// `text` in memory that lives as long as the code: the same for a name wherever it is used,
+    /// so that comparing it with itself takes no time.
+    pub fn keepText(self: *Compiler, text: []const u8) Error![]const u8 {
+        if (text.len > max_name_length) return try self.alloc.dupe(u8, text);
+        const entry = try self.names.getOrPut(self.scratch, text);
+        if (!entry.found_existing) {
+            errdefer self.names.removeByPtr(entry.key_ptr);
+            entry.key_ptr.* = try self.alloc.dupe(u8, text);
+        }
+        return entry.key_ptr.*;
+    }
+
     pub fn addStringConst(self: *Compiler, cidx: u32, s: []const u8) Error!u32 {
-        const owned = try self.alloc.dupe(u8, s);
-        return try self.addConst(cidx, .{ .string = owned });
+        return try self.addConst(cidx, .{ .string = try self.keepText(s) });
     }
 
     pub fn addBigIntConst(self: *Compiler, cidx: u32, raw: []const u8) Error!u32 {

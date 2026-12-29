@@ -141,6 +141,11 @@ pub const Heap = struct {
         return self.full(error.HeapLimitExceeded);
     }
 
+    /// The string of one unit, if there was need for it before.
+    pub fn knownChar(self: *const Heap, unit: u16) ?Value {
+        return if (unit < self.chars.len) if (self.chars[unit]) |s| .{ .string = s } else null else null;
+    }
+
     /// Whether enough was made since the last collection for another.
     pub fn isDue(self: *const Heap) bool {
         if (self.limits.stress) {
