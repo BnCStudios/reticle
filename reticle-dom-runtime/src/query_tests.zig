@@ -105,3 +105,75 @@ test ":scope is the element whose tree is searched" {
     try std.testing.expectEqual(null, try doc.querySelectorIn(std.testing.allocator, a, ":scope > b"));
     try std.testing.expectEqual(doc.body_id, try doc.querySelector(std.testing.allocator, ":scope > body"));
 }
+
+test "a search finds the same whether it describes the whole tree or only ancestors" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a,
+        \\<html><body class="top"><div id="a" class="x y"><i></i><div id="b" data-k="1"><p id="c" class="y z">t<b id="d" class="x"></b></p><p id="e"></p></div>
+        \\<input id="f" checked><input id="g" disabled></div><p id="h" class="x"><b id="i"></b></p><b id="j"></b></body></html>
+    , .{});
+    defer doc.deinit();
+    const Case = struct { []const u8, []const u8, []const u8 };
+    // Where, for what, and the ids of all that is found.
+    for ([_]Case{
+        .{ "", "p", "ceh" },        .{ "", ".x b", "di" },               .{ "", ".x > b", "i" },                  .{ "", "#b p, b", "cdeij" },
+        .{ "", "[data-k] b", "d" }, .{ "", "[data-k='1'] > .y.z", "c" }, .{ "", ".top .x.y .x", "d" },            .{ "", ":checked, :disabled", "fg" },
+        .{ "a", "p", "ce" },        .{ "a", ".top p", "ce" },            .{ "a", "#a > div", "b" },               .{ "a", ":scope > div", "b" },
+        .{ "b", ".x", "d" },        .{ "b", ":not(.x)", "ce" },          .{ "b", ":is(#a, #h) b", "d" },          .{ "b", ":scope", "" },
+        .{ "c", "p", "" },          .{ "c", "p > b", "d" },              .{ "d", "b", "" },                       .{ "h", ":root b", "i" },
+        .{ "", "table", "" },       .{ "", "p:first-child", "c" },       .{ "", ":not(p + p)[id]", "abcdfghij" }, .{ "a", "i + div", "b" },
+        .{ "b", "p + p", "e" },     .{ "a", "p ~ p", "e" },              .{ "h", "b:only-child", "i" },           .{ "a", "div:has(> p)", "b" },
+    }) |case| {
+        const where, const selector, const want = case;
+        errdefer std.debug.print("'{s}' in '{s}'\n", .{ selector, where });
+        const scope = if (where.len == 0) doc.root else doc.getElementById(where).?;
+        // Siblings in a list make the whole of it look at the whole tree.
+        const whole = try std.mem.concat(a, u8, &.{ selector, ", none + none" });
+        defer a.free(whole);
+        for ([_][]const u8{ selector, whole }) |text| {
+            const found = try doc.querySelectorAllIn(a, scope, text);
+            defer a.free(found);
+            var ids: std.ArrayList(u8) = .empty;
+            defer ids.deinit(a);
+            for (found) |id| try ids.appendSlice(a, doc.getAttribute(id, "id") orelse "?");
+            try std.testing.expectEqualStrings(want, ids.items);
+            try std.testing.expectEqual(if (found.len > 0) found[0] else null, try doc.querySelectorIn(a, scope, text));
+        }
+    }
+    // Outside of the document too, and with what is out of its tree left out.
+    const c = doc.getElementById("c").?;
+    const d = doc.getElementById("d").?;
+    _ = try doc.removeChild(doc.getElementById("b").?, c);
+    for ([_][]const u8{ "b", "p > b", "p > b:last-child" }) |selector| {
+        try std.testing.expectEqual(d, try doc.querySelectorIn(a, c, selector));
+        const left = try doc.querySelectorAll(a, selector);
+        defer a.free(left);
+        try std.testing.expect(std.mem.indexOfScalar(rt.NodeId, left, d) == null);
+    }
+}
+
+test "a search ends at the limit of its results" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a, "<html><body><i></i><p><i></i><i></i></p><i></i></body></html>", .{ .max_selector_results = 2 });
+    defer doc.deinit();
+    for ([_][]const u8{ "i", "i, none + none" }) |selector| {
+        const found = try doc.querySelectorAll(a, selector);
+        defer a.free(found);
+        try std.testing.expectEqual(2, found.len);
+    }
+}
+
+test "the text of an element is that of its text nodes at every depth" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a, "<html><body><div id=x>a<!--no--><b>b<i>c</i><u></u></b><p>d</p>e</div></body></html>", .{});
+    defer doc.deinit();
+    const x = doc.getElementById("x").?;
+    const all = try doc.getTextContent(a, x);
+    defer a.free(all);
+    try std.testing.expectEqualStrings("abcde", all);
+    for ([_][]const u8{ "a", "no" }, [_]rt.NodeId{ doc.get(x).?.first_child, doc.get(doc.get(x).?.first_child).?.next_sibling }) |want, id| {
+        const own = try doc.getTextContent(a, id);
+        defer a.free(own);
+        try std.testing.expectEqualStrings(want, own);
+    }
+}

@@ -3,6 +3,7 @@ const css_mod = @import("css");
 const dom = @import("dom.zig");
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
+const Node = node_mod.Node;
 const NodeTable = @import("node_table.zig").NodeTable;
 const traversal = @import("traversal.zig");
 
@@ -198,110 +199,173 @@ pub fn looksAround(selector_list: []const u8) bool {
     return std.mem.indexOfAny(u8, selector_list, "+~:") != null;
 }
 
-/// Which of the elements of a snapshot each node is.
-const Places = NodeTable.PerNode(?usize);
+/// What selectors ask of an element.
+const Needs = struct {
+    ids: bool = false,
+    classes: bool = false,
+    attrs: bool = false,
+    state: bool = false,
+    /// More of the tree than the element and its ancestors.
+    siblings: bool = false,
 
-const SelectorSnapshot = struct {
-    elem_node_ids: []NodeId,
-    node_to_elem: Places,
-    css_elems: []css_mod.Element,
+    fn of(selectors: []const css_mod.ComplexSelector) Needs {
+        var self: Needs = .{};
+        for (selectors) |sel| self.add(sel);
+        return self;
+    }
+
+    fn add(self: *Needs, sel: css_mod.ComplexSelector) void {
+        for (sel.parts) |part| {
+            if (part.combinator_after) |combinator| switch (combinator) {
+                .adjacent_sibling, .general_sibling => self.siblings = true,
+                .child, .descendant => {},
+            };
+            if (part.compound.ids.len > 0) self.ids = true;
+            if (part.compound.classes.len > 0) self.classes = true;
+            if (part.compound.attrs.len > 0) self.attrs = true;
+            for (part.compound.pseudos) |pseudo| switch (pseudo) {
+                .root, .scope => {},
+                .hover, .focus, .disabled, .checked => self.state = true,
+                .not_selector, .is_selector, .where_selector => |inner| for (inner) |one| self.add(one),
+                .nth_child_of, .nth_last_child_of => |nth| {
+                    self.siblings = true;
+                    for (nth.selectors) |one| self.add(one);
+                },
+                .has_selector => |inner| {
+                    self.siblings = true;
+                    for (inner) |one| self.add(one.selector);
+                },
+                .first_child, .last_child, .only_child, .first_of_type, .last_of_type, .only_of_type => self.siblings = true,
+                .nth_child, .nth_last_child, .nth_of_type, .nth_last_of_type => self.siblings = true,
+            };
+        }
+    }
 };
 
-fn buildSelectorSnapshot(
-    self: *const Dom,
+/// Describes elements as far as a selector asks for it. What it does not name is left empty.
+const Describer = struct {
+    dom: *const Dom,
     aa: std.mem.Allocator,
-    tree_root: NodeId,
-) !SelectorSnapshot {
-    var elem_node_ids: std.ArrayList(NodeId) = .empty;
-    const node_to_elem = try self.nodes.perNode(?usize, aa, null);
+    needs: Needs,
 
-    if (tree_root != none) {
-        var walk = self.nodes.walk();
-        try collectLiveElements(self, &walk, tree_root, aa, &elem_node_ids, node_to_elem, 0);
-    }
-    return .{
-        .elem_node_ids = elem_node_ids.items,
-        .node_to_elem = node_to_elem,
-        .css_elems = try describe(self, aa, elem_node_ids.items, node_to_elem),
-    };
-}
-
-fn elementAt(node_to_elem: ?Places, id: NodeId) ?usize {
-    const places = node_to_elem orelse return null;
-    return places.get(id) orelse null;
-}
-
-/// What selectors ask of these elements.
-fn describe(
-    self: *const Dom,
-    aa: std.mem.Allocator,
-    elem_node_ids: []const NodeId,
-    node_to_elem: ?Places,
-) ![]css_mod.Element {
-    const css_elems = try aa.alloc(css_mod.Element, elem_node_ids.len);
-    for (elem_node_ids, 0..) |nid, eidx| {
-        const node = self.nodes.at(nid);
-
-        const attrs = try aa.alloc(css_mod.Attribute, node.attrs.items.len);
-        for (node.attrs.items, 0..) |a, ai| {
-            attrs[ai] = .{ .name = a.localName(), .namespace = a.uri() orelse "", .value = a.value };
-        }
-
-        var cls_list: std.ArrayList([]const u8) = .empty;
-        if (self.getAttribute(nid, "class")) |raw_cls| {
-            var cit = std.mem.tokenizeAny(u8, raw_cls, " \t\n\r\x0c");
-            while (cit.next()) |tok| {
-                try cls_list.append(aa, tok);
-            }
-        }
-
-        const parent_eidx = elementAt(node_to_elem, node.parent);
-
-        var prev_eidx: ?usize = null;
-        var ps = node.prev_sibling;
-        while (ps != none) {
-            if (self.nodes.at(ps).kind == .element) {
-                prev_eidx = elementAt(node_to_elem, ps);
-                break;
-            }
-            ps = self.nodes.at(ps).prev_sibling;
-        }
-
-        var next_eidx: ?usize = null;
-        var ns = node.next_sibling;
-        while (ns != none) {
-            if (self.nodes.at(ns).kind == .element) {
-                next_eidx = elementAt(node_to_elem, ns);
-                break;
-            }
-            ns = self.nodes.at(ns).next_sibling;
-        }
-
-        const disabled = node.form_state.disabled orelse self.hasAttribute(nid, "disabled");
-        const checked = node.form_state.checked orelse self.hasAttribute(nid, "checked");
-
-        css_elems[eidx] = .{
+    /// Without its place among the others.
+    fn describe(self: *const Describer, id: NodeId, node: *const Node) !css_mod.Element {
+        var out: css_mod.Element = .{
             .tag = node.tag,
             .namespace = names.namespaceOf(node) orelse "",
             .has_exact_names = node.in_xml,
-            .is_document_element = self.isDocument(node.parent),
-            .id = self.getAttribute(nid, "id"),
-            .classes = try cls_list.toOwnedSlice(aa),
-            .attrs = attrs,
-            .state = .{
-                .hover = node.hover,
-                .focus = node.focus,
-                .disabled = disabled,
-                .checked = checked,
-            },
-            .parent = parent_eidx,
-            .prev_sibling = prev_eidx,
-            .next_sibling = next_eidx,
+            .is_document_element = self.dom.isDocument(node.parent),
         };
+        if (self.needs.state) out.state = .{
+            .hover = node.hover,
+            .focus = node.focus,
+            .disabled = node.form_state.disabled orelse self.dom.hasAttribute(id, "disabled"),
+            .checked = node.form_state.checked orelse self.dom.hasAttribute(id, "checked"),
+        };
+        if (node.attrs.items.len == 0) return out;
+        if (self.needs.ids) out.id = self.dom.getAttribute(id, "id");
+        if (self.needs.classes) if (self.dom.getAttribute(id, "class")) |text| {
+            var classes: std.ArrayList([]const u8) = .empty;
+            var words = std.mem.tokenizeAny(u8, text, " \t\n\r\x0c");
+            while (words.next()) |word| try classes.append(self.aa, word);
+            out.classes = classes.items;
+        };
+        if (self.needs.attrs) {
+            const attrs = try self.aa.alloc(css_mod.Attribute, node.attrs.items.len);
+            for (node.attrs.items, attrs) |a, *attr| attr.* = .{ .name = a.localName(), .namespace = a.uri() orelse "", .value = a.value };
+            out.attrs = attrs;
+        }
+        return out;
+    }
+};
+
+/// All elements of a tree in its order, for selectors that ask for siblings.
+const Snapshot = struct {
+    ids: std.ArrayList(NodeId) = .empty,
+    elements: std.ArrayList(css_mod.Element) = .empty,
+
+    fn init(describer: *const Describer, tree_root: NodeId) !Snapshot {
+        var self: Snapshot = .{};
+        // Moving them as the list grows would take longer than the rest.
+        try self.ids.ensureTotalCapacityPrecise(describer.aa, describer.dom.nodes.count);
+        try self.elements.ensureTotalCapacityPrecise(describer.aa, describer.dom.nodes.count);
+        var walk = describer.dom.nodes.walk();
+        const top = walk.get(tree_root) orelse return self;
+        if (top.kind == .element) _ = try self.add(describer, tree_root, top, null, null);
+        try self.addBelow(describer, &walk, top, if (top.kind == .element) 0 else null, 1);
+        return self;
     }
 
-    return css_elems;
-}
+    fn add(self: *Snapshot, describer: *const Describer, id: NodeId, node: *const Node, parent: ?usize, prev: ?usize) !usize {
+        const index = self.ids.items.len;
+        var element = try describer.describe(id, node);
+        element.parent = parent;
+        element.prev_sibling = prev;
+        self.ids.appendAssumeCapacity(id);
+        self.elements.appendAssumeCapacity(element);
+        if (prev) |i| self.elements.items[i].next_sibling = index;
+        return index;
+    }
+
+    fn addBelow(self: *Snapshot, describer: *const Describer, walk: *NodeTable.Walk, node: *const Node, parent: ?usize, depth: usize) !void {
+        if (depth > describer.dom.limits.max_depth) return;
+        var prev: ?usize = null;
+        var child = node.first_child;
+        while (walk.get(child)) |c| : (child = c.next_sibling) {
+            if (c.kind != .element) continue;
+            const index = try self.add(describer, child, c, parent, prev);
+            prev = index;
+            if (c.first_child != none) try self.addBelow(describer, walk, c, index, depth + 1);
+        }
+    }
+
+    fn indexOf(self: *const Snapshot, id: NodeId) ?usize {
+        return std.mem.indexOfScalar(NodeId, self.ids.items, id);
+    }
+};
+
+/// Looks through a tree for a selector that asks for nothing but an element and its ancestors, so
+/// that only those are described at a time.
+const Search = struct {
+    describer: *const Describer,
+    selectors: []const css_mod.ComplexSelector,
+    walk: NodeTable.Walk,
+    /// The element at hand after its ancestors.
+    path: std.ArrayList(css_mod.Element) = .empty,
+    scope: ?usize = null,
+    allocator: std.mem.Allocator,
+    found: *std.ArrayList(NodeId),
+    limit: usize,
+
+    fn push(self: *Search, id: NodeId, node: *const Node) !void {
+        var element = try self.describer.describe(id, node);
+        element.parent = if (self.path.items.len > 0) self.path.items.len - 1 else null;
+        try self.path.append(self.describer.aa, element);
+    }
+
+    /// Puts an element and its ancestors on the path.
+    fn enter(self: *Search, scope_id: NodeId) !void {
+        var ids: std.ArrayList(NodeId) = .empty;
+        var cur = scope_id;
+        while (self.walk.get(cur)) |n| : (cur = n.parent) if (n.kind == .element) try ids.append(self.describer.aa, cur);
+        while (ids.pop()) |id| try self.push(id, self.walk.get(id).?);
+        if (self.walk.get(scope_id).?.kind == .element) self.scope = self.path.items.len - 1;
+    }
+
+    fn below(self: *Search, node: *const Node, depth: usize) !void {
+        if (depth > self.describer.dom.limits.max_depth) return;
+        var child = node.first_child;
+        while (self.walk.get(child)) |c| : (child = c.next_sibling) {
+            if (c.kind != .element) continue;
+            try self.push(child, c);
+            defer _ = self.path.pop();
+            if (matchesAny(self.selectors, self.path.items, self.path.items.len - 1, self.scope)) try self.found.append(self.allocator, child);
+            if (self.found.items.len >= self.limit) return;
+            if (c.first_child != none) try self.below(c, depth + 1);
+            if (self.found.items.len >= self.limit) return;
+        }
+    }
+};
 
 pub fn matches(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !bool {
     return try firstMatch(self, allocator, element_id, selector_list, false) != null;
@@ -321,21 +385,26 @@ fn firstMatch(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    if (!looksAround(selector_list)) {
+    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors) };
+    if (!describer.needs.siblings) {
         var path: std.ArrayList(NodeId) = .empty;
         var cur = element_id;
         while (self.get(cur)) |n| : (cur = n.parent) if (n.kind == .element) try path.append(aa, cur);
-        const elements = try describe(self, aa, path.items, null);
-        for (elements[0 .. elements.len - 1], 1..) |*e, parent| e.parent = parent;
-        for (path.items[0..if (outwards) path.items.len else 1], 0..) |id, i| if (matchesAny(selectors, elements, i, null)) return id;
+        const elements = try aa.alloc(css_mod.Element, path.items.len);
+        for (path.items, elements, 1..) |id, *e, parent| {
+            e.* = try describer.describe(id, self.nodes.at(id));
+            if (parent < elements.len) e.parent = parent;
+        }
+        for (path.items[0..if (outwards) path.items.len else 1], 0..) |id, i| if (matchesAny(selectors, elements, i, 0)) return id;
         return null;
     }
 
-    const snap = try buildSelectorSnapshot(self, aa, self.rootOfTree(element_id));
-    const scope = elementAt(snap.node_to_elem, element_id) orelse return null;
+    const snap: Snapshot = try .init(&describer, self.rootOfTree(element_id));
+    const elements = snap.elements.items;
+    const scope = snap.indexOf(element_id) orelse return null;
     var cur: ?usize = scope;
-    while (cur) |i| : (cur = snap.css_elems[i].parent) {
-        if (matchesAny(selectors, snap.css_elems, i, scope)) return snap.elem_node_ids[i];
+    while (cur) |i| : (cur = elements[i].parent) {
+        if (matchesAny(selectors, elements, i, scope)) return snap.ids.items[i];
         if (!outwards) break;
     }
     return null;
@@ -350,9 +419,11 @@ fn matchesAny(selectors: []const css_mod.ComplexSelector, elements: []const css_
 }
 
 pub fn querySelector(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) !?NodeId {
-    const all = try self.querySelectorAll(allocator, selector_list);
-    defer allocator.free(all);
-    return if (all.len > 0) all[0] else null;
+    if (self.root == none) {
+        allocator.free(try self.querySelectorAll(allocator, selector_list));
+        return null;
+    }
+    return self.querySelectorIn(allocator, self.root, selector_list);
 }
 
 pub fn querySelectorAll(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) ![]NodeId {
@@ -371,7 +442,7 @@ pub fn querySelectorIn(
     scope_id: NodeId,
     selector_list: []const u8,
 ) !?NodeId {
-    const all = try self.querySelectorAllIn(allocator, scope_id, selector_list);
+    const all = try find(self, allocator, scope_id, selector_list, 1);
     defer allocator.free(all);
     return if (all.len > 0) all[0] else null;
 }
@@ -382,6 +453,11 @@ pub fn querySelectorAllIn(
     scope_id: NodeId,
     selector_list: []const u8,
 ) ![]NodeId {
+    return find(self, allocator, scope_id, selector_list, self.limits.max_selector_results);
+}
+
+/// The first `limit` elements below `scope_id` that match.
+fn find(self: *const Dom, allocator: std.mem.Allocator, scope_id: NodeId, selector_list: []const u8, limit: usize) ![]NodeId {
     const scope_node = self.get(scope_id) orelse return error.InvalidNode;
     if (scope_node.kind != .element and scope_node.kind != .document) {
         return error.InvalidNode;
@@ -392,59 +468,33 @@ pub fn querySelectorAllIn(
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    const tree_root = self.rootOfTree(scope_id);
-    const snap = try buildSelectorSnapshot(self, aa, tree_root);
+    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors) };
+    var found: std.ArrayList(NodeId) = .empty;
+    errdefer found.deinit(allocator);
 
-    // Collect candidate descendant element IDs inside scope_id (excluding scope_id itself).
-    var candidates: std.ArrayList(NodeId) = .empty;
-    var walk = self.nodes.walk();
-    var child = scope_node.first_child;
-    while (walk.get(child)) |c| : (child = c.next_sibling) try collectSubtreeElementIds(self, &walk, child, aa, &candidates, 0);
-
-    var results: std.ArrayList(NodeId) = .empty;
-    errdefer results.deinit(allocator);
-
-    for (candidates.items) |nid| {
-        if (results.items.len >= self.limits.max_selector_results) break;
-        const eidx = elementAt(snap.node_to_elem, nid) orelse continue;
-        if (matchesAny(selectors, snap.css_elems, eidx, elementAt(snap.node_to_elem, scope_id))) try results.append(allocator, nid);
+    if (!describer.needs.siblings) {
+        var search: Search = .{
+            .describer = &describer,
+            .selectors = selectors,
+            .walk = self.nodes.walk(),
+            .allocator = allocator,
+            .found = &found,
+            .limit = limit,
+        };
+        try search.enter(scope_id);
+        if (limit > 0) try search.below(scope_node, 0);
+        return found.toOwnedSlice(allocator);
     }
 
-    return results.toOwnedSlice(allocator);
-}
-
-fn collectSubtreeElementIds(
-    self: *const Dom,
-    walk: *NodeTable.Walk,
-    cur: NodeId,
-    aa: std.mem.Allocator,
-    out_ids: *std.ArrayList(NodeId),
-    depth: usize,
-) !void {
-    if (depth > self.limits.max_depth) return;
-    const n = walk.get(cur) orelse return;
-    if (n.kind == .element) {
-        try out_ids.append(aa, cur);
+    const snap: Snapshot = try .init(&describer, self.rootOfTree(scope_id));
+    const elements = snap.elements.items;
+    // What is in an element comes right after it.
+    const scope = if (scope_node.kind == .element) snap.indexOf(scope_id) orelse return found.toOwnedSlice(allocator) else null;
+    const first = if (scope) |top| top + 1 else 0;
+    for (first..elements.len) |i| {
+        if (found.items.len >= limit) break;
+        if (scope) |top| if ((elements[i].parent orelse break) < top) break;
+        if (matchesAny(selectors, elements, i, scope)) try found.append(allocator, snap.ids.items[i]);
     }
-    var child = n.first_child;
-    while (walk.get(child)) |c| : (child = c.next_sibling) try collectSubtreeElementIds(self, walk, child, aa, out_ids, depth + 1);
-}
-
-fn collectLiveElements(
-    self: *const Dom,
-    walk: *NodeTable.Walk,
-    cur: NodeId,
-    aa: std.mem.Allocator,
-    out_ids: *std.ArrayList(NodeId),
-    node_to_elem: Places,
-    depth: usize,
-) !void {
-    if (depth > self.limits.max_depth) return;
-    const n = walk.get(cur) orelse return;
-    if (n.kind == .element) {
-        node_to_elem.ptr(cur).* = out_ids.items.len;
-        try out_ids.append(aa, cur);
-    }
-    var child = n.first_child;
-    while (walk.get(child)) |c| : (child = c.next_sibling) try collectLiveElements(self, walk, child, aa, out_ids, node_to_elem, depth + 1);
+    return found.toOwnedSlice(allocator);
 }

@@ -11,6 +11,7 @@ const focus_mod = @import("focus.zig");
 const text_limit = @import("text_limit.zig");
 
 const Dom = dom.Dom;
+const Node = node_mod.Node;
 const NodeId = node_mod.NodeId;
 const none = node_mod.none;
 const DomError = node_mod.DomError;
@@ -23,9 +24,10 @@ const revalidateFocus = focus_mod.revalidateFocus;
 pub fn getTextContent(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
-    if (self.get(id)) |n| if (n.kind == .comment or n.kind == .processing_instruction) try out.appendSlice(allocator, n.text);
+    const n = self.get(id) orelse return out.toOwnedSlice(allocator);
+    if (n.isCharacterData()) return allocator.dupe(u8, n.text);
     var walk = self.nodes.walk();
-    try collectText(self, &walk, id, allocator, &out, 0);
+    try collectText(self, &walk, n, allocator, &out, 0);
     return out.toOwnedSlice(allocator);
 }
 
@@ -40,22 +42,27 @@ pub fn getChildText(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) 
     return out.toOwnedSlice(allocator);
 }
 
+/// `n` is a node that is no text.
 fn collectText(
     self: *const Dom,
     walk: *NodeTable.Walk,
-    id: NodeId,
+    n: *const Node,
     allocator: std.mem.Allocator,
     out: *std.ArrayList(u8),
     depth: usize,
 ) !void {
-    if (depth > self.limits.max_depth) return;
-    const n = walk.get(id) orelse return;
-    if (n.kind == .text) {
-        try out.appendSlice(allocator, n.text);
-        return;
-    }
+    if (depth >= self.limits.max_depth) return;
     var child = n.first_child;
-    while (walk.get(child)) |c| : (child = c.next_sibling) try collectText(self, walk, child, allocator, out, depth + 1);
+    while (walk.get(child)) |c| : (child = c.next_sibling) {
+        if (c.kind == .text) {
+            // In few steps, as each moves what is there.
+            if (out.capacity - out.items.len < c.text.len) {
+                const needed = out.items.len + c.text.len;
+                try out.ensureTotalCapacityPrecise(allocator, needed + @min(@max(256, 3 * needed), @max(1 << 20, needed / 2)));
+            }
+            out.appendSliceAssumeCapacity(c.text);
+        } else if (c.first_child != none) try collectText(self, walk, c, allocator, out, depth + 1);
+    }
 }
 
 pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
