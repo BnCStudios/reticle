@@ -6,7 +6,8 @@
 //! of an error of a tool. What a page may reach is up to the host; `hostOptions` has the careful choice.
 //!
 //! server.zig takes requests, state.zig holds tabs and time, waits.zig has the conditions that a script
-//! waits for, actions.zig acts on an observed node, visible_text.zig reads a page as a person sees it.
+//! waits for, actions.zig acts on an observed node, visible_text.zig reads a page as a person sees it,
+//! policy.zig refuses what a script may not do.
 
 const server = @import("server.zig");
 ///     var host: Host = try .init(gpa, io, mcp.hostOptions(.{}));
@@ -20,9 +21,12 @@ const server = @import("server.zig");
 /// `Options.request_ms`. What takes longer is left to `resume`.
 pub const Server = server.Server;
 pub const Options = server.Options;
+/// Which tools scripts may call, how often, and how much. It is in `Options.limits`.
+pub const Limits = @import("policy.zig").Limits;
 pub const hostOptions = server.hostOptions;
 
 test {
+    _ = @import("policy.zig");
     _ = @import("state.zig");
     _ = @import("visible_text.zig");
 }

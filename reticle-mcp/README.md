@@ -47,6 +47,26 @@ output, `answer` for the body of an HTTP request. A program that listens for HTT
   that cookie itself, and to nothing else. What a tool returns is searched for these values as they are;
   a page or a script that changes them first, for example with `read.evaluate`, gets past that.
 
+## What a script may do
+
+`Options.limits` holds for all scripts of a server, and in the program flags of `reticle mcp` set it. A refused
+call does not run, counts for nothing, and fails with a code that the script can catch. What is not clear is
+refused, too: a limit that makes no sense, or a tool without an entry in [`src/policy.zig`](src/policy.zig).
+
+| flag | default | code |
+|---|---|---|
+| `--allow-tool`, such as `read.text` or `read.*` | all | `ToolDenied` |
+| `--deny-tool`, which counts more | none | `ToolDenied` |
+| `--max-page-loads`, as long as the server lives | 100000 | `LoadsDenied` |
+| `--calls-per-minute`, which may also come at once | 3000 | `RateDenied` |
+| `--max-json-depth` of a message | 32 | an error of JSON-RPC |
+
+- With a pattern that fits no tool, the server does not start.
+- A page load is a call of `tabs.open` with an address, `nav.goto`, `back`, `forward`, `reload` or `forms.submit`.
+  What a page loads itself, also after `page.act`, does not count.
+- They limit the agent, not a page: `read.evaluate` can do what the page can, so deny it as well where a script
+  must not click or go elsewhere.
+
 ## Limits
 
 - `read.markdown` needs a converter in `Options.markdown`.

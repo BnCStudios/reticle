@@ -5,6 +5,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const test_step = b.step("test", "Run every test, one of them over stdio against a built program");
+    const filters = b.option([]const []const u8, "test-filter", "Run only tests whose full name contains this") orelse &.{};
     package.formatCheck(b, &.{ "src", "tests" });
     const turret = b.lazyDependency("turret", .{ .target = target, .optimize = optimize }) orelse return;
 
@@ -29,7 +30,7 @@ pub fn build(b: *std.Build) void {
 
     // Each of these holds the whole engine, and compiling it takes up to 3 GB, so they take turns.
     var previous = &program.step;
-    const own = b.addTest(.{ .name = "mcp", .root_module = module });
+    const own = b.addTest(.{ .name = "mcp", .filters = filters, .root_module = module });
     own.step.dependOn(previous);
     previous = &own.step;
     test_step.dependOn(&b.addRunArtifact(own).step);
@@ -44,7 +45,7 @@ pub fn build(b: *std.Build) void {
         root.addImport("host", host);
         root.addImport("turret", turret.module("turret"));
         root.addOptions("paths", paths);
-        const tests = b.addTest(.{ .name = std.fs.path.stem(file), .root_module = root });
+        const tests = b.addTest(.{ .name = std.fs.path.stem(file), .filters = filters, .root_module = root });
         tests.step.dependOn(previous);
         previous = &tests.step;
         test_step.dependOn(&b.addRunArtifact(tests).step);

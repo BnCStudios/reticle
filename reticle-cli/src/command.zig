@@ -79,6 +79,16 @@ pub const Agents = struct {
     private: bool = false,
     /// Let the agent open files
     files: bool = false,
+    /// Let scripts call only this tool, such as read.text, or read.* for all of a namespace
+    @"allow-tool": []const []const u8 = &.{},
+    /// Let no script call this tool
+    @"deny-tool": []const []const u8 = &.{},
+    /// How many pages the agent may load
+    @"max-page-loads": u64 = 100_000,
+    /// How many tools scripts may call in a minute
+    @"calls-per-minute": u64 = 3_000,
+    /// How deep the JSON of a message may be nested, at most 512
+    @"max-json-depth": u32 = 32,
     /// The size of a new page
     width: u32 = 1280,
     height: u32 = 720,

@@ -18,7 +18,10 @@ pub fn write(arena: Allocator, client: command.Client, program: []const u8, opti
         .@"claude-code" => {
             try notes.writeAll("Put this into .mcp.json of a project, or run this command:\nclaude mcp add --transport stdio reticle -- ");
             try writeQuoted(program, notes);
-            for (args) |arg| try notes.print(" {s}", .{arg});
+            for (args) |arg| {
+                try notes.writeByte(' ');
+                try writeQuoted(arg, notes);
+            }
             try notes.writeByte('\n');
         },
     }
@@ -30,6 +33,12 @@ fn argsOf(arena: Allocator, options: command.Agents) ![]const []const u8 {
     try args.append(arena, "mcp");
     if (options.private) try args.append(arena, "--private");
     if (options.files) try args.append(arena, "--files");
+    for (options.@"allow-tool") |tool| try args.append(arena, try std.fmt.allocPrint(arena, "--allow-tool={s}", .{tool}));
+    for (options.@"deny-tool") |tool| try args.append(arena, try std.fmt.allocPrint(arena, "--deny-tool={s}", .{tool}));
+    inline for (.{ "max-page-loads", "calls-per-minute", "max-json-depth" }) |name| {
+        const value = @field(options, name);
+        if (value != @field(usual, name)) try args.append(arena, try std.fmt.allocPrint(arena, "--" ++ name ++ "={d}", .{value}));
+    }
     if (options.width != usual.width) try args.append(arena, try std.fmt.allocPrint(arena, "--width={d}", .{options.width}));
     if (options.height != usual.height) try args.append(arena, try std.fmt.allocPrint(arena, "--height={d}", .{options.height}));
     return args.items;
@@ -74,7 +83,7 @@ fn isPlain(byte: u8) bool {
 /// As one word for a shell: in quotes that PowerShell and the shells of other systems both take.
 fn writeQuoted(text: []const u8, out: *Writer) !void {
     for (text) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and std.mem.findScalar(u8, "-._/:", byte) == null) break;
+        if (!std.ascii.isAlphanumeric(byte) and std.mem.findScalar(u8, "-._/:=", byte) == null) break;
     } else return out.writeAll(text);
     const is_windows = @import("builtin").os.tag == .windows;
     try out.writeByte('\'');
@@ -131,6 +140,17 @@ test "settings for each client" {
         \\vscode:mcp/install?%7B%22name%22%3A%22reticle%22%2C%22command%22%3A%22reticle%22%2C%22args%22%3A%5B%22mcp%22%5D%7D
         \\
     );
+}
+
+test "no limit gets lost on the way to a client" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const args = try argsOf(arena.allocator(), .{ .@"allow-tool" = &.{ "tabs.*", "read.*" }, .@"deny-tool" = &.{"read.evaluate"}, .@"max-page-loads" = 5, .@"calls-per-minute" = 6, .@"max-json-depth" = 7 });
+    try std.testing.expectEqualDeep(@as([]const []const u8, &.{ "mcp", "--allow-tool=tabs.*", "--allow-tool=read.*", "--deny-tool=read.evaluate", "--max-page-loads=5", "--calls-per-minute=6", "--max-json-depth=7" }), args);
+    // A shell must not look for files.
+    var out: Writer.Allocating = .init(arena.allocator());
+    try writeQuoted(args[1], &out.writer);
+    try std.testing.expectEqualStrings("'--allow-tool=tabs.*'", out.written());
 }
 
 test "flags and a path with special characters" {

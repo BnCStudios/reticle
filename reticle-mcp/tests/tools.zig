@@ -348,3 +348,29 @@ test "serving lines" {
     for ([_][]const u8{ "\"result\"", "-32600", "-32700", "\"result\"" }) |part| try expectPartOf(lines.next().?, part);
     try testing.expectEqualStrings("", lines.rest());
 }
+
+test "a guard that fails refuses the call" {
+    var f: Fixture = undefined;
+    try f.init(.{});
+    defer f.deinit();
+    const Broken = struct {
+        fn check(_: *anyopaque, _: std.mem.Allocator, _: turret.engine.Guard.Attempt) anyerror!turret.engine.Guard.Verdict {
+            return error.Broken;
+        }
+    };
+    const engine = &f.server.mcp.engine;
+    const own = engine.guards;
+    try testing.expectEqual(1, own.len);
+    engine.guards = &.{.{ .context = f.server, .check = Broken.check }};
+    try f.expect("try { tabs.open({}) } catch e { return e.code }", "\"GuardFailed\"");
+    engine.guards = own;
+    try f.expect("len(tabs.list())", "0");
+}
+
+test "a limit for a tool that does not exist starts no server" {
+    var host: Host = try .init(testing.allocator, testing.io, mcp.hostOptions(.{}));
+    defer host.deinit();
+    for ([_]mcp.Limits{ .{ .deny = &.{"read.evalute"} }, .{ .allow = &.{ "tabs.*", "nav*" } }, .{ .deny = &.{"*"} } }) |limits| {
+        try testing.expectError(error.NoSuchTool, mcp.Server.create(&host, .{ .limits = limits }));
+    }
+}

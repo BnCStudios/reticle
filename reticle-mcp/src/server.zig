@@ -3,6 +3,7 @@
 const std = @import("std");
 const turret = @import("turret");
 const host_mod = @import("host");
+const policy_mod = @import("policy.zig");
 const State = @import("state.zig").State;
 const waits = @import("waits.zig");
 
@@ -18,6 +19,7 @@ pub const Options = struct {
     wait_ms: u64 = 20_000,
     max_tabs: usize = 8,
     page: host_mod.PageOptions = .{},
+    limits: policy_mod.Limits = .{},
     /// Turns the page into Markdown, for `read.markdown`. The caller frees the result.
     markdown: ?*const fn (gpa: Allocator, engine: *@import("engine").BrowserEngine) anyerror![]u8 = null,
 };
@@ -40,6 +42,13 @@ const tools: turret.registry.Registry = .init(.{
     .cookies = @import("tools_cookies.zig").Cookies,
 });
 
+comptime {
+    @setEvalBranchQuota(20_000);
+    for (tools.signatures) |signature| {
+        if (!policy_mod.isKnown(signature.name)) @compileError("policy.zig does not say whether " ++ signature.name ++ " loads a page");
+    }
+}
+
 const instructions =
     \\Drives a web browser. Do several steps in one script: discover the tools, then exec a script that opens a page, reads or acts, and returns only what you need.
     \\Act on what page.observe listed: pass its `at` and the `node` of a control. When the page changed since, the call fails with code Stale; observe again.
@@ -58,12 +67,19 @@ const example =
 
 pub const Server = struct {
     state: State,
+    policy: policy_mod.Policy,
+    guards: [1]turret.engine.Guard,
     mcp: turret.mcp.Server,
 
+    /// `NoSuchTool` when a pattern of the limits fits no tool: a refusal with a typo would refuse nothing.
     pub fn create(host: *Host, options: Options) !*Server {
         std.debug.assert(options.max_tabs > 0 and options.request_ms > 0 and options.wait_ms > 0);
+        for ([_][]const []const u8{ options.limits.allow, options.limits.deny }) |patterns| {
+            for (patterns) |pattern| if (!fitsTool(pattern)) return error.NoSuchTool;
+        }
         const self = try host.gpa.create(Server);
-        self.* = .{ .state = .init(host, options), .mcp = undefined };
+        self.* = .{ .state = .init(host, options), .policy = .init(host.io, options.limits), .guards = undefined, .mcp = undefined };
+        self.guards = .{self.policy.guard()};
         self.mcp = .{
             .engine = .{
                 .gpa = host.gpa,
@@ -71,6 +87,7 @@ pub const Server = struct {
                 .secrets = &self.state.secrets,
                 .context = .of(&self.state),
                 .blobs = &self.state.blobs,
+                .guards = &self.guards,
             },
             .store = .{ .gpa = host.gpa },
             .name = options.name,
@@ -92,6 +109,9 @@ pub const Server = struct {
     /// Answers one message, such as the body of an HTTP request, with one line of JSON from `arena`.
     /// Null when it needs no answer.
     pub fn answer(self: *Server, arena: Allocator, message: []const u8) !?[]const u8 {
+        if (try self.policy.refuse(arena, message)) |refusal| {
+            return try std.fmt.allocPrint(arena, refused, .{ refusal.code, refusal.message });
+        }
         self.state.beginRequest();
         return self.mcp.handle(arena, message);
     }
@@ -117,7 +137,7 @@ pub const Server = struct {
             const line = in.takeDelimiter('\n') catch |err| switch (err) {
                 error.ReadFailed => return err,
                 error.StreamTooLong => {
-                    try reject(out, "-32600", "the line is too long");
+                    try reject(out, -32600, "the line is too long");
                     _ = in.discardDelimiterInclusive('\n') catch |failed| switch (failed) {
                         error.EndOfStream => return,
                         error.ReadFailed => return failed,
@@ -128,7 +148,7 @@ pub const Server = struct {
             const message = std.mem.trim(u8, line, " \t\r");
             if (message.len == 0) continue;
             const reply = self.answer(arena.allocator(), message) catch {
-                try reject(out, "-32603", "the server is out of memory");
+                try reject(out, -32603, "the server is out of memory");
                 continue;
             };
             try out.writeAll(reply orelse continue);
@@ -138,7 +158,16 @@ pub const Server = struct {
     }
 };
 
-fn reject(out: *std.Io.Writer, comptime code: []const u8, comptime message: []const u8) !void {
-    try out.writeAll("{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":" ++ code ++ ",\"message\":\"" ++ message ++ "\"}}\n");
+fn fitsTool(pattern: []const u8) bool {
+    return for (tools.signatures) |signature| {
+        if (turret.guards.tool_call.checkTool(signature.name, .{ .allow = &.{pattern} }).allowed()) break true;
+    } else false;
+}
+
+/// Its message has no character that JSON escapes.
+const refused = "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":{d},\"message\":\"{s}\"}}}}";
+
+fn reject(out: *std.Io.Writer, comptime code: i32, comptime message: []const u8) !void {
+    try out.print(refused ++ "\n", .{ code, message });
     try out.flush();
 }

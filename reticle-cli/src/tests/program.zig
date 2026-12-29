@@ -44,6 +44,7 @@ test "the program explains itself" {
         .{ &.{ program, "--version" }, 0, "reticle/" },
         .{ &.{ program, "version" }, 0, "reticle/" },
         .{ &.{ program, "mcp", "--print-config", "emacs" }, 2, "cursor|vscode|claude-code" },
+        .{ &.{ program, "mcp", "--deny-tool", "read.evalute" }, 1, "reticle: NoSuchTool" },
         .{ &.{ program, "html" }, 2, "--url" },
         .{ &.{ program, "html", "a.example", "b.example" }, 2, "--url" },
         .{ &.{ program, "screenshot", "about:blank", "--json" }, 2, "--out" },
@@ -181,6 +182,12 @@ test "an agent goes only where a person allowed it" {
         .{ &.{ program, "mcp", "--private" }, "http://127.0.0.1:1/", "ConnectionRefused" },
         .{ &.{ program, "mcp" }, "file:///c:/nothing-here", "AccessDenied" },
         .{ &.{ program, "mcp", "--files" }, "file:///c:/nothing-here", "FileNotFound" },
+        .{ &.{ program, "mcp", "--deny-tool", "tabs.*" }, "about:blank", "ToolDenied" },
+        .{ &.{ program, "mcp", "--allow-tool", "nav.*", "--allow-tool", "tabs.close" }, "about:blank", "ToolDenied" },
+        .{ &.{ program, "mcp", "--max-page-loads", "0" }, "about:blank", "LoadsDenied" },
+        .{ &.{ program, "mcp", "--calls-per-minute", "0" }, "about:blank", "RateDenied" },
+        .{ &.{ program, "mcp", "--max-json-depth", "2" }, "about:blank", "nested deeper than 2 levels" },
+        .{ &.{ program, "mcp", "--allow-tool", "tabs.open", "--max-page-loads", "1", "--max-json-depth", "3" }, "about:blank", "settled" },
     }) |case| {
         const message = try std.fmt.allocPrint(testing.allocator, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"exec\",\"arguments\":{{\"script\":\"return tabs.open({{ url: '{s}' }})\"}}}}}}\n", .{case[1]});
         defer testing.allocator.free(message);

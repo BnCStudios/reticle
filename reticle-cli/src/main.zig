@@ -63,7 +63,14 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
             if (options.@"print-config") |client| return printConfig(init, client, options, notes);
             var host: host_mod.Host = try .init(init.gpa, init.io, mcp.hostOptions(.{ .private_addresses = options.private, .files = options.files }));
             defer host.deinit();
-            const server: *mcp.Server = try .create(&host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of });
+            var limits: mcp.Limits = .{
+                .deny = options.@"deny-tool",
+                .page_loads = options.@"max-page-loads",
+                .calls_per_minute = options.@"calls-per-minute",
+                .json_depth = options.@"max-json-depth",
+            };
+            if (options.@"allow-tool".len != 0) limits.allow = options.@"allow-tool";
+            const server: *mcp.Server = try .create(&host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of, .limits = limits });
             defer server.destroy();
             try server.serveStdio();
         },
