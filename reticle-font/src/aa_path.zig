@@ -148,7 +148,7 @@ pub const Bounds = struct {
 };
 
 /// Writes the coverage of the path into `pixels`, one byte for each pixel of
-/// `path.bounds()`, row by row.
+/// `area`, row by row. The area may leave out parts of the path.
 pub fn fill(allocator: std.mem.Allocator, path: Path, area: Bounds, pixels: []u8) error{OutOfMemory}!void {
     return fillMarking(allocator, path, area, pixels, &.{});
 }
@@ -269,7 +269,7 @@ fn buildNodes(arena: std.mem.Allocator, path: Path, merge: bool) error{OutOfMemo
 }
 
 fn scaledBelow(a: f32, b: f32) bool {
-    return @as(i32, @intFromFloat(a * 256.0)) > @as(i32, @intFromFloat(b * 256.0));
+    return aa_edge.scaled(a) > aa_edge.scaled(b);
 }
 
 fn addLine(arena: std.mem.Allocator, nodes: *std.ArrayList(Node), a: Point, b: Point, merge: bool) error{OutOfMemory}!void {
@@ -412,9 +412,18 @@ const Walker = struct {
         var y = @max(nodes[nodes[0].next].edge.upper_y, fromInt(self.area.y0));
         var soonest: Soonest = .{ .after = y };
         var i = nodes[0].next;
-        while (nodes[i].edge.upper_y <= y) : (i = nodes[i].next) {
-            nodes[i].edge.goTo(y);
-            soonest.offer(nodes[i].edge.lower_y);
+        while (nodes[i].edge.upper_y <= y) {
+            const next = nodes[i].next;
+            const edge = &nodes[i].edge;
+            // The path may start above the area. What ends there is left out,
+            // and what does not may have changed places.
+            while (edge.lower_y <= y and edge.advance()) {}
+            if (edge.lower_y > y) {
+                edge.goTo(y);
+                soonest.offer(edge.lower_y);
+                self.moveBack(i);
+            } else self.remove(i);
+            i = next;
         }
         soonest.offer(nodes[i].edge.upper_y);
 

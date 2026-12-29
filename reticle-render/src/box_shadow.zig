@@ -9,9 +9,8 @@ const splitTopLevelWhitespace = value_tokens.splitTopLevelWhitespace;
 pub const max_shadows_per_node: usize = 16;
 pub const max_shadow_layers_total: usize = 512;
 pub const max_shadow_input_bytes: usize = 16 * 1024;
-pub const max_shadow_blur_px: f32 = 128.0;
-pub const max_shadow_spread_px: f32 = 256.0;
-pub const max_shadow_offset_px: f32 = 2048.0;
+/// Larger blurs are cut to this, the most that `blur_mask` has.
+pub const max_shadow_blur_px: f32 = 256.0;
 
 /// A single parsed CSS `box-shadow` layer (outer or inset).
 pub const BoxShadow = struct {
@@ -118,10 +117,10 @@ fn parseSingleShadow(
     if (len_count >= 3 and lengths[2] < 0.0) return null;
 
     return .{
-        .offset_x = std.math.clamp(lengths[0], -max_shadow_offset_px, max_shadow_offset_px),
-        .offset_y = std.math.clamp(lengths[1], -max_shadow_offset_px, max_shadow_offset_px),
-        .blur_radius = if (len_count >= 3) std.math.clamp(lengths[2], 0.0, max_shadow_blur_px) else 0.0,
-        .spread_radius = if (len_count >= 4) std.math.clamp(lengths[3], -max_shadow_spread_px, max_shadow_spread_px) else 0.0,
+        .offset_x = lengths[0],
+        .offset_y = lengths[1],
+        .blur_radius = @min(lengths[2], max_shadow_blur_px),
+        .spread_radius = lengths[3],
         .color = color,
         .inset = inset,
     };

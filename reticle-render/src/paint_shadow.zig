@@ -22,6 +22,13 @@ const roundedRectSdf = box_sdf.roundedRectSdf;
 const TransformEntry = clip_state_mod.TransformEntry;
 const drawRoundedRect = paint_fill.drawRoundedRect;
 
+/// Larger spreads are cut to this, so that the size of the shadow stays finite.
+const max_spread = 1e18;
+
+/// Farther moves of what casts an inset shadow are cut to this. All that can be seen is nearer, and
+/// with larger numbers the near side would be rounded away.
+const max_reach = 1e6;
+
 /// `opaque_box` tells that the box will hide what is painted below it. The
 /// shadow then reaches a pixel under it, so that nothing shines through where
 /// both are only partly covered.
@@ -36,9 +43,10 @@ pub fn drawOuterBoxShadow(
     clip_state: ClipState,
 ) RasterError!void {
     if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
-    const shadow_rect = moved(grown(rect, sh.spread_radius), sh);
-    if (shadow_rect.w <= 0.0 or shadow_rect.h <= 0.0) return;
-    const shadow_radii = radii.outsetFor(rect.w, rect.h, sh.spread_radius);
+    const spread = @min(sh.spread_radius, max_spread);
+    const shadow_rect = moved(grown(rect, spread), sh);
+    if (!isFinite(shadow_rect) or shadow_rect.w <= 0.0 or shadow_rect.h <= 0.0) return;
+    const shadow_radii = radii.outsetFor(rect.w, rect.h, spread);
 
     var mask = try shadow_mask.ofBox(allocator, shadow_rect, shadow_radii, sh.blur_radius / 2.0, clip_state.bounds()) orelse return;
     defer mask.deinit(allocator);
@@ -48,6 +56,10 @@ pub fn drawOuterBoxShadow(
     var hole: Outline = try .init(allocator, hidden, hidden_radii, mask.visible.y0, mask.visible.y1);
     defer hole.deinit(allocator);
     paintMask(target, &mask, sh.color, opacity, clip_state, &hole, .outside);
+}
+
+fn isFinite(r: layout_mod.Rect) bool {
+    return std.math.isFinite(r.x) and std.math.isFinite(r.y) and std.math.isFinite(r.w) and std.math.isFinite(r.h);
 }
 
 fn grown(r: layout_mod.Rect, by: f32) layout_mod.Rect {
@@ -111,16 +123,10 @@ pub fn drawOuterBoxShadowTransformed(
 ) void {
     const inv = xf.inv orelse return;
     if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
-    const sw = rect.w + 2.0 * sh.spread_radius;
-    const sh_h = rect.h + 2.0 * sh.spread_radius;
-    if (sw <= 0.0 or sh_h <= 0.0) return;
-    const shadow_rect: layout_mod.Rect = .{
-        .x = rect.x + sh.offset_x - sh.spread_radius,
-        .y = rect.y + sh.offset_y - sh.spread_radius,
-        .w = sw,
-        .h = sh_h,
-    };
-    const shadow_radii = radii.outsetFor(rect.w, rect.h, sh.spread_radius);
+    const spread = @min(sh.spread_radius, max_spread);
+    const shadow_rect = moved(grown(rect, spread), sh);
+    if (!isFinite(shadow_rect) or shadow_rect.w <= 0.0 or shadow_rect.h <= 0.0) return;
+    const shadow_radii = radii.outsetFor(rect.w, rect.h, spread);
     const bounds = IntClip.fromRect(xf.mat.transformRectBounds(shadow_rect)).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
 
@@ -174,7 +180,12 @@ pub fn drawInsetBoxShadow(
     // The shape that casts the shadow ends outside of the box, near enough to
     // be seen in a wide blur.
     const reach = grown(pad_rect, sh.blur_radius + @max(0.0, -sh.spread_radius));
-    const there = moved(reach, sh);
+    const there: layout_mod.Rect = .{
+        .x = reach.x + std.math.clamp(sh.offset_x, -max_reach, max_reach),
+        .y = reach.y + std.math.clamp(sh.offset_y, -max_reach, max_reach),
+        .w = reach.w,
+        .h = reach.h,
+    };
     const x = @min(reach.x, there.x);
     const y = @min(reach.y, there.y);
     const outer: layout_mod.Rect = .{
@@ -183,8 +194,10 @@ pub fn drawInsetBoxShadow(
         .w = @max(reach.x, there.x) + reach.w - x,
         .h = @max(reach.y, there.y) + reach.h - y,
     };
-    const visible = IntClip.fromRect(pad_rect).intersect(clip_state.bounds());
-    var mask = try shadow_mask.around(allocator, outer, hole, pad_radii.outsetFor(pad_rect.w, pad_rect.h, -sh.spread_radius), sh.blur_radius / 2.0, visible) orelse return;
+    if (!isFinite(hole) or !isFinite(outer)) return;
+    const picture = IntClip.fromRect(pad_rect).intersect(target.area());
+    const hole_radii = pad_radii.outsetFor(pad_rect.w, pad_rect.h, -sh.spread_radius);
+    var mask = try shadow_mask.around(allocator, outer, hole, hole_radii, sh.blur_radius / 2.0, picture, clip_state.bounds()) orelse return;
     defer mask.deinit(allocator);
     var shape: Outline = try .init(allocator, pad_rect, pad_radii, mask.visible.y0, mask.visible.y1);
     defer shape.deinit(allocator);

@@ -13,7 +13,22 @@ pub const Mask = struct {
     stretch: ?Stretch = null,
 
     /// The column and row that fill the middle, and how much larger it makes the mask.
-    pub const Stretch = struct { column: i32, row: i32, wider: i32, higher: i32 };
+    pub const Stretch = struct {
+        column: i32,
+        row: i32,
+        wider: i32,
+        higher: i32,
+
+        /// Whether each pixel of the larger mask has one in `bounds`. A middle that is not
+        /// repeated is never asked for, so it may lie outside.
+        pub fn fits(self: Stretch, bounds: IntClip) bool {
+            return inside(self.column, self.wider, bounds.width()) and inside(self.row, self.higher, bounds.height());
+        }
+
+        fn inside(middle: i32, longer: i32, size: u32) bool {
+            return middle >= 0 and longer >= 0 and (longer == 0 or middle < size);
+        }
+    };
 
     pub const Pixel = struct { alpha: u8, repeated: bool, paired: bool };
 

@@ -39,8 +39,6 @@ pub const gradient = struct {
 pub const effects = struct {
     pub const max_shadows_per_node = box_shadow.max_shadows_per_node;
     pub const max_shadow_blur_px = box_shadow.max_shadow_blur_px;
-    pub const max_shadow_offset_px = box_shadow.max_shadow_offset_px;
-    pub const max_shadow_spread_px = box_shadow.max_shadow_spread_px;
     pub const parseBoxShadow = box_shadow.parseBoxShadow;
 };
 

@@ -103,22 +103,29 @@ pub const RenderTarget = union(enum) {
         }
     }
 
-    /// The part of the row from `x0` up to `x1` that the target has.
-    pub fn span(self: RenderTarget, y: i32, x0: i32, x1: i32) ?Span {
-        const area: IntClip, const pixels: []u8 = switch (self) {
-            .fb => |fb| .{ IntClip.full(fb.width, fb.height), fb.pixels },
-            .layer => |l| .{ .{
+    /// The pixels that the target has.
+    pub fn area(self: RenderTarget) IntClip {
+        return switch (self) {
+            .fb => |fb| .full(fb.width, fb.height),
+            .layer => |l| .{
                 .x0 = l.origin_x,
                 .y0 = l.origin_y,
                 .x1 = l.origin_x + @as(i32, @intCast(l.width)),
                 .y1 = l.origin_y + @as(i32, @intCast(l.height)),
-            }, l.pixels },
+            },
         };
-        const a = @max(x0, area.x0);
-        const b = @min(x1, area.x1);
-        if (y < area.y0 or y >= area.y1 or b <= a) return null;
-        const width: usize = @intCast(area.x1 - area.x0);
-        const start = (@as(usize, @intCast(y - area.y0)) * width + @as(usize, @intCast(a - area.x0))) * 4;
+    }
+
+    /// The part of the row from `x0` up to `x1` that the target has.
+    pub fn span(self: RenderTarget, y: i32, x0: i32, x1: i32) ?Span {
+        const all = self.area();
+        const pixels = switch (self) {
+            inline else => |target| target.pixels,
+        };
+        const a = @max(x0, all.x0);
+        const b = @min(x1, all.x1);
+        if (y < all.y0 or y >= all.y1 or b <= a) return null;
+        const start = (@as(usize, @intCast(y - all.y0)) * all.width() + @as(usize, @intCast(a - all.x0))) * 4;
         return .{
             .x0 = a,
             .bytes = pixels[start..][0 .. @as(usize, @intCast(b - a)) * 4],

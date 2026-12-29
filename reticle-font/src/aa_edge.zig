@@ -232,7 +232,7 @@ fn steepness(dx: i32, dy: i32, slope: Fixed, abs_slope: i32) Fixed {
 }
 
 /// Pixels to 1/256 pixels.
-fn scaled(v: f32) i32 {
+pub fn scaled(v: f32) i32 {
     return @intFromFloat(std.math.clamp(v, -max_coordinate, max_coordinate) * 256.0);
 }
 

@@ -30,15 +30,18 @@ pub const IntClip = struct {
     x1: i32,
     y1: i32,
 
+    /// Coordinates beyond this are moved here.
+    pub const limit = 1e6;
+
     pub fn full(w: u32, h: u32) IntClip {
         return .{ .x0 = 0, .y0 = 0, .x1 = @intCast(w), .y1 = @intCast(h) };
     }
 
     pub fn fromRect(r: layout_mod.Rect) IntClip {
-        const x0: i32 = @intFromFloat(@floor(std.math.clamp(r.x, -1e6, 1e6)));
-        const y0: i32 = @intFromFloat(@floor(std.math.clamp(r.y, -1e6, 1e6)));
-        const x1: i32 = @intFromFloat(@ceil(std.math.clamp(r.x + r.w, -1e6, 1e6)));
-        const y1: i32 = @intFromFloat(@ceil(std.math.clamp(r.y + r.h, -1e6, 1e6)));
+        const x0: i32 = @intFromFloat(@floor(std.math.clamp(r.x, -limit, limit)));
+        const y0: i32 = @intFromFloat(@floor(std.math.clamp(r.y, -limit, limit)));
+        const x1: i32 = @intFromFloat(@ceil(std.math.clamp(r.x + r.w, -limit, limit)));
+        const y1: i32 = @intFromFloat(@ceil(std.math.clamp(r.y + r.h, -limit, limit)));
         return .{ .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1 };
     }
 
@@ -67,6 +70,16 @@ pub const IntClip = struct {
 
     pub fn isEmpty(self: IntClip) bool {
         return self.x1 <= self.x0 or self.y1 <= self.y0;
+    }
+
+    /// Zero if the sides are in the wrong order.
+    pub fn width(self: IntClip) u32 {
+        return @intCast(@max(0, @as(i64, self.x1) - self.x0));
+    }
+
+    /// Zero if the sides are in the wrong order.
+    pub fn height(self: IntClip) u32 {
+        return @intCast(@max(0, @as(i64, self.y1) - self.y0));
     }
 };
 

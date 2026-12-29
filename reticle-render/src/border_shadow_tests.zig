@@ -95,10 +95,11 @@ test "CSS box-shadow: outer, blurred, spread, inset, multi-layer, border-radius 
     try std.testing.expectEqual(@as(usize, 0), render.effects.parseBoxShadow("4px 4px -2px #000", layout_mod.Color.black, ctx, &buf));
     try std.testing.expectEqual(@as(usize, 0), render.effects.parseBoxShadow("4px", layout_mod.Color.black, ctx, &buf));
     try std.testing.expectEqual(@as(usize, 1), render.effects.parseBoxShadow("99999px -99999px 9999px 9999px #123456", layout_mod.Color.black, ctx, &buf));
-    try std.testing.expectEqual(render.effects.max_shadow_offset_px, buf[0].offset_x);
-    try std.testing.expectEqual(-render.effects.max_shadow_offset_px, buf[0].offset_y);
+    // Only the blur has a limit.
+    try std.testing.expectEqual(99999, buf[0].offset_x);
+    try std.testing.expectEqual(-99999, buf[0].offset_y);
     try std.testing.expectEqual(render.effects.max_shadow_blur_px, buf[0].blur_radius);
-    try std.testing.expectEqual(render.effects.max_shadow_spread_px, buf[0].spread_radius);
+    try std.testing.expectEqual(9999, buf[0].spread_radius);
 }
 
 test "CSS dashed and dotted borders: straight, rounded, per-edge mixed styles, and none/hidden" {
@@ -184,4 +185,73 @@ test "CSS dashed and dotted borders: straight, rounded, per-edge mixed styles, a
     try std.testing.expectEqual(@as(u8, 255), left_mid.r);
     const top_mid = rendered.framebuffer.getPixel(@intFromFloat(mix_r.x + mix_r.w * 0.5), @intFromFloat(mix_r.y + 1.0));
     try std.testing.expectEqual(@as(u8, 0x11), top_mid.r);
+}
+
+/// Paints what `style` says about a box at `place` on white.
+fn paintBox(width: u32, height: u32, place: []const u8, style: []const u8) !render.RenderedPage {
+    const html = try std.fmt.allocPrint(std.testing.allocator, "<!doctype html><style>body{{margin:0;background:#fff}}#b{{position:absolute;box-sizing:border-box;{s};{s}}}</style><div id=b></div>", .{ place, style });
+    defer std.testing.allocator.free(html);
+    return render.renderPage(std.testing.allocator, html, .{ .viewport_width = width, .viewport_height = height });
+}
+
+test "a wide spread darkens all around the box, and a far offset moves the shadow all the way" {
+    for ([_][]const u8{ "0 0 0 9999px", "0 0 0 1e30px", "0 0 0 3.4e38px", "0 0 4px 9999px" }) |shadow| for ([_][]const u8{ "0", "6px" }) |radius| {
+        errdefer std.debug.print("{s}, radius {s}\n", .{ shadow, radius });
+        const style = try std.fmt.allocPrint(std.testing.allocator, "background:#fff;border-radius:{s};box-shadow:{s} rgba(0,0,0,.5)", .{ radius, shadow });
+        defer std.testing.allocator.free(style);
+        var page = try paintBox(900, 40, "left:440px;top:10px;width:20px;height:20px", style);
+        defer page.deinit();
+        try std.testing.expectEqual(255, page.framebuffer.getPixel(450, 20).r);
+        for (0..40) |y| for (0..900) |x| {
+            if (x >= 440 and x < 460 and y >= 10 and y < 30) continue;
+            try std.testing.expect(@abs(@as(i16, 127) - page.framebuffer.getPixel(@intCast(x), @intCast(y)).r) <= 1);
+        };
+    };
+    var wide = try paintBox(2600, 20, "left:10px;top:5px;width:10px;height:10px", "box-shadow:0 0 0 3000px #000");
+    defer wide.deinit();
+    for (0..2600) |x| try std.testing.expectEqual(@as(u8, if (x >= 10 and x < 20) 255 else 0), wide.framebuffer.getPixel(@intCast(x), 10).r);
+    var far = try paintBox(2600, 20, "left:10px;top:5px;width:10px;height:10px", "box-shadow:2500px 0 #000");
+    defer far.deinit();
+    for (0..2600) |x| try std.testing.expectEqual(@as(u8, if (x >= 2510 and x < 2520) 0 else 255), far.framebuffer.getPixel(@intCast(x), 10).r);
+}
+
+test "a shadow that is out of sight paints nothing, and an inset one without a hole in sight all" {
+    for ([_]struct { []const u8, u8 }{
+        .{ "9999px 0 #000", 255 },         .{ "0 -1e9px 3px #000", 255 },      .{ "3.4e38px 0 #000", 255 },
+        .{ "0 0 0 -9999px #000", 255 },    .{ "0 0 3px -3.4e38px #000", 255 }, .{ "inset 0 0 0 -9999px #000", 255 },
+        .{ "inset 9999px 0 #000", 0 },     .{ "inset 0 -1e9px #000", 0 },      .{ "inset -3.4e38px -20000001px #000", 0 },
+        .{ "inset 1e30px 0 3px #000", 0 }, .{ "inset 0 0 0 9999px #000", 0 },  .{ "inset 0 0 0 3.4e38px #000", 0 },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const style = try std.fmt.allocPrint(std.testing.allocator, "box-shadow:{s}", .{case[0]});
+        defer std.testing.allocator.free(style);
+        var page = try paintBox(40, 30, "left:5px;top:5px;width:30px;height:20px", style);
+        defer page.deinit();
+        for (0..30) |y| for (0..40) |x| {
+            const in = x >= 5 and x < 35 and y >= 5 and y < 25;
+            try std.testing.expectEqual(if (in) case[1] else 255, page.framebuffer.getPixel(@intCast(x), @intCast(y)).r);
+        };
+    }
+}
+
+test "a corner that is round in one direction only is sharp" {
+    // Less than the distance from 10 to the next number, so that the corner has no width or no height.
+    for ([_][]const u8{ "1e-7px/20px", "20px/1e-7px", "1e-7px/7px", "7px/1e-7px", "1e-7px" }) |radius| {
+        errdefer std.debug.print("{s}\n", .{radius});
+        const style = try std.fmt.allocPrint(std.testing.allocator, "background:#000;border-radius:{s}", .{radius});
+        defer std.testing.allocator.free(style);
+        var page = try paintBox(40, 40, "left:10px;top:10px;width:20px;height:20px", style);
+        defer page.deinit();
+        for (0..40) |y| for (0..40) |x| {
+            const in = x >= 10 and x < 30 and y >= 10 and y < 30;
+            try std.testing.expectEqual(@as(u8, if (in) 0 else 255), page.framebuffer.getPixel(@intCast(x), @intCast(y)).r);
+        };
+    }
+}
+
+test "a page may have borders of boxes that are almost nothing" {
+    for ([_][]const u8{ "border:.0001px solid;width:.0003px;height:.0003px;border-radius:.0002px", "border:.001px solid;border-radius:1px;width:0;height:0", "border:1px solid;border-radius:1px;width:0;height:0;zoom:.0001" }) |style| {
+        var page = try paintBox(5, 5, "left:1.5px;top:1.5px;box-sizing:content-box", style);
+        page.deinit();
+    }
 }

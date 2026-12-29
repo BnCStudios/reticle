@@ -96,14 +96,19 @@ fn buildEdges(r: Rect, radii: Radii, storage: *[max_edges + 1]Edge) []Edge {
     const x1 = r.x + r.w;
     const y1 = r.y + r.h;
     var len: usize = 0;
-    const corners = [4][3]aa_edge.Point{
+    var corners = [4][3]aa_edge.Point{
         .{ .{ .x = x0, .y = y0 + radii.tl_y }, .{ .x = x0, .y = y0 }, .{ .x = x0 + radii.tl_x, .y = y0 } },
         .{ .{ .x = x1 - radii.tr_x, .y = y0 }, .{ .x = x1, .y = y0 }, .{ .x = x1, .y = y0 + radii.tr_y } },
         .{ .{ .x = x1, .y = y1 - radii.br_y }, .{ .x = x1, .y = y1 }, .{ .x = x1 - radii.br_x, .y = y1 } },
         .{ .{ .x = x0 + radii.bl_x, .y = y1 }, .{ .x = x0, .y = y1 }, .{ .x = x0, .y = y1 - radii.bl_y } },
     };
-    for (corners) |p| {
-        if (p[0].y == p[2].y or p[0].x == p[2].x) continue;
+    for (&corners) |*corner| {
+        const p = corner.*;
+        if (p[0].y == p[2].y or p[0].x == p[2].x) {
+            // Too small in one direction to be seen. The sides then reach into the corner.
+            corner.* = @splat(p[1]);
+            continue;
+        }
         var quads: [aa_edge.Conic.max_quads][3]aa_edge.Point = undefined;
         const conic: aa_edge.Conic = .{ .p = p, .weight = std.math.sqrt1_2 };
         for (conic.quads(&quads)) |q| {

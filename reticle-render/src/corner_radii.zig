@@ -81,6 +81,9 @@ pub const CornerRadiiSpec = struct {
     }
 };
 
+/// Larger radii are cut to this, so that sums of them stay finite.
+const max_radius = 1e18;
+
 /// Resolved, overlap-clamped pixel radii for all four box corners.
 pub const ResolvedCornerRadii = struct {
     tl_x: f32 = 0.0,
@@ -108,6 +111,13 @@ pub const ResolvedCornerRadii = struct {
         return out;
     }
 
+    pub fn isFinite(self: ResolvedCornerRadii) bool {
+        inline for (@typeInfo(ResolvedCornerRadii).@"struct".field_names) |name| {
+            if (!std.math.isFinite(@field(self, name))) return false;
+        }
+        return true;
+    }
+
     pub fn isZero(self: ResolvedCornerRadii) bool {
         return (self.tl_x <= 0.0 or self.tl_y <= 0.0) and
             (self.tr_x <= 0.0 or self.tr_y <= 0.0) and
@@ -117,9 +127,13 @@ pub const ResolvedCornerRadii = struct {
 
     /// Applies CSS Backgrounds & Borders Level 3 §5.5 scaling factor `f`.
     pub fn clampToBox(self: *ResolvedCornerRadii, w: f32, h: f32) void {
-        if (w <= 0.0 or h <= 0.0) {
+        if (!(w > 0.0 and h > 0.0)) {
             self.* = .{};
             return;
+        }
+        inline for (@typeInfo(ResolvedCornerRadii).@"struct".field_names) |name| {
+            const r = &@field(self, name);
+            r.* = if (r.* > 0.0) @min(r.*, max_radius) else 0.0;
         }
         // Zero out degenerate corners where only one axis is positive.
         if (self.tl_x <= 0.0 or self.tl_y <= 0.0) {
