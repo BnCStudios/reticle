@@ -17,6 +17,8 @@ pub const Wanted = struct {
     url: []const u8,
     /// The address of the page that asks, or null for a person or a program that uses the page.
     from: ?[]const u8 = null,
+    /// Without `from`: how near the servers may be, null for an address that a person named.
+    space: ?net.policy.AddressSpace = null,
     method: fetch.Method = .GET,
     body: []const u8 = "",
     content_type: ?[]const u8 = null,
@@ -76,7 +78,7 @@ pub const Loading = struct {
             .url = "",
             .method = wanted.method,
             .body = "",
-            .space = if (wanted.from) |from| page.origins.spaceOf(from) else null,
+            .space = if (wanted.from) |from| page.origins.spaceOf(from) else wanted.space,
         };
         errdefer self.arena.deinit();
         const arena = self.arena.allocator();

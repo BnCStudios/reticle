@@ -4,6 +4,7 @@ const std = @import("std");
 const fetch = @import("fetch");
 const net = @import("net");
 const storage = @import("storage");
+const Gate = @import("gate.zig").Gate;
 
 const AddressSpace = net.policy.AddressSpace;
 const Certificates = std.crypto.Certificate.Bundle;
@@ -14,6 +15,8 @@ pub const Options = struct {
     /// Requests of one page at a time, and those of them to one server.
     max_requests: usize = 16,
     max_requests_per_server: usize = 6,
+    /// Of all pages together, to one server.
+    max_requests_per_server_in_all: ?usize = null,
     /// Of one answer, after decompression.
     max_response_bytes: usize = 32 << 20,
     /// For one answer, without its redirects.
@@ -53,10 +56,12 @@ pub const Host = struct {
     options: Options,
     /// Connections and certificates for the requests of all pages.
     network: fetch.Network,
+    gate: Gate = .{},
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, options: Options) !Host {
         std.debug.assert(options.max_requests > 0 and options.max_requests_per_server > 0);
         std.debug.assert(options.max_response_bytes > 0);
+        if (options.max_requests_per_server_in_all) |limit| std.debug.assert(limit > 0);
         const network: fetch.Network = if (options.certificates) |bundle| try .trusting(gpa, bundle) else .init(gpa);
         return .{ .gpa = gpa, .io = io, .options = options, .network = network };
     }

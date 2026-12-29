@@ -13,6 +13,8 @@ pub const Command = union(enum) {
     screenshot: Picture,
     /// Print a page to a PDF, with text that can be selected and links
     pdf: Paper,
+    /// Read many pages, and those of the same site that they link to
+    crawl: Crawling,
     /// Let Puppeteer, Playwright and other clients of the DevTools protocol use the browser
     serve: Serving,
     /// Let an agent use the browser, with the Model Context Protocol on standard input and output
@@ -84,6 +86,33 @@ pub const Paper = struct {
     pub const Format = enum { a4, letter };
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Paper");
+};
+
+pub const Crawling = struct {
+    /// An address to start at, or - for one in each line of standard input. `reticle crawl ADDRESS ADDRESS` is enough
+    url: []const []const u8 = &.{},
+    /// How many pages are open at a time, also -j
+    jobs: u32 = 4,
+    /// The directory for the pages, also -o. Without it their text is in the lines on standard output
+    out: ?[]const u8 = null,
+    /// What to keep of a page
+    format: Format = .markdown,
+    /// How many links away from where it started. Without it all, and 0 for no links
+    depth: ?u32 = null,
+    /// How many pages in all
+    @"max-pages": u32 = 1000,
+    /// How many requests a server gets at a time
+    @"per-host": u32 = 6,
+    /// Read also what robots.txt does not want to be read
+    @"ignore-robots": bool = false,
+    /// The size of the window
+    width: u32 = 1280,
+    height: u32 = 720,
+    /// After so long a page counts as it is
+    @"timeout-ms": u32 = 30_000,
+
+    pub const Format = enum { markdown, html, both };
+    pub const descriptions = punch.docs(@embedFile("command.zig"), "Crawling");
 };
 
 pub const Serving = struct {
@@ -158,7 +187,7 @@ pub fn limitsOf(options: anytype) mcp.Limits {
 
 pub const Client = enum { cursor, vscode, @"claude-code" };
 
-/// punch knows only flags with two dashes and their values. This turns `-o FILE` and an address without a
+/// punch knows only flags with two dashes and their values. This turns `-o FILE`, `-j N` and an address without a
 /// flag into that.
 pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
     if (args.len == 0) return args;
@@ -176,6 +205,13 @@ pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]
         } else if (std.mem.eql(u8, arg, "-o")) {
             try out.append(arena, "--out");
             if (i + 1 < args.len) {
+                i += 1;
+                try out.append(arena, args[i]);
+            }
+        } else if (std.mem.startsWith(u8, arg, "-j")) {
+            try out.append(arena, "--jobs");
+            if (arg.len > 2) try out.append(arena, arg[2..]);
+            if (arg.len == 2 and i + 1 < args.len) {
                 i += 1;
                 try out.append(arena, args[i]);
             }
@@ -214,6 +250,7 @@ test plain {
         .{ &.{ "markdown", "--width", "500", "--json", "x" }, &.{ "markdown", "--width", "500", "--json", "--url=x" } },
         .{ &.{ "markdown", "--width=500", "x", "y" }, &.{ "markdown", "--width=500", "--url=x", "--url=y" } },
         .{ &.{ "pdf", "--landscape", "x", "--margin", "5" }, &.{ "pdf", "--landscape", "--url=x", "--margin", "5" } },
+        .{ &.{ "crawl", "-j", "8", "x", "-", "-j4", "-j" }, &.{ "crawl", "--jobs", "8", "--url=x", "--url=-", "--jobs", "4", "--jobs" } },
         .{ &.{ "html", "-o" }, &.{ "html", "--out" } },
         .{ &.{ "html", "-h" }, &.{ "html", "-h" } },
         .{ &.{ "serve", "x" }, &.{ "serve", "x" } },

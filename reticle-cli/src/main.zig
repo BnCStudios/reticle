@@ -6,6 +6,7 @@ const agent_setup = @import("agent_setup.zig");
 const agents_mod = @import("agents.zig");
 const browser_methods = @import("browser_methods.zig");
 const command_mod = @import("command.zig");
+const crawl_mod = @import("crawl.zig");
 const markdown = @import("markdown.zig");
 const reading = @import("reading.zig");
 const serve_mod = @import("server.zig");
@@ -58,6 +59,7 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
         .markdown => |options| try reading.read(init.gpa, init.io, .markdown, options, notes),
         .screenshot => |options| try reading.picture(init.gpa, init.io, options, notes),
         .pdf => |options| try reading.paper(init.gpa, init.io, options, notes),
+        .crawl => |options| try crawl_mod.crawl(init.gpa, init.io, options, notes),
         .serve => |options| try serve(init, options, notes),
         .version => try print(init.io, browser_methods.product ++ "\n"),
         .mcp => |options| {

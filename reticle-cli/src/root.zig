@@ -1,6 +1,7 @@
 //! The browser as a program: what the command `reticle` does.
 //!
 //! - command.zig, main.zig: the commands and their flags; reading.zig, markdown*.zig: pages as output
+//! - crawl*.zig: many pages, with the links between them
 //! - agents.zig: the Model Context Protocol under `serve`; `mcp` has it on standard input and output
 //! - agent_setup.zig: the settings with which other programs start `mcp`
 //! - server.zig, http.zig, access.zig, websocket.zig, client.zig: `serve`: connections of DevTools clients
@@ -21,6 +22,8 @@ test {
     _ = @import("access.zig");
     _ = @import("agent_setup.zig");
     _ = @import("client.zig");
+    _ = @import("crawl_names.zig");
+    _ = @import("crawl_robots.zig");
     _ = @import("command.zig");
     _ = @import("filter.zig");
     _ = @import("heap.zig");

@@ -203,6 +203,37 @@ test "a page of the public web reaches no private address, not over a redirect e
     try expectJs(servers.page, "out.length + location.pathname", "1/");
 }
 
+test "what a program found on a public server leads to no private one" {
+    var routes = [_]Route{
+        .{ "/", .{ .headers = html, .body = "here" } },
+        .{ "/away", .{ .status = "302 Found" } },
+    };
+    var servers: Net = undefined;
+    try servers.init(&routes, .{});
+    defer servers.deinit();
+    var bufs: [3][128]u8 = undefined;
+    const second = try std.fmt.bufPrint(&bufs[0], "http://127.0.0.1:{d}/", .{servers.second.port});
+    routes[1][1].headers = try std.fmt.bufPrint(&bufs[1], "Location: {s}\r\n", .{second});
+    const away = try std.fmt.bufPrint(&bufs[2], "http://127.0.0.1:{d}/away", .{servers.first.port});
+    const gpa = testing.allocator;
+
+    for ([_]?net.policy.AddressSpace{ .public, .local }) |space| {
+        try testing.expectError(error.PrivateIpBlocked, servers.page.gotoWithin(space, second, .{}));
+        try testing.expectError(error.PrivateIpBlocked, host_mod.getFile(&servers.host, gpa, second, .{ .space = space }));
+    }
+    servers.host.options.space_overrides = &.{.{ .server = away[0 .. away.len - "/away".len], .space = .public }};
+    try testing.expectError(error.PrivateIpBlocked, host_mod.getFile(&servers.host, gpa, away, .{}));
+    try testing.expectEqual(0, servers.second.count());
+
+    servers.host.options.space_overrides = &.{};
+    servers.host.options.max_requests_per_server_in_all = 1;
+    const file = try host_mod.getFile(&servers.host, gpa, away, .{});
+    defer gpa.free(file.body);
+    try testing.expectEqualStrings("here", file.body);
+    _ = try servers.page.gotoWithin(.loopback, away, .{});
+    try testing.expectEqual(.loopback, servers.page.spaceOf());
+}
+
 test "a frame of a public server reaches no private address through the page around it" {
     var servers: Net = undefined;
     try servers.init(&.{

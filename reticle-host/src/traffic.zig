@@ -6,6 +6,7 @@ const fetch = @import("fetch");
 const net = @import("net");
 const engine_mod = @import("engine");
 const intercept = @import("intercept.zig");
+const Gate = @import("gate.zig").Gate;
 const Host = @import("host.zig").Host;
 const Page = @import("page.zig").Page;
 
@@ -172,8 +173,18 @@ pub const Traffic = struct {
     }
 
     fn run(self: *Traffic, job: *Job) void {
-        const options = &job.host.options;
-        job.result = fetch.fetch(job.host.gpa, job.host.io, job.request.url, .{
+        job.result = ask(job);
+        self.end(job);
+    }
+
+    fn ask(job: *const Job) !fetch.Response {
+        const host = job.host;
+        const options = &host.options;
+        var place: Gate.Place = .{ .server = job.server };
+        const limit = options.max_requests_per_server_in_all;
+        if (limit) |most| try host.gate.enter(host.io, &place, most);
+        defer if (limit != null) host.gate.leave(host.io, &place);
+        return fetch.fetch(job.host.gpa, job.host.io, job.request.url, .{
             .policy = job.policy,
             .network = &job.host.network,
             .method = job.request.method,
@@ -185,7 +196,6 @@ pub const Traffic = struct {
             .user_agent = options.user_agent,
             .accept_language = options.accept_language,
         });
-        self.end(job);
     }
 
     /// Also for a job that never ran, once it has its result.

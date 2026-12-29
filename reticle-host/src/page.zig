@@ -3,6 +3,7 @@
 const std = @import("std");
 const fetch = @import("fetch");
 const engine_mod = @import("engine");
+const net = @import("net");
 const storage = @import("storage");
 const documents = @import("documents.zig");
 const fetches = @import("fetches.zig");
@@ -14,6 +15,7 @@ const page_files = @import("page_files.zig");
 const traffic_mod = @import("traffic.zig");
 const Origins = @import("origins.zig").Origins;
 
+const AddressSpace = net.policy.AddressSpace;
 const Context = host_mod.Context;
 const Host = host_mod.Host;
 const Io = std.Io;
@@ -178,12 +180,23 @@ pub const Page = struct {
     /// Goes to an address that a person or a program names, and lets the page load until it is settled.
     /// When this fails for another reason than memory, the page before it is still there.
     pub fn goto(self: *Page, url: []const u8, options: GotoOptions) !Visit {
+        return self.gotoWithin(null, url, options);
+    }
+
+    /// The same for an address that a program found in what a server in `space` said: no server that has a
+    /// part in it may be nearer. `spaceOf` tells the space of a page.
+    pub fn gotoWithin(self: *Page, space: ?AddressSpace, url: []const u8, options: GotoOptions) !Visit {
         self.begin(options.timeout_ms);
         defer self.is_awaited = false;
         const before = self.engine.documentId();
         self.stop();
-        try self.open(.{ .url = url });
+        try self.open(.{ .url = url, .space = space });
         return .{ .end = try self.run(before, options.quiet_ms), .status = self.status };
+    }
+
+    /// How near the servers are that the present document came from.
+    pub fn spaceOf(self: *const Page) AddressSpace {
+        return self.origins.spaceOf(self.engine.currentUrl());
     }
 
     /// Gets the document again, in place of the one that is there.

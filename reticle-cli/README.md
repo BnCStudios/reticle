@@ -7,6 +7,7 @@ reticle html https://example.org/
 reticle markdown page.html --json -o page.json
 reticle screenshot example.org --full-page -o page.png
 reticle pdf example.org -o page.pdf
+reticle crawl https://example.org/ -j 8 -o pages
 reticle serve --port 9222
 reticle mcp
 reticle version
@@ -30,6 +31,28 @@ left out. A table whose cells hold more than a line becomes text, as Markdown ha
 `pdf` lays the page out for the width of the paper, A4 or `--format letter`, and does not cut lines or
 pictures. Its text can be selected and searched, links work, and the same page gives the same file each time.
 [`reticle-pdf`](../reticle-pdf/README.md) says what is missing.
+
+## `crawl`
+
+It reads the given addresses, or with `-` those in the lines of standard input, and the pages of the same
+site that they link to. `-j` says how many at a time. Each page is a line of JSON on standard output with
+`url`, `depth`, `final_url`, `title`, `status`, `settled` and the name of its file in `--out`, or its text
+when there is no `--out`. A page that could not be read has `url`, `depth` and `error`, and the others go on.
+The lines are in the same order for every `-j`: first the given addresses, then their links, then the links of those.
+
+- A site is a server with its port, over `http` and `https`, and the one to which a given address redirects.
+  Links go as deep as `--depth` says and end at `--max-pages`, 1000 unless you say otherwise.
+- `robots.txt` counts, with the name `reticle`: a link that it denies is left out. When a server fails to answer
+  for it, its pages are `RobotsUnreachable`. `--ignore-robots` turns this off. Whether a redirect leads to
+  a denied page is only known once that has answered; its text is thrown away. `Crawl-delay` does not count.
+- A server gets `--per-host` requests at a time, those for images and scripts included.
+- Each page has a new context without cookies, and `--timeout-ms` for itself.
+- No page reaches a server that is nearer than the one that it came from, by a link, a redirect or a script: a
+  given address may be of this computer, but what a public page links to may not. Files cannot be read.
+- The name of a file is made of letters, digits, hyphens and a digest of the address, so it is always the same one
+  and lies in `--out`.
+
+The exit code is 1 when no page could be read.
 
 ## `serve`
 
