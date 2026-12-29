@@ -31,6 +31,7 @@ const files = [_]File{
     .{ .url = "https://site.example/dir/tell-box.html", .body = "<script>parent.postMessage('box ' + origin, '*')</script>", .headers = &.{.{ .name = "content-security-policy", .value = "sandbox allow-scripts; frame-ancestors 'self'" }} },
     .{ .url = "https://site.example/dir/tell-any.html", .body = "<script>parent.postMessage('any', '*')</script>" },
     .{ .url = "https://site.example/dir/sandbox.html", .body = running, .headers = &.{.{ .name = "content-security-policy", .value = "script-src 'self' 'unsafe-inline' 'unsafe-eval'; sandbox allow-scripts" }} },
+    .{ .url = "https://site.example/dir/no-images.html", .body = running, .headers = &.{.{ .name = "content-security-policy", .value = "img-src 'none'" }} },
     .{ .url = "https://site.example/dir/a.html", .body = "<!doctype html><title>A</title><body class=a><p id=p>text</p><script>var name1 = 'a', made = [1]; function read() { return [name1, document.title, location.pathname].join() } class Local {}</script>" },
     .{ .url = "https://site.example/dir/b.html", .body = "<title>B</title><script>var name1 = 'b'; function read() { return name1 }</script>" },
     .{ .url = "https://site.example/other/c.html", .body = "<script>var name1 = 'c'</script>" },

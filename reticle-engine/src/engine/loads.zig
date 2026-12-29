@@ -13,6 +13,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const net_mod = @import("net");
+const Asker = @import("askers.zig").Asker;
 const csp_mod = @import("csp.zig");
 const data_url = @import("data_url.zig");
 const engine_mod = @import("../engine.zig");
@@ -172,6 +173,8 @@ pub const Load = struct {
     url: []u8,
     /// `Wanted.from`
     from: ?[]u8,
+    /// Whose address and policies a document without a server gets, if not those of the one with the frame.
+    asker: ?Asker,
     in_order: bool,
     delays_window: bool,
     cors: Cors,
@@ -186,6 +189,7 @@ pub const Load = struct {
     fn deinit(self: *Load, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         if (self.from) |url| allocator.free(url);
+        if (self.asker) |*asker| asker.deinit(allocator);
         if (self.rules) |*rules| rules.deinit(allocator);
         if (self.response) |*response| response.deinit(allocator);
         self.* = undefined;
@@ -313,6 +317,8 @@ pub const Wanted = struct {
     rules: ?Rules,
     /// The address of a document of another origin that wants the file, if not this one does.
     from: ?[]const u8 = null,
+    /// The document that `Load.asker` is to be of.
+    asker: ?*const EngineState = null,
     /// What is already there and only waits for its turn. Then the host is not asked.
     content: ?[]const u8 = null,
     /// For the caller's own use.
@@ -334,12 +340,15 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
     errdefer if (rules) |*own| own.deinit(st.allocator);
     const from: ?[]u8 = if (wanted.from) |url| try st.allocator.dupe(u8, url) else null;
     errdefer if (from) |url| st.allocator.free(url);
+    var asker: ?Asker = if (wanted.asker) |window| try .of(window) else null;
+    errdefer if (asker) |*own| own.deinit(st.allocator);
     queue.items.appendAssumeCapacity(.{
         .id = id,
         .kind = wanted.kind,
         .node = wanted.node,
         .url = try st.allocator.dupe(u8, wanted.url),
         .from = from,
+        .asker = asker,
         .in_order = wanted.in_order,
         .delays_window = wanted.delays_window,
         .cors = wanted.cors,

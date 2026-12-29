@@ -93,6 +93,16 @@ pub const Session = struct {
     /// The page waits for it with its first address.
     is_holding: bool = false,
 
+    /// How deep a client can attach from session to session. What attaches by itself goes two deeper.
+    const max_depth = 16;
+
+    pub fn isDeep(self: *const Session) bool {
+        var depth: usize = 0;
+        var around = self.parent;
+        while (around) |session| : (around = session.parent) depth += 1;
+        return depth >= max_depth;
+    }
+
     pub fn name(self: *const Session) ?*const Id {
         return if (self.id) |*id| id else null;
     }
@@ -325,9 +335,21 @@ pub const Browser = struct {
 
     /// With all that it is attached to.
     pub fn detach(self: *Browser, session: *Session) void {
-        while (for (self.sessions.items) |child| {
-            if (child.parent == session) break child;
-        } else null) |child| self.detach(child);
+        while (true) {
+            var last = session;
+            while (self.childOf(last)) |child| last = child;
+            self.end(last);
+            if (last == session) return;
+        }
+    }
+
+    pub fn childOf(self: *const Browser, session: *const Session) ?*Session {
+        for (self.sessions.items) |child| if (child.parent == session) return child;
+        return null;
+    }
+
+    /// One without children.
+    fn end(self: *Browser, session: *Session) void {
         self.letStart(session);
         if (session.target == .page) session.target.page.context.worker.detach(session.target.page.page, session.client, session.id);
         if (session.parent) |parent| self.tell(parent, "Target.detachedFromTarget", .{

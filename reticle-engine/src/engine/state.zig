@@ -75,8 +75,8 @@ pub const RevisionKey = struct {
 /// document destroys the VM that is executing the script. A later request replaces it.
 pub const PendingNavigation = union(enum) {
     /// `from` is the address of the document that wants it, if that is of another origin than the one with the
-    /// frame that goes there.
-    location: struct { url: []u8, replace: bool, from: ?[]u8 = null },
+    /// frame that goes there. `asker` is the `current_doc_id` of that document in any case.
+    location: struct { url: []u8, replace: bool, from: ?[]u8 = null, asker: u64 },
     reload,
     traverse: i32,
     submission: struct { url: []u8 },

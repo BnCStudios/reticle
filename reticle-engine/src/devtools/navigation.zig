@@ -97,7 +97,7 @@ fn navigateFrame(it: Request, name: []const u8, raw_url: []const u8) ![]u8 {
     var parent: BrowserEngine = .{ .state = holder.parent };
     const before = parent.state.bridge.enter();
     defer parent.state.bridge.leave(before);
-    try engine_frames.go(&parent, holder.element, url, null);
+    try engine_frames.go(&parent, holder.element, url, null, null);
     waiting.appendAssumeCapacity(.{ .id = it.id, .frame = number });
     return later;
 }

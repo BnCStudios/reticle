@@ -8,6 +8,7 @@ const message_mod = @import("message.zig");
 
 const Allocator = std.mem.Allocator;
 const Browser = browser_mod.Browser;
+const Client = @import("client.zig").Client;
 const Message = message_mod.Message;
 const Session = browser_mod.Session;
 
@@ -17,13 +18,16 @@ pub const protocol_version = "1.3";
 const Call = struct {
     browser: *Browser,
     session: *Session,
+    /// For the answer, as the method can end the session.
+    client: *Client,
+    name: ?message_mod.Id,
     id: i64,
     /// Until the answer.
     arena: Allocator,
     params: std.json.ObjectMap,
 
     fn answer(it: Call, result: anytype) void {
-        it.session.client.sendMade(message_mod.answer(it.browser.gpa, it.session.name(), it.id, result));
+        it.client.sendMade(message_mod.answer(it.browser.gpa, if (it.name) |*name| name else null, it.id, result));
     }
 
     fn done(it: Call) void {
@@ -119,6 +123,7 @@ pub fn call(browser: *Browser, session: *Session, message: Message, text: []u8) 
             error.NoTarget => .{ .invalid_params, "No target with given id found" },
             error.NotFlat => .{ .invalid_params, "Only flat sessions are supported" },
             error.TooManyContexts => .{ .server_error, "Too many browser contexts" },
+            error.TooManySessions => .{ .server_error, "Too many sessions within each other" },
             error.TooManyTargets => .{ .server_error, "Too many targets" },
             else => .{ .server_error, @errorName(err) },
         };
@@ -132,7 +137,7 @@ fn run(browser: *Browser, session: *Session, message: Message, text: []u8, arena
     const method = methods.get(message.method);
     if (method == null and !is_of_context) return error.NoMethod;
     const params = std.json.parseFromSliceLeaky(std.json.Value, arena, message.params, .{}) catch |err| return if (err == error.OutOfMemory) err else error.InvalidParams;
-    const it: Call = .{ .browser = browser, .session = session, .id = message.id, .arena = arena, .params = params.object };
+    const it: Call = .{ .browser = browser, .session = session, .client = session.client, .name = session.id, .id = message.id, .arena = arena, .params = params.object };
     if (is_of_context) {
         try (try it.context()).worker.passToContext(session.id, session.client, message, text);
         return true;
@@ -185,7 +190,7 @@ fn getWindowBounds(it: Call) !void {
 /// Every page is a window of its own that nobody sees, so only the size matters.
 fn setWindowBounds(it: Call) !void {
     const tab = try windowOf(it);
-    const inner: Call = .{ .browser = it.browser, .session = it.session, .id = it.id, .arena = it.arena, .params = try it.need(std.json.ObjectMap, "bounds") };
+    const inner: Call = .{ .browser = it.browser, .session = it.session, .client = it.client, .name = it.name, .id = it.id, .arena = it.arena, .params = try it.need(std.json.ObjectMap, "bounds") };
     var bounds = tab.bounds;
     inline for (.{ "width", "height" }) |name| if (try inner.get(i64, name)) |value| {
         @field(bounds, name) = std.math.cast(u32, value) orelse return error.InvalidParams;
@@ -211,6 +216,7 @@ fn runIfWaiting(it: Call) !void {
 }
 
 fn attachToBrowser(it: Call) !void {
+    if (it.session.isDeep()) return error.TooManySessions;
     const session = try it.browser.attach(it.session, .browser) orelse return error.InvalidParams;
     it.answer(.{ .sessionId = @as([]const u8, &session.id.?) });
 }
@@ -218,6 +224,7 @@ fn attachToBrowser(it: Call) !void {
 fn attachToTarget(it: Call) !void {
     if (!(try it.get(bool, "flatten") orelse false)) return error.NotFlat;
     const target = it.browser.findTarget(try it.need([]const u8, "targetId")) orelse return error.NoTarget;
+    if (it.session.isDeep()) return error.TooManySessions;
     const session = try it.browser.attach(it.session, target) orelse for (it.browser.sessions.items) |session| {
         if (session.parent == it.session and std.meta.eql(session.target, target)) break session;
     } else unreachable;
@@ -294,9 +301,7 @@ fn setAutoAttach(it: Call) !void {
     const session = it.session;
     session.attaches = if (is_on) try filter_mod.parse(it.params.get("filter")) else .empty;
     session.holds = is_on and (try it.get(bool, "waitForDebuggerOnStart") orelse false);
-    if (is_on) try it.browser.attachAll(session) else while (for (it.browser.sessions.items) |child| {
-        if (child.parent == session) break child;
-    } else null) |child| it.browser.detach(child);
+    if (is_on) try it.browser.attachAll(session) else while (it.browser.childOf(session)) |child| it.browser.detach(child);
     it.done();
 }
 

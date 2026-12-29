@@ -155,7 +155,7 @@ pub fn openDocument(self: *BrowserEngine, document: NodeId) !void {
 
     try st.js.inner.chargeElements(4 *| st.dom.nodes.count +| 16 *| st.bridge.shared.listener_count);
     // The first script on the stack says where the document is from.
-    if (is_of_window and !st.isPage()) try frames_mod.noteOpened(self, loads_mod.withoutFragment(shared.entry(&st.bridge).current_url.*));
+    if (is_of_window and !st.isPage()) try frames_mod.noteOpened(self, shared.entry(&st.bridge));
     try markup_writing.eraseListeners(&st.bridge, document);
     if (is_of_window) {
         writers.openings += 1;

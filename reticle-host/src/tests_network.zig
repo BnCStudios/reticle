@@ -227,6 +227,59 @@ test "a frame of a public server reaches no private address through the page aro
     }
 }
 
+test "a document without a server reaches what the one that made it does" {
+    // It tells the page whether a script of the server here, a script from a file and a fetch came.
+    const frame =
+        \\<body><script>
+        \\const [way, near, file] = decodeURIComponent(location.search.slice(1)).split(' ');
+        \\const code = `const load = u => new Promise(done => { const s = document.createElement('script'); s.onload = s.onerror = e => done(e.type); s.src = u; document.body.append(s) });
+        \\  (async () => top.postMessage([await load('${near}'), await load('${file}'), await fetch('${near}', { mode: 'no-cors' }).then(r => r.type, () => 'refused')].join(' '), '*'))()`;
+        \\const markup = `<body><script>${code}<\/script>`;
+        \\const inner = srcdoc => document.body.append(Object.assign(document.createElement('iframe'), { srcdoc }));
+        \\if (way === 'data') location = 'data:text/html,' + encodeURIComponent(markup);
+        \\if (way === 'srcdoc') inner(markup);
+        \\if (way === 'opened') inner(`<script>const d = parent.document; d.open(); d.write(${JSON.stringify(markup).replaceAll('</', '<\\/')}); d.close()<\/script>`);
+        \\</script>
+    ;
+    var servers: Net = undefined;
+    try servers.init(&.{
+        .{ "/", .{ .headers = html, .body = start } },
+        .{ "/frame", .{ .headers = html, .body = frame } },
+        .{ "/s.js", .{ .headers = "Content-Type: text/javascript\r\n", .body = "" } },
+    }, .{});
+    defer servers.deinit();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "page.html", .data = start });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "a.js", .data = "" });
+    var files: [2][]u8 = undefined;
+    for ([_][]const u8{ "page.html", "a.js" }, &files) |name, *address| {
+        const path = try tmp.dir.realPathFileAlloc(testing.io, name, testing.allocator);
+        defer testing.allocator.free(path);
+        address.* = try host_mod.addressOf(testing.allocator, testing.io, path);
+    }
+    defer for (files) |address| testing.allocator.free(address);
+
+    var server_buf: [64]u8 = undefined;
+    var overrides = [_]host_mod.SpaceOverride{.{ .server = try std.fmt.bufPrint(&server_buf, "http://127.0.0.1:{d}", .{servers.second.port}), .space = .loopback }};
+    servers.host.options.space_overrides = &overrides;
+    // From near to far, as what was learned of a server stays.
+    for ([_]net.policy.AddressSpace{ .loopback, .public }, [_][]const u8{ "load error opaque", "error error refused" }, [_]usize{ 2, 0 }) |space, expected, more| {
+        overrides[0].space = space;
+        for ([_]bool{ false, true }) |is_file| for ([_][]const u8{ "data", "srcdoc", "opened" }) |way| {
+            errdefer std.debug.print("{t} {s}{s}\n", .{ space, way, if (is_file) " in a file" else "" });
+            _ = if (is_file) try servers.page.goto(files[0], .{}) else try servers.goto("/", .{});
+            const asked = servers.first.count();
+            const script = try std.fmt.allocPrint(testing.allocator, "onmessage = e => out.push(e.data); const f = document.createElement('iframe'); f.src = 'http://127.0.0.1:{d}/frame?' + encodeURIComponent('{s} http://127.0.0.1:{d}/s.js {s}'); document.body.append(f)", .{ servers.second.port, way, servers.first.port, files[1] });
+            defer testing.allocator.free(script);
+            _ = try servers.page.engine.evalJs(script);
+            _ = try servers.page.settle(.{});
+            try expectJs(servers.page, "out.join()", expected);
+            try testing.expectEqual(asked + more, servers.first.count());
+        };
+    }
+}
+
 test "a frame of a public server does not go to a private address itself" {
     var servers: Net = undefined;
     try servers.init(&.{

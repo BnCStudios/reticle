@@ -331,7 +331,7 @@ fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool, a
 
     const is_foreign = if (st.bridge.parent) |holder| !bridge_frames.isSameOrigin(asker, holder) else false;
     const from: ?[]u8 = if (is_foreign) try st.allocator.dupe(u8, EngineState.of(asker).address()) else null;
-    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace, .from = from } });
+    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace, .from = from, .asker = EngineState.of(asker).current_doc_id } });
 }
 
 fn hostShownUrl(ctx: ?*anyopaque) []const u8 {

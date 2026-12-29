@@ -23,6 +23,7 @@ const devtools_frames = @import("../devtools/frames.zig");
 const devtools_navigation = @import("../devtools/navigation.zig");
 const lifecycle = @import("../devtools/lifecycle.zig");
 const engine_mod = @import("../engine.zig");
+const Asker = @import("askers.zig").Asker;
 const csp_mod = @import("csp.zig");
 const frame_policies = @import("frame_policies.zig");
 const data_url = @import("data_url.zig");
@@ -125,7 +126,7 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
     if (!is_inserted and isScript(st.dom.getAttribute(id, "src") orelse "")) return;
     const address = try addressOf(self, id);
     defer if (address) |url| st.allocator.free(url);
-    if (address) |url| return ask(self, id, url, null);
+    if (address) |url| return ask(self, id, url, null, null);
     if (is_inserted) {
         if (frame.window) |window| {
             try devtools_frames.noteCommitted(.of(window), if (isScript(st.dom.getAttribute(id, "src") orelse "")) .initial else .navigated);
@@ -136,7 +137,7 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
         }
         return self.fireAt(id, .load);
     }
-    try showLater(self, id, .blank);
+    try showLater(self, id, .blank, null);
 }
 
 /// Where the document is to come from. Null for the empty one.
@@ -177,27 +178,28 @@ fn dropLoad(self: *BrowserEngine, id: NodeId) void {
     if (bridge_frames.of(&self.state.bridge, id)) |frame| devtools_navigation.failFrame(self.state.devtools, frame.number, aborted);
 }
 
-/// Lets the frame of an element in the document of `self` show what is at `url` from now on. `asker`
-/// is as for `ask`.
-pub fn go(self: *BrowserEngine, id: NodeId, url: []const u8, asker: ?[]const u8) !void {
+/// Lets the frame of an element in the document of `self` show what is at `url` from now on. `from`
+/// and `asker` are as for `ask`.
+pub fn go(self: *BrowserEngine, id: NodeId, url: []const u8, from: ?[]const u8, asker: ?*const EngineState) !void {
     dropLoad(self, id);
-    if (isBlank(url)) try showLater(self, id, if (asker == null) .blank else .nothing) else try ask(self, id, url, asker);
+    if (isBlank(url)) try showLater(self, id, if (from == null) .blank else .nothing, asker) else try ask(self, id, url, from, asker);
 }
 
-/// Asks for the document at `url`, unless the policies of this one are against it. `asker` is the address
-/// of the document that wants it there, if that is of another origin than this one.
-fn ask(self: *BrowserEngine, id: NodeId, url: []const u8, asker: ?[]const u8) !void {
+/// Asks for the document at `url`, unless the policies of this one are against it. `from` is the address
+/// of the document that wants it there, if that is of another origin than this one. `asker` is that
+/// document in any case, or null for this one: what comes from no server is made of it.
+fn ask(self: *BrowserEngine, id: NodeId, url: []const u8, from: ?[]const u8, asker: ?*const EngineState) !void {
     const st = self.state;
     const rules = self.rulesFor(.frame_src, null);
     const is_allowed = try self.allowsRequest(rules, url, null);
     if (!is_allowed) st.console.push(.err, "csp blocked frame") catch {};
     bridge_frames.of(&st.bridge, id).?.is_waiting = true;
-    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = if (is_allowed) url else "", .rules = rules, .from = asker, .tag = @backingInt(Source.address), .finish = show });
+    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = if (is_allowed) url else "", .rules = rules, .from = from, .asker = if (data_url.isDataUrl(url)) asker else null, .tag = @backingInt(Source.address), .finish = show });
 }
 
-fn showLater(self: *BrowserEngine, id: NodeId, source: Source) !void {
+fn showLater(self: *BrowserEngine, id: NodeId, source: Source, asker: ?*const EngineState) !void {
     bridge_frames.of(&self.state.bridge, id).?.is_waiting = true;
-    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:blank", .rules = null, .content = "", .tag = @backingInt(source), .finish = show });
+    try files_mod.keepOpen(self, .{ .kind = .frame, .node = id, .url = "about:blank", .rules = null, .content = "", .asker = asker, .tag = @backingInt(source), .finish = show });
 }
 
 /// Makes the frame of an element, with an empty document. Returns whether there can be one more.
@@ -220,7 +222,7 @@ fn add(self: *BrowserEngine, id: NodeId) !bool {
         .in_shadow = st.dom.getRootNode(id, .{}) != st.dom.root,
     });
     errdefer remove(bridge, bridge.frames.items.len - 1) catch {};
-    _ = try open(self, id, .{ .url = "about:blank", .markup = "", .kind = .made, .is_loading = false }, number);
+    _ = try open(self, id, .{ .url = "about:blank", .markup = "", .kind = .made, .is_loading = false }, number, null);
     try bridge_frames.noteCount(bridge, before);
     try devtools_frames.noteAttached(st, number);
     return true;
@@ -258,12 +260,14 @@ fn partitionOf(page: *const Bridge, own: *const storage_mod.Origin, allocator: s
 
 /// Lets the frame of an element have a document of `content`, whose scripts have yet to run. Null when
 /// there is no room for it: then the frame shows nothing. Clients of DevTools know it as `loader`.
-fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64) !?*EngineState {
+/// What `content` has of the document around it has of `asker` instead, if there is one.
+fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64, asker: ?*Asker) !?*EngineState {
     const st = self.state;
     const bridge = &st.bridge;
     st.js.inner.noteElements(window_cost + content.markup.len);
     var sandbox = bridge.sandbox;
     if (st.dom.getAttribute(id, "sandbox")) |text| sandbox = sandbox.with(.parse(text));
+    if (asker) |by| sandbox = sandbox.with(by.sandbox);
     if (content.csp_header) |header| sandbox = sandbox.with(.ofHeader(header));
     var limits = st.options.limits.dom.htmlLimits();
     limits.scripting = !sandbox.scripts;
@@ -275,7 +279,10 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64) !?*Engi
     var csp: ?storage_mod.policy.CspList = null;
     errdefer if (csp) |*list| list.deinit();
     if (content.kind == .made or content.kind == .local) {
-        if (st.csp) |*creator| {
+        if (asker) |by| {
+            csp = by.csp;
+            by.csp = null;
+        } else if (st.csp) |*creator| {
             csp = .init(st.allocator);
             try csp.?.inherit(creator);
         }
@@ -285,7 +292,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64) !?*Engi
     }
     const base = if (content.kind == .made) try documentBase(self) else null;
     defer if (base) |url| st.allocator.free(url);
-    const source = if (content.kind == .fetched) null else st.address();
+    const source = if (content.kind == .fetched) null else if (asker) |by| by.address else st.address();
     const width, const height = sizeOf(self, id);
 
     var own: storage_mod.Origin = switch (content.kind) {
@@ -392,7 +399,7 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     defer if (content.kind == .fetched or content.kind == .local) st.allocator.free(content.markup);
     const reason = if (load.response == null) "net::ERR_FAILED" else "net::ERR_BLOCKED_BY_RESPONSE";
     if (content.kind == .nothing and source != .nothing) devtools_navigation.failFrame(st.devtools, frame.number, reason);
-    if (try open(self, id, content, load.id)) |window| {
+    if (try open(self, id, content, load.id, if (load.asker) |*by| by else null)) |window| {
         var child: BrowserEngine = .{ .state = window };
         const before = window.bridge.enter();
         defer window.bridge.leave(before);
@@ -474,12 +481,18 @@ pub fn noteLoaded(self: *BrowserEngine) anyerror!void {
     if (!parent.state.dom.is_closed) try parent.finishWhenLoaded();
 }
 
-/// `document.open` was called for the document of `self`, which is `url` from now on. What its frame
-/// was about to show does not come any more.
-pub fn noteOpened(self: *BrowserEngine, url: []const u8) !void {
+/// `document.open` was called for the document of `self`, which has the address of the one in `entry` from
+/// now on. What its frame was about to show does not come any more.
+pub fn noteOpened(self: *BrowserEngine, entry: *Bridge) !void {
     const st = self.state;
+    // One of another origin can only have caused the call.
+    const by = if (bridge_frames.isSameOrigin(entry, &st.bridge)) entry else &st.bridge;
+    const url = loads_mod.withoutFragment(by.current_url.*);
     const own = try st.allocator.dupe(u8, url);
     errdefer st.allocator.free(own);
+    // An address such as `about:blank` says nothing of where the document is from.
+    const source: ?[]u8 = if (EngineState.of(by).source_url) |known| try st.allocator.dupe(u8, known) else null;
+    errdefer if (source) |known| st.allocator.free(known);
     if (st.base_url) |*base| {
         const new = try st.allocator.dupe(u8, url);
         st.allocator.free(base.*);
@@ -488,6 +501,8 @@ pub fn noteOpened(self: *BrowserEngine, url: []const u8) !void {
     }
     st.allocator.free(st.current_url);
     st.current_url = own;
+    if (st.source_url) |known| st.allocator.free(known);
+    st.source_url = source;
     const frame = bridge_frames.holding(&st.bridge) orelse return;
     var parent = engineOf(st.bridge.parent.?);
     dropLoad(&parent, frame.element);
@@ -501,6 +516,15 @@ pub fn noteOpened(self: *BrowserEngine, url: []const u8) !void {
 pub fn isWaiting(self: *const BrowserEngine) bool {
     for (self.state.bridge.frames.items) |frame| if (frame.is_waiting) return true;
     return false;
+}
+
+/// The window that shows the document with that number.
+fn windowOf(page: *const BrowserEngine, doc_id: u64) ?*const EngineState {
+    for (page.state.bridge.shared.bridges.items) |bridge| {
+        const st: *const EngineState = .of(bridge);
+        if (st.current_doc_id == doc_id and !st.dom.is_closed) return st;
+    }
+    return null;
 }
 
 /// Goes where the scripts of frames asked to go. No script may be running.
@@ -524,7 +548,12 @@ pub fn flushNavigations(page: *BrowserEngine) !void {
                     continue;
                 }
                 if (isScript(to.url)) continue;
-                try go(&parent, frame.element, to.url, to.from);
+                const asker = windowOf(page, to.asker);
+                if (asker == null and (data_url.isDataUrl(to.url) or isBlank(to.url))) {
+                    self.state.console.push(.err, "navigation stopped: the document that asked for it is gone") catch {};
+                    continue;
+                }
+                try go(&parent, frame.element, to.url, to.from, asker);
             },
             else => self.state.console.push(.err, "navigation in a frame is not supported") catch {},
         }

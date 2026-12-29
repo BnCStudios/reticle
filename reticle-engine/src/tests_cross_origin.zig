@@ -242,3 +242,58 @@ test "the host learns which document asks for a file" {
         return error.TestUnexpectedResult;
     };
 }
+
+test "a document without a server is of the one that sent the frame there" {
+    const Case = struct { policy: ?[]const u8 = null, script: []const u8, asked: []const []const u8 = &.{}, not_asked: []const u8 = "", said: ?[]const u8 = null };
+    for ([_]Case{
+        // The page allows only its own pictures, and the frame says nothing of them.
+        .{
+            .policy = "img-src 'self'",
+            .script = "add(" ++ other ++ ", f => f.contentWindow.postMessage('location = \"data:text/html,<img src=https://other.example/1.png>\"; \"later\"', '*'))",
+            .asked = &.{"https://other.example/run.html opaque foreign https://other.example/1.png\n"},
+        },
+        // The other way around, with a sandbox.
+        .{
+            .script = "add({ src: 'sandbox.html' }, f => f.contentWindow.postMessage('location = \"data:text/html,<script src=https://other.example/x.js></script><script src=https://site.example/s.js></script><form></form><script>document.forms[0].submit()</script>\"; \"later\"', '*'))",
+            .asked = &.{"https://site.example/dir/sandbox.html opaque foreign https://site.example/s.js\n"},
+            .not_asked = "x.js",
+            .said = "form blocked: the frame is sandboxed",
+        },
+        // Of the same origin, but with a policy of its own.
+        .{
+            .script = "add({ src: 'no-images.html' }, f => f.contentWindow.postMessage('location = \"data:text/html,<img src=https://site.example/2.png><script src=https://site.example/s.js></script>\"; \"later\"', '*'))",
+            .asked = &.{"https://site.example/dir/no-images.html opaque foreign https://site.example/s.js\n"},
+            .not_asked = "2.png",
+        },
+        .{
+            .script = "add({ src: 'no-images.html' }, f => { f.onload = () => { f.contentDocument.body.innerHTML = '<img src=https://site.example/3.png>'; new Image().src = 'https://site.example/4.png' }; f.contentWindow.postMessage('location = \"about:blank\"; \"later\"', '*') })",
+            .asked = &.{"https://site.example/dir/page.html https://site.example/4.png\n"},
+            .not_asked = "3.png",
+        },
+        // Nobody knows its policies any more.
+        .{
+            .script = "add({ src: 'a.html' }, f => { add({}); f.contentWindow.eval('parent.frames[1].location = \"data:text/html,<img src=https://site.example/5.png>\"; frameElement.remove()') })",
+            .not_asked = "5.png",
+            .said = "navigation stopped: the document that asked for it is gone",
+        },
+    }) |case| for ([_]bool{ false, true }) |stress| {
+        errdefer std.debug.print("{s}\n", .{case.script});
+        // The end of a script in the text of another one.
+        const script = try std.mem.replaceOwned(u8, testing.allocator, case.script, "</script>", "<\\/script>");
+        defer testing.allocator.free(script);
+        const html = try std.mem.concat(testing.allocator, u8, &.{ "<!doctype html>", frames.helpers, "<script>", script, "</script>" });
+        defer testing.allocator.free(html);
+        var site: Site = .{};
+        defer site.deinit();
+        var engine = try site.open(html, .{ .content_security_policy = case.policy }, stress);
+        defer engine.deinit();
+        errdefer std.debug.print("{s}\n", .{site.askers.items});
+        for (case.asked) |line| try testing.expect(std.mem.indexOf(u8, site.askers.items, line) != null);
+        if (case.not_asked.len > 0) try testing.expect(std.mem.indexOf(u8, site.askers.items, case.not_asked) == null);
+        const wanted = case.said orelse continue;
+        const console = engine.consoleRing();
+        for (0..console.len()) |i| {
+            if (std.mem.eql(u8, console.get(i).?.message, wanted)) break;
+        } else return error.NotSaid;
+    };
+}

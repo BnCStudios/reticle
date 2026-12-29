@@ -58,6 +58,52 @@ test "a client that sees a tab first" {
     try testing.expectEqualStrings("Session with given id not found.", try client.refusal(page.string("sessionId"), "Page.enable", "{}"));
 }
 
+/// A session with the browser that belongs to another one.
+fn attachBelow(client: *Client, session: ?[]const u8) ![]const u8 {
+    return (try client.call(session, "Target.attachToBrowserTarget", "{}")).object.get("sessionId").?.string;
+}
+
+test "a session ends the one that it belongs to" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    for ([_][]const u8{ "Target.detachFromTarget", "Target.disposeBrowserContext" }) |method| {
+        const page = try client.openPage();
+        const inner = try attachBelow(client, try attachBelow(client, page.session));
+        client.events.clearRetainingCapacity();
+        const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"sessionId\":\"{s}\",\"browserContextId\":\"{s}\"}}", .{ page.session, page.context });
+        const answer = try client.answer(try client.send(inner, method, params));
+        try testing.expectEqualStrings(inner, answer.object.get("sessionId").?.string);
+        try testing.expectEqual(0, answer.object.get("result").?.object.count());
+        try testing.expectEqualStrings(page.session, (try client.event(null, "Target.detachedFromTarget")).string("sessionId"));
+        for ([_][]const u8{ page.session, inner }) |gone| try testing.expectEqualStrings("Session with given id not found.", try client.refusal(gone, "Target.getTargets", "{}"));
+    }
+}
+
+test "sessions go only so deep" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const first = try attachBelow(client, null);
+    var last = first;
+    for (1..16) |_| last = try attachBelow(client, last);
+    try testing.expectEqualStrings("Too many sessions within each other", try client.refusal(last, "Target.attachToBrowserTarget", "{}"));
+    try testing.expectEqualStrings("Too many sessions within each other", try client.refusal(last, "Target.attachToTarget", try startParams(client)));
+    // What attaches by itself still does, and other clients open pages.
+    _ = try client.call(last, "Target.setAutoAttach", "{\"autoAttach\":true,\"flatten\":true}");
+    _ = try client.event(last, "Target.attachedToTarget");
+    _ = try client.call(null, "Target.createTarget", "{\"url\":\"about:blank\"}");
+    _ = try client.event(last, "Target.attachedToTarget");
+    const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"sessionId\":\"{s}\"}}", .{first});
+    _ = try client.call(null, "Target.detachFromTarget", params);
+    try testing.expectEqualStrings(first, (try client.event(null, "Target.detachedFromTarget")).string("sessionId"));
+    try testing.expectEqualStrings("Session with given id not found.", try client.refusal(last, "Target.getTargets", "{}"));
+}
+
 test "a page waits for the sessions before it goes to its address" {
     var world: World = undefined;
     try world.start(&.{.{ "/", .{ .headers = "Content-Type: text/html\r\n", .body = "<script>document.title = first + 'there'</script>" } }}, .{});
