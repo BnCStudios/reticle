@@ -21,9 +21,14 @@ const class_count = max_class - min_class + 1;
 /// How many empty slabs wait for their next use.
 const max_spare = 4 * 1024 * 1024 / slab_len;
 
+/// Builds with checks remember which blocks somebody has, so that they notice what is freed twice.
+const checks = std.debug.runtime_safety;
+const Word = std.bit_set.IntegerBitSet(@bitSizeOf(usize));
+
 const Node = struct { next: ?*Node };
 
-/// At the start of its own memory, with the blocks behind it.
+/// At the start of its own memory, with the blocks behind it. In builds with checks a bit for each block, also
+/// for those that would lie where the slab itself is, comes in between.
 const Slab = struct {
     shard: *Shard,
     class: u8,
@@ -41,6 +46,15 @@ const Slab = struct {
     }
 
     fn take(self: *Slab) [*]u8 {
+        const block = self.takeAny();
+        if (checks) {
+            const index = self.indexOf(block);
+            self.taken()[index / Word.bit_length].set(index % Word.bit_length);
+        }
+        return block;
+    }
+
+    fn takeAny(self: *Slab) [*]u8 {
         self.used += 1;
         if (self.free) |node| {
             self.free = node.next;
@@ -48,6 +62,23 @@ const Slab = struct {
         }
         defer self.end += sizeOf(self.class);
         return @as([*]u8, @ptrCast(self)) + self.end;
+    }
+
+    /// Where somebody has this block of the class, notes that nobody has it any more.
+    fn drop(self: *Slab, block: [*]u8, class: u8) bool {
+        if (self.class != class or !std.mem.isAligned(@intFromPtr(block), sizeOf(class))) return false;
+        const index = self.indexOf(block);
+        const word = &self.taken()[index / Word.bit_length];
+        defer word.unset(index % Word.bit_length);
+        return word.isSet(index % Word.bit_length);
+    }
+
+    fn indexOf(self: *const Slab, block: [*]const u8) usize {
+        return (@intFromPtr(block) - @intFromPtr(self)) >> @intCast(self.class);
+    }
+
+    fn taken(self: *Slab) []Word {
+        return @as([*]Word, @ptrCast(@alignCast(@as([*]u8, @ptrCast(self)) + @sizeOf(Slab))))[0..wordsOf(self.class)];
     }
 
     fn of(block: [*]u8) *Slab {
@@ -122,6 +153,11 @@ pub const Heap = struct {
         return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
     }
 
+    fn has(self: *const Heap, shard: *const Shard) bool {
+        for (&self.shards) |*own| if (own == shard) return true;
+        return false;
+    }
+
     fn takeSpare(self: *Heap) ?*Slab {
         self.spare_lock.hold();
         defer self.spare_lock.drop();
@@ -157,7 +193,8 @@ pub const Heap = struct {
             _ = self.slabs.fetchAdd(1, .monotonic);
             break :slab @as(*Slab, @ptrCast(@alignCast(memory)));
         };
-        slab.* = .{ .shard = shard, .class = class, .end = std.mem.alignForward(u32, @sizeOf(Slab), sizeOf(class)) };
+        slab.* = .{ .shard = shard, .class = class, .end = std.mem.alignForward(u32, @sizeOf(Slab) + wordsOf(class) * @sizeOf(Word), sizeOf(class)) };
+        if (checks) @memset(slab.taken(), .empty);
         return slab;
     }
 
@@ -183,12 +220,14 @@ pub const Heap = struct {
 
     fn free(ctx: *anyopaque, memory: []u8, alignment: Alignment, ra: usize) void {
         const self: *Heap = @ptrCast(@alignCast(ctx));
-        if (classOf(memory.len, alignment) == null) return self.system.rawFree(memory, alignment, ra);
+        const class = classOf(memory.len, alignment) orelse return self.system.rawFree(memory, alignment, ra);
         const slab: *Slab = .of(memory.ptr);
         const shard = slab.shard;
+        if (checks and !self.has(shard)) @panic("freed memory is not from this heap");
         {
             shard.lock.hold();
             defer shard.lock.drop();
+            if (checks and !slab.drop(memory.ptr, class)) @panic("freed memory is no block that somebody has");
             const had_room = slab.hasRoom();
             const node: *Node = @ptrCast(@alignCast(memory.ptr));
             node.next = slab.free;
@@ -227,6 +266,11 @@ fn classOf(len: usize, alignment: Alignment) ?u8 {
 
 fn sizeOf(class: u8) u32 {
     return @as(u32, 1) << @intCast(class);
+}
+
+/// How many words the bits of a slab need.
+fn wordsOf(class: u8) u32 {
+    return if (checks) std.math.divCeil(u32, slab_len / sizeOf(class), Word.bit_length) catch unreachable else 0;
 }
 
 test "memory that one thread makes and another one frees comes back" {
@@ -298,4 +342,26 @@ test "a heap without memory says so and goes on" {
         failing.fail_index = std.math.maxInt(usize);
         gpa.free(try gpa.alloc(u8, len));
     }
+}
+
+test "a build with checks notices what is freed twice or is not the start of a block" {
+    if (!checks) return error.SkipZigTest;
+    var heap: Heap = .{ .system = std.testing.allocator };
+    defer heap.deinit();
+    const gpa = heap.allocator();
+    for ([_]usize{ 1, 16, 1000, max_block }) |len| {
+        const class = classOf(len, .@"1").?;
+        const first = try gpa.alloc(u8, len);
+        const second = try gpa.alloc(u8, len);
+        defer gpa.free(second);
+        const slab: *Slab = .of(first.ptr);
+        try std.testing.expect(heap.has(slab.shard));
+        try std.testing.expect(!slab.drop(first.ptr + 8, class));
+        try std.testing.expect(!slab.drop(first.ptr, class - 1));
+        try std.testing.expect(!slab.drop(@ptrCast(slab), class));
+        gpa.free(first);
+        try std.testing.expect(!slab.drop(first.ptr, class));
+    }
+    var other: Heap = .{};
+    try std.testing.expect(!heap.has(&other.shards[0]));
 }

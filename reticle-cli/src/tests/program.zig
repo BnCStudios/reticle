@@ -179,8 +179,8 @@ test "an agent goes only where a person allowed it" {
     for ([_]struct { []const []const u8, []const u8, []const u8 }{
         .{ &.{ program, "mcp" }, "http://127.0.0.1:1/", "PrivateIpBlocked" },
         .{ &.{ program, "mcp", "--private" }, "http://127.0.0.1:1/", "ConnectionRefused" },
-        .{ &.{ program, "mcp" }, "file:///nothing-here", "AccessDenied" },
-        .{ &.{ program, "mcp", "--files" }, "file:///nothing-here", "FileNotFound" },
+        .{ &.{ program, "mcp" }, "file:///c:/nothing-here", "AccessDenied" },
+        .{ &.{ program, "mcp", "--files" }, "file:///c:/nothing-here", "FileNotFound" },
     }) |case| {
         const message = try std.fmt.allocPrint(testing.allocator, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"exec\",\"arguments\":{{\"script\":\"return tabs.open({{ url: '{s}' }})\"}}}}}}\n", .{case[1]});
         defer testing.allocator.free(message);

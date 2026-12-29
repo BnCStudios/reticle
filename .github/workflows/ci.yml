@@ -32,3 +32,29 @@ jobs:
         run: zig build test-audit-map
       - name: Print the audit map
         run: zig build audit-map
+      - name: Hold every source file to the rules
+        working-directory: reticle-release-gates
+        run: zig build audit
+
+  # What guards the machine and the data of the person: addresses, cookies, policies and the server for clients.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [net storage fetch, host, engine, cli]
+    env:
+      PACKAGES: ${{ matrix.packages }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+      - name: Test ${{ matrix.packages }}
+        run: |
+          for package in $PACKAGES; do
+            (cd "reticle-$package" && zig build test -j2 -Doptimize=ReleaseSafe --summary all)
+          done

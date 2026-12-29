@@ -45,8 +45,12 @@ pub const Read = struct {
     pub fn evaluate(call: *Call, args: struct { script: []const u8, max: u32 = default_max }) !Value {
         const tab = try state_mod.currentTab(call);
         const time = try state_mod.timeFor(call, state_mod.default_settle_ms);
-        const answer = try ask(call, tab, "Runtime.evaluate", .{ .expression = args.script, .returnByValue = true });
-        const result = answer.get("result") orelse return call.fail("the browser could not run this script; it may be too long", .{});
+        const answer = answer: {
+            tab.page.limitScripts(time);
+            defer tab.page.script_end = .none;
+            break :answer try ask(call, tab, "Runtime.evaluate", .{ .expression = args.script, .returnByValue = true });
+        };
+        const result = answer.get("result") orelse return call.fail("the browser could not run this script; it may be too long, or take too long", .{});
         const exception: ?[]const u8 = if (result.get("exceptionDetails")) |details| try describe(call, details) else null;
         const value = result.get("result").?.get("value") orelse .null;
 

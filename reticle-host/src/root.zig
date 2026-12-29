@@ -47,4 +47,5 @@ test {
     _ = @import("intercept.zig");
     _ = @import("local_files.zig");
     _ = @import("net_errors.zig");
+    _ = @import("origins.zig");
 }

@@ -185,6 +185,18 @@ test "reading" {
     try f.expect("read.evaluate({ script: \"location.href = '/done'\" }); read.text({ max: 9 }).text", "\"Thank you\"");
 }
 
+test "a script in the page has no more time than the request" {
+    var f: Fixture = undefined;
+    try f.init(.{ .request_ms = 300 });
+    defer f.deinit();
+    _ = try f.exec("tabs.open({ url: \"$/form\" })");
+    const began = std.Io.Clock.awake.now(testing.io);
+    try f.expectPart("read.evaluate({ script: \"/(a*)*(a*)*b/.test('a'.repeat(5000))\" })", "take too long");
+    try testing.expect(began.untilNow(testing.io, .awake).toMilliseconds() < 1_500);
+    // The time of one script does not end the next one.
+    try f.expect("read.evaluate({ script: \"const end = Date.now() + 50; while (Date.now() < end); 'fine'\" }).value", "\"fine\"");
+}
+
 fn shout(gpa: std.mem.Allocator, engine: *@FieldType(@import("host").Page, "engine")) anyerror![]u8 {
     const title = try engine.titleAlloc(gpa);
     defer gpa.free(title);

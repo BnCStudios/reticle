@@ -10,19 +10,23 @@ const markdown = @import("markdown.zig");
 const reading = @import("reading.zig");
 const serve_mod = @import("server.zig");
 
-/// Each thread keeps this much memory for a handler that only builds with checks have.
-pub const std_options: std.Options = .{ .signal_stack_size = if (std.debug.default_enable_segfault_handler) 256 * 1024 else null };
+/// The handler writes where a crash was, which only a debug build has names for, and it needs memory in each thread.
+pub const std_options: std.Options = .{
+    .enable_segfault_handler = is_debug and std.debug.default_enable_segfault_handler,
+    .signal_stack_size = if (is_debug) 256 * 1024 else null,
+};
 
 const Command = command_mod.Command;
 const Heap = @import("heap.zig").Heap;
 const Io = std.Io;
+const is_debug = @import("builtin").mode == .debug;
 
 var heap: Heap = .{};
 
 pub fn main(given: std.process.Init) !u8 {
     var init = given;
-    // The one of a build with checks finds mistakes instead.
-    if (!std.debug.runtime_safety) init.gpa = heap.allocator();
+    // The one of a debug build says where the memory was made that nobody freed.
+    if (!is_debug) init.gpa = heap.allocator();
     var notes_buffer: [1024]u8 = undefined;
     var notes = Io.File.stderr().writerStreaming(init.io, &notes_buffer);
     defer notes.interface.flush() catch {};

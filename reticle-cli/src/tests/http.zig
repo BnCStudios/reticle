@@ -1,6 +1,7 @@
 //! The HTTP side of the server, and who may use it.
 
 const std = @import("std");
+const realtime = @import("realtime");
 const host_mod = @import("host");
 const cli = @import("../root.zig");
 const markdown = @import("../markdown.zig");
@@ -172,4 +173,28 @@ test "without agents there is no address for them" {
     try world.start(&.{}, .{});
     defer world.stop();
     try expectAnswer(&world, "GET /mcp HTTP/1.1\r\n" ++ local, "HTTP/1.1 404 ", "Not found");
+}
+
+test "a client that says goodbye and does not read loses its place" {
+    var world: World = undefined;
+    try world.start(&.{}, .{ .max_connections = 1, .close_ms = 50 });
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    // More than a connection holds, so that the server waits for the client.
+    _ = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"'x'.repeat(15e6)\"}");
+    _ = try client.reader.interface.peek(2);
+    var buf: [16]u8 = undefined;
+    try client.writer.interface.writeAll(try realtime.encodeClientFrame(.close, true, "", .{ 1, 2, 3, 4 }, &buf));
+    try client.writer.interface.flush();
+    const began = Io.Clock.awake.now(io);
+    while (began.untilNow(io, .awake).toMilliseconds() < 20_000) {
+        world.server.lock.lockUncancelable(io);
+        const count = world.server.connections.items.len;
+        world.server.lock.unlock(io);
+        if (count == 0) break;
+        try Io.sleep(io, .fromMilliseconds(5), .awake);
+    } else return error.StillThere;
+    try expectAnswer(&world, "GET /json/version HTTP/1.1\r\n" ++ local, "HTTP/1.1 200 ", "Browser");
 }

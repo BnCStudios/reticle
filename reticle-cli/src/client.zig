@@ -15,6 +15,9 @@ pub const Limits = struct {
     max_queued_bytes: usize = 256 << 20,
 };
 
+/// What a message takes at least, however short it is: its places in lists and its memory.
+const fixed_cost = 256;
+
 /// Of the WebSocket connection. The queue owns the bytes.
 pub const Frame = struct {
     kind: enum { text, pong },
@@ -74,9 +77,10 @@ pub const Client = struct {
         self.lock.lockUncancelable(self.io);
         defer self.lock.unlock(self.io);
         if (self.is_closed) return self.gpa.free(frame.bytes);
-        const is_full = self.queue.items.len > 0 and self.queued_bytes +| frame.bytes.len > self.limits.max_queued_bytes;
+        const cost = frame.bytes.len +| fixed_cost;
+        const is_full = self.queue.items.len > 0 and self.queued_bytes +| cost > self.limits.max_queued_bytes;
         if (!is_full) if (self.queue.append(self.gpa, frame)) {
-            self.queued_bytes += frame.bytes.len;
+            self.queued_bytes += cost;
             return self.change.signal(self.io);
         } else |_| {};
         self.gpa.free(frame.bytes);
@@ -127,12 +131,13 @@ pub const Client = struct {
 
     /// Before a message goes to the browser. Waits while too many are on their way. False after `close`.
     pub fn admit(self: *Client, bytes: usize) Io.Cancelable!bool {
+        const cost = bytes +| fixed_cost;
         try self.lock.lock(self.io);
         defer self.lock.unlock(self.io);
-        while (!self.is_closed and self.waiting_bytes > 0 and self.waiting_bytes +| bytes > self.limits.max_waiting_bytes) {
+        while (!self.is_closed and self.waiting_bytes > 0 and self.waiting_bytes +| cost > self.limits.max_waiting_bytes) {
             try self.room.wait(self.io, &self.lock);
         }
-        self.waiting_bytes += bytes;
+        self.waiting_bytes += cost;
         return !self.is_closed;
     }
 
@@ -147,7 +152,7 @@ pub const Client = struct {
     pub fn done(self: *Client, bytes: usize) void {
         self.lock.lockUncancelable(self.io);
         defer self.lock.unlock(self.io);
-        self.waiting_bytes -= bytes;
+        self.waiting_bytes -= bytes +| fixed_cost;
         self.room.signal(self.io);
     }
 };
@@ -168,4 +173,20 @@ test "a client that does not read goes" {
     try std.testing.expectEqual(1, out.items.len);
     gpa.free(out.pop().?.bytes);
     try std.testing.expect(!try client.take(&out));
+}
+
+test "messages without a byte fill the queues too" {
+    const gpa = std.testing.allocator;
+    const client: *Client = try .create(gpa, std.testing.io, .{ .max_queued_bytes = 10 * fixed_cost, .max_waiting_bytes = 10 * fixed_cost });
+    defer client.release();
+    for (0..10) |_| try std.testing.expect(try client.admit(0));
+    var next = try std.testing.io.concurrent(Client.admit, .{ client, 0 });
+    try std.testing.expectEqual(10 * fixed_cost, client.waiting_bytes);
+    client.done(0);
+    try std.testing.expect(try next.await(std.testing.io));
+    try std.testing.expectEqual(10 * fixed_cost, client.waiting_bytes);
+    for (0..10) |_| client.sendFrame(.{ .kind = .pong, .bytes = try gpa.alloc(u8, 0) });
+    try std.testing.expect(!client.is_closed);
+    client.sendFrame(.{ .kind = .pong, .bytes = try gpa.alloc(u8, 0) });
+    try std.testing.expect(client.is_closed);
 }

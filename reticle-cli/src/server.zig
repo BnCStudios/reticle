@@ -19,6 +19,8 @@ pub const Options = struct {
     allowed_origins: []const []const u8 = &.{},
     /// At the same time. When there is no place, a connection has to go that is not in use.
     max_connections: usize = 256,
+    /// How long a client that has said goodbye may take to read what is still there for it.
+    close_ms: u32 = 5_000,
     browser: browser_mod.Options = .{},
     /// Who answers at `/mcp`, if anybody. It has to stay until `stop`.
     agents: ?*@import("agents.zig").Agents = null,
@@ -29,6 +31,13 @@ const Connection = struct {
     /// In the order in which they came, which is not that in which their threads begin.
     number: u64,
     is_client: bool = false,
+    over: Io.Event = .unset,
+
+    /// From any thread. What waits for the other side ends.
+    fn end(self: *Connection, io: Io) void {
+        self.stream.shutdown(io, .both) catch {};
+        self.over.set(io);
+    }
 };
 
 /// It must not move while it runs.
@@ -65,7 +74,7 @@ pub const Server = struct {
         {
             self.lock.lockUncancelable(self.io);
             defer self.lock.unlock(self.io);
-            for (self.connections.items) |connection| connection.stream.shutdown(self.io, .both) catch {};
+            for (self.connections.items) |connection| connection.end(self.io);
         }
         self.group.cancel(self.io);
         self.browser.destroy();
@@ -103,15 +112,20 @@ pub const Server = struct {
     /// A server needs `reuse_address`, or its port is of no use for a minute after it has ended. But with
     /// it several programs can listen at one port, and clients come to any of them.
     fn listenAlone(io: Io, address: *const Io.net.IpAddress) !Io.net.Server {
+        if (builtin.os.tag == .windows) {
+            // There `listen` takes a port that another program has, but `bind` does not.
+            const free = try address.bind(io, .{ .mode = .stream });
+            free.close(io);
+            return address.listen(io, .{});
+        }
         var alone = address.listen(io, .{}) catch |err| {
-            if (err != error.AddressInUse or builtin.os.tag == .windows) return err;
+            if (err != error.AddressInUse) return err;
             const other = address.connect(io, .{ .mode = .stream }) catch |why| {
                 return if (why == error.ConnectionRefused) address.listen(io, .{ .reuse_address = true }) else err;
             };
             other.close(io);
             return err;
         };
-        if (builtin.os.tag == .windows) return alone;
         // With the port that the system has chosen for 0.
         const chosen = alone.socket.address;
         alone.deinit(io);
@@ -140,7 +154,16 @@ pub const Server = struct {
         if (!try self.enter(&connection)) return;
         defer self.leave(&connection);
         sendAtOnce(stream);
-        self.talk(&connection) catch |err| if (err == error.Canceled) return error.Canceled;
+        if (builtin.os.tag != .windows) return self.talkToEnd(&connection);
+        // There the end of a connection does not end a read that waits, so this thread stays to cancel it.
+        var talking = self.io.concurrent(talkToEnd, .{ self, &connection }) catch return;
+        defer talking.cancel(self.io) catch {};
+        try connection.over.wait(self.io);
+    }
+
+    fn talkToEnd(self: *Server, connection: *Connection) Io.Cancelable!void {
+        defer connection.over.set(self.io);
+        self.talk(connection) catch |err| if (err == error.Canceled) return error.Canceled;
     }
 
     fn enter(self: *Server, connection: *Connection) Io.Cancelable!bool {
@@ -158,7 +181,7 @@ pub const Server = struct {
                 for (self.connections.items) |other| if (!other.is_client and other.number < if (oldest) |one| one.number else connection.number) {
                     oldest = other;
                 };
-                if (oldest) |idle| idle.stream.shutdown(self.io, .both) catch {};
+                if (oldest) |idle| idle.end(self.io);
             }
             try Io.sleep(self.io, .fromMilliseconds(10), .awake);
         }
@@ -190,22 +213,22 @@ pub const Server = struct {
             defer self.lock.unlock(self.io);
             connection.is_client = true;
         }
-        try self.serveClient(connection.stream, target, &reader.interface, &writer.interface);
+        try self.serveClient(connection, target, &reader.interface, &writer.interface);
     }
 
-    fn serveClient(self: *Server, stream: Io.net.Stream, page: http.Target, in: *Io.Reader, out: *Io.Writer) !void {
+    fn serveClient(self: *Server, connection: *Connection, page: http.Target, in: *Io.Reader, out: *Io.Writer) !void {
         const client: *Client = try .create(self.gpa, self.io, self.options.browser.limits);
         defer client.release();
-        client.setConnection(stream);
+        client.setConnection(connection.stream);
         defer client.setConnection(null);
         const events = &self.browser.inbox;
         events.put(self.gpa, self.io, .{ .connected = .{ .client = client.retain(), .page = page } }) catch return client.release();
         defer events.put(self.gpa, self.io, .{ .gone = client.retain() }) catch client.release();
 
-        var writing = try self.io.concurrent(write, .{ self, client, stream, out });
+        var writing = try self.io.concurrent(write, .{ self, client, connection, out });
         // What is still in the queue is for somebody who has gone.
         defer writing.cancel(self.io);
-        defer stream.shutdown(self.io, .both) catch {};
+        defer connection.end(self.io);
         defer client.close();
 
         var incoming: websocket.Incoming = .{ .gpa = self.gpa, .in = in, .max_bytes = client.limits.max_message_bytes };
@@ -214,6 +237,8 @@ pub const Server = struct {
             .ping => |bytes| client.sendFrame(.{ .kind = .pong, .bytes = bytes }),
             .close => |why| {
                 client.sendClose(why);
+                var late = self.io.concurrent(endLater, .{ self, connection }) catch return;
+                defer late.cancel(self.io);
                 // Until the other thread has said it and has ended the connection.
                 _ = in.discardRemaining() catch {};
                 return;
@@ -227,10 +252,15 @@ pub const Server = struct {
         };
     }
 
+    fn endLater(self: *Server, connection: *Connection) void {
+        Io.sleep(self.io, .fromMilliseconds(self.options.close_ms), .awake) catch return;
+        connection.end(self.io);
+    }
+
     /// Ends the connection as well, once the client is to go.
-    fn write(self: *Server, client: *Client, stream: Io.net.Stream, out: *Io.Writer) void {
+    fn write(self: *Server, client: *Client, connection: *Connection, out: *Io.Writer) void {
         writeAll(self.gpa, client, out) catch {};
-        stream.shutdown(self.io, .both) catch {};
+        connection.end(self.io);
     }
 
     fn writeAll(gpa: std.mem.Allocator, client: *Client, out: *Io.Writer) !void {
