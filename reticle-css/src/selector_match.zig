@@ -371,7 +371,19 @@ fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize
         .focus => elem.state.focus,
         .disabled => elem.state.disabled,
         .checked => elem.state.checked,
+        .dir => |wanted| directionOf(elements, elem_idx) == wanted,
     };
+}
+
+fn directionOf(elements: []const Element, elem_idx: usize) selector.Direction {
+    var cur: ?usize = elem_idx;
+    var steps: usize = 0;
+    while (cur) |i| : (steps += 1) {
+        if (steps >= elements.len or i >= elements.len) break;
+        if (elements[i].direction) |direction| return direction;
+        cur = elements[i].parent;
+    }
+    return .ltr;
 }
 
 fn strEq(a: []const u8, b: []const u8, ci: bool) bool {

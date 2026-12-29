@@ -5,6 +5,7 @@ const layout_mod = @import("layout");
 const stacking = @import("stacking.zig");
 const page_frames = @import("page_frames.zig");
 const page_mod = @import("page.zig");
+const text_direction = @import("text_direction.zig");
 const ua_stylesheet_mod = @import("ua_stylesheet.zig");
 const style_map = @import("style_map.zig");
 const box_tree = @import("box_tree.zig");
@@ -196,6 +197,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
             .classes = classes_list.items,
             .attrs = css_attrs,
             .state = state,
+            .direction = text_direction.of(text_direction.DocumentView{ .doc = &page.doc }, dom_id),
             .namespace = if (own_namespaces) |own| own.element else switch (dn.namespace) {
                 .html => css_mod.selector.html_namespace,
                 .svg => "http://www.w3.org/2000/svg",

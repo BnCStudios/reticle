@@ -50,6 +50,7 @@ pub const selector = struct {
     pub const html_namespace = selector_mod.html_namespace;
     pub const parseNthExpr = selector_parser.parseNthExpr;
     pub const numberSiblings = selector_mod.numberSiblings;
+    pub const Direction = selector_mod.Direction;
     pub const matches = selector_match.matches;
     pub const matchesWithBudget = selector_match.matchesWithBudget;
     pub const matchesWithScope = selector_match.matchesWithScope;

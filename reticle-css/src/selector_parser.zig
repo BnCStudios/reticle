@@ -17,9 +17,9 @@ const NthExpr = selector.NthExpr;
 
 const max_selector_parts: usize = 64;
 
-/// One that stands outside of a style sheet, where no prefix is declared.
+/// One that stands outside of a style sheet, where no prefix is declared and elements have no `direction`.
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
-    return parseSelectorWith(allocator, raw, max_not_depth, &.{});
+    return parseSelectorAtDepth(allocator, raw, 0, .{ .max_not_depth = max_not_depth, .namespaces = &.{}, .has_directions = false });
 }
 
 pub fn parseSelectorWith(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8, namespaces: *const Namespaces) SelectorError!ComplexSelector {
@@ -30,6 +30,7 @@ pub fn parseSelectorWith(allocator: std.mem.Allocator, raw: []const u8, max_not_
 const Context = struct {
     max_not_depth: u8,
     namespaces: *const Namespaces,
+    has_directions: bool = true,
     in_has: bool = false,
 
     fn inHas(self: Context) Context {
@@ -278,6 +279,13 @@ fn parsePseudoClass(
     if (std.ascii.eqlIgnoreCase(name, "focus")) return .focus;
     if (std.ascii.eqlIgnoreCase(name, "disabled")) return .disabled;
     if (std.ascii.eqlIgnoreCase(name, "checked")) return .checked;
+    if (context.has_directions and std.ascii.eqlIgnoreCase(name, "dir")) {
+        const inner = std.mem.trim(u8, try readParenContent(s, i), " \t\r\n\x0c");
+        var end: usize = 0;
+        if (readIdent(inner, &end).len == 0 or end != inner.len) return error.InvalidSelector;
+        if (std.ascii.eqlIgnoreCase(inner, "ltr")) return .{ .dir = .ltr };
+        return .{ .dir = if (std.ascii.eqlIgnoreCase(inner, "rtl")) .rtl else null };
+    }
 
     if (std.ascii.eqlIgnoreCase(name, "nth-child") or std.ascii.eqlIgnoreCase(name, "nth-last-child")) {
         const is_last = std.ascii.eqlIgnoreCase(name, "nth-last-child");

@@ -113,7 +113,11 @@ pub const PseudoClass = union(enum) {
     focus,
     disabled,
     checked,
+    /// Null for a name that is no direction.
+    dir: ?Direction,
 };
+
+pub const Direction = enum { ltr, rtl };
 
 pub const CompoundSelector = struct {
     tag: ?[]const u8 = null,
@@ -250,6 +254,8 @@ pub const Element = struct {
     classes: []const []const u8 = &.{},
     attrs: []const Attribute = &.{},
     state: ElementState = .{},
+    /// Null for that of the parent.
+    direction: ?Direction = null,
     /// Empty for none.
     namespace: []const u8 = html_namespace,
     /// Whether letter case counts in its names, as it does in XML documents.

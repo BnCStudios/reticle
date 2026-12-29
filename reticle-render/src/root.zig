@@ -82,6 +82,7 @@ pub const RenderOptions = page_mod.RenderOptions;
 pub const PageContext = page_mod.PageContext;
 pub const buildPage = pipeline_mod.buildPage;
 pub const buildPageFrom = pipeline_mod.buildPageFrom;
+pub const text_direction = @import("text_direction.zig");
 pub const ua_stylesheet = @import("ua_stylesheet.zig").ua_stylesheet;
 
 pub const Framebuffer = framebuffer.Framebuffer;

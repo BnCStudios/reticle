@@ -26,6 +26,17 @@ pub fn isNeeded(text: []const u8) bool {
     return false;
 }
 
+/// The way that the first letter runs which has one of its own.
+pub fn ofFirstLetter(text: []const u8) ?Direction {
+    var characters: Characters = .{ .text = text };
+    while (characters.next()) |c| switch (tables.classOf(c.value)) {
+        .l => return .left_to_right,
+        .r, .al => return .right_to_left,
+        else => {},
+    };
+    return null;
+}
+
 /// The level of each byte. Without a direction, each paragraph takes that of
 /// its first letter. White space at the end of a line that does not end the
 /// paragraph is up to the caller: it has the level of the paragraph.

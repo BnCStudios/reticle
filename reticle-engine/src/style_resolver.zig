@@ -328,6 +328,27 @@ pub const StyleResolver = struct {
 };
 
 /// The elements of the document as selectors see them.
+const DirectionView = struct {
+    dom: *const Dom,
+
+    pub fn get(self: DirectionView, id: NodeId) ?*const dom_runtime_mod.Node {
+        return self.dom.get(id);
+    }
+
+    pub fn tagOf(self: DirectionView, id: NodeId) []const u8 {
+        const n = self.dom.get(id) orelse return "";
+        return if (n.kind == .element and dom_runtime_mod.names.isHtml(n)) n.tag else "";
+    }
+
+    pub fn attribute(self: DirectionView, id: NodeId, name: []const u8) ?[]const u8 {
+        return self.dom.getAttribute(id, name);
+    }
+
+    pub fn ownValue(self: DirectionView, id: NodeId) ?[]const u8 {
+        return self.dom.get(id).?.form_state.value;
+    }
+};
+
 fn collectElements(now: anytype, dom: *const Dom) !void {
     const a = now.arena.allocator();
     const element_of = try dom.nodes.perNode(?usize, a, null);
@@ -372,6 +393,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
             }
         }
         element.attrs = attrs;
+        element.direction = render_mod.text_direction.of(DirectionView{ .dom = dom }, id);
     }
     css_mod.selector.numberSiblings(now.elements);
 }

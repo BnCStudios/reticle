@@ -52,6 +52,24 @@ test "insets of positioned boxes are measured from the containing block" {
     try expect(&engine, "read('s', 'left right top')", "10%|auto|auto");
 }
 
+test "insets of a relative box that give way keep their size" {
+    var engine = try open(
+        \\<body style="margin:0"><div style="width:200px;height:100px;direction:rtl"><div id="r" style="position:relative;left:10%;right:30%"></div></div>
+        \\<div style="width:200px;height:100px"><div id="l" style="position:relative;left:10%;right:30%;top:5%;bottom:7%"></div></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('r', 'left right')", "20px|60px");
+    try expect(&engine, "read('l', 'left right top bottom')", "20px|60px|5px|7px");
+}
+
+test "dir=auto follows what is in the document and in fields" {
+    var engine = try open("<div id=d dir=auto>1<b id=b>\u{5d0}</b></div><input id=i dir=auto value=a><textarea id=t dir=auto>\u{5d0}</textarea>");
+    defer engine.deinit();
+    const all = "['d', 'b', 'i', 't'].map(id => read(id, 'direction')).join()";
+    try expect(&engine, all, "rtl,rtl,ltr,rtl");
+    try expect(&engine, "b.textContent = 'a'; i.value = '\u{5d0}'; t.value = 'a'; " ++ all, "ltr,ltr,rtl,ltr");
+}
+
 test "insets of an absolute child of a grid are measured from its area" {
     var engine = try open(
         \\<body style="margin:0"><div style="display:grid;position:relative;width:100px;height:60px;padding:4px;grid-template-columns:20px 30px">

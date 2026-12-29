@@ -224,7 +224,7 @@ const Needs = struct {
             if (part.compound.classes.len > 0) self.classes = true;
             if (part.compound.attrs.len > 0) self.attrs = true;
             for (part.compound.pseudos) |pseudo| switch (pseudo) {
-                .root, .scope => {},
+                .root, .scope, .dir => {},
                 .hover, .focus, .disabled, .checked => self.state = true,
                 .not_selector, .is_selector, .where_selector => |inner| for (inner) |one| self.add(one),
                 .nth_child_of, .nth_last_child_of => |nth| {

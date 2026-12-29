@@ -130,6 +130,26 @@ test "selectors: pseudo-classes (:first-child, :last-child, :nth-child, :not, st
     try testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "li:focus:checked", 4), &elems, 3));
 }
 
+test "selectors: :dir() is that of the nearest element with a direction" {
+    const elems = [_]css.Element{
+        .{ .tag = "div" },
+        .{ .tag = "div", .parent = 0, .direction = .rtl },
+        .{ .tag = "p", .parent = 1 },
+        .{ .tag = "p", .parent = 1, .prev_sibling = 2, .direction = .ltr },
+    };
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    for ([_][]const u8{ ":dir(ltr)", ":dir( RTL )", ":dir(up)" }, [_][4]bool{
+        .{ true, false, false, true }, .{ false, true, true, false }, @splat(false),
+    }) |text, expected| {
+        const parsed = try css.selector.parseSelectorWith(arena.allocator(), text, 4, &.{});
+        for (expected, 0..) |matches, i| try testing.expectEqual(matches, css.selector.matches(parsed, &elems, i));
+    }
+    for ([_][]const u8{ ":dir", ":dir()", ":dir(ltr rtl)", ":dir('ltr')" }) |text| {
+        try testing.expectError(error.InvalidSelector, css.selector.parseSelectorWith(arena.allocator(), text, 4, &.{}));
+    }
+}
+
 test "specificity: exact (a, b, c) and :not() contribution" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();

@@ -25,6 +25,27 @@ test "writing modes and directions of a document" {
     });
 }
 
+test "dir=auto goes by the first letter" {
+    const box = "<div id=x style='width:10px;height:10px'></div>";
+    for ([_][]const u8{
+        "<div dir=auto>12 \u{5d0}bc" ++ box ++ "</div>",
+        "<div dir=auto><bdi>a</bdi><i dir=ltr>a</i><script>a</script><b><i></i></b><b>\u{627}</b>" ++ box ++ "</div>",
+        "<div dir=RTL><div>abc" ++ box ++ "</div></div>",
+        "<bdi style='display:block'>\u{5d0}" ++ box ++ "</bdi>",
+        "<div dir=ltr><textarea dir=auto style='display:block;width:20px;margin-inline:10px 0;padding:0;border:0' id=x>\u{5d0}</textarea></div>",
+        "<div dir=ltr><input dir=auto value=\u{5d0} style='display:block;width:20px;margin-inline:10px 0;padding:0;border:0' id=x></div>",
+        "<div dir=rtl><div dir=auto>a\u{5d0}" ++ box ++ "</div></div>",
+        "<div dir=rtl><div dir=auto>12<b></b>" ++ box ++ "</div></div>",
+        "<div dir=rtl><div dir=auto><b dir=rtl>\u{5d0}</b>" ++ box ++ "</div></div>",
+    }, [_]f32{ 90, 90, 90, 90, 0, 0, 0, 0, 0 }) |html, x| {
+        const body = try std.mem.concat(testing.allocator, u8, &.{ "<!doctype html><body style='margin:0;width:100px'>", html });
+        defer testing.allocator.free(body);
+        var page = try render.buildPage(testing.allocator, body, .{ .viewport_width = 320, .viewport_height = 240 });
+        defer page.deinit();
+        try testing.expectEqual(x, page.tree.nodes.items[page.findLayoutNodeById("x").?].geom.border.x);
+    }
+}
+
 test "the writing mode of the body is that of the page" {
     var page = try render.buildPage(testing.allocator, "<body style='margin:0;writing-mode:vertical-rl;direction:rtl'><div id=a style='width:20px;height:30px'></div>", .{ .viewport_width = 320, .viewport_height = 240 });
     defer page.deinit();

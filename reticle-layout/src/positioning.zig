@@ -111,10 +111,11 @@ fn applyPositioning(
         } else if (bottom) |b| {
             dy = -b;
         }
-        tree.nodes.items[id].geom.rel_dx = dx;
-        tree.nodes.items[id].geom.rel_dy = dy;
-        tree.nodes.items[id].geom.rel_right = s.right.resolveSigned(flow_cb.w) orelse 0 - dx;
-        tree.nodes.items[id].geom.rel_bottom = s.bottom.resolveSigned(flow_cb.h) orelse 0 - dy;
+        const g = &tree.nodes.items[id].geom;
+        g.rel_left = left orelse dx;
+        g.rel_top = top orelse dy;
+        g.rel_right = right orelse 0 - dx;
+        g.rel_bottom = bottom orelse 0 - dy;
         if (dx != 0 or dy != 0) {
             tree.shiftSubtree(id, dx, dy, depth);
         }

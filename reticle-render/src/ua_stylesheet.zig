@@ -35,8 +35,8 @@ pub const ua_stylesheet =
     \\mark { background-color: yellow; color: black; }
     \\a[href], area[href] { color: rgb(0, 0, 238); text-decoration-line: underline; cursor: pointer; }
     \\center { text-align: center; }
-    \\[dir=ltr i] { direction: ltr; }
-    \\[dir=rtl i] { direction: rtl; }
+    \\[dir=ltr i], [dir=auto i], bdi { direction: ltr; }
+    \\[dir=rtl i], [dir=auto i]:dir(rtl), bdi:dir(rtl) { direction: rtl; }
     \\slot { display: contents; }
     \\iframe {
     \\  border-top-width: 2px; border-right-width: 2px; border-bottom-width: 2px; border-left-width: 2px;

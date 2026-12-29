@@ -117,8 +117,8 @@ fn insetOf(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId, side: Side
         },
         .relative => {
             return switch (side) {
-                .top => node.geom.rel_dy,
-                .left => node.geom.rel_dx,
+                .top => node.geom.rel_top,
+                .left => node.geom.rel_left,
                 .right => node.geom.rel_right,
                 .bottom => node.geom.rel_bottom,
             };

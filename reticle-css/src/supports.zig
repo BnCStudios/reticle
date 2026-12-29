@@ -110,7 +110,7 @@ fn supportsSelector(raw: []const u8) bool {
     if (raw.len == 0) return false;
     var buf: [8192]u8 = undefined;
     var fba = std.heap.FixedBufferAllocator.init(&buf);
-    _ = selector_parser.parseSelector(fba.allocator(), raw, 4) catch return false;
+    _ = selector_parser.parseSelectorWith(fba.allocator(), raw, 4, &.{}) catch return false;
     return true;
 }
 

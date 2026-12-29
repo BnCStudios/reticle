@@ -56,10 +56,9 @@ pub const BoxGeom = struct {
     has_baseline: bool = false,
     /// The same for the last line, if `has_baseline`.
     last_baseline: f32 = 0,
-    /// Relative offset applied during positioning pass (kept separate so layout can rerun cleanly).
-    rel_dx: f32 = 0,
-    rel_dy: f32 = 0,
-    /// The used `right` and `bottom` of a relative box.
+    /// The used insets of a relative box.
+    rel_left: f32 = 0,
+    rel_top: f32 = 0,
     rel_right: f32 = 0,
     rel_bottom: f32 = 0,
     /// Sticky offset currently applied to this node's subtree so scroll updates can recompute cleanly.
