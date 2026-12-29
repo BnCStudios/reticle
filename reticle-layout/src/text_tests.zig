@@ -106,14 +106,15 @@ test "collapsed white space does not join separate words" {
 }
 
 test "the half leading is rounded down and text boxes do not contain it" {
-    const cases = [_]struct { line_height: f32, y: f32, height: f32 }{
-        .{ .line_height = 0, .y = 1, .height = 21 },
+    const cases = [_]struct { line_height: ?f32, y: f32, height: f32 }{
+        .{ .line_height = null, .y = 1, .height = 21 },
+        .{ .line_height = 0, .y = -10, .height = 0 },
         .{ .line_height = 24, .y = 2, .height = 24 },
         .{ .line_height = 18, .y = -1, .height = 18 },
         .{ .line_height = 10, .y = -5, .height = 10 },
     };
     for (cases) |case| {
-        errdefer std.debug.print("line height {d}\n", .{case.line_height});
+        errdefer std.debug.print("line height {?d}\n", .{case.line_height});
         var page: Page = try .init(400, .{ .line_height = case.line_height }, &.{"text"});
         defer page.deinit();
         const run = page.tree.line_runs.items[0];

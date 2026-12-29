@@ -37,8 +37,14 @@ pub const RelativeEdges = struct {
 pub fn resolveEdges(tree: *LayoutTree, id: NodeId, basis: f32) void {
     const s = &tree.nodes.items[id].style;
     const relative = s.relative_edges orelse return;
-    s.margin = relative.usedMargin(basis);
-    s.padding = relative.usedPadding(basis);
+    s.margin = inFrame(s, relative.usedMargin(basis));
+    s.padding = inFrame(s, relative.usedPadding(basis));
+}
+
+/// `RelativeEdges` are always as on the page.
+fn inFrame(s: *const style_mod.LayoutStyle, e: box.Edges) box.Edges {
+    const v = s.frame.fromSides(f32, .{ e.top, e.right, e.bottom, e.left });
+    return .{ .top = v[0], .right = v[1], .bottom = v[2], .left = v[3] };
 }
 
 /// Whether the top, right, bottom and left margins are `auto`.
@@ -46,7 +52,7 @@ pub fn autoMargins(s: *const style_mod.LayoutStyle) [4]bool {
     const relative = s.relative_edges orelse return @splat(false);
     var out: [4]bool = undefined;
     for (&out, relative.margin) |*o, l| o.* = l == .auto;
-    return out;
+    return s.frame.fromSides(bool, out);
 }
 
 /// Hands the free horizontal space of a block to its `auto` margins and moves it there.

@@ -1,7 +1,9 @@
 const std = @import("std");
 const box = @import("box.zig");
 const style = @import("style.zig");
+const writing_mode = @import("writing_mode.zig");
 
+const Frame = writing_mode.Frame;
 const LayoutError = box.LayoutError;
 
 pub const FloatSide = enum {
@@ -55,6 +57,15 @@ pub const FloatContext = struct {
             .rect = margin_rect,
         });
         self.last_float_y = @max(self.last_float_y, margin_rect.y);
+    }
+
+    /// Says where the floats are in a frame whose lines start at the other side.
+    pub fn mirror(self: *FloatContext, from: Frame, to: Frame) void {
+        for (self.floats.items) |*f| {
+            f.rect = writing_mode.between(from, to, f.rect);
+            f.side = if (f.side == .left) .right else .left;
+        }
+        std.mem.swap(f32, &self.left_bottom, &self.right_bottom);
     }
 
     pub fn clearY(self: *const FloatContext, clear: style.Clear, current_y: f32) f32 {

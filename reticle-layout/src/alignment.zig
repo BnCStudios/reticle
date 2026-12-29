@@ -34,17 +34,23 @@ pub const Placement = enum {
     center,
     flex_end,
     baseline,
+    last_baseline,
+
+    pub fn sharesBaseline(self: Placement) bool {
+        return self == .baseline or self == .last_baseline;
+    }
 
     /// `reversed` tells whether the lines follow each other backwards.
     pub fn of(mode: style.AlignItems, reversed: bool) Placement {
         return switch (mode) {
             .stretch => .stretch,
             .center => .center,
-            .baseline, .last_baseline => .baseline,
+            .baseline => .baseline,
+            .last_baseline => .last_baseline,
             .flex_start => .flex_start,
             .flex_end => .flex_end,
-            .start => if (reversed) .flex_end else .flex_start,
-            .end => if (reversed) .flex_start else .flex_end,
+            .start, .self_start, .left => if (reversed) .flex_end else .flex_start,
+            .end, .self_end, .right => if (reversed) .flex_start else .flex_end,
         };
     }
 };

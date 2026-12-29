@@ -179,8 +179,7 @@ fn rows(attribute: ?[]const u8) f32 {
 }
 
 fn lineHeight(page: *const PageContext, style: *const layout_mod.LayoutStyle) f32 {
-    if (style.line_height > 0 and std.math.isFinite(style.line_height)) return style.line_height;
-    return page.textMeasurer().measure("", style.textFont()).line_height;
+    return style.line_height orelse page.textMeasurer().measure("", style.textFont()).line_height;
 }
 
 /// Measures the text of a field, like the painter in whole runs, because characters next to each
@@ -376,7 +375,7 @@ pub fn layoutFields(page: *PageContext) std.mem.Allocator.Error!void {
         const control = page.tree.nodes.items[field.control].geom;
         const style = &page.tree.nodes.items[field.editor].style;
         // As in Chrome, a line that leaves room in a field of one line is as high as the font wants.
-        if (!field.multiline and lineHeight(page, style) < control.content.h) style.line_height = 0;
+        if (!field.multiline and lineHeight(page, style) < control.content.h) style.line_height = null;
         const line_height = lineHeight(page, style);
         const room = control.content.w;
         field.lines = try breakLines(page.text_arena.allocator(), field.text, .of(page, field), if (field.multiline) @max(1, room) else null);

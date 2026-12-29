@@ -1,5 +1,7 @@
+const baseline = @import("baseline.zig");
 const box = @import("box.zig");
 const flex = @import("flex.zig");
+const frames = @import("frames.zig");
 const grid = @import("grid.zig");
 const table = @import("table.zig");
 const tree_mod = @import("tree.zig");
@@ -48,12 +50,20 @@ pub fn layoutNodeWithFloats(
     // Deeper boxes are left out.
     if (depth > box.max_depth) return tree.syncBoxes(id, .{ .x = containing_x, .y = containing_y });
 
+    if (tree.has_frames) {
+        const n = &tree.nodes.items[id];
+        const own = frames.ownFrame(n, n.style.frame);
+        if (!own.same(n.style.frame)) {
+            return frames.layoutTurned(tree, id, own, .{ .x = containing_x, .y = containing_y, .w = containing_w, .h = containing_h }, measurer, depth, inherited_floats);
+        }
+    }
+
     tree.nodes.items[id].geom.sticky_dx = 0;
     tree.nodes.items[id].geom.sticky_dy = 0;
     tree.nodes.items[id].geom.baseline = 0;
     tree.nodes.items[id].geom.has_baseline = false;
 
-    const style = tree.nodes.items[id].style;
+    const style = &tree.nodes.items[id].style;
     const kind = tree.nodes.items[id].kind;
     const given_height = tree.nodes.items[id].definite_height;
     const given_width = tree.nodes.items[id].definite_width;
@@ -71,9 +81,9 @@ pub fn layoutNodeWithFloats(
     if (kind == .image) {
         const n = &tree.nodes.items[id];
         const img_size = if (given_width) |w|
-            replaced_size.resolveAtWidth(&style, n.natural, w, given_height, containing_h)
+            replaced_size.resolveAtWidth(style, n.natural, w, given_height, containing_h)
         else
-            replaced_size.resolve(&style, n.natural, containing_w, containing_h);
+            replaced_size.resolve(style, n.natural, containing_w, containing_h);
         const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
         const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
         tree.syncBoxes(id, .{ .x = cx, .y = cy, .w = img_size.w, .h = img_size.h });
@@ -96,14 +106,14 @@ pub fn layoutNodeWithFloats(
     const active_floats: *FloatContext = if (is_bfc or inherited_floats == null) &local_floats else inherited_floats.?;
 
     const pad_border_v = style.padding.vert() + style.border.vert();
-    const specified_h: ?f32 = if (sizing.contentSizeFromSpecified(style, null, style.height.resolve(containing_h)).h) |h|
+    const specified_h: ?f32 = if (sizing.contentSizeFromSpecified(style.*, null, style.height.resolve(containing_h)).h) |h|
         sizing.clampAxis(h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v)
     else
         null;
     const definite_h = given_height orelse specified_h;
-    const children_h = definite_h orelse if (is_root) tree.viewport_height else indefinite;
+    const children_h = definite_h orelse if (is_root) tree.viewportHeight(style.frame) else indefinite;
 
-    const ratio_h: ?f32 = if (sizing.resolveAspectRatioHeight(style, cw)) |h|
+    const ratio_h: ?f32 = if (sizing.resolveAspectRatioHeight(style.*, cw)) |h|
         sizing.clampAxis(h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v)
     else
         null;
@@ -114,6 +124,7 @@ pub fn layoutNodeWithFloats(
         .table => blk: {
             const laid_out = try table.layoutTable(tree, id, cx, cy, cw, given_width != null, containing_h, measurer, depth + 1);
             cw = laid_out.w;
+            baseline.setOfTable(tree, id);
             break :blk laid_out.h;
         },
         else => try block_flow.layoutBlockChildren(
@@ -172,8 +183,8 @@ pub fn layoutNodeWithFloats(
     if (n.collapses_through) {
         n.margin_bottom = n.margin_top.join(n.margin_bottom);
     }
-    n.geom.has_baseline = n.geom.baseline > 0;
-    if (!n.geom.has_baseline) n.geom.baseline = ch;
+    if (n.geom.baseline > 0) n.geom.has_baseline = true;
+    if (!n.geom.has_baseline) n.geom.baseline = n.style.baselineWithout(ch);
 
     // Track scroll_size and clamp scroll offsets independently for overflow-x / overflow-y.
     finalizeScrollBounds(tree, id, depth);

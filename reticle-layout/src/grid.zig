@@ -1,6 +1,7 @@
 //! `display: grid`: places the items, sizes the tracks and lays out each item in its area.
 
 const std = @import("std");
+const baseline = @import("baseline.zig");
 const box = @import("box.zig");
 const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
@@ -43,7 +44,7 @@ pub fn layoutGrid(
     var arena_state: std.heap.ArenaAllocator = .init(tree.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const gs = tree.nodes.items[container_id].style;
+    const gs = &tree.nodes.items[container_id].style;
     const own_v = gs.padding.vert() + gs.border.vert();
     const rows_basis = definite_h orelse style.indefinite;
     const col_gap = gs.usedColumnGap(content_w);
@@ -67,7 +68,7 @@ pub fn layoutGrid(
     const arrangement: Arrangement = try .init(a, tree, container_id, ids.items, content_w, rows_basis);
     const extent = arrangement.extent;
     const items = try a.alloc(Item, ids.items.len);
-    for (items, ids.items, arrangement.cells) |*it, id, cell| it.* = .init(tree, id, cell, &gs);
+    for (items, ids.items, arrangement.cells) |*it, id, cell| it.* = .init(tree, id, cell, gs);
 
     // The columns, from what the items ask for.
     const cols = try arrangement.columnTracks(a, content_w);
@@ -83,22 +84,22 @@ pub fn layoutGrid(
         .measurer = measurer,
         .depth = depth,
     };
-    self.sizeColumns(&gs, wants, content_w, col_gap);
+    self.sizeColumns(gs, wants, content_w, col_gap);
 
     // The rows, from the heights that the items have in these columns.
     const stretches = gs.align_content == .stretch;
     const row_space: grid_tracks.Space = .{ .available = definite_h, .gap = row_gap, .stretches = stretches };
     const known_rows = try a.alloc(bool, items.len);
     for (known_rows, items) |*known, *it| known.* = grid_columns.knownExtent(self.rowsOf(it), row_gap) != style.indefinite;
-    var row_ascents = try self.measureRows(a, items, wants, row_gap);
+    var row_baselines = try self.measureRows(a, items, wants, row_gap);
     grid_tracks.sizeTracks(rows, wants, row_space);
     // Those heights can mean other widths for items with a ratio, but only once (CSS Grid 12.1).
     if (tree.relayouts_left > 0) if (try self.columnWantsInRows(a, items, known_rows, row_gap)) |others| {
         tree.relayouts_left -= 1;
         wants = others;
-        self.sizeColumns(&gs, wants, content_w, col_gap);
+        self.sizeColumns(gs, wants, content_w, col_gap);
         grid_tracks.sizeTracks(rows, &.{}, .{ .available = definite_h, .gap = row_gap, .stretches = false });
-        row_ascents = try self.measureRows(a, items, wants, row_gap);
+        row_baselines = try self.measureRows(a, items, wants, row_gap);
         grid_tracks.sizeTracks(rows, wants, row_space);
     };
     var height = grid_tracks.extent(rows, row_gap);
@@ -118,8 +119,9 @@ pub fn layoutGrid(
     const spread: Spread = if (gs.safe.align_content and row_free < 0) .{} else .of(gs.align_content.spread(), row_free, countUsed(rows));
     moveTracks(rows, spread);
 
-    for (items) |*it| try self.placeItem(it, row_ascents);
-    if (firstItem(items)) |it| tree.nodes.items[container_id].geom.baseline = self.baselineOf(it);
+    for (items) |*it| try self.placeItem(it, row_baselines);
+    if (itemAt(items, false)) |it| tree.nodes.items[container_id].geom.baseline = self.baselineOf(it, false);
+    if (itemAt(items, true)) |it| tree.nodes.items[container_id].geom.last_baseline = self.baselineOf(it, true);
     if (tree.has_outer_areas) try self.noteAreas(container_id, &arrangement, .{
         .absolute = gs.establishesAbsoluteContainingBlock(tree.root == container_id),
         .fixed = gs.establishesFixedContainingBlock(),
@@ -150,20 +152,22 @@ fn countUsed(tracks: []const Track) usize {
     return count;
 }
 
-/// The item whose baseline is that of the grid: one in its first row, if possible one that shares its
-/// baseline with others.
-fn firstItem(items: []const Item) ?*const Item {
+/// The item whose baseline is the first or the last one of the grid: one in its first or last row, if
+/// possible one that shares its baseline with others.
+fn itemAt(items: []const Item, last: bool) ?*const Item {
     var best: ?*const Item = null;
     for (items) |*it| {
         const old = best orelse {
             best = it;
             continue;
         };
-        if (it.cell.row != old.cell.row) {
-            if (it.cell.row < old.cell.row) best = it;
-        } else if ((it.alignment == .baseline) != (old.alignment == .baseline)) {
-            if (it.alignment == .baseline) best = it;
-        } else if (it.cell.col < old.cell.col) best = it;
+        const row = if (last) it.cell.row + it.cell.row_span else it.cell.row;
+        const old_row = if (last) old.cell.row + old.cell.row_span else old.cell.row;
+        if (row != old_row) {
+            if ((row < old_row) != last) best = it;
+        } else if (it.alignment.sharesBaseline() != old.alignment.sharesBaseline()) {
+            if (it.alignment.sharesBaseline()) best = it;
+        } else if (it.cell.col != old.cell.col and (it.cell.col < old.cell.col) != last) best = it;
     }
     return best;
 }
@@ -214,7 +218,7 @@ const Grid = struct {
     }
 
     /// Fills `wants` with what the items want from the rows. Returns what `shareBaselines` does.
-    fn measureRows(self: *const Grid, a: std.mem.Allocator, items: []Item, wants: []Contribution, row_gap: f32) LayoutError![]const f32 {
+    fn measureRows(self: *const Grid, a: std.mem.Allocator, items: []Item, wants: []Contribution, row_gap: f32) LayoutError![]const baseline.Room {
         for (wants, items) |*want, *it| {
             const height = try self.measure(it, row_gap);
             const s = &self.tree.nodes.items[it.id].style;
@@ -250,32 +254,40 @@ const Grid = struct {
         n.definite_height = it.heightsIn(self.tree, area_h).given;
         try flow.layoutNode(self.tree, it.id, self.x, self.y, area_w, area_h, self.measurer, self.depth);
         const g = &n.geom;
-        it.ascent = @min(g.margin.h, g.content.y - g.margin.y + if (g.baseline > 0) g.baseline else g.content.h);
+        it.baseline = baseline.ofItem(self.tree, it.id, &self.tree.nodes.items[n.parent].style, .y, it.alignment == .last_baseline);
         return g.margin.h;
     }
 
-    /// Items that share a baseline want as much height as they need below it and the longest of
-    /// them above it. Returns that distance for each row.
-    fn shareBaselines(self: *const Grid, a: std.mem.Allocator, items: []const Item, wants: []Contribution) LayoutError![]const f32 {
-        const ascents = try a.alloc(f32, self.rows.len);
-        @memset(ascents, 0);
+    /// Items that share a baseline want as much height as they need after it and the longest of
+    /// them before it. Returns what those of each row share.
+    fn shareBaselines(self: *const Grid, a: std.mem.Allocator, items: []const Item, wants: []Contribution) LayoutError![]const baseline.Room {
+        const shared = try a.alloc(baseline.Room, self.rows.len);
+        @memset(shared, .{});
         for (items) |*it| {
-            if (it.alignment == .baseline) ascents[it.cell.row] = @max(ascents[it.cell.row], it.ascent);
+            if (!it.alignment.sharesBaseline()) continue;
+            const n = &self.tree.nodes.items[it.id];
+            shared[sharedRow(it)].add(it.baseline, n.geom.border.h, .{ n.style.margin.top, n.style.margin.bottom });
         }
         for (items, wants) |*it, *want| {
-            if (it.alignment != .baseline) continue;
-            const shift = ascents[it.cell.row] - it.ascent;
+            if (!it.alignment.sharesBaseline()) continue;
+            const margin = self.tree.nodes.items[it.id].style.margin;
+            const shift = shared[sharedRow(it)].shift(it.baseline, .{ margin.top, margin.bottom });
             want.automatic += shift;
             want.min += shift;
             want.max += shift;
         }
-        return ascents;
+        return shared;
     }
 
-    /// The baseline of an item, from the top of the content box of the grid.
-    fn baselineOf(self: *const Grid, it: *const Item) f32 {
+    /// Which of its rows an item shares its baseline in.
+    fn sharedRow(it: *const Item) usize {
+        return if (it.baseline.from_end) it.cell.row + it.cell.row_span - 1 else it.cell.row;
+    }
+
+    /// The first or the last baseline of an item, from the top of the content box of the grid.
+    fn baselineOf(self: *const Grid, it: *const Item, last: bool) f32 {
         const g = &self.tree.nodes.items[it.id].geom;
-        return g.content.y + g.baseline - self.y;
+        return (if (last) baseline.lastOf(g) else g.content.y + g.baseline) - self.y;
     }
 
     /// The boxes that have the grid as their containing block.
@@ -327,7 +339,7 @@ const Grid = struct {
         return if (at == 0) tracks[0].start else tracks[at - 1].start + tracks[at - 1].size;
     }
 
-    fn placeItem(self: *const Grid, it: *const Item, row_ascents: []const f32) LayoutError!void {
+    fn placeItem(self: *const Grid, it: *const Item, row_baselines: []const baseline.Room) LayoutError!void {
         const tree = self.tree;
         const n = &tree.nodes.items[it.id];
         const s = &n.style;
@@ -357,7 +369,7 @@ const Grid = struct {
         else if (it.safe_justify and free_w < 0) 0 else switch (it.justify) {
             .stretch, .flex_start, .baseline => 0,
             .center => snap(free_w / 2),
-            .flex_end => free_w,
+            .flex_end, .last_baseline => free_w,
         };
         const dy = if (it.auto_margins[0] or it.auto_margins[2])
             autoMargin(free_h, it.auto_margins[0], it.auto_margins[2])
@@ -365,7 +377,10 @@ const Grid = struct {
             .stretch, .flex_start => 0,
             .center => snap(free_h / 2),
             .flex_end => free_h,
-            .baseline => row_ascents[it.cell.row] - it.ascent,
+            .baseline, .last_baseline => blk: {
+                const shift = row_baselines[sharedRow(it)].shift(it.baseline, .{ s.margin.top, s.margin.bottom });
+                break :blk if (it.baseline.from_end) free_h - shift else shift;
+            },
         };
 
         const x = self.x + self.cols[it.cell.col].start + s.margin.left + dx;

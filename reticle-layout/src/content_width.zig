@@ -69,10 +69,10 @@ pub fn resolveNodeContentWidth(
     measurer: TextMeasurer,
     depth: usize,
 ) box.LayoutError!f32 {
-    const s = tree.nodes.items[id].style;
+    const s = &tree.nodes.items[id].style;
     const needs_intrinsic = s.width.isIntrinsic() or s.min_width.isIntrinsic() or s.max_width.isIntrinsic();
     if (!needs_intrinsic) {
-        return try widthFromRatio(tree, id, containing_w, heights, measurer, depth) orelse specifiedOrFilling(&s, containing_w);
+        return try widthFromRatio(tree, id, containing_w, heights, measurer, depth) orelse specifiedOrFilling(s, containing_w);
     }
 
     const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
@@ -82,7 +82,7 @@ pub fn resolveNodeContentWidth(
     const raw_w: f32 = if (s.width.isIntrinsic())
         s.width.resolveIntrinsic(containing_w, avail_inner, iw.min_w, iw.max_w) orelse avail_inner
     else if (s.width != .auto)
-        sizing.contentSizeFromSpecified(s, s.width.resolve(containing_w), null).w orelse avail_inner
+        sizing.contentSizeFromSpecified(s.*, s.width.resolve(containing_w), null).w orelse avail_inner
     else
         avail_inner;
 
@@ -146,7 +146,7 @@ pub fn resolveShrinkToFitWidth(
     measurer: TextMeasurer,
     depth: usize,
 ) box.LayoutError!f32 {
-    const s = tree.nodes.items[id].style;
+    const s = &tree.nodes.items[id].style;
     if (s.width != .auto) {
         return resolveNodeContentWidth(tree, id, containing_w, heights, measurer, depth);
     }

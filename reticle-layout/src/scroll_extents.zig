@@ -1,37 +1,55 @@
 const std = @import("std");
 const tree_mod = @import("tree.zig");
 const box = @import("box.zig");
+const frames = @import("frames.zig");
 
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
 
+/// Whether the content of a box goes on to the left, and upwards, so that it scrolls to numbers below zero.
+pub const Flips = struct {
+    x: bool = false,
+    y: bool = false,
+
+    pub fn of(tree: *const LayoutTree, id: NodeId) Flips {
+        if (!tree.has_frames) return .{};
+        const own = frames.frameIn(tree, id);
+        return .{ .x = own.lineStart() == .right or own.blockStart() == .right, .y = own.lineStart() == .bottom };
+    }
+
+    /// Mirrors a rectangle so that content goes on to the right and downwards.
+    fn turn(self: Flips, r: box.Rect) box.Rect {
+        return .{ .x = if (self.x) 0 - r.right() else r.x, .y = if (self.y) 0 - r.bottom() else r.y, .w = r.w, .h = r.h };
+    }
+};
+
+/// How far a box can scroll that shows `most` less than all of its content.
+pub fn clampScroll(to: f32, most: f32, flips: bool) f32 {
+    const end = @max(0, most);
+    return if (flips) std.math.clamp(to, 0 - end, 0) else std.math.clamp(to, 0, end);
+}
+
+/// The size of everything that `id` can scroll to.
+pub fn scrollSize(tree: *const LayoutTree, id: NodeId, flips: Flips, depth: usize) box.Size {
+    const pad = flips.turn(tree.nodes.items[id].geom.padding);
+    var max_r = pad.right();
+    var max_b = pad.bottom();
+    accumulate(tree, id, flips, &max_r, &max_b, depth);
+    return .{ .w = @max(pad.w, max_r - pad.x), .h = @max(pad.h, max_b - pad.y) };
+}
+
 pub fn finalizeScrollBounds(tree: *LayoutTree, id: NodeId, depth: usize) void {
     if (id >= tree.nodes.items.len) return;
-    const style = tree.nodes.items[id].style;
-    if (!style.overflow_x.clips() and !style.overflow_y.clips()) return;
-    const pad_rect = tree.nodes.items[id].geom.padding;
-    var max_r: f32 = pad_rect.x + pad_rect.w;
-    var max_b: f32 = pad_rect.y + pad_rect.h;
-    accumulateScrollExtents(tree, id, &max_r, &max_b, depth);
-
-    tree.nodes.items[id].geom.scroll_size = .{
-        .w = @max(pad_rect.w, max_r - pad_rect.x),
-        .h = @max(pad_rect.h, max_b - pad_rect.y),
-    };
-    const max_sx: f32 = if (style.overflow_x.scrolls())
-        @max(0.0, tree.nodes.items[id].geom.scroll_size.w - pad_rect.w)
-    else
-        0.0;
-    const max_sy: f32 = if (style.overflow_y.scrolls())
-        @max(0.0, tree.nodes.items[id].geom.scroll_size.h - pad_rect.h)
-    else
-        0.0;
-    tree.nodes.items[id].scroll_x = std.math.clamp(tree.nodes.items[id].scroll_x, 0.0, max_sx);
-    tree.nodes.items[id].scroll_y = std.math.clamp(tree.nodes.items[id].scroll_y, 0.0, max_sy);
-    tree.nodes.items[id].geom.scroll_offset = .{
-        .w = tree.nodes.items[id].scroll_x,
-        .h = tree.nodes.items[id].scroll_y,
-    };
+    const n = &tree.nodes.items[id];
+    if (!n.style.overflow_x.clips() and !n.style.overflow_y.clips()) return;
+    // Only positions on the page tell how far it is scrolled.
+    if (!n.style.frame.same(.page)) return;
+    const flips: Flips = .of(tree, id);
+    const size = scrollSize(tree, id, flips, depth);
+    n.geom.scroll_size = size;
+    n.scroll_x = clampScroll(n.scroll_x, if (n.style.overflow_x.scrolls()) size.w - n.geom.padding.w else 0, flips.x);
+    n.scroll_y = clampScroll(n.scroll_y, if (n.style.overflow_y.scrolls()) size.h - n.geom.padding.h else 0, flips.y);
+    n.geom.scroll_offset = .{ .w = n.scroll_x, .h = n.scroll_y };
 }
 
 pub fn finalizeScrollBoundsSubtree(tree: *LayoutTree, id: NodeId, depth: usize) void {
@@ -57,19 +75,25 @@ const ExtentScopes = struct { flow: ExtentScope, absolute: ExtentScope, fixed: E
 /// Grows `max_r` and `max_b` to the right and bottom edges of everything `id` can scroll to: its
 /// in-flow content, and absolutely positioned boxes whose containing block it is or holds.
 pub fn accumulateScrollExtents(tree: *const LayoutTree, id: NodeId, max_r: *f32, max_b: *f32, depth: usize) void {
+    accumulate(tree, id, .{}, max_r, max_b, depth);
+}
+
+fn accumulate(tree: *const LayoutTree, id: NodeId, flips: Flips, max_r: *f32, max_b: *f32, depth: usize) void {
     if (id >= tree.nodes.items.len) return;
-    const n = tree.nodes.items[id];
+    const n = &tree.nodes.items[id];
+    const pad = flips.turn(n.geom.padding);
     extendScrollExtents(tree, id, .{
         .flow = .{ .inside = true },
         .absolute = .{ .inside = n.style.establishesAbsoluteContainingBlock(tree.root == id) },
         .fixed = .{ .inside = n.style.establishesFixedContainingBlock() },
-    }, .{ n.geom.padding.x, n.geom.padding.y }, max_r, max_b, depth);
+    }, flips, .{ pad.x, pad.y }, max_r, max_b, depth);
 }
 
 fn extendScrollExtents(
     tree: *const LayoutTree,
     parent_id: NodeId,
     scopes: ExtentScopes,
+    flips: Flips,
     start: [2]f32,
     max_r: *f32,
     max_b: *f32,
@@ -77,7 +101,7 @@ fn extendScrollExtents(
 ) void {
     if (depth >= box.max_depth) return;
     for (tree.nodes.items[parent_id].children.items) |cid| {
-        const cn = tree.nodes.items[cid];
+        const cn = &tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
         const out_of_flow = cn.style.position == .absolute or cn.style.position == .fixed;
         const scope = switch (cn.style.position) {
@@ -85,7 +109,7 @@ fn extendScrollExtents(
             .fixed => scopes.fixed,
             else => scopes.flow,
         };
-        const area = if (out_of_flow) cn.geom.border else cn.geom.margin;
+        const area = flips.turn(if (out_of_flow) cn.geom.border else cn.geom.margin);
         // An empty box, or one wholly before the start edges, cannot be scrolled to.
         const reachable = !out_of_flow or (area.w > 0 and area.h > 0 and area.right() > start[0] and area.bottom() > start[1]);
         if (scope.inside and reachable) {
@@ -102,6 +126,6 @@ fn extendScrollExtents(
             .flow = within,
             .absolute = if (cn.style.establishesAbsoluteContainingBlock(false)) within else scopes.absolute,
             .fixed = if (cn.style.establishesFixedContainingBlock()) within else scopes.fixed,
-        }, start, max_r, max_b, depth + 1);
+        }, flips, start, max_r, max_b, depth + 1);
     }
 }

@@ -6,6 +6,7 @@ const text_measure = @import("text_measure.zig");
 const float_context = @import("float_context.zig");
 const content_width = @import("content_width.zig");
 const flow = @import("flow.zig");
+const frames = @import("frames.zig");
 const bidi_order = @import("bidi_order.zig");
 const edges = @import("edges.zig");
 const inline_items = @import("inline_items.zig");
@@ -35,7 +36,7 @@ pub fn layoutSingleTextBlock(
     var items: std.ArrayList(InlineItem) = .empty;
     defer items.deinit(tree.allocator);
     try inline_items.appendText(tree.allocator, id, n.text, &n.style, measurer, &items);
-    return flushInlineLine(tree, id, n.style, content_x, content_y, content_w, true, measurer, float_ctx, &items);
+    return flushInlineLine(tree, id, &n.style, content_x, content_y, content_w, true, measurer, float_ctx, &items);
 }
 
 pub fn collectInlineItem(
@@ -49,7 +50,7 @@ pub fn collectInlineItem(
 ) LayoutError!void {
     if (depth > box.max_depth) return;
     edges.resolveEdges(tree, cid, content_w);
-    const cn = tree.nodes.items[cid];
+    const cn = &tree.nodes.items[cid];
     if (cn.style.position == .absolute or cn.style.position == .fixed) return;
     if (cn.style.display == .none) {
         tree.syncBoxes(cid, .{});
@@ -78,18 +79,20 @@ pub fn collectInlineItem(
         // The line that gives the baseline may stand outside a box that is less high than its
         // content, but not outside one that scrolls it.
         const lowest: f32 = if (clips) @max(0, bm.h) else std.math.inf(f32);
-        const ascent: f32 = if (cn.kind == .image)
-            bm.h
+        const line_style = if (cn.parent == box.invalid_node) &cn.style else &tree.nodes.items[cn.parent].style;
+        const without = line_style.baselineWithout(bm.h);
+        const ascent: f32 = if (cn.kind == .image or !frames.sharesLines(&tree.nodes.items[cid]))
+            without
         else if (cn.style.inline_level)
-            (if (firstBaseline(tree, cid, depth)) |baseline| std.math.clamp(baseline - bm.y, 0, lowest) else bm.h)
+            (if (firstBaseline(tree, cid, depth)) |baseline| std.math.clamp(baseline - bm.y, 0, lowest) else without)
         else if (clips)
-            bm.h
+            without
         else if (lastLine(tree, cid, depth)) |baseline|
             std.math.clamp(baseline - bm.y, 0, lowest)
         else if (inner.has_baseline)
             std.math.clamp(inner.content.y + inner.baseline - bm.y, 0, lowest)
-        else if (inner.baseline <= 0)
-            bm.h
+        else if (inner.baseline <= 0 or line_style.hasMiddleBaseline() or line_style.flipsLines())
+            without
         else
             @min(bm.h, inner.content.y + inner.baseline - bm.y);
         const descent: f32 = bm.h - ascent;
@@ -105,7 +108,7 @@ pub fn collectInlineItem(
             .descent = descent,
             .font = cn.style.textFont(),
             .color = cn.style.color,
-            .vertical_align = cn.style.vertical_align,
+            .vertical_align = cn.style.alignmentInLine(),
         });
         return;
     }
@@ -133,6 +136,7 @@ fn firstBaseline(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
 fn firstLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
     if (depth > box.max_depth) return null;
     const n = &tree.nodes.items[id];
+    if (!frames.sharesLines(n)) return null;
     if (n.first_run) |run| return tree.line_runs.items[run].baseline;
     for (n.children.items) |child| {
         const s = &tree.nodes.items[child].style;
@@ -146,6 +150,7 @@ fn firstLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
 fn lastLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
     if (depth > box.max_depth) return null;
     const n = &tree.nodes.items[id];
+    if (!frames.sharesLines(n)) return null;
     if (n.last_run) |run| return tree.line_runs.items[run].baseline;
     var i = n.children.items.len;
     while (i > 0) {
@@ -158,11 +163,11 @@ fn lastLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
     return null;
 }
 
-fn trimEnd(line: *std.ArrayList(InlineItem)) void {
+fn trimEnd(line: *std.ArrayList(InlineItem), rtl: bool) void {
     while (line.items.len > 0 and line.items[line.items.len - 1].collapsible_ws) _ = line.pop();
     var i = line.items.len;
     while (i > 0 and line.items[i - 1].hangs) : (i -= 1) line.items[i - 1].trails = true;
-    bidi_order.settleEnd(line.items);
+    bidi_order.settleEnd(line.items, rtl);
 }
 
 /// Lets the white space at the end of a line count as text if it has room.
@@ -206,7 +211,7 @@ fn tabWidth(tree: *const LayoutTree, it: *const InlineItem, block: *const style_
 pub fn flushInlineLine(
     tree: *LayoutTree,
     parent_id: NodeId,
-    parent_style: style_mod.LayoutStyle,
+    parent_style: *const style_mod.LayoutStyle,
     start_x: f32,
     start_y: f32,
     max_width: f32,
@@ -218,13 +223,16 @@ pub fn flushInlineLine(
 ) LayoutError!f32 {
     defer items.clearRetainingCapacity();
     if (items.items.len == 0) return 0;
-    try bidi_order.split(tree.allocator, items, measurer);
+    // Then x runs from the right end of the lines to the left.
+    const rtl = parent_style.frame.rtl;
+    try bidi_order.split(tree.allocator, items, measurer, rtl);
 
     var cur_y: f32 = start_y;
     var idx: usize = 0;
-    const strut = LineBox.init(&parent_style, measurer);
+    const strut = LineBox.init(parent_style, measurer);
     const min_lh = @max(0.0, strut.above + strut.below);
     var first_line_baseline: ?f32 = null;
+    var last_line_baseline: f32 = 0;
     var indent = if (is_first) parent_style.text_indent.resolveSigned(max_width) orelse 0 else 0;
 
     var line_items: std.ArrayList(InlineItem) = .empty;
@@ -239,7 +247,8 @@ pub fn flushInlineLine(
         if (items.items[idx].is_hard_break) {
             const it = items.items[idx];
             const above = @max(strut.above, it.above);
-            if (first_line_baseline == null) first_line_baseline = cur_y + above;
+            last_line_baseline = cur_y + above;
+            if (first_line_baseline == null) first_line_baseline = last_line_baseline;
             cur_y = float_ctx.clearY(it.clear, cur_y + @max(0.0, above + @max(strut.below, it.below)));
             idx += 1;
             indent = 0;
@@ -285,7 +294,7 @@ pub fn flushInlineLine(
 
             if (it.is_tab) {
                 const tab_x = measured.tabStart();
-                it.width = tabWidth(tree, &it, &parent_style, indent + tab_x, measurer);
+                it.width = tabWidth(tree, &it, parent_style, indent + tab_x, measurer);
                 // Tabs that touch are rounded together.
                 if (idx + 1 >= items.items.len or !items.items[idx + 1].is_tab) it.width = text_measure.ceilUnit(tab_x + it.width) - tab_x;
                 items.items[idx].width = it.width;
@@ -319,7 +328,7 @@ pub fn flushInlineLine(
             idx += 1;
         }
 
-        trimEnd(&line_items);
+        trimEnd(&line_items, rtl);
         if (line_items.items.len == 0 and hard_break == null) continue;
 
         var taken = line_items.items.len;
@@ -333,7 +342,7 @@ pub fn flushInlineLine(
             try line_items.appendSlice(tree.allocator, items.items[first..][0..taken]);
             hard_break = null;
             idx = first + taken;
-            trimEnd(&line_items);
+            trimEnd(&line_items, rtl);
             taken = line_items.items.len;
             inline_items.joinText(&line_items, measurer);
         }
@@ -357,6 +366,7 @@ pub fn flushInlineLine(
         };
         line_h = @max(line_h, above + below);
         const baseline_y = cur_y + above;
+        last_line_baseline = baseline_y;
         if (first_line_baseline == null) {
             first_line_baseline = baseline_y;
         }
@@ -370,6 +380,7 @@ pub fn flushInlineLine(
         if (parent_style.justify and !is_last) inline_items.justify(line_items.items, line_w, avail_w, measurer);
 
         bidi_order.arrange(line_items.items);
+        if (rtl) std.mem.reverse(InlineItem, line_items.items);
         var cur_x = line_x + indent + align_dx;
         for (line_items.items) |it| {
             const item_baseline: f32 = switch (it.vertical_align) {
@@ -390,6 +401,7 @@ pub fn flushInlineLine(
                     .width = it.width,
                     .height = height,
                     .baseline = item_baseline,
+                    .mode = parent_style.frame.mode,
                     .font = it.font,
                     .color = it.color,
                 });
@@ -411,9 +423,10 @@ pub fn flushInlineLine(
     }
 
     if (first_line_baseline) |bl| {
-        if (tree.nodes.items[parent_id].geom.baseline <= 0) {
-            tree.nodes.items[parent_id].geom.baseline = @max(0.0, bl - tree.nodes.items[parent_id].geom.content.y);
-        }
+        const g = &tree.nodes.items[parent_id].geom;
+        if (!g.has_baseline) g.baseline = bl - g.content.y;
+        g.has_baseline = true;
+        g.last_baseline = last_line_baseline - g.content.y;
     }
 
     return @max(0.0, cur_y - start_y);

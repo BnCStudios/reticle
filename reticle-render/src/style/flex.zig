@@ -64,8 +64,17 @@ fn parseFlexDirection(raw: []const u8) layout_mod.FlexDirection {
 /// Without a known keyword it is `normal`, which `stretch` equals.
 fn parseJustifyContent(raw: []const u8, style: *const layout_mod.LayoutStyle) layout_mod.JustifyContent {
     const s = css_mod.parser.trimCss(raw);
-    // The items of a column have no left and right to go to.
-    if (std.ascii.endsWithIgnoreCase(s, "right") and style.display == .flex and !style.flex_direction.isRow()) return .start;
+    const to_right = std.ascii.endsWithIgnoreCase(s, "right");
+    if (to_right or std.ascii.endsWithIgnoreCase(s, "left")) {
+        const starts_right = if (style.display != .flex or style.flex_direction.isRow())
+            style.writing.rtl
+        else if (style.writing.isVertical())
+            style.writing.flipsBlock()
+        else
+            // The items of a column have no left and right to go to.
+            return .start;
+        return if (to_right == starts_right) .start else .end;
+    }
     if (std.ascii.eqlIgnoreCase(s, "space-between")) return .space_between;
     if (std.ascii.eqlIgnoreCase(s, "space-around")) return .space_around;
     if (std.ascii.eqlIgnoreCase(s, "space-evenly")) return .space_evenly;
@@ -83,10 +92,11 @@ fn parseAlignContent(raw: []const u8) layout_mod.AlignContent {
     if (std.ascii.eqlIgnoreCase(s, "space-around")) return .space_around;
     if (std.ascii.eqlIgnoreCase(s, "space-evenly")) return .space_evenly;
     if (std.ascii.endsWithIgnoreCase(s, "baseline")) return .flex_start;
+    const of_line = std.ascii.endsWithIgnoreCase(s, "flex-start") or std.ascii.endsWithIgnoreCase(s, "flex-end");
     return switch (edgeOf(s) orelse return .stretch) {
-        .start => .flex_start,
+        .start => if (of_line) .flex_start else .start,
         .center => .center,
-        .end => .flex_end,
+        .end => if (of_line) .flex_end else .end,
     };
 }
 
@@ -103,6 +113,9 @@ fn parseAlignSelf(raw: []const u8) layout_mod.AlignSelf {
     if (std.ascii.eqlIgnoreCase(s, "normal")) return .normal;
     if (std.ascii.eqlIgnoreCase(s, "stretch")) return .stretch;
     if (std.ascii.endsWithIgnoreCase(s, "baseline")) return if (std.ascii.startsWithIgnoreCase(s, "last")) .last_baseline else .baseline;
+    inline for (.{ .{ "self-start", .self_start }, .{ "self-end", .self_end }, .{ "left", .left }, .{ "right", .right } }) |known| {
+        if (std.ascii.endsWithIgnoreCase(s, known[0])) return known[1];
+    }
     const of_line = std.ascii.endsWithIgnoreCase(s, "flex-start") or std.ascii.endsWithIgnoreCase(s, "flex-end");
     return switch (edgeOf(s) orelse return .auto) {
         .start => if (of_line) .flex_start else .start,

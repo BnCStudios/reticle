@@ -520,6 +520,8 @@ fn buildFingerprints(
                 hashU32(&h, @intFromBool(cmd.font.rtl));
                 hashF32(&h, cmd.font.letter_spacing);
                 hashF32(&h, cmd.font.word_spacing);
+                hashU32(&h, @backingInt(cmd.font.letters));
+                hashU32(&h, @backingInt(cmd.line));
                 hashU32(&h, page.font_serial);
                 hashF32(&h, cmd.baseline);
                 hashBytes(&h, cmd.text);

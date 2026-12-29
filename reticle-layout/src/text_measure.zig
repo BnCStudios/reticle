@@ -1,6 +1,7 @@
 const std = @import("std");
 const sizing = @import("sizing.zig");
 const style_mod = @import("style.zig");
+const writing_mode = @import("writing_mode.zig");
 
 const sanitizePos = sizing.sanitizePos;
 
@@ -17,6 +18,7 @@ pub const TextFont = struct {
     /// Added after every character, and after every space.
     letter_spacing: f32 = 0,
     word_spacing: f32 = 0,
+    letters: writing_mode.Letters = .along,
 
     pub fn spacingAfter(self: TextFont, character: u21) f32 {
         return self.letter_spacing + if (character == ' ' or character == 0xA0) self.word_spacing else 0;
@@ -50,13 +52,13 @@ pub const TextMeasurer = struct {
     ctx: *const anyopaque,
     measure_fn: *const fn (ctx: *const anyopaque, text: []const u8, font: TextFont) TextMetrics,
     cluster_fn: *const fn (ctx: *const anyopaque, text: []const u8, font: TextFont, query: ClusterQuery) ClusterPosition,
-    levels_fn: ?*const fn (ctx: *const anyopaque, allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[]u8 = null,
+    levels_fn: ?*const fn (ctx: *const anyopaque, allocator: std.mem.Allocator, text: []const u8, rtl: bool) error{OutOfMemory}!?[]u8 = null,
 
     /// How deep each byte lies in text of alternating directions: even levels
     /// run from left to right, odd ones from right to left. Null when all of
-    /// it runs from left to right.
-    pub fn levels(self: TextMeasurer, allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[]u8 {
-        return (self.levels_fn orelse return null)(self.ctx, allocator, text);
+    /// it runs from left to right. `rtl` is the direction of the paragraph.
+    pub fn levels(self: TextMeasurer, allocator: std.mem.Allocator, text: []const u8, rtl: bool) error{OutOfMemory}!?[]u8 {
+        return (self.levels_fn orelse return null)(self.ctx, allocator, text, rtl);
     }
 
     pub fn measure(self: TextMeasurer, text: []const u8, font: TextFont) TextMetrics {
@@ -108,7 +110,8 @@ pub const FallbackMeasurer = struct {
             const len = std.unicode.utf8ByteSequenceLength(text[at]) catch 1;
             const next = @min(text.len, at + len);
             const is_no_break_space = std.mem.startsWith(u8, text[at..], "\u{A0}");
-            const end = x + advance + font.spacingAfter(if (is_no_break_space) 0xA0 else text[at]);
+            const is_upright = font.letters != .along and (font.letters == .upright or isUprightLetter(std.unicode.utf8Decode(text[at..next]) catch 0));
+            const end = x + (if (is_upright) font.size else advance) + font.spacingAfter(if (is_no_break_space) 0xA0 else text[at]);
             if (switch (query) {
                 .index => |index| next > index,
                 .x => |limit| end > limit,
@@ -119,6 +122,22 @@ pub const FallbackMeasurer = struct {
         return .{ .index = at, .x = x };
     }
 };
+
+/// Whether vertical text of both kinds has the character upright (Unicode Standard Annex 50), without
+/// the rare ones that have no ideographic width.
+pub fn isUprightLetter(character: u21) bool {
+    if (character < 0x1100) return false;
+    switch (character) {
+        // Brackets, dashes and the like among them are turned.
+        0x3008...0x3011, 0x3014...0x301F, 0x3030, 0x30A0, 0x30FC, 0xFE59...0xFE5E, 0xFF08, 0xFF09, 0xFF0D, 0xFF1A...0xFF1E, 0xFF3B, 0xFF3D, 0xFF3F, 0xFF5B...0xFF60, 0xFFE3 => return false,
+        else => {},
+    }
+    return switch (character) {
+        0x1100...0x11FF, 0x1401...0x167F, 0x2600...0x2619, 0x2620...0x2767, 0x2776...0x2793, 0x2E80...0xA4CF, 0xA960...0xA97F, 0xAC00...0xD7FF => true,
+        0xE000...0xFAFF, 0xFE10...0xFE1F, 0xFE30...0xFE48, 0xFE50...0xFE6B, 0xFF01...0xFF60, 0xFFE0...0xFFE7, 0x1F000...0x1FAFF, 0x20000...0x3FFFD => true,
+        else => false,
+    };
+}
 
 /// Adds up the widths of pieces of text. Pieces that follow each other in
 /// memory are measured as one, as they will be painted.

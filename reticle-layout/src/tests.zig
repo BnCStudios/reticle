@@ -10,4 +10,5 @@ comptime {
     _ = @import("positioning_tests.zig");
     _ = @import("overflow_tests.zig");
     _ = @import("robustness_tests.zig");
+    _ = @import("writing_mode_tests.zig");
 }

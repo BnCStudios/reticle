@@ -1,6 +1,7 @@
 //! Flexible boxes: `display: flex` in both directions.
 
 const std = @import("std");
+const baseline = @import("baseline.zig");
 const box = @import("box.zig");
 const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
@@ -24,8 +25,8 @@ const snap = style.snap;
 const Line = struct {
     items: []Item,
     cross: f32 = 0,
-    /// The largest distance from the start of the line to a baseline that items share.
-    ascent: f32 = 0,
+    /// What the baselines need that items share.
+    shared: baseline.Room = .{},
 };
 
 /// Lays out the items and returns the height of the content. `definite_h` is the height of the
@@ -41,7 +42,7 @@ pub fn layoutFlex(
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!f32 {
-    const cs = tree.nodes.items[container_id].style;
+    const cs = &tree.nodes.items[container_id].style;
     const is_row = cs.flex_direction.isRow();
     const wraps = cs.flex_wrap != .nowrap;
     var self: Flex = .{
@@ -63,7 +64,7 @@ pub fn layoutFlex(
         const s = &tree.nodes.items[cid].style;
         if (s.position == .absolute or s.position == .fixed or s.display == .none) continue;
         s.flow_root = true;
-        var item: Item = .init(tree, cid, i, &cs);
+        var item: Item = .init(tree, cid, i, cs);
         try self.measure(&item);
         try items.append(tree.allocator, item);
     }
@@ -111,15 +112,13 @@ pub fn layoutFlex(
     var lines_cross: f32 = gaps(cross_gap, lines.items.len);
     for (lines.items) |*line| {
         flex_sizes.resolveLine(line.items, main_size - gaps(main_gap, line.items.len));
-        var descent: f32 = 0;
         for (line.items) |*it| {
             try self.layoutAtMainSize(it);
             line.cross = @max(line.cross, it.cross + it.crossMargins());
             if (!sharesBaseline(it)) continue;
-            line.ascent = @max(line.ascent, it.margins[2] + it.ascent);
-            descent = @max(descent, it.cross - it.ascent + it.margins[3]);
+            line.shared.add(it.baseline, it.cross, it.margins[2..4].*);
         }
-        line.cross = @max(line.cross, line.ascent + descent);
+        line.cross = @max(line.cross, line.shared.total());
         lines_cross += line.cross;
     }
 
@@ -133,7 +132,7 @@ pub fn layoutFlex(
         const share: Spread = .{ .gap = line_free / @as(f32, @floatFromInt(lines.items.len)) };
         for (lines.items, 0..) |*line, i| line.cross = if (wraps) line.cross + share.at(i + 1) - share.at(i) else cross_size;
     }
-    const between_lines: Spread = if (stretch_lines) .{} else .of(linesMode(&cs, line_free), line_free, lines.items.len);
+    const between_lines: Spread = if (stretch_lines) .{} else .of(linesMode(cs, line_free), line_free, lines.items.len);
 
     var cross_at: f32 = 0;
     for (lines.items, 0..) |*line, i| {
@@ -142,19 +141,26 @@ pub fn layoutFlex(
         cross_at += line.cross + cross_gap;
         // The line that is seen first.
         const top = if (cs.flex_wrap == .wrap_reverse) lines.items.len - 1 else 0;
-        if (i == top) tree.nodes.items[container_id].geom.baseline = self.baselineOf(line);
+        const g = &tree.nodes.items[container_id].geom;
+        if (i == top) g.baseline = self.baselineOf(line, false);
+        if (i == lines.items.len - 1 - top) g.last_baseline = self.baselineOf(line, true);
     }
     return if (is_row) lines_cross else main_size;
 }
 
 /// How the lines are spread, counted from the side where the first one is.
 fn linesMode(cs: *const style.LayoutStyle, free: f32) style.JustifyContent {
-    if (!cs.safe.align_content or free >= 0) return cs.align_content.spread();
-    return if (cs.flex_wrap == .wrap_reverse) .end else .start;
+    const is_reversed = cs.flex_wrap == .wrap_reverse;
+    const mode = if (cs.safe.align_content and free < 0) .start else cs.align_content.spread();
+    return switch (mode) {
+        .start => if (is_reversed) .end else .start,
+        .end => if (is_reversed) .start else .end,
+        else => mode,
+    };
 }
 
 fn sharesBaseline(it: *const Item) bool {
-    return it.alignment == .baseline and !it.auto_margins[2] and !it.auto_margins[3];
+    return it.alignment.sharesBaseline() and !it.auto_margins[2] and !it.auto_margins[3];
 }
 
 fn gaps(gap: f32, count: usize) f32 {
@@ -163,7 +169,7 @@ fn gaps(gap: f32, count: usize) f32 {
 
 const Flex = struct {
     tree: *LayoutTree,
-    cs: style.LayoutStyle,
+    cs: *const style.LayoutStyle,
     is_row: bool,
     /// The content box of the container.
     x: f32,
@@ -192,7 +198,7 @@ const Flex = struct {
 
     /// Finds the size of an item before the free space is known.
     fn measure(self: *const Flex, it: *Item) LayoutError!void {
-        if (self.is_row) return it.sizeInRow(self.tree, self.w, .{ .basis = self.h orelse style.indefinite, .given = flex_sizes.filledHeight(self.tree, it.id, &self.cs, self.h) }, self.measurer, self.depth);
+        if (self.is_row) return it.sizeInRow(self.tree, self.w, .{ .basis = self.h orelse style.indefinite, .given = flex_sizes.filledHeight(self.tree, it.id, self.cs, self.h) }, self.measurer, self.depth);
         const s = self.styleOf(it);
         const n = &self.tree.nodes.items[it.id];
         if (s.width == .auto) {
@@ -203,7 +209,7 @@ const Flex = struct {
             }
         }
         try self.layout(it);
-        it.sizeInColumn(self.tree, self.w, self.h orelse style.indefinite);
+        try it.sizeInColumn(self.tree, self.w, self.h orelse style.indefinite, self.measurer, self.depth);
     }
 
     fn layout(self: *const Flex, it: *const Item) LayoutError!void {
@@ -233,7 +239,7 @@ const Flex = struct {
         const n = &self.tree.nodes.items[it.id];
         if (self.is_row) {
             n.definite_width = it.main;
-            n.definite_height = flex_sizes.filledHeight(self.tree, it.id, &self.cs, self.h);
+            n.definite_height = flex_sizes.filledHeight(self.tree, it.id, self.cs, self.h);
             try self.layout(it);
         } else {
             const width = try self.widthFromHeight(it) orelse n.geom.content.w;
@@ -245,7 +251,8 @@ const Flex = struct {
         }
         const g = &n.geom;
         it.cross = if (self.is_row) g.border.h else g.border.w;
-        it.ascent = @min(g.border.h, g.content.y - g.border.y + g.baseline);
+        it.baseline = baseline.ofItem(self.tree, it.id, self.cs, if (self.is_row) .y else .x, it.alignment == .last_baseline);
+        if (self.cs.flex_wrap == .wrap_reverse) it.baseline.ascent = it.cross - it.baseline.ascent;
     }
 
     /// Makes an item that fills its line as large across as the line.
@@ -295,7 +302,7 @@ const Flex = struct {
 
             const n = &tree.nodes.items[it.id];
             const s = &n.style;
-            if (std.mem.findScalar(bool, &it.auto_margins, true) != null) s.margin = it.usedMargins(&self.cs);
+            if (std.mem.findScalar(bool, &it.auto_margins, true) != null) s.margin = it.usedMargins(self.cs);
 
             const x = self.x + snap(if (self.is_row) main_pos else cross_pos);
             const y = self.y + snap(if (self.is_row) cross_pos else main_pos);
@@ -342,21 +349,24 @@ const Flex = struct {
             .stretch, .flex_start => 0,
             .center => snap(free / 2),
             .flex_end => free,
-            .baseline => if (self.is_row) line.ascent - it.margins[2] - it.ascent else 0,
+            .baseline, .last_baseline => blk: {
+                const shift = line.shared.shift(it.baseline, it.margins[2..4].*);
+                break :blk if (it.baseline.from_end) free - shift else shift;
+            },
         };
     }
 
-    /// The baseline of the container, from the top of its content box.
-    fn baselineOf(self: *const Flex, line: *const Line) f32 {
+    /// The first or the last baseline of the container, from the top of its content box.
+    fn baselineOf(self: *const Flex, line: *const Line, last: bool) f32 {
         var it: ?*const Item = null;
         for (0..line.items.len) |i| {
-            const seen = &line.items[if (self.cs.flex_direction.isReverse()) line.items.len - 1 - i else i];
+            const seen = &line.items[if (self.cs.flex_direction.isReverse() != last) line.items.len - 1 - i else i];
             if (it == null) it = seen;
             if (!self.is_row or !sharesBaseline(seen)) continue;
             it = seen;
             break;
         }
         const g = &self.tree.nodes.items[it.?.id].geom;
-        return g.content.y + g.baseline - self.y;
+        return (if (last) baseline.lastOf(g) else g.content.y + g.baseline) - self.y;
     }
 };

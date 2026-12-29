@@ -68,6 +68,7 @@ const table = .{
     .{ "visible | hidden | collapse", .{"visibility"} },
     .{ "ltr | rtl", .{"direction"} },
     .{ "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr | lr | lr-tb | rl | rl-tb | tb | tb-rl", .{"writing-mode"} },
+    .{ "mixed | upright | sideways", .{"text-orientation"} },
 
     .{ "row | row-reverse | column | column-reverse", .{"flex-direction"} },
     .{ "nowrap | wrap | wrap-reverse", .{"flex-wrap"} },

@@ -6,6 +6,7 @@
 //! - inline_items, inline_flow, bidi_order: paragraphs and their lines
 //! - content_width, intrinsic_width, sizing, replaced_size, static_position: used sizes and places
 //! - flex*, grid*, table*: one formatting context each
+//! - writing_mode, frames: vertical lines and lines from right to left, for all of the above
 //! - scroll_extents, container, geometry, hit: scrollable size, container queries, rectangles, hit tests
 //! - paint_list: the display list in paint order
 
@@ -21,6 +22,7 @@ const paint_list = @import("paint_list.zig");
 const positioning = @import("positioning.zig");
 const hit = @import("hit.zig");
 const geometry = @import("geometry.zig");
+const writing_mode = @import("writing_mode.zig");
 
 pub const container = @import("container.zig");
 
@@ -58,6 +60,11 @@ pub const AlignSelf = style.AlignSelf;
 pub const TrackSize = style.TrackSize;
 pub const LayoutStyle = style.LayoutStyle;
 pub const LayoutNode = tree.LayoutNode;
+pub const LineRun = tree.LineRun;
+pub const WritingMode = writing_mode.WritingMode;
+pub const Frame = writing_mode.Frame;
+pub const Letters = writing_mode.Letters;
+pub const isUprightLetter = text_measure.isUprightLetter;
 pub const LayoutTree = tree.LayoutTree;
 pub const LayoutError = box_mod.LayoutError;
 pub const TextMeasurer = text_measure.TextMeasurer;

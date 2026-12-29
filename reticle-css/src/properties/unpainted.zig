@@ -7,6 +7,7 @@ const images = [_][]const u8{ "border-image-source", "border-image-slice", "bord
 pub const properties = [_]Property{
     .{ .name = "direction", .kind = .keyword, .inherited = true, .initial = "ltr" },
     .{ .name = "writing-mode", .kind = .keyword, .inherited = true, .initial = "horizontal-tb" },
+    .{ .name = "text-orientation", .kind = .keyword, .inherited = true, .initial = "mixed" },
     .{ .name = "border-image", .longhands = &images },
     .{ .name = "border-image-source", .kind = .image, .initial = "none" },
     .{ .name = "border-image-slice", .initial = "100%" },

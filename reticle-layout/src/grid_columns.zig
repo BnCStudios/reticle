@@ -196,7 +196,7 @@ pub fn contentWidths(tree: *const LayoutTree, id: NodeId, height: ?f32, measurer
     }
     const arrangement: Arrangement = try .init(a, tree, id, ids.items, style.indefinite, height orelse style.indefinite);
     const cols = try arrangement.columnTracks(a, style.indefinite);
-    const wants = if (tree.has_ratios)
+    const wants = if (tree.has_ratios or tree.has_frames)
         try arrangement.wantsInHeight(a, tree, ids.items, gs, cols, height, measurer, depth + 1)
     else
         try arrangement.plainWants(a, tree, ids.items, cols, measurer, depth + 1);

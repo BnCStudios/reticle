@@ -10,12 +10,12 @@ const TextMeasurer = @import("text_measure.zig").TextMeasurer;
 const object = "\u{FFFC}";
 
 /// Gives every item its level. Text of several levels becomes several items.
-pub fn split(allocator: std.mem.Allocator, items: *std.ArrayList(InlineItem), measurer: TextMeasurer) box.LayoutError!void {
-    if (measurer.levels_fn == null or !mayTurn(items.items)) return;
+pub fn split(allocator: std.mem.Allocator, items: *std.ArrayList(InlineItem), measurer: TextMeasurer, rtl: bool) box.LayoutError!void {
+    if (measurer.levels_fn == null or !rtl and !mayTurn(items.items)) return withoutLevels(items.items, rtl);
     var text: std.ArrayList(u8) = .empty;
     defer text.deinit(allocator);
     for (items.items) |*it| try text.appendSlice(allocator, written(it));
-    const levels = try measurer.levels(allocator, text.items) orelse return;
+    const levels = try measurer.levels(allocator, text.items, rtl) orelse return withoutLevels(items.items, rtl);
     defer allocator.free(levels);
 
     var parts: std.ArrayList(InlineItem) = .empty;
@@ -43,6 +43,13 @@ pub fn split(allocator: std.mem.Allocator, items: *std.ArrayList(InlineItem), me
     }
     items.deinit(allocator);
     items.* = parts;
+}
+
+/// Text of one direction that nobody knows more about, and boxes between it.
+fn withoutLevels(items: []InlineItem, rtl: bool) void {
+    if (rtl) for (items) |*it| {
+        it.level = if (it.is_text) 2 else 1;
+    };
 }
 
 fn written(it: *const InlineItem) []const u8 {
@@ -80,14 +87,14 @@ pub fn lastWord(items: []const InlineItem) usize {
 }
 
 /// White space at the end of a line stands where the line ends.
-pub fn settleEnd(line: []InlineItem) void {
+pub fn settleEnd(line: []InlineItem, rtl: bool) void {
     var i = line.len;
     while (i > 0) {
         i -= 1;
         const it = &line[i];
         if (!it.is_text or std.mem.trim(u8, it.text, " \t").len > 0) return;
-        it.level = 0;
-        it.font.rtl = false;
+        it.level = @intFromBool(rtl);
+        it.font.rtl = rtl;
     }
 }
 

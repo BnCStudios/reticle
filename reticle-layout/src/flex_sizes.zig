@@ -4,6 +4,7 @@ const std = @import("std");
 const box = @import("box.zig");
 const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
+const frames = @import("frames.zig");
 const replaced_size = @import("replaced_size.zig");
 const sizing = @import("sizing.zig");
 const style_mod = @import("style.zig");
@@ -13,6 +14,7 @@ const tree_mod = @import("tree.zig");
 const LayoutStyle = style_mod.LayoutStyle;
 const LayoutTree = tree_mod.LayoutTree;
 const Length = style_mod.Length;
+const Baseline = @import("baseline.zig").Baseline;
 const NodeId = box.NodeId;
 const Placement = @import("alignment.zig").Placement;
 const TextMeasurer = text_measure.TextMeasurer;
@@ -41,8 +43,7 @@ pub const Item = struct {
     main: f32 = 0,
     /// The size of the border box across the line.
     cross: f32 = 0,
-    /// From the top border edge to the baseline.
-    ascent: f32 = 0,
+    baseline: Baseline = .{ .ascent = 0 },
 
     frozen: bool = false,
     violation: f32 = 0,
@@ -64,7 +65,7 @@ pub const Item = struct {
             .order = s.order,
             .grow = sizing.sanitizeNonNeg(s.flex_grow),
             .shrink = sizing.sanitizeNonNeg(s.flex_shrink),
-            .alignment = .of(s.effectiveAlign(container.align_items), container.flex_wrap == .wrap_reverse),
+            .alignment = .of(s.effectiveAlign(container.align_items, s.frame, if (is_row) .y else .x), container.flex_wrap == .wrap_reverse),
             .safe = s.hasSafeAlign(container),
             .main_edges = if (is_row) horiz else vert,
             .cross_edges = if (is_row) vert else horiz,
@@ -114,7 +115,11 @@ pub const Item = struct {
         const widths: content_width.Widths = if (n.kind == .image) blk: {
             const w = replaced_size.automaticWidth(s, n.natural, heights.own(s), available, heights.basis);
             break :blk .{ .min_w = w, .max_w = w };
-        } else try content_width.contentWidths(tree, self.id, heights, measurer, depth);
+        } else if (frames.isTurned(n) and s.width != .auto)
+            // What it was laid out with follows from its own width.
+            .{ .min_w = tree.turnedOf(self.id).least, .max_w = tree.turnedOf(self.id).least }
+        else
+            try content_width.contentWidths(tree, self.id, heights, measurer, depth);
         const specified = inner(s, s.width, content_w, available, widths, self.main_edges);
         const content = @max(widths.min_w, widths.max_w);
         self.base = if (s.flex_basis == .auto)
@@ -129,21 +134,24 @@ pub const Item = struct {
     }
 
     /// The same in a column, once the item was laid out with its width.
-    pub fn sizeInColumn(self: *Item, tree: *const LayoutTree, content_w: f32, content_h: f32) void {
+    pub fn sizeInColumn(self: *Item, tree: *LayoutTree, content_w: f32, content_h: f32, measurer: TextMeasurer, depth: usize) box.LayoutError!void {
         const n = &tree.nodes.items[self.id];
         const s = &n.style;
-        const content = if (n.kind != .image)
+        const lengths: ?content_width.Widths = if (frames.isTurned(n)) try frames.lineLengths(tree, self.id, measurer, depth) else null;
+        const content = if (lengths) |known|
+            known.max_w
+        else if (n.kind != .image)
             (if (s.effectiveAspectRatio() != null) n.geom.content.h else n.content_height)
         else if (self.stretches(s.width))
             n.natural.heightAt(s, n.geom.content.w)
         else
             replaced_size.automaticHeight(s, n.natural, content_w);
-        const widths: content_width.Widths = .{ .min_w = content, .max_w = content };
+        const widths: content_width.Widths = lengths orelse .{ .min_w = content, .max_w = content };
         const specified = inner(s, s.height, content_h, content, widths, self.main_edges);
         self.base = (if (s.flex_basis == .auto) specified else inner(s, s.flex_basis, content_h, content, widths, self.main_edges)) orelse content;
         self.max = inner(s, s.max_height, content_h, content, widths, self.main_edges) orelse std.math.inf(f32);
         // A height that a ratio gives to a box is one of its content only if nothing else sets it.
-        const least = if (n.kind == .image) content else if (specified != null) n.content_height else @max(content, n.content_height);
+        const least = if (lengths) |known| known.min_w else if (n.kind == .image) content else if (specified != null) n.content_height else @max(content, n.content_height);
         self.min = inner(s, s.min_height, content_h, content, widths, self.main_edges) orelse
             if (s.min_height == .auto and !s.overflow_y.isScrollContainer()) @min(@min(specified orelse least, least), self.max) else 0;
     }
@@ -156,7 +164,7 @@ pub fn filledHeight(tree: *const LayoutTree, id: NodeId, container: *const Layou
     const s = &tree.nodes.items[id].style;
     const auto = edges.autoMargins(s);
     if (!container.flex_direction.isRow() or container.flex_wrap != .nowrap) return null;
-    if (s.effectiveAlign(container.align_items) != .stretch or s.height != .auto or auto[0] or auto[2]) return null;
+    if (s.effectiveAlign(container.align_items, s.frame, .y) != .stretch or s.height != .auto or auto[0] or auto[2]) return null;
     const extra = s.padding.vert() + s.border.vert();
     return sizing.clampAxis(h - s.margin.vert() - extra, s.min_height, s.max_height, h, s.box_sizing, extra);
 }

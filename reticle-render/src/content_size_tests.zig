@@ -257,3 +257,9 @@ test "a box around floats is as wide as they are side by side" {
         .{ "ad", .{ 0, 440, 110, 10 } },
     });
 }
+
+test "a line height of zero leaves no room for the text" {
+    try expectBoxes(
+        \\<div id="a" style="line-height:0">text</div><div id="b" style="line-height:0px">text<br>text</div><div id="c" style="line-height:10px">text</div>
+    , &.{ .{ "a", .{ 0, 0, 320, 0 } }, .{ "b", .{ 0, 0, 320, 0 } }, .{ "c", .{ 0, 0, 320, 10 } } });
+}

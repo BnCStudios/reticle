@@ -16,12 +16,32 @@ pub const Natural = struct {
     h: ?f32 = null,
     /// Width by height.
     ratio: ?f32 = null,
+    /// Whether width and height mean each other, as the box is described in a frame of vertical lines.
+    is_turned: bool = false,
 
     /// Of a picture, which keeps its ratio.
     pub fn of(w: f32, h: f32) Natural {
         const nw = sanitizeNonNeg(w);
         const nh = sanitizeNonNeg(h);
         return .{ .w = nw, .h = nh, .ratio = if (nw > 0 and nh > 0) nw / nh else null };
+    }
+
+    fn width(self: Natural) ?f32 {
+        return if (self.is_turned) self.h else self.w;
+    }
+
+    fn height(self: Natural) ?f32 {
+        return if (self.is_turned) self.w else self.h;
+    }
+
+    fn widthOrUsual(self: Natural) f32 {
+        return self.width() orelse if (self.is_turned) 150 else 300;
+    }
+
+    /// Width by height, in the frame of the box.
+    pub fn ratioNow(self: Natural) ?f32 {
+        const ratio = self.ratio orelse return null;
+        return if (self.is_turned) 1 / ratio else ratio;
     }
 
     fn ratioOfStyle(self: Natural, s: *const LayoutStyle) ?f32 {
@@ -31,14 +51,14 @@ pub const Natural = struct {
     /// The width of the content box that belongs to the height `h`.
     pub fn widthAt(self: Natural, s: *const LayoutStyle, h: f32) f32 {
         if (self.ratioOfStyle(s) != null) return sizing.resolveAspectRatioWidth(s.*, h).?;
-        if (self.ratio) |ratio| return style_mod.snap(h * ratio);
-        return self.w orelse 300;
+        if (self.ratioNow()) |ratio| return style_mod.snap(h * ratio);
+        return self.widthOrUsual();
     }
 
     pub fn heightAt(self: Natural, s: *const LayoutStyle, w: f32) f32 {
         if (self.ratioOfStyle(s) != null) return sizing.resolveAspectRatioHeight(s.*, w).?;
-        if (self.ratio) |ratio| return style_mod.snap(w / ratio);
-        return self.h orelse 150;
+        if (self.ratioNow()) |ratio| return style_mod.snap(w / ratio);
+        return self.height() orelse if (self.is_turned) 300 else 150;
     }
 
     fn hasRatio(self: Natural, s: *const LayoutStyle) bool {
@@ -66,11 +86,11 @@ pub fn resolve(s: *const LayoutStyle, natural: Natural, containing_w: f32, conta
 pub fn automaticWidth(s: *const LayoutStyle, natural: Natural, height: ?f32, available: f32, containing_h: f32) f32 {
     if (height) |h| return natural.widthAt(s, h);
     const least, const most = widthLimits(s, natural, containing_h);
-    const wanted = natural.w orelse if (!natural.hasRatio(s))
-        300
-    else if (natural.h) |h|
+    const wanted = natural.width() orelse if (!natural.hasRatio(s))
+        natural.widthOrUsual()
+    else if (natural.height()) |h|
         natural.widthAt(s, h)
-    else if (std.math.isFinite(available)) available else 300;
+    else if (std.math.isFinite(available)) available else natural.widthOrUsual();
     return @max(least, @min(most, wanted));
 }
 

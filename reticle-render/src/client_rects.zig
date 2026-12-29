@@ -26,7 +26,9 @@ pub fn ofBox(allocator: std.mem.Allocator, page: *const PageContext, id: NodeId,
     if (node.style.display == .none) return &.{};
     if (node.style.display == .inline_flow and node.kind == .element) {
         const own = page.textMeasurer().measure("", node.style.textFont());
-        try addLines(allocator, tree, id, .{ own.ascent, own.descent }, &out, 0);
+        const all = own.ascent + own.descent;
+        const in_line: [2]f32 = if (node.style.hasMiddleBaseline()) .{ all - @floor(all / 2), @floor(all / 2) } else .{ own.ascent, own.descent };
+        try addLines(allocator, tree, id, in_line, &out, 0);
     }
     if (out.items.len == 0) try out.append(allocator, inUnits(node.geom.border));
     if (space == .viewport) {
@@ -81,9 +83,16 @@ fn addLines(allocator: std.mem.Allocator, tree: *const layout_mod.LayoutTree, id
         if (s.display == .none or s.position == .absolute or s.position == .fixed or s.float != .none) continue;
         if (node.kind == .text) {
             var runs = tree.runsOf(child);
-            while (runs.next()) |run| try addToLine(allocator, out, run.x, run.width, run.baseline, own);
+            while (runs.next()) |run| {
+                if (run.stands) {
+                    const right = if (run.mode == .sideways_lr) own[1] else own[0];
+                    try out.append(allocator, inUnits(.{ .x = run.baseline + right - own[0] - own[1], .y = run.y, .w = own[0] + own[1], .h = run.height }));
+                } else try addToLine(allocator, out, run.x, run.width, run.baseline, own);
+            }
         } else if (s.display == .inline_flow and node.kind == .element) {
             try addLines(allocator, tree, child, own, out, depth + 1);
+        } else if (tree.nodes.items[id].style.writing.isVertical()) {
+            try out.append(allocator, inUnits(node.geom.margin));
         } else {
             const m = node.geom.margin;
             try addToLine(allocator, out, m.x, m.w, m.y + node.geom.line_ascent, own);

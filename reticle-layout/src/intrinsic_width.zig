@@ -7,6 +7,7 @@ const box = @import("box.zig");
 const text_measure = @import("text_measure.zig");
 const table_columns = @import("table_columns.zig");
 const flex_sizes = @import("flex_sizes.zig");
+const frames = @import("frames.zig");
 const flex_widths = @import("flex_widths.zig");
 const sizing = @import("sizing.zig");
 const style_mod = @import("style.zig");
@@ -46,6 +47,10 @@ pub fn ofContent(tree: *const LayoutTree, id: NodeId, heights: Heights, measurer
     const n = &tree.nodes.items[id];
     const s = &n.style;
     if (s.container_type != .normal) return .{};
+    if (frames.isTurned(n)) {
+        const w = try frames.turnedWidth(tree, id, heights, measurer, depth);
+        return .{ .min_w = w, .max_w = w };
+    }
     if (s.display == .table) return table_columns.measureTable(tree, id, measurer, depth);
     const own_h = heights.own(s);
     if (s.display == .grid) return grid_columns.contentWidths(tree, id, own_h, measurer, depth);

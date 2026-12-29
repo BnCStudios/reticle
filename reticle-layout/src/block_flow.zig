@@ -2,6 +2,7 @@
 //! and collapsing margins.
 
 const std = @import("std");
+const baseline = @import("baseline.zig");
 const box = @import("box.zig");
 const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
@@ -40,7 +41,7 @@ pub fn layoutBlockChildren(
     if (parent.children.items.len == 0 and parent.kind == .text) {
         return inline_flow.layoutSingleTextBlock(tree, parent_id, content_x, content_y, content_w, measurer, float_ctx);
     }
-    const s = parent.style;
+    const s = &parent.style;
     const isolated = s.establishesBfc(tree.root == parent_id);
     var run: BlockRun = .{
         .tree = tree,
@@ -119,7 +120,7 @@ const BlockRun = struct {
     fn flushInline(self: *BlockRun) LayoutError!void {
         if (self.inline_items.items.len == 0) return;
         const top = self.place(self.pending);
-        const parent_style = self.tree.nodes.items[self.parent_id].style;
+        const parent_style = &self.tree.nodes.items[self.parent_id].style;
         const height = try inline_flow.flushInlineLine(
             self.tree,
             self.parent_id,
@@ -153,7 +154,7 @@ const BlockRun = struct {
             return;
         }
 
-        const s = tree.nodes.items[id].style;
+        const s = &tree.nodes.items[id].style;
         if (s.float != .none) {
             try self.flushInline();
             return self.placeFloat(id);
@@ -189,7 +190,7 @@ const BlockRun = struct {
 
     fn placeBlock(self: *BlockRun, id: NodeId) LayoutError!void {
         const tree = self.tree;
-        const s = tree.nodes.items[id].style;
+        const s = &tree.nodes.items[id].style;
 
         // Where the box goes when none of its descendants add to its top margin.
         var top = self.place(self.pending.join(.of(s.margin.top)));
@@ -215,7 +216,7 @@ const BlockRun = struct {
                 x = span.left_x;
                 w = span.right_x - span.left_x;
             } else {
-                const est_w = content_width.guessBlockWidth(s, self.w, self.h) +
+                const est_w = content_width.guessBlockWidth(s.*, self.w, self.h) +
                     s.margin.horiz() + s.border.horiz() + s.padding.horiz();
                 const slot = self.floats.findSlot(probe_y, est_w, 1.0, self.x, self.w);
                 slot_y = slot.y;
@@ -243,8 +244,12 @@ const BlockRun = struct {
         }
         edges.applyAutoInlineMargins(tree, id, w, self.depth);
         const inner = &tree.nodes.items[id].geom;
-        const baseline = &tree.nodes.items[self.parent_id].geom.baseline;
-        if (inner.has_baseline and baseline.* <= 0) baseline.* = @max(0, inner.content.y + inner.baseline - self.y);
+        const outer = &tree.nodes.items[self.parent_id].geom;
+        if (inner.has_baseline) {
+            if (!outer.has_baseline) outer.baseline = inner.content.y + inner.baseline - self.y;
+            outer.has_baseline = true;
+            outer.last_baseline = baseline.lastOf(inner) - self.y;
+        }
 
         if (through) {
             self.pending = self.pending.join(tree.nodes.items[id].margin_bottom);
@@ -257,7 +262,7 @@ const BlockRun = struct {
 
     fn placeFloat(self: *BlockRun, id: NodeId) LayoutError!void {
         const tree = self.tree;
-        const s = tree.nodes.items[id].style;
+        const s = &tree.nodes.items[id].style;
         const start_y = self.y + self.place(self.pending);
 
         const available: f32 = if (tree.nodes.items[id].kind == .image or s.width != .auto)

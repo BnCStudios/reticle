@@ -84,11 +84,20 @@ pub const LineBox = struct {
     below: f32,
 
     pub fn init(style: *const LayoutStyle, measurer: TextMeasurer) LineBox {
-        const m = measurer.measure("", style.textFont());
-        const height = if (style.line_height > 0 and std.math.isFinite(style.line_height)) style.line_height else m.line_height;
+        var m = measurer.measure("", style.textFont());
+        if (style.hasMiddleBaseline()) {
+            const size = m.ascent + m.descent;
+            m.descent = @floor(size / 2);
+            m.ascent = size - m.descent;
+        }
+        const height = style.line_height orelse m.line_height;
         // Lines keep whole-pixel distances from the baseline. The small term
         // keeps a whole number whole that rounding made slightly less.
         const above = m.ascent + @floor((height - m.ascent - m.descent) * 0.5 + 0.001);
+        if (style.flipsLines()) {
+            std.mem.swap(f32, &m.ascent, &m.descent);
+            return .{ .metrics = m, .above = height - above, .below = above };
+        }
         return .{ .metrics = m, .above = above, .below = height - above };
     }
 };
@@ -116,7 +125,7 @@ pub fn appendText(
         .descent = line.metrics.descent,
         .font = style.textFont(),
         .color = style.color,
-        .vertical_align = style.vertical_align,
+        .vertical_align = style.alignmentInLine(),
     };
 
     var pieces: text_measure.Pieces = .init(text, ws);

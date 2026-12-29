@@ -14,6 +14,7 @@ const box_tree = @import("box_tree.zig");
 const text_measurer = @import("text_measurer.zig");
 const bitmap_font = @import("bitmap_font.zig");
 
+const Affine2D = @import("transform.zig").Affine2D;
 const RenderTarget = layers.RenderTarget;
 const ClipState = clip_state_mod.ClipState;
 const TransformEntry = clip_state_mod.TransformEntry;
@@ -24,6 +25,7 @@ const PremulLayer = layers.PremulLayer;
 const ClipEntry = clip_state_mod.ClipEntry;
 const drawRoundedRect = paint_fill.drawRoundedRect;
 const drawRoundedRectTransformed = paint_fill.drawRoundedRectTransformed;
+const computeAaScale = clip_state_mod.computeAaScale;
 const Pen = @import("glyph_paint.zig").Pen;
 const bitmap5x7 = bitmap_font.bitmap5x7;
 
@@ -43,6 +45,8 @@ const Run = struct {
     ellipsis_x: ?f32,
     x: f32,
     baseline: f32,
+    /// The rectangle of the text, and which way it runs there, unless it lies.
+    standing: ?struct { rect: layout_mod.Rect, line: layout_mod.WritingMode } = null,
 
     fn ellipsis(self: *const Run) []const u8 {
         return ellipsisFor(self.fonts);
@@ -52,9 +56,31 @@ const Run = struct {
         var to = self.*;
         to.x += dx;
         to.baseline += dy;
+        if (to.standing) |*standing| {
+            standing.rect.x += dx;
+            standing.rect.y += dy;
+        }
         return to;
     }
 };
+
+/// Turns what is painted in a line that lies into the vertical line in `rect`: x runs along the line
+/// from where its text starts, y down from the baseline.
+fn turnInto(rect: layout_mod.Rect, line: layout_mod.WritingMode, ascent: f32, xf: TransformEntry) TransformEntry {
+    const round = struct {
+        fn of(v: f32, whole: bool) f32 {
+            return if (whole) @floor(v + 0.5) else v;
+        }
+    }.of;
+    // Letters stand on whole pixels, as they do in other lines.
+    const own: Affine2D = if (line == .sideways_lr)
+        .{ .a = 0, .b = -1, .c = 1, .d = 0, .e = round(rect.x + ascent, xf.is_identity), .f = rect.bottom() }
+    else
+        .{ .a = 0, .b = 1, .c = -1, .d = 0, .e = round(rect.right() - ascent, xf.is_identity), .f = rect.y };
+    const mat = xf.mat.multiply(own);
+    const inv = mat.invert();
+    return .{ .mat = mat, .inv = inv, .is_identity = false, .aa_scale = if (inv) |i| computeAaScale(i) else 1 };
+}
 
 fn ellipsisFor(fonts: ?*font_mod.Library) []const u8 {
     return if (fonts == null) "..." else "\u{2026}";
@@ -113,7 +139,9 @@ pub fn drawTextEnhanced(
     const fs = if (cmd.font.size > 0 and std.math.isFinite(cmd.font.size)) cmd.font.size else 16.0;
     const measurer = page.textMeasurer();
     if (fonts) |f| f.out_of_memory = false;
-    const plan = planEllipsis(measurer, ellipsisFor(fonts), cmd.text, cmd.rect.x, cmd.font, cmd.rect.w, cmd.ellipsis_max_x);
+    const stands = cmd.line.isVertical();
+    const length = if (stands) cmd.rect.h else cmd.rect.w;
+    const plan = planEllipsis(measurer, ellipsisFor(fonts), cmd.text, cmd.rect.x, cmd.font, length, cmd.ellipsis_max_x);
     if (plan.prefix_len == 0 and !plan.append_ellipsis) return;
     var font = cmd.font;
     font.size = fs;
@@ -124,6 +152,7 @@ pub fn drawTextEnhanced(
         .ellipsis_x = if (plan.append_ellipsis) measurer.clusterX(cmd.text, plan.prefix_len, cmd.font) else null,
         .x = cmd.rect.x,
         .baseline = cmd.baseline,
+        .standing = if (stands) .{ .rect = cmd.rect, .line = cmd.line } else null,
     };
 
     if (fonts) |f| try f.checkMemory();
@@ -152,21 +181,24 @@ pub fn drawTextEnhanced(
     // 3. Paint text-decoration lines (underline, line-through, overline).
     if (extra) |ex| {
         if (ex.text_decoration.any() and plan.rendered_width > 0.0) {
+            const at: layout_mod.Rect = if (stands) .{} else cmd.rect;
+            const baseline = if (stands) 0 else cmd.baseline;
+            const line_xf = if (stands) turnInto(cmd.rect, cmd.line, ascentOf(measurer, font), xf) else xf;
             const td = ex.text_decoration;
             const dec_color = td.color orelse cmd.color;
             if (dec_color.a > 0) {
                 const thick = if (td.thickness > 0.0) td.thickness else @max(1.0, fs / 14.0);
                 if (td.underline) {
-                    const y_pos = cmd.baseline + @max(1.0, fs * 0.12);
-                    drawFillRectAny(target, .{ .x = cmd.rect.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, xf);
+                    const y_pos = baseline + @max(1.0, fs * 0.12);
+                    drawFillRectAny(target, .{ .x = at.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, line_xf);
                 }
                 if (td.line_through) {
-                    const y_pos = cmd.baseline - fs * 0.30;
-                    drawFillRectAny(target, .{ .x = cmd.rect.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, xf);
+                    const y_pos = baseline - fs * 0.30;
+                    drawFillRectAny(target, .{ .x = at.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, line_xf);
                 }
                 if (td.overline) {
-                    const y_pos = cmd.baseline - fs * 0.80;
-                    drawFillRectAny(target, .{ .x = cmd.rect.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, xf);
+                    const y_pos = baseline - fs * 0.80;
+                    drawFillRectAny(target, .{ .x = at.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, line_xf);
                 }
             }
         }
@@ -190,7 +222,8 @@ fn drawBlurredTextShadow(
         .w = @max(1.0, rendered_w) + fs * 0.25,
         .h = fs * 1.4,
     };
-    const vis = IntClip.fromRect(text_box).expand(pad).intersect(clip_state.bounds());
+    const standing_box: ?layout_mod.Rect = if (run.standing) |s| .{ .x = s.rect.x + sh.offset_x - fs * 0.25, .y = s.rect.y + sh.offset_y, .w = s.rect.w + fs * 0.5, .h = s.rect.h + fs * 0.25 } else null;
+    const vis = IntClip.fromRect(standing_box orelse text_box).expand(pad).intersect(clip_state.bounds());
     if (vis.isEmpty()) return;
 
     const buf_bounds = vis.expand(pad);
@@ -247,6 +280,50 @@ fn drawBlurredTextShadow(
     }
 }
 
+fn ascentOf(measurer: layout_mod.TextMeasurer, font: layout_mod.TextFont) f32 {
+    return measurer.measure("", font).ascent;
+}
+
+/// Draws a vertical line: stretches of letters that lie on their side, and upright ones one by one.
+fn drawStandingRun(target: RenderTarget, run: Run, color: layout_mod.Color, opacity: f32, clip_state: ClipState, xf: TransformEntry) RasterError!void {
+    const rect = run.standing.?.rect;
+    const measurer = text_measurer.of(run.fonts);
+    const metrics = measurer.measure("", run.font);
+    const turned = turnInto(rect, run.standing.?.line, metrics.ascent, xf);
+    var part = run;
+    part.standing = null;
+    part.font.letters = .along;
+    var stretches: text_measurer.Stretches = .{ .text = run.text, .letters = run.font.letters };
+    var along: f32 = 0;
+    while (stretches.next()) |stretch| {
+        if (!stretch.upright) {
+            part.text = stretch.text;
+            part.x = along;
+            part.baseline = 0;
+            try drawTextRun(target, part, color, opacity, clip_state, turned);
+            along += measurer.measure(stretch.text, part.font).width;
+            continue;
+        }
+        var at: usize = 0;
+        while (at < stretch.text.len) {
+            // Up to where the next letter starts, with its marks.
+            var end = at;
+            const advance = while (end < stretch.text.len) {
+                _ = nextUtf8Codepoint(stretch.text, &end);
+                const x = measurer.clusterX(stretch.text[at..], end - at, run.font);
+                if (x > 0) break x;
+            } else 0;
+            part.text = stretch.text[at..end];
+            const width = measurer.measure(part.text, part.font).width - part.font.spacingAfter(part.text[0]);
+            part.x = rect.x + (rect.w - width) / 2;
+            part.baseline = rect.y + along + metrics.ascent;
+            try drawTextRun(target, part, color, opacity, clip_state, xf);
+            along += advance;
+            at = end;
+        }
+    }
+}
+
 const bullet_text = &std.unicode.utf8EncodeComptime(box_tree.password_bullet);
 
 /// A bullet for fonts without that glyph, in the middle of the advance `w`.
@@ -279,6 +356,7 @@ fn drawTextRun(
     clip_state: ClipState,
     xf: TransformEntry,
 ) RasterError!void {
+    if (run.standing != null) return drawStandingRun(target, run, color, opacity, clip_state, xf);
     const fs = run.font.size;
     if (run.fonts) |fonts| {
         if (std.mem.find(u8, run.text, bullet_text) != null) {

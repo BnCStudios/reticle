@@ -31,6 +31,32 @@ pub fn buildPage(
     return buildPageFrom(allocator, try html_mod.parse(allocator, html, .{}), options);
 }
 
+/// The body says which way the lines of the document run, and those of the root element with them.
+fn takeWritingMode(page: *PageContext) void {
+    const nodes = page.tree.nodes.items;
+    var from: ?layout_mod.NodeId = null;
+    var html: ?layout_mod.NodeId = null;
+    for (page.layout_to_dom.items, 0..) |dom_id, i| {
+        if (i == 0) continue;
+        if (dom_id == page.doc.html_id) html = @intCast(i);
+        if (dom_id == page.doc.html_id or dom_id == page.doc.body_id) from = @intCast(i);
+        if (dom_id == page.doc.body_id) break;
+        // The body comes right after the head, which has no boxes.
+        if (i > 2) break;
+    }
+    const writing = nodes[from orelse return].style.writing;
+    if (html) |id| nodes[id].style.writing = writing;
+    const root = &nodes[0].style;
+    root.writing = writing;
+    if (writing.isVertical()) {
+        root.min_width = root.width;
+        root.height = root.min_height;
+        root.width = .auto;
+        root.min_height = .auto;
+    }
+    if (writing != layout_mod.Frame.page) page.tree.has_frames = true;
+}
+
 fn checkViewport(options: RenderOptions) RenderError!void {
     if (options.viewport_width == 0 or options.viewport_height == 0 or
         options.viewport_width > max_viewport_dim or options.viewport_height > max_viewport_dim)
@@ -257,6 +283,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         }
     }
     viewport.takeFromRoot(&page);
+    takeWritingMode(&page);
     try page_frames.add(&page, options);
 
     // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.

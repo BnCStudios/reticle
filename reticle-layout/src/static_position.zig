@@ -2,9 +2,12 @@
 //! that it would have in the flow or of what its insets leave.
 
 const box = @import("box.zig");
+const frames = @import("frames.zig");
 const style = @import("style.zig");
 const tree_mod = @import("tree.zig");
+const writing_mode = @import("writing_mode.zig");
 
+const Frame = writing_mode.Frame;
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
 const Rect = box.Rect;
@@ -16,9 +19,9 @@ pub const Edge = enum {
 
     fn of(mode: style.AlignItems) Edge {
         return switch (mode) {
-            .stretch, .start, .flex_start, .baseline => .start,
+            .stretch, .start, .flex_start, .baseline, .self_start, .left => .start,
             .center => .center,
-            .end, .flex_end, .last_baseline => .end,
+            .end, .flex_end, .last_baseline, .self_end, .right => .end,
         };
     }
 
@@ -71,22 +74,35 @@ pub const Place = struct {
     }
 };
 
-pub const Places = struct { x: Place = .{}, y: Place = .{} };
+pub const Places = struct {
+    x: Place = .{},
+    y: Place = .{},
 
-/// How a box without insets lies in the place that it has in the flow of its parent.
-pub fn inFlow(tree: *const LayoutTree, id: NodeId) Places {
+    /// The same places in another frame.
+    pub fn between(self: Places, from: Frame, to: Frame) Places {
+        var out: Places = if (from.isTurnedFrom(to)) .{ .x = self.y, .y = self.x } else self;
+        if (!to.agrees(from, .x)) out.x.edge = out.x.edge.opposite();
+        if (!to.agrees(from, .y)) out.y.edge = out.y.edge.opposite();
+        return out;
+    }
+};
+
+/// How a box without insets lies in the place that it has in the flow of its parent, whose content
+/// has the frame `around`.
+pub fn inFlow(tree: *const LayoutTree, id: NodeId, around: Frame) Places {
     const parent = tree.nodes.items[id].parent;
     if (parent == box.invalid_node) return .{};
     const cs = &tree.nodes.items[parent].style;
     const s = &tree.nodes.items[id].style;
     switch (cs.display) {
         .grid => return .{
-            .x = .{ .edge = .of(s.effectiveJustify(cs.justify_items)), .safe = s.hasSafeJustify(cs) },
-            .y = .{ .edge = .of(s.effectiveAlign(cs.align_items)), .safe = s.hasSafeAlign(cs) },
+            .x = .{ .edge = .of(s.effectiveJustify(cs.justify_items, around)), .safe = s.hasSafeJustify(cs) },
+            .y = .{ .edge = .of(s.effectiveAlign(cs.align_items, around, .y)), .safe = s.hasSafeAlign(cs) },
         },
         .flex => {
             const main: Place = .{ .edge = mainEdge(cs), .safe = cs.safe.justify_content };
-            const cross: Place = .{ .edge = crossEdge(cs, s.effectiveAlign(cs.align_items)), .safe = s.hasSafeAlign(cs) };
+            const axis: writing_mode.Axis = if (cs.flex_direction.isRow()) .y else .x;
+            const cross: Place = .{ .edge = crossEdge(cs, s.effectiveAlign(cs.align_items, around, axis)), .safe = s.hasSafeAlign(cs) };
             return if (cs.flex_direction.isRow()) .{ .x = main, .y = cross } else .{ .x = cross, .y = main };
         },
         else => return .{},
@@ -112,15 +128,28 @@ fn crossEdge(cs: *const style.LayoutStyle, mode: style.AlignItems) Edge {
     };
 }
 
-/// How a box between two insets lies there, or null if it fills the space where its size is `auto`.
-pub fn betweenInsets(s: *const style.LayoutStyle) struct { x: ?Place, y: ?Place } {
-    return .{ .x = own(s.justify_self, s.safe.justify_self), .y = own(s.align_self, s.safe.align_self) };
+pub const Named = struct {
+    places: Places,
+    /// Whether the style names a place. Otherwise the box fills the space where its size is `auto`.
+    x: bool,
+    y: bool,
+};
+
+/// How a box between two insets lies in a containing block whose content has the frame `around`, in
+/// the frame `to`. `s` may be described in any.
+pub fn betweenInsets(s: *const style.LayoutStyle, around: Frame, to: Frame) Named {
+    const justify = named(s, s.justify_self, s.safe.justify_self, around, .x);
+    const alignment = named(s, s.align_self, s.safe.align_self, around, .y);
+    const places: Places = .{ .x = justify orelse .{}, .y = alignment orelse .{} };
+    const names = [2]bool{ justify != null, alignment != null };
+    const turned = around.isTurnedFrom(to);
+    return .{ .places = places.between(around, to), .x = names[@intFromBool(turned)], .y = names[@intFromBool(!turned)] };
 }
 
-fn own(mode: style.AlignSelf, safe: bool) ?Place {
+fn named(s: *const style.LayoutStyle, mode: style.AlignSelf, safe: bool, around: Frame, axis: writing_mode.Axis) ?Place {
     return switch (mode) {
         .auto, .normal, .stretch => null,
-        inline else => |m| .{ .edge = .of(@field(style.AlignItems, @tagName(m))), .safe = safe },
+        inline else => |m| .{ .edge = .of(@field(style.AlignItems, @tagName(m)).within(s.writing, around, axis)), .safe = safe },
     };
 }
 
@@ -141,9 +170,12 @@ pub fn outerArea(tree: *const LayoutTree, id: NodeId) ?Rect {
 pub fn containingBlock(tree: *const LayoutTree, around: NodeId, id: NodeId) Rect {
     const g = &tree.nodes.items[around].geom;
     const area = tree.outer_areas.get(id) orelse return g.padding;
-    const left = if (area.left) |v| g.content.x + v else g.padding.x;
-    const right = if (area.right) |v| g.content.x + v else g.padding.right();
-    const top = if (area.top) |v| g.content.y + v else g.padding.y;
-    const bottom = if (area.bottom) |v| g.content.y + v else g.padding.bottom();
-    return .{ .x = left, .y = top, .w = @max(0, right - left), .h = @max(0, bottom - top) };
+    const frame = frames.frameIn(tree, around);
+    const content = frame.from(g.content);
+    const padding = frame.from(g.padding);
+    const left = if (area.left) |v| content.x + v else padding.x;
+    const right = if (area.right) |v| content.x + v else padding.right();
+    const top = if (area.top) |v| content.y + v else padding.y;
+    const bottom = if (area.bottom) |v| content.y + v else padding.bottom();
+    return frame.toPage(.{ .x = left, .y = top, .w = @max(0, right - left), .h = @max(0, bottom - top) });
 }

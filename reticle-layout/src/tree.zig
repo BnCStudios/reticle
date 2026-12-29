@@ -1,6 +1,7 @@
 const std = @import("std");
 const box = @import("box.zig");
 const style_mod = @import("style.zig");
+const frames = @import("frames.zig");
 const sizing = @import("sizing.zig");
 const Natural = @import("replaced_size.zig").Natural;
 const MarginStrut = @import("margin_strut.zig").MarginStrut;
@@ -11,6 +12,10 @@ const NodeId = box.NodeId;
 const Color = box.Color;
 const LayoutStyle = style_mod.LayoutStyle;
 const TextFont = @import("text_measure.zig").TextFont;
+const writing_mode = @import("writing_mode.zig");
+const Frame = writing_mode.Frame;
+const Heights = @import("content_width.zig").Heights;
+const WritingMode = writing_mode.WritingMode;
 const invalid_node = box.invalid_node;
 const sanitizeNonNeg = sizing.sanitizeNonNeg;
 const LayoutError = box.LayoutError;
@@ -49,6 +54,8 @@ pub const BoxGeom = struct {
     line_ascent: f32 = 0,
     /// Whether `baseline` is that of a line or an item inside, not just the lower edge.
     has_baseline: bool = false,
+    /// The same for the last line, if `has_baseline`.
+    last_baseline: f32 = 0,
     /// Relative offset applied during positioning pass (kept separate so layout can rerun cleanly).
     rel_dx: f32 = 0,
     rel_dy: f32 = 0,
@@ -60,6 +67,20 @@ pub const BoxGeom = struct {
     sticky_dy: f32 = 0,
 };
 
+/// A box in flow whose content has another frame than its parent.
+pub const Turned = struct {
+    /// The width of its content box if its lines run across those of the parent and nothing else says it.
+    width: f32 = 0,
+    /// The least that its lines take, whatever its style says.
+    least: f32 = 0,
+    /// From the edge of its border box where its first line is to the baseline of that.
+    ascent: ?f32 = null,
+    /// From the opposite edge to the last baseline.
+    descent: ?f32 = null,
+    /// The width for heights that were asked for last.
+    asked: ?struct { heights: Heights, width: f32 } = null,
+};
+
 pub const LineRun = struct {
     /// `invalid_node` when a later layout of the text dropped the run.
     node_id: NodeId,
@@ -68,7 +89,11 @@ pub const LineRun = struct {
     y: f32,
     width: f32,
     height: f32,
+    /// Where the baseline is: a y, or an x if the line `stands`.
     baseline: f32,
+    /// Whether the line runs from top to bottom or back in the frame that it is described in.
+    stands: bool = false,
+    mode: WritingMode = .horizontal_tb,
     font: TextFont,
     color: Color,
     /// The next run of the same text.
@@ -152,8 +177,14 @@ pub const LayoutTree = struct {
     span_steps_left: ?*u64 = null,
     /// Whether some box out of flow asks for an area of a grid.
     has_outer_areas: bool = false,
+    /// What is known of the boxes in flow with a frame of their own.
+    turned: std.AutoHashMapUnmanaged(NodeId, Turned) = .empty,
     /// Whether some box has a ratio or is an image.
     has_ratios: bool = false,
+    /// The tree itself while it is laid out. To measure a box can mean to lay it out.
+    working: ?*LayoutTree = null,
+    /// Whether the lines of some box do not run from left to right and from top to bottom.
+    has_frames: bool = false,
     root: NodeId = invalid_node,
     viewport_width: f32 = 800,
     viewport_height: f32 = 600,
@@ -174,6 +205,7 @@ pub const LayoutTree = struct {
         self.clearUsedTracks();
         self.used_tracks.deinit(self.allocator);
         self.outer_areas.deinit(self.allocator);
+        self.turned.deinit(self.allocator);
         self.* = undefined;
     }
 
@@ -183,6 +215,7 @@ pub const LayoutTree = struct {
         while (it.next()) |tracks| tracks.deinit(self.allocator);
         self.used_tracks.clearRetainingCapacity();
         self.outer_areas.clearRetainingCapacity();
+        self.turned.clearRetainingCapacity();
     }
 
     pub fn setUsedTracks(self: *LayoutTree, id: NodeId, columns: []const f32, rows: []const f32) LayoutError!void {
@@ -216,8 +249,19 @@ pub const LayoutTree = struct {
     pub fn dependsOnHeight(self: *const LayoutTree, id: NodeId, height: f32, definite: bool) bool {
         if (definite and self.hasRelativeHeights(id, 0)) return true;
         const n = &self.nodes.items[id];
+        // Its lines are longer then, or start elsewhere.
+        if (@abs(height - n.geom.content.h) > 1.0 / 128.0 and !frames.sharesLines(n)) return true;
         const lays_out_by_height = n.style.display == .flex or n.style.display == .grid;
         return lays_out_by_height and @abs(height - n.geom.content.h) > 1.0 / 128.0;
+    }
+
+    /// How long a line of the viewport is in a frame.
+    pub fn viewportWidth(self: *const LayoutTree, frame: Frame) f32 {
+        return if (frame.isVertical()) self.viewport_height else self.viewport_width;
+    }
+
+    pub fn viewportHeight(self: *const LayoutTree, frame: Frame) f32 {
+        return if (frame.isVertical()) self.viewport_width else self.viewport_height;
     }
 
     /// Whether so many steps are left. They are gone after that.
@@ -242,6 +286,7 @@ pub const LayoutTree = struct {
             .style = style,
         });
         if (self.root == invalid_node) self.root = id;
+        if (!style.writing.same(.page)) self.has_frames = true;
         if (kind == .image or style.aspect_ratio != null) self.has_ratios = true;
         if ((style.position == .absolute or style.position == .fixed) and style.asksForGridArea()) self.has_outer_areas = true;
         return id;
@@ -352,6 +397,10 @@ pub const LayoutTree = struct {
         }
     };
 
+    pub fn turnedOf(self: *const LayoutTree, id: NodeId) Turned {
+        return self.turned.get(id) orelse .{};
+    }
+
     /// The lines of a text from the first to the last.
     pub fn runsOf(self: *const LayoutTree, id: NodeId) RunIterator {
         return .{ .tree = self, .at = self.nodes.items[id].first_run };
@@ -359,7 +408,7 @@ pub const LayoutTree = struct {
 
     pub fn syncBoxes(self: *LayoutTree, id: NodeId, content_rect: Rect) void {
         const n = &self.nodes.items[id];
-        const s = n.style;
+        const s = &n.style;
         n.geom.content = content_rect;
         n.geom.padding = content_rect.expand(s.padding);
         n.geom.border = n.geom.padding.expand(s.border);
@@ -418,7 +467,7 @@ pub const LayoutTree = struct {
             const run = &self.line_runs.items[at];
             run.x += dx;
             run.y += dy;
-            run.baseline += dy;
+            run.baseline += if (run.stands) dx else dy;
             cur = run.next;
         }
         for (n.children.items) |cid| {

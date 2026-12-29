@@ -9,6 +9,8 @@ const Edges = box.Edges;
 const Color = box.Color;
 const sanitizePos = sizing.sanitizePos;
 const RelativeEdges = @import("edges.zig").RelativeEdges;
+const writing_mode = @import("writing_mode.zig");
+const Frame = writing_mode.Frame;
 
 /// Height of a containing block that depends on its content. Percentages of it have no value.
 pub const indefinite: f32 = std.math.inf(f32);
@@ -270,6 +272,8 @@ pub const JustifyContent = enum {
 /// `stretch` hands the free space to the lines or tracks themselves.
 pub const AlignContent = enum {
     stretch,
+    start,
+    end,
     flex_start,
     center,
     flex_end,
@@ -297,6 +301,24 @@ pub const AlignItems = enum {
     flex_end,
     baseline,
     last_baseline,
+    /// The sides where the lines of the box itself start.
+    self_start,
+    self_end,
+    /// The sides of the lines of the container.
+    left,
+    right,
+
+    /// What it means along an axis of `around`, the frame of the container, for a box of the frame `own`.
+    pub fn within(self: AlignItems, own: Frame, around: Frame, axis: writing_mode.Axis) AlignItems {
+        const at_start = switch (self) {
+            .self_start => around.agrees(own, axis),
+            .self_end => !around.agrees(own, axis),
+            .left => !around.rtl,
+            .right => around.rtl,
+            else => return self,
+        };
+        return if (at_start) .start else .end;
+    }
 };
 
 pub const AlignSelf = enum {
@@ -312,6 +334,10 @@ pub const AlignSelf = enum {
     flex_end,
     baseline,
     last_baseline,
+    self_start,
+    self_end,
+    left,
+    right,
 
     fn orElse(self: AlignSelf, parent: AlignItems) AlignItems {
         return switch (self) {
@@ -372,6 +398,12 @@ pub const GridFlow = struct {
 };
 
 pub const LayoutStyle = struct {
+    /// Which way the lines in the box run. Text and boxes in lines go with those around them.
+    writing: Frame = .page,
+    text_orientation: writing_mode.TextOrientation = .mixed,
+    /// The frame in which sizes, sides and what `left` and `right` mean are given here. Styles start
+    /// out as they are on the page, and layout restates them.
+    frame: Frame = .page,
     display: Display = .block,
     /// Stands in a line, as `inline-flex`, `inline-grid` and `inline-table` do.
     inline_level: bool = false,
@@ -393,7 +425,7 @@ pub const LayoutStyle = struct {
     min_height: Length = .auto,
     max_height: Length = .auto,
     /// Optional preferred aspect ratio (`width / height`, e.g. `16.0 / 9.0`).
-    /// `null`, non-positive, or non-finite values are treated as `auto`.
+    /// `null`, non-positive, or non-finite values are treated as `auto`. Always as on the page.
     aspect_ratio: ?f32 = null,
     /// `aspect-ratio: auto <ratio>`, which is for content without a ratio of its own.
     prefers_natural_ratio: bool = false,
@@ -413,7 +445,8 @@ pub const LayoutStyle = struct {
     font_size: f32 = 16.0,
     /// The text measurer's number for the font.
     font: u32 = 0,
-    line_height: f32 = 0.0, // 0 means what the font wants
+    /// Null is what the font wants.
+    line_height: ?f32 = null,
     text_align: TextAlign = .left,
     /// Whether spaces grow until a line is full, but for the last one.
     justify: bool = false,
@@ -498,7 +531,44 @@ pub const LayoutStyle = struct {
     transform_scale_y: f32 = 1.0,
 
     pub fn textFont(self: *const LayoutStyle) text_measure.TextFont {
-        return .{ .size = self.font_size, .id = self.font, .letter_spacing = self.letter_spacing, .word_spacing = self.word_spacing };
+        return .{ .size = self.font_size, .id = self.font, .letter_spacing = self.letter_spacing, .word_spacing = self.word_spacing, .letters = self.letters() };
+    }
+
+    fn letters(self: *const LayoutStyle) writing_mode.Letters {
+        return switch (self.writing.mode) {
+            .horizontal_tb, .sideways_rl, .sideways_lr => .along,
+            .vertical_rl, .vertical_lr => switch (self.text_orientation) {
+                .mixed => .mixed,
+                .upright => .upright,
+                .sideways => .along,
+            },
+        };
+    }
+
+    /// Whether lines have their baseline in the middle, as those of upright letters.
+    pub fn hasMiddleBaseline(self: *const LayoutStyle) bool {
+        return self.letters() != .along;
+    }
+
+    /// Whether what is above the text in a line lies towards the next line.
+    pub fn flipsLines(self: *const LayoutStyle) bool {
+        return self.writing.mode == .vertical_lr;
+    }
+
+    /// How a box or text lies in its line, whose top is where lines start.
+    pub fn alignmentInLine(self: *const LayoutStyle) VerticalAlign {
+        if (!self.flipsLines()) return self.vertical_align;
+        return switch (self.vertical_align) {
+            .top => .bottom,
+            .bottom => .top,
+            else => |mode| mode,
+        };
+    }
+
+    /// The baseline of a box of this height without lines, in a line of this style.
+    pub fn baselineWithout(self: *const LayoutStyle, height: f32) f32 {
+        if (self.hasMiddleBaseline()) return snap(height / 2);
+        return if (self.flipsLines()) 0 else height;
     }
 
     /// The gap between rows in a content box of this height, which may be `indefinite`.
@@ -513,7 +583,7 @@ pub const LayoutStyle = struct {
     pub fn effectiveAspectRatio(self: LayoutStyle) ?f32 {
         const r = self.aspect_ratio orelse return null;
         if (!std.math.isFinite(r) or r <= 0.0) return null;
-        return r;
+        return if (self.frame.isVertical()) 1 / r else r;
     }
 
     pub fn isQueryContainer(self: LayoutStyle) bool {
@@ -570,8 +640,10 @@ pub const LayoutStyle = struct {
         return false;
     }
 
-    pub fn effectiveAlign(self: LayoutStyle, parent_align: AlignItems) AlignItems {
-        return self.align_self.orElse(parent_align);
+    /// `around` is the frame of the content of the container.
+    /// `axis` is the one of `around` that the container aligns its items along.
+    pub fn effectiveAlign(self: *const LayoutStyle, parent_align: AlignItems, around: Frame, axis: writing_mode.Axis) AlignItems {
+        return self.align_self.orElse(parent_align).within(self.writing, around, axis);
     }
 
     pub fn hasSafeAlign(self: *const LayoutStyle, parent: *const LayoutStyle) bool {
@@ -582,7 +654,7 @@ pub const LayoutStyle = struct {
         return if (self.justify_self == .auto) parent.safe.justify_items else self.safe.justify_self;
     }
 
-    pub fn effectiveJustify(self: LayoutStyle, parent_justify: AlignItems) AlignItems {
-        return self.justify_self.orElse(parent_justify);
+    pub fn effectiveJustify(self: *const LayoutStyle, parent_justify: AlignItems, around: Frame) AlignItems {
+        return self.justify_self.orElse(parent_justify).within(self.writing, around, .x);
     }
 };

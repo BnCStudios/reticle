@@ -7,7 +7,11 @@ const sizing = @import("sizing.zig");
 const edges = @import("edges.zig");
 const static_position = @import("static_position.zig");
 const content_width = @import("content_width.zig");
+const frames = @import("frames.zig");
+const writing_mode = @import("writing_mode.zig");
 const indefinite = @import("style.zig").indefinite;
+
+const Frame = writing_mode.Frame;
 
 const LayoutTree = tree_mod.LayoutTree;
 const TextMeasurer = text_measure.TextMeasurer;
@@ -30,14 +34,44 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
     var span_steps = tree.max_span_steps;
     tree.span_steps_left = &span_steps;
     defer tree.span_steps_left = null;
-    edges.resolveEdges(tree, tree.root, tree.viewport_width);
-    try flow.layoutNode(tree, tree.root, 0, 0, tree.viewport_width, tree.viewport_height, measurer, 0);
-
+    tree.working = tree;
+    defer tree.working = null;
     const vp: Rect = .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
-    try applyPositioning(tree, tree.root, vp, vp, vp, measurer, 0);
+    // The viewport goes with the root.
+    const own: Frame = if (tree.has_frames) frames.ownFrame(&tree.nodes.items[tree.root], .page) else .page;
+    if (tree.has_frames) frames.prepare(tree, tree.root, own, 0);
+    edges.resolveEdges(tree, tree.root, tree.viewportWidth(own));
+    try beginOutOfFlow(tree, tree.root, own, measurer, 0);
+    const around = own.from(vp);
+    try flow.layoutNode(tree, tree.root, around.x, around.y, around.w, around.h, measurer, 0);
+    endOutOfFlow(tree, tree.root, own, 0);
+
+    const outermost: Around = .{ .rect = vp, .frame = own };
+    try applyPositioning(tree, tree.root, outermost, outermost, outermost, measurer, 0);
     scroll_extents.finalizeScrollBoundsSubtree(tree, tree.root, 0);
     updateStickyPositions(tree);
     applyClipsWithFixed(tree, tree.root, null, null, 0);
+}
+
+/// A containing block, as it is on the page, and which way its lines run.
+const Around = struct { rect: Rect, frame: Frame };
+
+/// Describes a box that is laid out apart from others, and all that is laid out with it, for that.
+fn beginOutOfFlow(tree: *LayoutTree, id: NodeId, own: Frame, measurer: TextMeasurer, depth: usize) LayoutError!void {
+    if (!tree.has_frames) return;
+    frames.restate(&tree.nodes.items[id], own);
+    frames.enter(tree, id, own, depth);
+    // Leaves the budget of repeated layouts to the real one.
+    const relayouts_left = tree.relayouts_left;
+    defer tree.relayouts_left = relayouts_left;
+    try frames.measureTurned(tree, id, measurer, depth);
+}
+
+fn endOutOfFlow(tree: *LayoutTree, id: NodeId, own: Frame, depth: usize) void {
+    if (!tree.has_frames) return;
+    frames.leave(tree, id, depth);
+    frames.move(tree, id, own, .page, depth);
+    frames.restate(&tree.nodes.items[id], .page);
 }
 
 /// `flow_cb` is the content box of the block container around `id`. Its height is indefinite when
@@ -45,28 +79,36 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
 fn applyPositioning(
     tree: *LayoutTree,
     id: NodeId,
-    flow_cb: Rect,
-    abs_cb: Rect,
-    fixed_cb: Rect,
+    flow_around: Around,
+    abs_cb: Around,
+    fixed_cb: Around,
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!void {
     if (depth > box.max_depth or id >= tree.nodes.items.len) return;
-    const style = tree.nodes.items[id].style;
+    const style = &tree.nodes.items[id].style;
     if (style.display == .none) return;
 
+    const flow_cb = flow_around.rect;
     if (style.position == .relative) {
         const s = style;
+        // Where both insets are given, the one at the start counts.
+        const from_right = flow_around.frame.lineStart() == .right or flow_around.frame.blockStart() == .right;
+        const from_bottom = flow_around.frame.lineStart() == .bottom;
         var dx: f32 = 0;
         var dy: f32 = 0;
-        if (s.left.resolveSigned(flow_cb.w)) |l| {
+        const left = s.left.resolveSigned(flow_cb.w);
+        const right = s.right.resolveSigned(flow_cb.w);
+        if (if (from_right and right != null) null else left) |l| {
             dx = l;
-        } else if (s.right.resolveSigned(flow_cb.w)) |r| {
+        } else if (right) |r| {
             dx = -r;
         }
-        if (s.top.resolveSigned(flow_cb.h)) |t| {
+        const top = s.top.resolveSigned(flow_cb.h);
+        const bottom = s.bottom.resolveSigned(flow_cb.h);
+        if (if (from_bottom and bottom != null) null else top) |t| {
             dy = t;
-        } else if (s.bottom.resolveSigned(flow_cb.h)) |b| {
+        } else if (bottom) |b| {
             dy = -b;
         }
         tree.nodes.items[id].geom.rel_dx = dx;
@@ -77,19 +119,26 @@ fn applyPositioning(
             tree.shiftSubtree(id, dx, dy, depth);
         }
     } else if (style.position == .absolute or style.position == .fixed) {
-        const cb = static_position.outerArea(tree, id) orelse if (style.position == .fixed) fixed_cb else abs_cb;
-        const left_opt = style.left.resolveSigned(cb.w);
-        const right_opt = style.right.resolveSigned(cb.w);
-        const top_opt = style.top.resolveSigned(cb.h);
-        const bottom_opt = style.bottom.resolveSigned(cb.h);
+        const holder = if (style.position == .fixed) fixed_cb else abs_cb;
+        const cb_on_page = static_position.outerArea(tree, id) orelse holder.rect;
+        edges.resolveEdges(tree, id, holder.frame.from(cb_on_page).w);
 
-        edges.resolveEdges(tree, id, cb.w);
-        const s = tree.nodes.items[id].style;
-        const static = tree.nodes.items[id].geom.margin;
-        const place = static_position.inFlow(tree, id);
+        // From here to the end of the layout of the box, all is in its own frame.
+        const own_frame: Frame = if (tree.has_frames) frames.ownFrame(&tree.nodes.items[id], .page) else .page;
+        const static = own_frame.from(tree.nodes.items[id].geom.margin);
+        const parent = tree.nodes.items[id].parent;
+        const parent_frame: Frame = if (tree.has_frames and parent != box.invalid_node) frames.frameIn(tree, parent) else .page;
+        const place = static_position.inFlow(tree, id, parent_frame).between(parent_frame, own_frame);
+        try beginOutOfFlow(tree, id, own_frame, measurer, depth);
+        const cb = own_frame.from(cb_on_page);
+        const s = &tree.nodes.items[id].style;
+        const left_opt = s.left.resolveSigned(cb.w);
+        const right_opt = s.right.resolveSigned(cb.w);
+        const top_opt = s.top.resolveSigned(cb.h);
+        const bottom_opt = s.bottom.resolveSigned(cb.h);
         const span_x = place.x.span(static.x, static.w, cb.x, cb.right());
         const span_y = place.y.span(static.y, static.h, cb.y, cb.bottom());
-        const own = static_position.betweenInsets(&s);
+        const own = static_position.betweenInsets(s, holder.frame, own_frame);
         const is_image = tree.nodes.items[id].kind == .image;
         const between_x = left_opt != null and right_opt != null;
         const between_y = top_opt != null and bottom_opt != null;
@@ -97,9 +146,9 @@ fn applyPositioning(
         // Between its insets a box is as wide and as high as the space there. With a ratio only one of
         // the two follows from that.
         const keeps_size = is_image or s.display == .table;
-        const fills_width = s.width == .auto and between_x and own.x == null and !keeps_size;
+        const fills_width = s.width == .auto and between_x and !own.x and !keeps_size;
         const ratio_gives_height = s.effectiveAspectRatio() != null and (fills_width or s.width != .auto);
-        const fills_height = s.height == .auto and between_y and own.y == null and !keeps_size and !ratio_gives_height;
+        const fills_height = s.height == .auto and between_y and !own.y and !keeps_size and !ratio_gives_height;
         const pad_border_v = s.padding.vert() + s.border.vert();
         const between_h: ?f32 = if (fills_height)
             sizing.clampAxis(cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - pad_border_v, s.min_height, s.max_height, cb.h, s.box_sizing, pad_border_v)
@@ -135,9 +184,10 @@ fn applyPositioning(
         var target_x = span_x[0] + margin.left + place.x.offset(span_x[1] - margin.horiz() - cur_border.w);
         if (left_opt) |l| {
             target_x = cb.x + l + margin.left;
-            if (right_opt) |r| if (own.x) |p| {
-                target_x += p.offsetBetween(cb.w - l - r - margin.horiz() - cur_border.w, l, r);
-            };
+            if (right_opt) |r| {
+                const free = cb.w - l - r - margin.horiz() - cur_border.w;
+                target_x += if (own.x) own.places.x.offsetBetween(free, l, r) else own.places.x.offset(free);
+            }
         } else if (right_opt) |r| {
             target_x = cb.right() - r - margin.right - cur_border.w;
         }
@@ -145,29 +195,38 @@ fn applyPositioning(
         var target_y = span_y[0] + margin.top + place.y.offset(span_y[1] - margin.vert() - cur_border.h);
         if (top_opt) |t| {
             target_y = cb.y + t + margin.top;
-            if (bottom_opt) |b| if (own.y) |p| {
-                target_y += p.offsetBetween(cb.h - t - b - margin.vert() - cur_border.h, t, b);
-            };
+            if (bottom_opt) |b| {
+                const free = cb.h - t - b - margin.vert() - cur_border.h;
+                target_y += if (own.y) own.places.y.offsetBetween(free, t, b) else own.places.y.offset(free);
+            }
         } else if (bottom_opt) |b| {
             target_y = cb.bottom() - b - margin.bottom - cur_border.h;
         }
 
         tree.shiftSubtree(id, target_x - cur_border.x, target_y - cur_border.y, depth);
+        endOutOfFlow(tree, id, own_frame, depth);
     }
 
-    const next_abs_cb: Rect = if (style.establishesAbsoluteContainingBlock(tree.root == id))
-        tree.nodes.items[id].geom.padding
+    const own: Frame = if (!tree.has_frames)
+        .page
+    else if (tree.root == id)
+        flow_around.frame
+    else
+        frames.ownFrame(&tree.nodes.items[id], flow_around.frame);
+    const next_abs_cb: Around = if (style.establishesAbsoluteContainingBlock(tree.root == id))
+        .{ .rect = tree.nodes.items[id].geom.padding, .frame = own }
     else
         abs_cb;
-    const next_fixed_cb: Rect = if (style.establishesFixedContainingBlock())
-        tree.nodes.items[id].geom.padding
+    const next_fixed_cb: Around = if (style.establishesFixedContainingBlock())
+        .{ .rect = tree.nodes.items[id].geom.padding, .frame = own }
     else
         fixed_cb;
 
-    var next_flow_cb = flow_cb;
+    var next_flow_cb = flow_around;
     if (style.display != .inline_flow) {
-        next_flow_cb = tree.nodes.items[id].geom.content;
-        if (!tree.nodes.items[id].has_given_height and style.height.resolve(flow_cb.h) == null and tree.root != id) next_flow_cb.h = indefinite;
+        next_flow_cb = .{ .rect = tree.nodes.items[id].geom.content, .frame = own };
+        // The height of a box with vertical lines never depends on what is in it as much.
+        if (!own.isVertical() and !tree.nodes.items[id].has_given_height and style.height.resolve(flow_cb.h) == null and tree.root != id) next_flow_cb.rect.h = indefinite;
     }
 
     for (tree.nodes.items[id].children.items) |cid| {
@@ -203,7 +262,7 @@ fn updateStickySubtree(
     depth: usize,
 ) void {
     if (depth > box.max_depth or id >= tree.nodes.items.len) return;
-    const s = tree.nodes.items[id].style;
+    const s = &tree.nodes.items[id].style;
     if (s.display == .none) return;
 
     if (s.position == .sticky) {
@@ -261,7 +320,7 @@ fn updateStickySubtree(
         }
     }
 
-    const n = tree.nodes.items[id];
+    const n = &tree.nodes.items[id];
     const is_scroller = s.overflow_x.scrolls() or s.overflow_y.scrolls();
     const next_cb: Rect = if (is_scroller)
         .{

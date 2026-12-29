@@ -22,7 +22,7 @@ const Script = struct {
         return m.cluster_fn(m.ctx, text, font, query);
     }
 
-    fn levelsOf(ctx: *const anyopaque, allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[]u8 {
+    fn levelsOf(ctx: *const anyopaque, allocator: std.mem.Allocator, text: []const u8, _: bool) error{OutOfMemory}!?[]u8 {
         const self: *const Script = @ptrCast(@alignCast(ctx));
         const out = try allocator.alloc(u8, text.len);
         var count: usize = 0;

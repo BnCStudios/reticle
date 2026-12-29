@@ -43,6 +43,8 @@ pub const RenderCommand = struct {
     matrix: transform.Affine2D = transform.Affine2D.identity,
     text: []const u8 = "",
     font: layout_mod.TextFont = .{},
+    /// Of the line that a text is in, which `rect` is around.
+    line: layout_mod.WritingMode = .horizontal_tb,
     baseline: f32 = 0,
     image_id: u32 = 0,
     ellipsis_max_x: ?f32 = null,
@@ -692,7 +694,7 @@ fn emitBoxForegroundContent(
         }
     }
 
-    const ellipsis_max_x = resolveEllipsisBound(tree, node_extras, id, dx);
+    const ellipsis_max_x = if (n.style.writing.isVertical()) null else resolveEllipsisBound(tree, node_extras, id, dx);
     var runs = tree.runsOf(id);
     while (runs.next()) |run| {
         try list.push(.{
@@ -702,7 +704,8 @@ fn emitBoxForegroundContent(
             .color = run.color,
             .text = run.text,
             .font = run.font,
-            .baseline = run.baseline + dy,
+            .line = run.mode,
+            .baseline = run.baseline + if (run.stands) dx else dy,
             .ellipsis_max_x = ellipsis_max_x,
         });
     }

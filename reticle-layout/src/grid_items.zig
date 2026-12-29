@@ -3,7 +3,9 @@
 const std = @import("std");
 const box = @import("box.zig");
 const content_width = @import("content_width.zig");
+const Baseline = @import("baseline.zig").Baseline;
 const edges = @import("edges.zig");
+const frames = @import("frames.zig");
 const grid_placement = @import("grid_placement.zig");
 const sizing = @import("sizing.zig");
 const style = @import("style.zig");
@@ -28,8 +30,7 @@ pub const Item = struct {
     safe_justify: bool,
     safe_align: bool,
     auto_margins: [4]bool,
-    /// From the top margin edge to the baseline.
-    ascent: f32 = 0,
+    baseline: Baseline = .{ .ascent = 0 },
     scroll_x: f32,
     scroll_y: f32,
 
@@ -37,8 +38,8 @@ pub const Item = struct {
         const n = &tree.nodes.items[id];
         const s = &n.style;
         const has_ratio = s.effectiveAspectRatio() != null;
-        const justify = s.effectiveJustify(gs.justify_items);
-        const alignment = s.effectiveAlign(gs.align_items);
+        const justify = s.effectiveJustify(gs.justify_items, s.frame);
+        const alignment = s.effectiveAlign(gs.align_items, s.frame, .y);
         // Images keep their size, and other boxes the ratio of their height, unless told otherwise.
         const keeps_width = n.kind == .image and s.justify_self != .stretch;
         const keeps_height = (n.kind == .image or has_ratio) and s.align_self != .stretch;
@@ -88,7 +89,8 @@ pub const Item = struct {
     pub fn widthNeedsHeight(self: *const Item, tree: *const LayoutTree) bool {
         const n = &tree.nodes.items[self.id];
         if (n.style.width.resolve(style.indefinite) != null) return false;
-        const by_ratio = n.style.effectiveAspectRatio() != null or n.natural.ratio != null;
+        if (frames.isTurned(n)) return true;
+        const by_ratio = n.style.effectiveAspectRatio() != null or n.natural.ratioNow() != null;
         if (by_ratio and (self.keeps_ratio or self.fillsHeight(tree) or n.style.height.isRelative())) return true;
         return tree.hasRelativeHeights(self.id, 0);
     }

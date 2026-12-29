@@ -18,14 +18,15 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
         if (std.ascii.eqlIgnoreCase(display, name)) break true;
     } else false;
     out.flow_root = std.ascii.eqlIgnoreCase(display, "flow-root");
+    out.writing = .{ .mode = parseWritingMode(cs.getOrInitial("writing-mode")), .rtl = std.ascii.eqlIgnoreCase(cs.getOrInitial("direction"), "rtl") };
     if (cs.get("position")) |p| {
         out.position = parsePosition(p);
     }
     if (cs.get("float")) |fl| {
-        out.float = parseFloat(fl);
+        out.float = parseFloat(fl, out.writing.rtl);
     }
     if (cs.get("clear")) |cl| {
-        out.clear = parseClear(cl);
+        out.clear = parseClear(cl, out.writing.rtl);
     }
     if (cs.get("overflow-x")) |ov| out.overflow_x = parseOverflow(ov);
     if (cs.get("overflow-y")) |ov| out.overflow_y = parseOverflow(ov);
@@ -103,17 +104,31 @@ fn parsePosition(raw: []const u8) layout_mod.Position {
     return .static;
 }
 
-fn parseFloat(raw: []const u8) layout_mod.box.Float {
+fn parseWritingMode(raw: []const u8) layout_mod.WritingMode {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.eqlIgnoreCase(s, "left") or std.ascii.eqlIgnoreCase(s, "inline-start")) return .left;
-    if (std.ascii.eqlIgnoreCase(s, "right") or std.ascii.eqlIgnoreCase(s, "inline-end")) return .right;
+    const names = [_]struct { []const u8, layout_mod.WritingMode }{
+        .{ "vertical-rl", .vertical_rl },
+        .{ "vertical-lr", .vertical_lr },
+        .{ "sideways-rl", .sideways_rl },
+        .{ "sideways-lr", .sideways_lr },
+        .{ "tb-rl", .vertical_rl },
+        .{ "tb", .vertical_rl },
+    };
+    for (names) |n| if (std.ascii.eqlIgnoreCase(s, n[0])) return n[1];
+    return .horizontal_tb;
+}
+
+fn parseFloat(raw: []const u8, rtl: bool) layout_mod.box.Float {
+    const s = css_mod.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "left") or std.ascii.eqlIgnoreCase(s, if (rtl) "inline-end" else "inline-start")) return .left;
+    if (std.ascii.eqlIgnoreCase(s, "right") or std.ascii.eqlIgnoreCase(s, if (rtl) "inline-start" else "inline-end")) return .right;
     return .none;
 }
 
-fn parseClear(raw: []const u8) layout_mod.box.Clear {
+fn parseClear(raw: []const u8, rtl: bool) layout_mod.box.Clear {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.eqlIgnoreCase(s, "left") or std.ascii.eqlIgnoreCase(s, "inline-start")) return .left;
-    if (std.ascii.eqlIgnoreCase(s, "right") or std.ascii.eqlIgnoreCase(s, "inline-end")) return .right;
+    if (std.ascii.eqlIgnoreCase(s, "left") or std.ascii.eqlIgnoreCase(s, if (rtl) "inline-end" else "inline-start")) return .left;
+    if (std.ascii.eqlIgnoreCase(s, "right") or std.ascii.eqlIgnoreCase(s, if (rtl) "inline-start" else "inline-end")) return .right;
     if (std.ascii.eqlIgnoreCase(s, "both")) return .both;
     return .none;
 }

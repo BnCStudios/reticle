@@ -25,13 +25,25 @@ pub fn map(m: *StyleMap) RenderError!void {
     }
     if (cs.get("line-height")) |lh_str| {
         if (css_mod.values.parseLength(lh_str)) |lh_len| {
-            out.line_height = lh_len.toPx(len_ctx);
+            const height = lh_len.toPx(len_ctx);
+            if (std.math.isFinite(height)) out.line_height = @max(0, height);
         } else if (std.fmt.parseFloat(f32, css_mod.parser.trimCss(lh_str))) |mult| {
-            if (std.math.isFinite(mult) and mult > 0) out.line_height = mult * out.font_size;
+            if (std.math.isFinite(mult) and mult >= 0) out.line_height = mult * out.font_size;
         } else |_| {}
     }
+    if (cs.get("text-orientation")) |raw| {
+        const orientation = css_mod.parser.trimCss(raw);
+        if (std.ascii.eqlIgnoreCase(orientation, "upright")) out.text_orientation = .upright;
+        if (std.ascii.eqlIgnoreCase(orientation, "sideways")) out.text_orientation = .sideways;
+    }
+    if (out.writing.rtl) out.text_align = .right;
     if (cs.get("text-align")) |ta| {
-        if (std.ascii.eqlIgnoreCase(ta, "center")) out.text_align = .center else if (std.ascii.eqlIgnoreCase(ta, "right") or std.ascii.eqlIgnoreCase(ta, "end")) out.text_align = .right else out.text_align = .left;
+        const at_end = std.ascii.eqlIgnoreCase(ta, "end");
+        if (std.ascii.eqlIgnoreCase(ta, "center")) {
+            out.text_align = .center;
+        } else if (std.ascii.eqlIgnoreCase(ta, "left") or std.ascii.eqlIgnoreCase(ta, "right")) {
+            out.text_align = if (std.ascii.eqlIgnoreCase(ta, "right")) .right else .left;
+        } else out.text_align = if (at_end != out.writing.rtl) .right else .left;
         out.justify = std.ascii.eqlIgnoreCase(ta, "justify");
     }
     out.letter_spacing = spacing(m, "letter-spacing");

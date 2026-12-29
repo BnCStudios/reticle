@@ -4,6 +4,8 @@ const paint_list = @import("paint_list.zig");
 const tree_mod = @import("tree.zig");
 const sizing = @import("sizing.zig");
 const positioning = @import("positioning.zig");
+const scroll_extents = @import("scroll_extents.zig");
+const clampScroll = scroll_extents.clampScroll;
 
 const NodeId = box.NodeId;
 const LayoutTree = tree_mod.LayoutTree;
@@ -88,11 +90,12 @@ pub fn scrollTo(tree: *LayoutTree, node_id: NodeId, to: [2]?f32) bool {
     const n = &tree.nodes.items[node_id];
     const before = [2]f32{ n.scroll_x, n.scroll_y };
     const pad = n.geom.padding;
+    const flips: scroll_extents.Flips = .of(tree, node_id);
     if (n.style.overflow_x.isScrollContainer()) {
-        if (to[0]) |x| n.scroll_x = std.math.clamp(sizing.sanitizeFinite(x), 0.0, @max(0.0, @round(n.geom.scroll_size.w - pad.w)));
+        if (to[0]) |x| n.scroll_x = clampScroll(sizing.sanitizeFinite(x), @round(n.geom.scroll_size.w - pad.w), flips.x);
     }
     if (n.style.overflow_y.isScrollContainer()) {
-        if (to[1]) |y| n.scroll_y = std.math.clamp(sizing.sanitizeFinite(y), 0.0, @max(0.0, @round(n.geom.scroll_size.h - pad.h)));
+        if (to[1]) |y| n.scroll_y = clampScroll(sizing.sanitizeFinite(y), @round(n.geom.scroll_size.h - pad.h), flips.y);
     }
     n.geom.scroll_offset = .{ .w = n.scroll_x, .h = n.scroll_y };
     if (n.scroll_x == before[0] and n.scroll_y == before[1]) return false;
@@ -103,7 +106,7 @@ pub fn scrollTo(tree: *LayoutTree, node_id: NodeId, to: [2]?f32) bool {
 
 /// Scrolls a scrollable container (`overflow-x` or `overflow-y` set to `scroll|auto`)
 /// by `(dx, dy)`, clamping each scrollable axis independently to
-/// `[0, max(0, scroll_size - padding_size)]` and updating any `position: sticky`
+/// `[0, max(0, scroll_size - padding_size)]` (or below zero where content goes on to the left) and updating any `position: sticky`
 /// descendants. Returns true if the scroll offset changed.
 pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
     if (node_id >= tree.nodes.items.len) return false;
@@ -113,16 +116,15 @@ pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
     const old_x = n.scroll_x;
     const old_y = n.scroll_y;
     const pad = n.geom.padding;
+    const flips: scroll_extents.Flips = .of(tree, node_id);
 
     if (n.style.overflow_x.scrolls()) {
-        const max_sx = @max(0.0, @round(n.geom.scroll_size.w - pad.w));
-        n.scroll_x = std.math.clamp(n.scroll_x + sizing.sanitizeFinite(dx), 0.0, max_sx);
+        n.scroll_x = clampScroll(n.scroll_x + sizing.sanitizeFinite(dx), @round(n.geom.scroll_size.w - pad.w), flips.x);
     } else {
         n.scroll_x = 0.0;
     }
     if (n.style.overflow_y.scrolls()) {
-        const max_sy = @max(0.0, @round(n.geom.scroll_size.h - pad.h));
-        n.scroll_y = std.math.clamp(n.scroll_y + sizing.sanitizeFinite(dy), 0.0, max_sy);
+        n.scroll_y = clampScroll(n.scroll_y + sizing.sanitizeFinite(dy), @round(n.geom.scroll_size.h - pad.h), flips.y);
     } else {
         n.scroll_y = 0.0;
     }

@@ -55,11 +55,9 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
 
     // For non-clipping containers, compute the extent from the content.
     if (!n.style.overflow_x.clips() and !n.style.overflow_y.clips()) {
-        var max_r: f32 = pad.x + pad.w;
-        var max_b: f32 = pad.y + pad.h;
-        scroll_extents.accumulateScrollExtents(tree, node_id, &max_r, &max_b, 0);
-        scroll_w = @max(scroll_w, max_r - pad.x);
-        scroll_h = @max(scroll_h, max_b - pad.y);
+        const all = scroll_extents.scrollSize(tree, node_id, .of(tree, node_id), 0);
+        scroll_w = @max(scroll_w, all.w);
+        scroll_h = @max(scroll_h, all.h);
     }
 
     const max_sx: f32 = if (n.style.overflow_x.scrolls()) @max(0.0, scroll_w - client_w) else 0.0;
@@ -70,8 +68,8 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
         .client_height = client_h,
         .scroll_width = scroll_w,
         .scroll_height = scroll_h,
-        .scroll_left = sizing.sanitizeNonNeg(n.scroll_x),
-        .scroll_top = sizing.sanitizeNonNeg(n.scroll_y),
+        .scroll_left = sizing.sanitizeFinite(n.scroll_x),
+        .scroll_top = sizing.sanitizeFinite(n.scroll_y),
         .max_scroll_x = max_sx,
         .max_scroll_y = max_sy,
     };
