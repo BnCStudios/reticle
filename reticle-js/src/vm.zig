@@ -22,6 +22,7 @@ const globals = @import("vm/globals.zig");
 const interpreter = @import("vm/interpreter.zig");
 const iteration = @import("vm/iteration.zig");
 const muting = @import("vm/muting.zig");
+const native_stack = @import("vm/native_stack.zig");
 const operators = @import("vm/operators.zig");
 const parser = @import("parser.zig");
 const promises = @import("vm/promises.zig");
@@ -29,6 +30,7 @@ const properties = @import("vm/properties.zig");
 const proxy = @import("vm/proxy.zig");
 const random = @import("random.zig");
 const realm_mod = @import("realm.zig");
+const script_calls = @import("vm/script_calls.zig");
 const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
 const clock_mod = @import("dates/clock.zig");
@@ -47,8 +49,14 @@ pub const Limits = struct {
     max_instructions: usize = 500_000,
     /// What a page that was often stopped still gets for a task; `resetInstructionCount`.
     min_instructions: usize = 500_000,
-    max_call_depth: usize = 64,
-    max_stack_size: usize = 4096,
+    /// About as many as in a browser. Calls through native code end before, at `max_native_stack`.
+    max_call_depth: usize = 10_000,
+    /// How many values the variables, arguments and operands of all calls together can be. The
+    /// memory for them is reserved at once, and in use as far as it was ever needed.
+    max_stack_size: usize = 1 << 18,
+    /// How many bytes of the native stack calls can take before the next one is refused. What the
+    /// last call does comes on top: in a browser engine up to 5 MB in Debug, half of that otherwise.
+    max_native_stack: usize = 4 << 20,
     /// How many jobs can wait at a time. What they do counts as instructions.
     max_microtasks: usize = 65_536,
     /// Of a Map or Set, as in Chrome. The limits of the heap come first for most.
@@ -79,7 +87,6 @@ pub const Stop = struct {
 
 pub const Error = parser.Error || compiler.Error || value.HeapError || error{
     InstructionLimitExceeded,
-    CallDepthExceeded,
     StackOverflow,
     StackUnderflow,
     MicrotaskLimitExceeded,
@@ -118,9 +125,6 @@ pub const Vm = struct {
     host: ?collect_mod.Host = null,
     /// Never moves, so that calls can use what lies on it.
     stack: std.ArrayListUnmanaged(Value) = .empty,
-    /// How many values there can be now: `limits.max_stack_size` besides the variables and
-    /// arguments of the calls that run.
-    stack_room: usize,
     microtasks: std.ArrayListUnmanaged(Microtask) = .empty,
     symbol_registry: std.ArrayListUnmanaged(SymbolRegistryEntry) = .empty,
     rejected_promises: std.ArrayListUnmanaged(*value.JsPromise) = .empty,
@@ -143,10 +147,12 @@ pub const Vm = struct {
     next_look: usize = std.math.maxInt(usize),
     /// Whether it ended the task, which then did not use up its instructions itself.
     was_stopped: bool = false,
-    /// Elements that native loops visited, not yet turned into instructions.
-    element_debt: usize = 0,
+    /// What `budget.noteParts` has not yet turned into instructions.
+    parts_debt: usize = 0,
     call_depth: usize = 0,
-    /// What finished calls leave for the next ones, at most one per level of calls.
+    native_base: native_stack.Base = .{},
+    call_room: script_calls.Room = .{},
+    /// What finished calls leave for the next ones.
     spare_envs: std.ArrayListUnmanaged(*value.Env) = .empty,
     virtual_now_ms: i64 = 0,
     /// What comes on top of `virtual_now_ms`.
@@ -185,7 +191,6 @@ pub const Vm = struct {
 
     pub const declareLets = interpreter.declareLets;
     pub const push = interpreter.push;
-    pub const addRoom = interpreter.addRoom;
     pub const isUninit = interpreter.isUninit;
     pub const pop = interpreter.pop;
     pub const peek = interpreter.peek;
@@ -199,6 +204,8 @@ pub const Vm = struct {
     pub const lookAtStop = budget_mod.lookAtStop;
     pub const chargeBigInt = budget_mod.chargeBigInt;
     pub const noteElements = budget_mod.noteElements;
+    pub const noteParts = budget_mod.noteParts;
+    pub const noteOp = budget_mod.noteOp;
     pub const noteCollection = budget_mod.noteCollection;
     pub const chargeBytes = budget_mod.chargeBytes;
     pub const chargeScan = budget_mod.chargeScan;
@@ -295,6 +302,9 @@ pub const Vm = struct {
     pub const collectWith = iteration.collectWith;
     pub const appendTo = iteration.appendTo;
 
+    pub const deepen = native_stack.deepen;
+    pub const noteEntry = native_stack.noteEntry;
+    pub const throwTooDeep = errors_mod.throwTooDeep;
     pub const throwJsError = errors_mod.throwJsError;
     pub const throwNamedError = errors_mod.throwNamedError;
     pub const throwUninit = errors_mod.throwUninit;
@@ -384,13 +394,14 @@ pub const Vm = struct {
             .sym_unscopables = sym_unscopables,
             .return_marker = return_marker,
             .uninit_marker = uninit_marker,
-            .stack_room = limits.max_stack_size,
         };
         heap_moved = true;
         errdefer vm.deinit();
 
-        vm.stack = try .initCapacity(vm.heap.cells.child, limits.max_stack_size + limits.max_call_depth * calls.held_per_call);
-        try vm.spare_envs.ensureTotalCapacityPrecise(vm.backing, limits.max_call_depth);
+        // Not with `alloc`, which writes to all of it in a safe build.
+        const stack = vm.heap.cells.child.rawAlloc(limits.max_stack_size * @sizeOf(Value), .of(Value), @returnAddress()) orelse return error.OutOfMemory;
+        vm.stack = .initBuffer(@as([*]Value, @ptrCast(@alignCast(stack)))[0..limits.max_stack_size]);
+        try vm.spare_envs.ensureTotalCapacityPrecise(vm.backing, calls.max_spare_envs);
         vm.realm = try realm_mod.create(&vm);
         vm.blind = 0;
         return vm;
@@ -403,8 +414,9 @@ pub const Vm = struct {
         self.rejected_promises.deinit(self.backing);
         self.symbol_registry.deinit(self.backing);
         self.microtasks.deinit(self.backing);
-        self.stack.deinit(self.heap.cells.child);
+        if (self.stack.capacity > 0) self.heap.cells.child.rawFree(@ptrCast(self.stack.allocatedSlice()), .of(Value), @returnAddress());
         self.spare_envs.deinit(self.backing);
+        self.call_room.trim(self.backing);
         self.chunks.deinit(self.backing);
         self.units.deinit();
         realm_mod.deinit(self);
@@ -431,6 +443,7 @@ pub const Vm = struct {
         const left = @max(max >> self.stopped_tasks, @min(max, self.limits.min_instructions));
         self.task_start = max - left;
         self.instruction_count = self.task_start;
+        self.parts_debt = 0;
         // A short task gets to its end, also when it comes late.
         self.next_look = self.task_start +| budget_mod.look_interval;
     }

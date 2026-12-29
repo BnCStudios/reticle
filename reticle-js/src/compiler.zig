@@ -69,7 +69,7 @@ pub const Kind = union(enum) {
 fn isClosed(code: []const bytecode.Instruction) bool {
     if (code.len == 0) return false;
     switch (code[code.len - 1].op) {
-        .ret, .ret_derived, .throw_op => {},
+        .ret, .ret_derived, .throw_op, .jump => {},
         else => return false,
     }
     return for (code) |inst| {

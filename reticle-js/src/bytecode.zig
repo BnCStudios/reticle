@@ -284,7 +284,7 @@ pub const Chunk = struct {
     /// Whether no function is made in it, which would keep the variables.
     is_leaf: bool = false,
     needs: Needs = .{},
-    /// Whether nothing but a `ret` or `throw_op` ends the code.
+    /// Whether the code never goes on behind its last instruction.
     is_closed: bool = false,
     /// The text of a function, for `Function.prototype.toString`.
     source: []const u8 = "",

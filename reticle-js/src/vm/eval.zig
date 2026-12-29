@@ -91,8 +91,7 @@ fn evaluate(vm: *Vm, code: Value, context: parser.Context, caller: Caller) Error
     if (code != .string) return code;
     const source = code.string.bytes;
     try begin(vm, .eval, source);
-    if (vm.call_depth >= vm.limits.max_call_depth) return error.CallDepthExceeded;
-    vm.call_depth += 1;
+    try vm.deepen();
     defer vm.call_depth -= 1;
 
     var prog = parser.parseIn(vm.backing, source, vm.parserLimits(), context) catch |err| return throwRejected(vm, err);

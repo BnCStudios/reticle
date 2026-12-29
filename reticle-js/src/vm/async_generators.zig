@@ -205,9 +205,6 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
-    const room = self.stack_room;
-    defer self.stack_room = room;
-    try self.addRoom(gen.saved_stack.items.len);
     defer self.stack.items.len = base_stack;
 
     for (gen.saved_stack.items) |v| try self.push(v);
@@ -238,6 +235,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
     }
 
     const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .base = base_stack, .owner = .{ .async_generator = gen } };
+    self.noteEntry(@frameAddress());
     self.frames = &running;
     defer self.frames = running.outer;
     muting.forget(self);
@@ -259,9 +257,9 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
         }
         if (chunk.is_closed) ip = fast.run(self, &chunk, ip, base_stack, env, &gen.this_val);
         if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-        self.instruction_count += 1;
 
         const inst = chunk.code[ip];
+        self.noteOp(inst.op);
         ip += 1;
         switch (inst.op) {
             .await_op, .yield_op, .yield_star_op => {},

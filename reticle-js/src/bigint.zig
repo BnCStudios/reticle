@@ -926,8 +926,11 @@ pub fn shiftCost(a: *const JsBigInt, shift_bi: *const JsBigInt, max_limbs: usize
     return linearCost(a.limbs.len + words, 0);
 }
 
+/// Multiplying two limbs is one of the fastest things here.
+const products_per_instruction = 32;
+
 pub fn mulCost(a: *const JsBigInt, b: *const JsBigInt) usize {
-    return @max(1, a.limbs.len *| b.limbs.len);
+    return 1 +| a.limbs.len *| b.limbs.len / products_per_instruction;
 }
 
 pub fn divRemCost(a: *const JsBigInt, b: *const JsBigInt) usize {
@@ -942,7 +945,7 @@ pub fn powCost(base: *const JsBigInt, exp: *const JsBigInt, max_limbs: usize) us
     // Results past the limit are rejected before any multiplication.
     if ((base_bits - 1) *| e >= @as(u64, max_limbs) *| 64) return 1;
     const result_limbs: usize = @intCast(@min((base_bits *| e) / 64 + 1, max_limbs));
-    return result_limbs *| result_limbs;
+    return 1 +| result_limbs *| result_limbs / products_per_instruction;
 }
 
 pub fn toStringCost(a: *const JsBigInt, radix: u8) usize {

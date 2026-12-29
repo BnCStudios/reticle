@@ -167,7 +167,7 @@ test "a page that only rejects does not hold the engine" {
     try testing.expectEqual(engine.state.timers.max_fires_per_tick, fired);
 
     // The listeners of one task have one budget, and the page goes on after it.
-    try engine.navigateHtml(page_url, listen ++ "<script>var runs = 0; addEventListener('unhandledrejection', () => { runs++; for (let i = 0; i < 10000; i++); }); for (let i = 0; i < 100; i++) (kept[i] = Promise.reject(i));</script>");
+    try engine.navigateHtml(page_url, listen ++ "<script>var runs = 0; addEventListener('unhandledrejection', () => { runs++; for (let i = 0; i < 200000; i++); }); for (let i = 0; i < 100; i++) (kept[i] = Promise.reject(i));</script>");
     const runs = (try engine.evalJs("runs")).number;
     try testing.expect(runs > 1 and runs < 20);
     _ = try engine.evalJs("log = []; kept[99].catch(() => {})");

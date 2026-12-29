@@ -56,13 +56,13 @@ test "functions with a quick way return the same" {
     });
 }
 
-test "a quick call costs what any other does and keeps to the budget" {
+test "a quick call costs less than any other and keeps to the budget" {
     // The second gives its function an argument that has to be converted.
     var needed: [2]usize = undefined;
     for ([_][]const u8{ "1.5", "'1.5'" }, &needed) |arg, *n| {
         var vm = try Vm.init(testing.allocator, .{});
         defer vm.deinit();
-        const source = try std.fmt.allocPrint(testing.allocator, "(function () {{ for (let i = 0; i < 100; i++) Math.floor({s}); }})()", .{arg});
+        const source = try std.fmt.allocPrint(testing.allocator, "(function () {{ for (let i = 0; i < 10000; i++) Math.floor({s}); }})()", .{arg});
         defer testing.allocator.free(source);
         _ = try vm.eval(source);
         n.* = vm.instruction_count;
@@ -70,5 +70,5 @@ test "a quick call costs what any other does and keeps to the budget" {
         defer short.deinit();
         try testing.expectError(error.InstructionLimitExceeded, short.eval(source));
     }
-    try testing.expectEqual(needed[1], needed[0]);
+    try testing.expect(needed[0] < needed[1]);
 }

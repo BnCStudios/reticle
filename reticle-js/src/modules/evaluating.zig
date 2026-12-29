@@ -181,8 +181,7 @@ fn execute(vm: *Vm, module: *Module) Error!void {
 
 /// Run the statements of a module until the first `await`.
 fn run(vm: *Vm, module: *Module, promise: *JsPromise) Error!void {
-    if (vm.call_depth >= vm.limits.max_call_depth) return error.CallDepthExceeded;
-    vm.call_depth += 1;
+    try vm.deepen();
     defer vm.call_depth -= 1;
     const frame = try vm.heap.newAsyncFrame(.{
         .chunk_index = module.chunk.?,

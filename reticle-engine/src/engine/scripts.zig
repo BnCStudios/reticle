@@ -340,8 +340,7 @@ fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const
         return;
     }
     const vm = &st.js.inner;
-    if (vm.call_depth >= vm.limits.max_call_depth) return error.CallDepthExceeded;
-    vm.call_depth += 1;
+    try vm.deepen();
     defer vm.call_depth -= 1;
     _ = st.js.evalFrom(source, origin) catch |err| switch (err) {
         error.JsException, error.InvalidSyntax, error.CompileError => try self.noteScriptFailure("script", asThrown(self, err, place)),
@@ -362,6 +361,7 @@ fn asThrown(self: *BrowserEngine, err: anyerror, place: usize) anyerror {
 /// `noteScriptFailure` while the script still counts as running, so that microtasks wait.
 pub fn report(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
     const vm = &self.state.js.inner;
+    vm.noteEntry(@frameAddress());
     vm.call_depth += 1;
     defer vm.call_depth -= 1;
     try self.noteScriptFailure(source, err);

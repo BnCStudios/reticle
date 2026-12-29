@@ -164,9 +164,16 @@ test "a cancellation before the exception counts" {
     try testing.expect(consoleHas(&engine, "script error: late"));
 }
 
+test "a listener that calls itself too deep throws an error like any other" {
+    var engine = try openPage(testing.allocator, .{ .js = .{ .max_instructions = 5_000_000 } }, "function deep() { return deep() + 1; } on(f, 'submit', deep); on(f, 'submit', function(ev) { ev.preventDefault(); log += 'next'; });");
+    defer engine.deinit();
+    try testing.expect((try clickGo(&engine)).clicked);
+    try testing.expect(consoleHas(&engine, "script error: RangeError: Maximum call stack size exceeded"));
+    try expectJs(&engine, "log", "next");
+}
+
 test "limits reached in a listener stop the submission and name themselves" {
     try expectClickFails(.{}, "on(f, 'submit', function(ev) { while (true) {} });", error.InstructionLimitExceeded);
-    try expectClickFails(.{}, "function deep() { return deep() + 1; } on(f, 'submit', deep);", error.CallDepthExceeded);
     try expectClickFails(.{ .js = .{ .heap = .{ .max_heap_objects = 9000 } } }, "on(f, 'submit', function(ev) { var a = []; while (true) a.push({}); });", error.HeapLimitExceeded);
     try expectClickFails(.{}, "function again() { queueMicrotask(again); } on(f, 'submit', again);", error.InstructionLimitExceeded);
     try expectClickFails(.{}, "function again() { queueMicrotask(again); f.dispatchEvent(new Event('x')); } on(f, 'x', function() {}); on(f, 'submit', again);", error.InstructionLimitExceeded);
@@ -226,9 +233,9 @@ test "a failure while the page is told about an invalid field stops the submissi
 }
 
 test "a script without an event gets the failure of a dispatch it starts" {
-    var engine = try openPage(testing.allocator, .{}, "function deep() { return deep() + 1; } on(f, 'submit', deep);");
+    var engine = try openPage(testing.allocator, .{}, "on(f, 'submit', function() { while (true) {} });");
     defer engine.deinit();
-    try testing.expectError(error.CallDepthExceeded, engine.evalJs("try { f.requestSubmit(); } catch (e) {} 1"));
+    try testing.expectError(error.InstructionLimitExceeded, engine.evalJs("try { f.requestSubmit(); } catch (e) {} 1"));
     try expectNotSubmitted(&engine);
 }
 
@@ -258,7 +265,7 @@ test "stream listeners keep exceptions and engine failures apart" {
         \\es.addEventListener('open', function() { log += 'b'; });
         \\es.onmessage = function(e) { log += e.data; };
         \\var ws = new WebSocket('wss://form.example/ws');
-        \\ws.onmessage = function(e) { log += e.data; if (e.data === 'deep') { (function deep() { return deep() + 1; })(); } throw new Error('in message'); };
+        \\ws.onmessage = function(e) { log += e.data; if (e.data === 'deep') while (true) {} throw new Error('in message'); };
         \\ws.addEventListener('message', function() { log += '!'; });
     );
     try expectJs(&engine, "log", "abone");
@@ -266,7 +273,7 @@ test "stream listeners keep exceptions and engine failures apart" {
     try engine.deliverWebSocketText("wss://form.example/ws", "two");
     try expectJs(&engine, "log", "abonetwo!");
     try testing.expect(consoleHas(&engine, "script error: Error: in message"));
-    try testing.expectError(error.CallDepthExceeded, engine.deliverWebSocketText("wss://form.example/ws", "deep"));
+    try testing.expectError(error.InstructionLimitExceeded, engine.deliverWebSocketText("wss://form.example/ws", "deep"));
     try expectJs(&engine, "log", "abonetwo!deep");
 }
 
@@ -325,7 +332,7 @@ test "abort and database upgrade listeners keep exceptions and engine failures a
     defer engine.deinit();
     _ = try engine.evalJs("var c = new AbortController(); c.signal.onabort = function() { throw new Error('in abort'); }; c.abort();");
     try testing.expect(consoleHas(&engine, "script error: Error: in abort"));
-    try testing.expectError(error.CallDepthExceeded, engine.evalJs("function deep() { return deep() + 1; } var d = new AbortController(); d.signal.onabort = deep; d.abort();"));
+    try testing.expectError(error.InstructionLimitExceeded, engine.evalJs("function deep() { while (true) {} } var d = new AbortController(); d.signal.onabort = deep; d.abort();"));
 
     const open = "var r = indexedDB.open('NAME', 1); r.onerror = function() { log += r.error.message; }; r.onupgradeneeded = function() { BODY };";
     _ = try engine.evalJs(comptime replaced(open, "NAME", "one", "BODY", "throw 1;"));
@@ -333,8 +340,8 @@ test "abort and database upgrade listeners keep exceptions and engine failures a
     try expectJs(&engine, "log", "AbortError");
     if (engine.evalJs(comptime replaced(open, "NAME", "two", "BODY", "deep();"))) |_| {
         _ = try engine.tickTimers(5);
-        try testing.expect(consoleHas(&engine, "CallDepthExceeded"));
-    } else |err| try testing.expectEqual(error.CallDepthExceeded, err);
+        try testing.expect(consoleHas(&engine, "InstructionLimitExceeded"));
+    } else |err| try testing.expectEqual(error.InstructionLimitExceeded, err);
     // The request is over, without the database of the aborted upgrade. Its listeners do not run.
     try expectJs(&engine, "log + ' ' + r.readyState + ' ' + r.error.message + ' ' + (r.result === undefined)", "AbortError done AbortError true");
 }

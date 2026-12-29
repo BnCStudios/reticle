@@ -188,9 +188,6 @@ fn resumeGenerator(
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
-    const room = self.stack_room;
-    defer self.stack_room = room;
-    try self.addRoom(gen.saved_stack.items.len);
 
     // Restore saved operand stack and try handlers.
     for (gen.saved_stack.items) |v| {
@@ -240,6 +237,7 @@ fn resumeGenerator(
     }
 
     const frame: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .base = base_stack, .owner = .{ .generator = gen } };
+    self.noteEntry(@frameAddress());
     self.frames = &frame;
     defer self.frames = frame.outer;
     muting.forget(self);
@@ -250,9 +248,8 @@ fn resumeGenerator(
             self.stack.items.len = base_stack;
             return error.InstructionLimitExceeded;
         }
-        self.instruction_count += 1;
-
         const inst = chunk.code[ip];
+        self.noteOp(inst.op);
         ip += 1;
 
         if (inst.op == .yield_op) {

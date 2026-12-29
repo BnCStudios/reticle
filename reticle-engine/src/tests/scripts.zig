@@ -522,7 +522,7 @@ test "a script that inserts itself ends, and the page goes on" {
     var engine = try host.open("<script>var depth = 0, again = () => { depth++; add({ text: 'again()' }); };</script>");
     defer engine.deinit();
     if (engine.evalJs("again()")) |_| {} else |_| {}
-    try testing.expectEqualStrings("true", (try engine.evalJs("String(depth > 3 && depth < 100)")).string.bytes);
+    try testing.expectEqualStrings("true", (try engine.evalJs("String(depth > 3 && depth < 5000)")).string.bytes);
     _ = try engine.evalJs("log = []; add({ text: 'note(1)' })");
     try expectLog(&engine, "1");
 }

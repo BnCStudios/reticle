@@ -133,14 +133,16 @@ test "only variables that nothing else can see get slots" {
 }
 
 test "a budget ends at the same instruction whichever loop runs it" {
-    const source = "(function () { let s = 0; for (let i = 0; i < 100; i++) { s = (s * 3 + i) | 0; if (i % 7 === 0) s += [i].length; } return s; })()";
+    const source = "(function () { let s = 0; for (let i = 0; i < 20000; i++) { s = (s * 3 + i) | 0; if (i % 7 === 0) s += [i].length; } return s; })()";
     var vm = try Vm.init(gpa, .{});
     defer vm.deinit();
     const expected = (try vm.eval(source)).number;
-    const needed = vm.instruction_count;
+    // What is over at the end does not make up an instruction.
+    const needed = vm.instruction_count + 1;
     for ([_]usize{ 0, 1, 2, 3, 50, 501 }) |less| {
         var short = try Vm.init(gpa, .{ .max_instructions = needed - less, .min_instructions = 1 });
         defer short.deinit();
+        errdefer std.debug.print("{d} less than {d}: {d}\n", .{ less, needed, short.instruction_count });
         if (less == 0) {
             try testing.expectEqual(expected, (try short.eval(source)).number);
         } else {
@@ -159,15 +161,18 @@ test "deep calls with many variables and arguments end with an error and leave t
     for (0..60) |i| try source.print(gpa, "let v{d} = s; s += v{d};", .{ i, i });
     try source.appendSlice(gpa, "return a ? [1].map(() => deep(a - 1, b, c, d, e, f, g, h))[0] : 'end'; } deep(18, 1, 2, 3, 4, 5, 6, 7)");
     try testing.expectEqualStrings("end", (try vm.eval(source.items)).string.bytes);
-    try testing.expectError(error.CallDepthExceeded, vm.eval("deep(1000, 1, 2, 3, 4, 5, 6, 7)"));
+    try testing.expectError(error.JsException, vm.eval("deep(20000, 1, 2, 3, 4, 5, 6, 7)"));
     try testing.expectEqual(0, vm.stack.items.len);
-    try testing.expectEqual(vm.limits.max_stack_size, vm.stack_room);
-    // Operands have the same room as ever.
+    vm.thrown = null;
+    vm.resetInstructionCount();
+    vm.stack.capacity = 4096;
+    defer vm.stack.capacity = vm.limits.max_stack_size;
     source.clearRetainingCapacity();
     try source.appendSlice(gpa, "deep(0");
     for (0..5000) |_| try source.appendSlice(gpa, ", 0");
     try source.append(gpa, ')');
-    try testing.expectError(error.StackOverflow, vm.eval(source.items));
-    try testing.expectEqual(vm.limits.max_stack_size, vm.stack_room);
+    try testing.expectError(error.JsException, vm.eval(source.items));
+    try testing.expectEqualStrings("RangeError", vm.thrown.?.err.name);
+    try testing.expectEqual(0, vm.stack.items.len);
     try testing.expectEqualStrings("end", (try vm.eval("deep(3)")).string.bytes);
 }

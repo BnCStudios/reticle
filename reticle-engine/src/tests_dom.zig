@@ -14,6 +14,7 @@ test {
     _ = @import("tests/links.zig");
     _ = @import("tests/shown_attributes.zig");
     _ = @import("tests/small_interfaces.zig");
+    _ = @import("tests/native_stack.zig");
     _ = @import("tests/inner_text.zig");
     _ = @import("tests/named_globals.zig");
     _ = @import("tests/event_classes.zig");

@@ -31,8 +31,7 @@ pub fn proxyOperation(self: *Vm, pr: *value.JsProxy, trap_name: []const u8) Erro
 }
 
 fn enterProxy(self: *Vm) Error!void {
-    if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
-    self.call_depth += 1;
+    try self.deepen();
 }
 
 /// The property key `val` stands for, as a trap gets it.

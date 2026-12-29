@@ -68,10 +68,10 @@ pub fn ofRecord(arena: std.mem.Allocator, record: Record) ![]const u8 {
 
 /// Kept as they are up to the first quoted text or number, or not at all.
 const telling = [_][]const u8{
-    " is not a function",       " is not defined",   "Cannot read properties of", "Cannot set properties of",
-    "is not a constructor",     "is not iterable",   "is not an object",          "SyntaxError",
-    "InstructionLimitExceeded", "CallDepthExceeded", "OutOfMemory",               "not supported",
-    "not implemented",          "is not a class",    "Maximum call stack",
+    " is not a function",       " is not defined",    "Cannot read properties of", "Cannot set properties of",
+    "is not a constructor",     "is not iterable",    "is not an object",          "SyntaxError",
+    "InstructionLimitExceeded", "OutOfMemory",        "not supported",             "not implemented",
+    "is not a class",           "Maximum call stack",
 };
 
 /// The cause in one message of a script or a subtest.

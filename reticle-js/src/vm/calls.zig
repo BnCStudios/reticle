@@ -3,7 +3,6 @@ const budget_mod = @import("budget.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
 const instances = @import("instances.zig");
-const locals = @import("../compiler/locals.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -28,8 +27,7 @@ pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Valu
         @branchHint(.unlikely);
         return try self.callWithin(callee, this_val, args);
     }
-    if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
-    self.call_depth += 1;
+    try self.deepen();
     defer self.call_depth -= 1;
 
     switch (callee) {
@@ -77,10 +75,10 @@ pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Valu
     }
 }
 
-/// How many arguments of a call can stay on the operand stack while it runs.
-pub const max_kept_args = 16;
-/// What a call can have on that stack besides operands: its variables, `callOnStack` and `keepArgs`.
-pub const held_per_call = locals.max_slots + max_kept_args + 16;
+/// How many arguments of native code are copied to the operand stack.
+const max_kept_args = 16;
+/// How many environments of finished calls are kept.
+pub const max_spare_envs = 64;
 
 fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const Value, new_target: Value) Error!Value {
     const code = &self.chunks.items[f.chunk_index];
@@ -89,32 +87,31 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
     try self.chargeBytes(args.len * @sizeOf(Value));
     if (f.is_generator or f.is_async) return try startSuspendable(self, f, code.body_ip, this_val, args);
 
-    const needs = code.needs;
-    const has_env = needs.env or f.uses_new_target or f.is_derived or f.uses_arguments;
-    // Nothing but the call itself can hold on to the variables of a function
-    // that makes no closures and is not suspended.
     const is_leaf = code.is_leaf;
-    const room = self.stack_room;
     const top = self.stack.items.len;
-    defer {
-        self.stack_room = room;
-        self.stack.items.len = top;
-    }
+    defer self.stack.items.len = top;
     const kept = try keepArgs(self, args);
     defer if (kept.is_copy) self.backing.free(kept.args);
     const bound_this = try thisOf(self, f, this_val);
-    if (!has_env) return try self.runChunk(f.chunk_index, f.env, bound_this, f, kept.args);
+    const env = try envOf(self, f, code, bound_this, args, new_target);
+    defer if (is_leaf and env != f.env) keepEnv(self, env);
+    return try self.runChunk(f.chunk_index, env, bound_this, f, kept.args);
+}
 
-    const spare = if (is_leaf) self.spare_envs.pop() else null;
+/// The environment that a call of `f` starts in: that of `f` itself if the call needs none.
+/// Of a leaf nothing but the call can hold on to it.
+pub fn envOf(self: *Vm, f: *value.JsFunction, code: *const bytecode.Chunk, bound_this: Value, args: []const Value, new_target: Value) Error!*value.Env {
+    const needs = code.needs;
+    if (!(needs.env or f.uses_new_target or f.is_derived or f.uses_arguments)) return f.env;
+    const spare = if (code.is_leaf) self.spare_envs.pop() else null;
     const env = spare orelse try self.heap.newEnv(null);
-    defer if (is_leaf) keepEnv(self, env);
     env.parent = f.env;
     env.is_var_scope = true;
     if (needs.args) try defineArgs(self, env, args);
     if (needs.this and !f.is_arrow) try env.defineKept(self.heap.alloc(), bytecode.this_name, bound_this, true);
     if (f.uses_new_target or f.is_derived) try env.defineKept(self.heap.alloc(), bytecode.new_target_name, new_target, true);
     if (f.uses_arguments) try env.defineKept(self.heap.alloc(), "arguments", try makeArguments(self, f, args), false);
-    return try self.runChunk(f.chunk_index, env, bound_this, f, kept.args);
+    return env;
 }
 
 /// `args` where nothing changes or frees them until the call is over. Those of native code
@@ -124,14 +121,14 @@ fn keepArgs(self: *Vm, args: []const Value) Error!struct { args: []const Value, 
     const at = @intFromPtr(args.ptr);
     if (args.len == 0 or (at >= start and at < start + self.stack.items.len * @sizeOf(Value))) return .{ .args = args };
     if (args.len > max_kept_args) return .{ .args = try self.backing.dupe(Value, args), .is_copy = true };
-    try self.addRoom(args.len);
+    if (args.len > self.stack.capacity - self.stack.items.len) return self.throwTooDeep();
     const top = self.stack.items.len;
     self.stack.appendSliceAssumeCapacity(args);
     return .{ .args = self.stack.items[top..] };
 }
 
 /// Arrow functions share `this` with what they are in.
-fn thisOf(self: *Vm, f: *const value.JsFunction, this_val: Value) Error!Value {
+pub fn thisOf(self: *Vm, f: *const value.JsFunction, this_val: Value) Error!Value {
     if (f.is_arrow) return if (f.uses_this) f.env.get(bytecode.this_name) orelse .undefined else .undefined;
     return if (f.is_strict) this_val else try sloppyThis(self, f, this_val);
 }
@@ -200,7 +197,8 @@ noinline fn sloppyThis(self: *Vm, f: *const value.JsFunction, this_val: Value) E
 }
 
 /// Keep the environment of a finished call for the next one.
-fn keepEnv(self: *Vm, env: *value.Env) void {
+pub fn keepEnv(self: *Vm, env: *value.Env) void {
+    if (self.spare_envs.items.len == self.spare_envs.capacity) return;
     env.bindings.clearRetainingCapacity();
     self.spare_envs.appendAssumeCapacity(env);
 }
@@ -226,6 +224,15 @@ fn makeArguments(self: *Vm, f: *value.JsFunction, args: []const Value) Error!Val
     return .{ .object = obj };
 }
 
+/// What `this` is in the constructor `f`. That of a derived class gets it from `super()`.
+pub fn newInstance(self: *Vm, f: *const value.JsFunction, new_target: Value) Error!Value {
+    if (f.is_derived) return .undefined;
+    const proto = try instances.instanceProto(self, new_target, .object_proto);
+    const instance = Value{ .object = try self.heap.newObject(proto) };
+    try classes.initFields(self, f, instance);
+    return instance;
+}
+
 pub fn constructValue(self: *Vm, callee: Value, args: []const Value) Error!Value {
     return try self.constructValueWithNewTarget(callee, args, callee);
 }
@@ -238,26 +245,21 @@ pub fn constructValueWithNewTarget(self: *Vm, callee: Value, args: []const Value
 
 /// What `callVisible` is to `callValue`.
 pub fn constructVisible(self: *Vm, callee: Value, args: []const Value, new_target: Value) Error!Value {
-    if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
-    self.call_depth += 1;
+    try self.deepen();
     defer self.call_depth -= 1;
 
     switch (callee) {
         .function => |f| {
             if (!callee.isConstructor()) return self.throwJsError("TypeError", "Value is not a constructor");
-            // The constructor of a derived class gets its instance from `super()`.
-            if (f.is_derived) return try callFunction(self, f, .undefined, args, new_target);
-            const proto = try instances.instanceProto(self, new_target, .object_proto);
-            const instance = Value{ .object = try self.heap.newObject(proto) };
-            try classes.initFields(self, f, instance);
+            const instance = try newInstance(self, f, new_target);
             const res = try callFunction(self, f, instance, args, new_target);
-            return if (res.isObjectLike()) res else instance;
+            return if (f.is_derived or res.isObjectLike()) res else instance;
         },
         .native_fn => |nf| {
             if (!nf.is_constructor) {
                 return self.throwJsError("TypeError", "Value is not a constructor");
             }
-            try self.chargeElements(native_call_cost);
+            try self.chargeElements(budget_mod.native_new_cost);
             const prev_construct = self.in_construct_call;
             const prev_target = self.new_target;
             self.in_construct_call = true;

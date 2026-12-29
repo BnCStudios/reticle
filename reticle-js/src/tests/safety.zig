@@ -59,9 +59,9 @@ test "making objects counts towards the call depth" {
         "class A { constructor() { new B(); } } class B extends A {} new B();",
         "class A { x = new A(); } new A();",
         "class A { static x = f(); } function f() { return new (class { static y = f(); })(); } f();",
-        "var C = class {}; for (var i = 0; i < 3000; i++) C = class extends C {}; new C();",
+        "var C = class {}; for (var i = 0; i < 20000; i++) C = class extends C {}; new C();",
         "function F() { new G(); } var G = F.bind(null, 1); new G();",
-        "var B = function () {}; for (var i = 0; i < 300; i++) B = B.bind(null); new B();",
+        "var B = function () {}; for (var i = 0; i < 20000; i++) B = Object.defineProperty(B.bind(null), 'name', { value: '' }); new B();",
         "function F() { Reflect.construct(F, []); } new F();",
         "var P = new Proxy(function () { new P(); }, {}); new P();",
         "var P = new Proxy(function () {}, { construct() { return new P(); } }); new P();",
@@ -71,7 +71,11 @@ test "making objects counts towards the call depth" {
         "function F() { [1].map(() => new F()); } new F();",
         "function* g() { for (var x of { [Symbol.iterator]: () => new F() }); } function F() { [...g()]; } new F();",
     };
-    for (sources) |source| try expectLimit(.{}, error.CallDepthExceeded, source);
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    for (sources) |source| {
+        try expectEvalWithin(20_000_000, try std.mem.concat(arena.allocator(), u8, &.{ helper, "t(() => { ", source, " })" }), if (std.mem.indexOf(u8, source, "try") == null) "RangeError" else "none");
+    }
     try expectEval(helper ++ "var P = function () {}; for (var i = 0; i < 3000; i++) P = new Proxy(P, {}); t(() => new P())", "TypeError");
     try expectEval("var C = class { constructor() { this.n = 1; } }; for (var i = 0; i < 25; i++) C = class extends C {}; new C().n", "1");
     try expectEval("function F(n) { if (n) this.next = new F(n - 1); } var f = new F(50), n = 0; while (f) { n++; f = f.next; } n", "51");
@@ -232,7 +236,7 @@ test "native work is charged in proportion to its size" {
         for (0..10) |i| list = list ++ long_name ++ .{'a' + i} ++ ",";
         break :blk list ++ long_name;
     };
-    try expectLimit(.{ .max_instructions = 330_000 }, error.InstructionLimitExceeded, "var i = 0, " ++ few_names ++ "; for (; i < 20000; i++) " ++ long_name);
+    try expectLimit(.{ .max_instructions = 80_000 }, error.InstructionLimitExceeded, "var i = 0, " ++ few_names ++ "; for (; i < 20000; i++) " ++ long_name);
     for (scopes) |scope| {
         const source = try std.mem.concat(gpa, u8, &.{ scope[1], names.items, scope[2] });
         defer gpa.free(source);

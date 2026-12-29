@@ -525,7 +525,9 @@ test "no function takes more memory than the heap may have" {
         vm.resetInstructionCount();
         counted.most = counted.now;
         try testing.expectError(error.HeapLimitExceeded, vm.eval(source));
-        try testing.expect(counted.most <= max + 1024 * 1024);
+        // The room for calls is reserved apart from the heap, whatever runs.
+        const reserved = vm.limits.max_stack_size * @sizeOf(value.Value);
+        try testing.expect(counted.most <= max + reserved + 1024 * 1024);
         // There is room again once that is over.
         vm.resetInstructionCount();
         try expectText(&vm, "text = bytes = list = null; 1", "1");

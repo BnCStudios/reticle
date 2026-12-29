@@ -28,8 +28,7 @@ pub fn instanceOf(self: *Vm, obj: Value, target: Value) Error!bool {
 pub fn ordinaryHasInstance(self: *Vm, ctor: Value, obj: Value) Error!bool {
     if (!ctor.isCallable()) return false;
     if (function_prototype.boundTarget(ctor)) |target| {
-        if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
-        self.call_depth += 1;
+        try self.deepen();
         defer self.call_depth -= 1;
         return try self.instanceOf(obj, target);
     }

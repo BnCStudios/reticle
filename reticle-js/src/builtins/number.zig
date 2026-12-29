@@ -1,5 +1,6 @@
 const std = @import("std");
 const bigint = @import("../bigint.zig");
+const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
@@ -218,6 +219,7 @@ fn numberToFixed(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     if (f < 0 or f > 100) return vm.throwJsError("RangeError", "toFixed() digits must be between 0 and 100");
     if (!std.math.isFinite(n) or @abs(n) >= 1e21) return try newFormatted(vm, n);
     const places: usize = @intFromFloat(f);
+    try vm.chargeElements(budget.text_cost);
     const digits = try numbers.scaledDigits(vm.backing, @abs(n), @intCast(places));
     defer vm.backing.free(digits);
     var out: std.ArrayListUnmanaged(u8) = .empty;

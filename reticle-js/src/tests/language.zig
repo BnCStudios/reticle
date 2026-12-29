@@ -309,11 +309,10 @@ test "for..of over Array, Map, Set, UTF-8 String, URLSearchParams with break/con
 
     // 7. Instruction budget enforced inside for..of
     {
-        var tight = try js.Engine.init(testing.allocator, .{ .max_instructions = 250 });
+        var tight = try js.Engine.init(testing.allocator, .{ .max_instructions = 10_000 });
         defer tight.deinit();
         const res = tight.eval(
-            \\const big = [];
-            \\for (let i = 0; i < 100; i++) big.push(i);
+            \\const big = new Array(100000).fill(1);
             \\let s = 0;
             \\for (const x of big) s += x;
         );

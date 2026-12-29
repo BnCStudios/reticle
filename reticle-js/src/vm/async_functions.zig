@@ -34,9 +34,6 @@ pub fn stepAsyncFrame(
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
-    const room = self.stack_room;
-    defer self.stack_room = room;
-    try self.addRoom(frame.saved_stack.items.len);
 
     // Restore saved operand stack and try handlers.
     for (frame.saved_stack.items) |v| {
@@ -73,6 +70,7 @@ pub fn stepAsyncFrame(
     }
 
     const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = frame.this_val, .function = frame.current_fn, .chunk_index = frame.chunk_index, .base = base_stack, .owner = .{ .async_function = frame } };
+    self.noteEntry(@frameAddress());
     self.frames = &running;
     defer self.frames = running.outer;
     self.safePoint();
@@ -83,9 +81,8 @@ pub fn stepAsyncFrame(
             self.stack.items.len = base_stack;
             return error.InstructionLimitExceeded;
         }
-        self.instruction_count += 1;
-
         const inst = chunk.code[ip];
+        self.noteOp(inst.op);
         ip += 1;
 
         const step_res: Error!?Value = step: {

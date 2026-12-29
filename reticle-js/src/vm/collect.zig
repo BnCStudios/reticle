@@ -115,6 +115,7 @@ pub noinline fn collect(self: *Vm) void {
     defer tracer.deinit();
     // These hold nothing but room for variables.
     self.spare_envs.clearRetainingCapacity();
+    self.call_room.trim(self.backing);
     muting.forgetFreed(self);
     visitRoots(self, &tracer);
     reachAll(self, &tracer);
@@ -137,7 +138,7 @@ pub noinline fn collect(self: *Vm) void {
 }
 
 /// Fields of `Vm` that are visited in a way of their own or lead to no value.
-const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "realm", "realms", "leaving" };
+const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "realm", "realms", "leaving", "call_room", "native_base" };
 
 fn visitRoots(self: *Vm, tracer: *Tracer) void {
     @setEvalBranchQuota(100_000);

@@ -2,24 +2,21 @@ const std = @import("std");
 const bigint = @import("../bigint.zig");
 const bigint_builtins = @import("../builtins/bigint.zig");
 const bytecode = @import("../bytecode.zig");
-const calls = @import("calls.zig");
 const classes = @import("classes.zig");
-const collect = @import("collect.zig");
 const copy_props = @import("copy_props.zig");
 const dynamic_import = @import("../modules/dynamic_import.zig");
 const eval = @import("eval.zig");
-const fast = @import("fast.zig");
 const globals = @import("globals.zig");
 const iteration = @import("iteration.zig");
 const modules = @import("../modules.zig");
 const muting = @import("muting.zig");
 const objects = @import("objects.zig");
+const script_calls = @import("script_calls.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 const with_scope = @import("with_scope.zig");
 
 const Error = vm_mod.Error;
-const Frame = collect.Frame;
 const OwnProps = copy_props.OwnProps;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -40,7 +37,7 @@ pub fn declareLets(self: *Vm, env: *value.Env, names: []const []const u8) Error!
 }
 
 pub inline fn push(self: *Vm, val: Value) Error!void {
-    if (self.stack.items.len >= self.stack_room) return error.StackOverflow;
+    if (self.stack.items.len >= self.stack.capacity) return error.StackOverflow;
     self.stack.appendAssumeCapacity(val);
 }
 
@@ -74,13 +71,6 @@ pub fn isReturning(self: *const Vm) bool {
     return thrown == .symbol and thrown.symbol == self.return_marker;
 }
 
-/// Make room for `count` values that do not count as operands. The caller puts
-/// `stack_room` back once they are gone.
-pub fn addRoom(self: *Vm, count: usize) Error!void {
-    if (count > self.stack.capacity - self.stack_room) return error.StackOverflow;
-    self.stack_room += count;
-}
-
 pub fn runChunk(
     self: *Vm,
     chunk_idx: u32,
@@ -105,62 +95,15 @@ pub fn runCode(
     current_fn: ?*value.JsFunction,
     args: ?[]const Value,
 ) Error!Value {
-    const chunk = self.chunks.items[chunk_idx];
-    std.debug.assert(chunk.realm == self.realm.id);
-    var ip: usize = 0;
-    var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
-    defer try_stack.deinit(self.backing);
-    const base_stack = self.stack.items.len;
-    const room = self.stack_room;
-    defer self.stack_room = room;
-    const is_whole = chunk.is_closed and end == chunk.code.len;
-    const frame: Frame = .{ .outer = self.frames, .env = env, .handlers = &try_stack, .this_val = this_val, .function = current_fn, .chunk_index = chunk_idx, .base = base_stack, .args = args };
-    self.frames = &frame;
-    defer self.frames = frame.outer;
-    muting.forget(self);
-    self.safePoint();
-
-    while (ip < end) {
-        if (is_whole) ip = fast.run(self, &chunk, ip, base_stack, env.*, &this_val);
-        if (self.instruction_count >= self.limits.max_instructions) {
-            self.stack.items.len = base_stack;
-            return error.InstructionLimitExceeded;
-        }
-        self.instruction_count += 1;
-
-        const inst = chunk.code[ip];
-        ip += 1;
-
-        const step_res = self.execInstruction(
-            &chunk,
-            inst,
-            &ip,
-            env,
-            this_val,
-            current_fn,
-            &try_stack,
-        );
-        if (step_res) |ret_opt| {
-            if (ret_opt) |ret_val| {
-                self.stack.items.len = base_stack;
-                return ret_val;
-            }
-        } else |raw| {
-            const err = self.heap.reasonFor(raw);
-            if (self.handlerFor(err, &try_stack)) |handler| {
-                self.stack.items.len = handler.stack_height;
-                env.* = handler.env;
-                ip = handler.catch_ip;
-                continue;
-            }
-            if (err == error.JsException) muting.noteLeaving(self, chunk_idx);
-            self.stack.items.len = base_stack;
-            return err;
-        }
-    }
-
-    self.stack.items.len = base_stack;
-    return .undefined;
+    var first: script_calls.Call = .{
+        .frame = .{ .outer = null, .env = env, .handlers = undefined, .this_val = this_val, .function = current_fn, .chunk_index = chunk_idx, .base = self.stack.items.len, .args = args },
+        .chunk = self.chunks.items[chunk_idx],
+        .end = end,
+        .env = env,
+    };
+    first.frame.handlers = &first.handlers;
+    defer first.handlers.deinit(self.backing);
+    return try script_calls.run(self, &first);
 }
 
 inline fn localsOf(self: *Vm) []Value {
@@ -183,23 +126,27 @@ inline fn jump(self: *Vm, ip: *usize, target: u32) void {
     if (is_back) self.safePoint();
 }
 
-/// Call `callee` with the uppermost `argc` values, which are left there.
-inline fn callOnStack(self: *Vm, is_new: bool, callee: Value, this_val: Value, argc: usize) Error!Value {
-    const room = self.stack_room;
-    defer self.stack_room = room;
-    if (argc > calls.max_kept_args) {
-        const at = self.stack.items.len - argc;
-        const copy = try self.backing.dupe(Value, self.stack.items[at..]);
-        defer self.backing.free(copy);
-        self.stack.items.len = at;
-        return if (is_new) try self.constructVisible(callee, copy, callee) else try self.callVisible(callee, this_val, copy);
-    }
-    const args = self.stack.items[self.stack.items.len - argc ..];
-    try self.addRoom(argc + 2);
-    return if (is_new) try self.constructVisible(callee, args, callee) else try self.callVisible(callee, this_val, args);
+/// Run one instruction. What the native stack or the operand stack has no room for ends with
+/// an exception, as everything that script can do something about.
+pub inline fn execInstruction(
+    self: *Vm,
+    chunk: *const bytecode.Chunk,
+    inst: bytecode.Instruction,
+    ip: *usize,
+    env: **value.Env,
+    this_val: Value,
+    current_fn: ?*value.JsFunction,
+    try_stack: *std.ArrayListUnmanaged(TryHandler),
+) Error!?Value {
+    return execute(self, chunk, inst, ip, env, this_val, current_fn, try_stack) catch |raw| failureOf(self, raw);
 }
 
-pub fn execInstruction(
+noinline fn failureOf(self: *Vm, raw: Error) Error {
+    const err = self.heap.reasonFor(raw);
+    return if (err == error.StackOverflow) self.throwTooDeep() else err;
+}
+
+fn execute(
     self: *Vm,
     chunk: *const bytecode.Chunk,
     inst: bytecode.Instruction,
@@ -719,7 +666,7 @@ pub fn execInstruction(
             try self.push(.{ .array = out });
         },
         .reserve_locals => {
-            try self.addRoom(inst.operand);
+            if (inst.operand > self.stack.capacity - self.stack.items.len) return error.StackOverflow;
             self.stack.appendNTimesAssumeCapacity(.undefined, inst.operand);
         },
         .uninit_locals => {
@@ -757,7 +704,8 @@ pub fn execInstruction(
             if (self.stack.items.len < argc + 1) return error.StackUnderflow;
             const at = self.stack.items.len - argc - 1;
             const callee = self.stack.items[at];
-            const res = try callOnStack(self, inst.op == .call_new, callee, .undefined, argc);
+            const args = self.stack.items[at + 1 ..];
+            const res = if (inst.op == .call_new) try self.constructVisible(callee, args, callee) else try self.callVisible(callee, .undefined, args);
             self.stack.items.len = at;
             try self.push(res);
         },
@@ -787,7 +735,7 @@ pub fn execInstruction(
             if (!callee.isCallable() and self.missing.slot == at) {
                 return self.throwNamedError("TypeError", "{s} is not a function", self.missing.buf[0..self.missing.len]);
             }
-            const res = try callOnStack(self, false, callee, self.stack.items[at - 1], argc);
+            const res = try self.callVisible(callee, self.stack.items[at - 1], self.stack.items[at + 1 ..]);
             self.stack.items.len = at - 1;
             try self.push(res);
         },

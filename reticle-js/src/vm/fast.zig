@@ -14,26 +14,23 @@ const vm_mod = @import("../vm.zig");
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-/// What calling a native function costs besides the instruction.
-const call_cost = @divExact(budget.native_call_cost, budget.elements_per_instruction);
-
 /// Run `code` from `start` until an instruction that is not for this. Returns where that is.
-/// Every instruction is counted like the others; the limit is left to the caller.
+/// Each counts as one part of `budget.parts_per_instruction`; the limit is left to the caller.
 pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base: usize, env: *value.Env, this_val: *const Value) usize {
     const code = chunk.code;
     const consts = chunk.consts;
     const stack = self.stack.allocatedSlice();
-    const room = @min(self.stack_room, stack.len);
+    const room = stack.len;
     const locals = stack[base..].ptr;
     var ip = start;
     // The next free place. Operands are the places before it.
     var sp = stack.ptr + self.stack.items.len;
     const limit = stack.ptr + room;
     // Whatever comes first: the end of the budget or a question to `Limits.stop`.
-    const allowed = @min(self.limits.max_instructions, self.next_look) -| self.instruction_count;
+    const allowed = (@min(self.limits.max_instructions, self.next_look) -| self.instruction_count) *| budget.parts_per_instruction -| self.parts_debt;
     var left = allowed;
     defer {
-        self.instruction_count += allowed - left;
+        self.noteParts(allowed - left);
         self.stack.items.len = sp - stack.ptr;
     }
 
@@ -246,13 +243,13 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
                 if (callee.* != .native_fn) return ip;
                 const func = callee.native_fn.quick orelse return ip;
                 // The other way asks `Limits.stop` where a call uses up the budget.
-                if (left <= call_cost or self.raised_by != 0 or self.call_depth >= self.limits.max_call_depth) return ip;
+                if (left <= budget.quick_call_cost or self.raised_by != 0 or self.call_depth >= self.limits.max_call_depth) return ip;
                 const this: Value = if (inst.op == .call) .undefined else (args.ptr - 2)[0];
                 const res = func(self, this, args) orelse return ip;
                 sp = args.ptr - @as(usize, if (inst.op == .call) 1 else 2);
                 sp[0] = res;
                 sp += 1;
-                left -= call_cost;
+                left -= budget.quick_call_cost;
             },
             else => return ip,
         }

@@ -70,6 +70,10 @@ pub fn isUnlistedErrorName(self: *const Vm, name: []const u8) bool {
     return self.errorProtoForName(name) == self.realm.error_proto and !std.mem.eql(u8, name, "Error");
 }
 
+pub noinline fn throwTooDeep(self: *Vm) Error {
+    return self.throwJsError("RangeError", "Maximum call stack size exceeded");
+}
+
 pub fn throwRestricted(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const vm: *Vm = @ptrCast(@alignCast(vm_opaque));
     return vm.throwJsError("TypeError", "This property cannot be accessed in strict mode");
@@ -83,8 +87,7 @@ pub fn mapNativeError(self: *Vm, native: anyerror) Error {
         error.StringLimitExceeded => error.StringLimitExceeded,
         error.ArrayBufferLimitExceeded => error.ArrayBufferLimitExceeded,
         error.InstructionLimitExceeded => error.InstructionLimitExceeded,
-        error.CallDepthExceeded => error.CallDepthExceeded,
-        error.StackOverflow => error.StackOverflow,
+        error.StackOverflow => self.throwTooDeep(),
         error.StackUnderflow => error.StackUnderflow,
         error.MicrotaskLimitExceeded => error.MicrotaskLimitExceeded,
         error.JsException => error.JsException,

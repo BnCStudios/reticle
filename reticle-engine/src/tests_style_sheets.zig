@@ -149,12 +149,12 @@ test "work on style sheets is counted" {
         .{ 60, "e.textContent = big + rounds; e.sheet.cssRules.length" },
         .{ 8_000, "r.style.left = rounds + 'px'" },
         .{ 1_000, "r.style.left = rounds + 'px'; getComputedStyle(document.body).left" },
-        .{ 16_000, "r.selectorText = '#a' + rounds" },
+        .{ 22_000, "r.selectorText = '#a' + rounds" },
         .{ 60, "r.selectorText = list" },
         .{ 60, "s.media.mediaText = list" },
         .{ 5_000, "s.media.appendMedium('(width: ' + rounds + 'px)')" },
-        .{ 16_000, "r.cssText" },
-        .{ 50_000, "new CSSStyleSheet()" },
+        .{ 20_000, "r.cssText" },
+        .{ 200_000, "new CSSStyleSheet()" },
         .{ 2_000, "document.adoptedStyleSheets = [own]; own.disabled = !own.disabled; getComputedStyle(document.body).left" },
     }) |case| {
         const most, const code = case;

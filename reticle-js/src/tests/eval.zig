@@ -212,7 +212,9 @@ test "nested and oversized code from strings" {
     try testing.expectEqualStrings("6", try textOf(&vm, "eval('eval(\"eval(\\'let q = 5; q + 1\\')\")')"));
     try testing.expectEqualStrings("RangeError", try textOf(&vm, helpers ++ "t(() => eval('('.repeat(5000)))"));
     vm.resetInstructionCount();
-    try testing.expectError(error.CallDepthExceeded, vm.eval("function r(d) { return eval('('.repeat(50) + 'r(d + 1)' + ')'.repeat(50)); } r(0)"));
+    try testing.expectError(error.JsException, vm.eval("function r(d) { return eval('('.repeat(50) + 'r(d + 1)' + ')'.repeat(50)); } r(0)"));
+    try testing.expectEqualStrings("RangeError", vm.thrown.?.err.name);
+    vm.thrown = null;
     // An exception leaves the value and the stack of the code around it alone.
     vm.resetInstructionCount();
     try testing.expectEqualStrings("4", try textOf(&vm, "4; try { eval('5; throw 6'); } catch (e) { 4; }"));

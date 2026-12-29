@@ -113,9 +113,10 @@ test "a chain of proxies is bounded" {
     for ([_][]const u8{ "p.x", "p.x = 1", "'x' in p", "delete p.x", "Object.keys(p)", "Object.getPrototypeOf(p)", "Object.isExtensible(p)", "Object.freeze(p)" }) |use| {
         var eng = try js.Engine.init(gpa, .{});
         defer eng.deinit();
-        const source = try std.mem.concat(gpa, u8, &.{ "let p = {}; for (let i = 0; i < 5000; i++) p = new Proxy(p, {}); ", use });
+        const source = try std.mem.concat(gpa, u8, &.{ "let p = {}; for (let i = 0; i < 20000; i++) p = new Proxy(p, {}); ", use });
         defer gpa.free(source);
-        try std.testing.expectError(error.CallDepthExceeded, eng.eval(source));
+        try std.testing.expectError(error.JsException, eng.eval(source));
+        try std.testing.expectEqualStrings("RangeError", eng.inner.thrown.?.err.name);
     }
 }
 

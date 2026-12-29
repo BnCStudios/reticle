@@ -329,14 +329,14 @@ test "Proxy and Reflect traps plus Proxy.revocable and depth bounds" {
     );
     try testing.expect(ok == .bool_val and ok.bool_val);
 
-    // Self-referential proxy get trap hits CallDepthExceeded cleanly
+    // Self-referential proxy get trap ends with an error
     var eng2 = try js.Engine.init(testing.allocator, .{ .max_call_depth = 24 });
     defer eng2.deinit();
     const res = eng2.eval(
         \\const loop = new Proxy({}, { get(t, k, r) { return r[k]; } });
         \\loop.x;
     );
-    try testing.expectError(error.CallDepthExceeded, res);
+    try testing.expectError(error.JsException, res);
 }
 
 test "WeakMap, WeakSet, and Object property descriptors, seal, freeze, create" {

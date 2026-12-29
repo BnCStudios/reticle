@@ -42,7 +42,8 @@ test "negative and budget enforcement tests" {
     {
         var eng = try js.Engine.init(testing.allocator, .{ .max_call_depth = 12 });
         defer eng.deinit();
-        try testing.expectError(error.CallDepthExceeded, eng.eval("function f(n) { return f(n + 1); } f(0);"));
+        try testing.expectError(error.JsException, eng.eval("function f(n) { return f(n + 1); } f(0);"));
+        try testing.expectEqualStrings("Maximum call stack size exceeded", eng.inner.thrown.?.err.message);
     }
 
     // Heap object limit

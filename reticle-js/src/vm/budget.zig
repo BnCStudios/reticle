@@ -1,5 +1,6 @@
 const std = @import("std");
 const bigint = @import("../bigint.zig");
+const bytecode = @import("../bytecode.zig");
 const convert = @import("convert.zig");
 const internal = @import("../value/internal.zig");
 const lazy = @import("../builtins/lazy.zig");
@@ -9,13 +10,18 @@ const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Error = vm_mod.Error;
+const OpCode = bytecode.OpCode;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-// All of this is measured: what an instruction pays for takes about as long as an
-// ordinary instruction, some 100 ns, and never many times as long. So a budget is a
-// limit of time as well, whatever uses it up.
+// All of this is measured. An instruction of a budget stands for about 100 ns of a released
+// program on a usual computer, whatever uses it up, so that a budget is a limit of time as well.
+// Script is counted in smaller parts: what `vm/fast.zig` does in one step is one of them.
+pub const parts_per_instruction = 48;
+/// What a call of a native function there takes besides, in parts, as those do next to nothing.
+pub const quick_call_cost = 5;
 pub const elements_per_instruction = 16;
+const element_cost = @divExact(parts_per_instruction, elements_per_instruction);
 /// How much of the fastest loops costs as much as an element.
 const bytes_per_element = 32;
 const scanned_per_element = 16;
@@ -29,13 +35,15 @@ pub const text_cost = 32;
 /// What listing or copying a property costs, in elements.
 pub const property_cost = 16;
 /// What a step of matching a regular expression costs, in elements.
-const regexp_step_cost = 4;
+const regexp_step_cost = 2;
 /// What getting ready for one match and what is found takes, in steps.
 const regexp_start_steps = 4;
 /// What a range of a class or an instruction of its program costs, in elements.
 const regexp_part_cost = 4;
 /// What calling a native function costs, in elements.
-pub const native_call_cost = 16;
+pub const native_call_cost = 8;
+/// What `new` of a native function costs, in elements: that makes an object.
+pub const native_new_cost = 24;
 /// What finding out that an object is alive costs in a collection, in elements.
 const live_object_cost = 12;
 
@@ -71,9 +79,31 @@ pub fn chargeBigInt(self: *Vm, units: usize) Error!void {
 /// costs far less than an instruction. A loop that calls no script and is
 /// bounded by itself can leave the check to what runs next.
 pub fn noteElements(self: *Vm, count: usize) void {
-    const total = self.element_debt +| count;
-    self.instruction_count +|= total / elements_per_instruction;
-    self.element_debt = total % elements_per_instruction;
+    self.noteParts(count *| element_cost);
+}
+
+/// Count `parts` of an instruction.
+pub inline fn noteParts(self: *Vm, parts: usize) void {
+    const total = self.parts_debt +| parts;
+    self.instruction_count +|= total / parts_per_instruction;
+    self.parts_debt = total % parts_per_instruction;
+}
+
+/// Count an instruction that `interpreter.execInstruction` is about to run, without the calls,
+/// searches and copies in it, which are charged where they happen.
+pub inline fn noteOp(self: *Vm, op: OpCode) void {
+    self.noteParts(costOf(op));
+}
+
+inline fn costOf(op: OpCode) usize {
+    return switch (op) {
+        // These make objects or text.
+        .make_object, .make_array, .make_closure, .make_regex, .make_class, .push_env, .clone_env => 48,
+        .add, .to_string, .typeof_op, .instanceof_op, .call_new, .call_spread, .object_set, .object_spread => 32,
+        // These look further than one object, or leave the loop for a while.
+        .get_prop, .set_prop, .in_op, .iter_open, .iter_next, .iter_keys, .throw_op => 20,
+        else => 12,
+    };
 }
 
 /// Count a collection for the script that made it necessary. With much alive, a loop

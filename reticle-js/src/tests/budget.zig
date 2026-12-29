@@ -125,7 +125,7 @@ test "native work costs about as many instructions as take as long" {
         .{ 2_500, "text.replace(/1/g, '22')" },
         .{ 5_000, "text.match(/\\d+/g)" },
         .{ 100_000, "[...text.matchAll(/\\d+/g)]" },
-        .{ 1_500, "/b/.test(long)" },
+        .{ 700, "/b/.test(long)" },
         .{ 3_000, "long.toUpperCase()" },
         .{ 15_000, "accents.toUpperCase()" },
         .{ 40_000, "accents.normalize('NFD')" },
@@ -143,6 +143,28 @@ test "native work costs about as many instructions as take as long" {
         vm.resetInstructionCount();
         _ = try vm.eval(work);
         try testing.expect(vm.instruction_count >= least);
+    }
+}
+
+test "script that computes for a while does not use up what a page has for a task" {
+    // How many instructions of the budget a thousand rounds take, at least and at most. They stand
+    // for 100 ns each. A round that is counted for more than it takes ends pages too early.
+    for ([_]struct { usize, usize, []const u8 }{
+        .{ 50, 250, "(function () { for (let i = 0; i < 100000; i++); })()" },
+        .{ 50, 250, "(function () { for (let i = 0; ; i++) if (i === 100000) return; })()" },
+        .{ 100, 700, "(function () { let x = 1; for (let i = 0; i < 100000; i++) x = (x * 31 + i) & 0xffff; })()" },
+        .{ 100, 700, "var x = 1; for (var i = 0; i < 100000; i++) x = (x * 31 + i) & 0xffff;" },
+        .{ 150, 700, "(function () { for (let i = 0; i < 100000; i++) Math.abs(i); })()" },
+        .{ 500, 1_500, "let i = 0; const end = Date.now() + 1e9; while (Date.now() < end && i++ < 100000);" },
+        .{ 300, 1_500, "(function () { const f = (a) => a; for (let i = 0; i < 100000; i++) f(i); })()" },
+        .{ 1_000, 5_000, "(function () { for (let i = 0; i < 100000; i++) ({ i }); })()" },
+    }) |case| {
+        const least, const most, const source = case;
+        var vm = try Vm.init(testing.allocator, .{ .max_instructions = 50_000_000, .heap = .{ .stress = false } });
+        defer vm.deinit();
+        errdefer std.debug.print("{d} for {s}\n", .{ vm.instruction_count / 100, source });
+        _ = try vm.eval(source);
+        try testing.expect(vm.instruction_count >= 100 * least and vm.instruction_count <= 100 * most);
     }
 }
 

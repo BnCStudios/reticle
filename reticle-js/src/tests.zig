@@ -19,6 +19,7 @@ comptime {
     _ = @import("tests/language.zig");
     _ = @import("tests/lazy.zig");
     _ = @import("tests/limits.zig");
+    _ = @import("tests/call_depth.zig");
     _ = @import("tests/locals.zig");
     _ = @import("tests/memory.zig");
     _ = @import("tests/modules.zig");

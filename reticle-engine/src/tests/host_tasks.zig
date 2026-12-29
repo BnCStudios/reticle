@@ -22,7 +22,7 @@ const prelude =
     \\var log = ''; function on(el, type, fn) { el.addEventListener(type, fn); }
     \\function job(s) { queueMicrotask(function() { log += s; }); }
     \\function both(s) { return function() { log += s; job(s.toLowerCase()); }; }
-    \\function burn() { var x = 0; while (x < 3000) x += 1; }
+    \\function burn() { var x = 0; while (x < 200000) x += 1; }
     \\
 ;
 

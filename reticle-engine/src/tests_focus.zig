@@ -122,14 +122,14 @@ test "an engine failure in a listener of script focus is not hidden" {
     var engine = try openPage();
     defer engine.deinit();
     _ = try engine.evalJs(
-        \\el("r2").addEventListener("focus", function() { (function deep() { return deep() + 1; })(); });
+        \\el("r2").addEventListener("focus", function() { while (true) {} });
         \\el("go").setAttribute("type", "button");
         \\el("go").addEventListener("click", function() { try { el("r2").focus(); } catch (e) {} });
-        \\el("a").addEventListener("blur", function() { (function deep() { return deep() + 1; })(); });
+        \\el("a").addEventListener("blur", function() { while (true) {} });
         \\el("stop").addEventListener("click", function() { el("a").focus(); try { el("a").blur(); } catch (e) {} });
     );
-    try testing.expectError(error.CallDepthExceeded, click(&engine, "go"));
-    try testing.expectError(error.CallDepthExceeded, click(&engine, "stop"));
+    try testing.expectError(error.InstructionLimitExceeded, click(&engine, "go"));
+    try testing.expectError(error.InstructionLimitExceeded, click(&engine, "stop"));
 }
 
 test "a submit that validation blocks focuses the first invalid field that can take focus" {
