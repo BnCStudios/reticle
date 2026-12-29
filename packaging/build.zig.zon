@@ -1,0 +1,20 @@
+.{
+    .name = .reticle_packaging,
+    .version = "0.1.0",
+    .fingerprint = 0x3aab59b353039b99,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+        .host = .{ .path = "../reticle-host" },
+    },
+    .paths = .{
+        "Dockerfile",
+        "README.md",
+        "build.zig",
+        "build.zig.zon",
+        "install.ps1",
+        "install.sh",
+        "npm",
+        "src",
+    },
+}

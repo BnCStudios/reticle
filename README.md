@@ -4,6 +4,39 @@ One web browser, version one, written in Zig 0.17.1: its own HTML, CSS, JavaScri
 
 ## Quick start
 
+### Install the program
+
+**The repository is private and has no release yet, so these commands end with a 404 until the first public release.** Until then, build the program as shown [below](#build-it).
+
+```sh
+# Linux and macOS, into ~/.local/bin
+curl -fsSL https://github.com/William-BnCRocks/reticle/releases/latest/download/install.sh | sh
+```
+
+```powershell
+# Windows, into %LOCALAPPDATA%\Programs\reticle
+irm https://github.com/William-BnCRocks/reticle/releases/latest/download/install.ps1 | iex
+```
+
+```sh
+# Without installing, with Node 18 or later; the package is a file of the release and not on npm
+npx --yes https://github.com/William-BnCRocks/reticle/releases/download/v0.1.0/reticle-npm-0.1.0.tgz markdown https://example.org/
+```
+
+The installers check the SHA-256 of what they download and never use `sudo`. [`packaging`](packaging/README.md) has their options and a `Dockerfile`.
+
+### Let an agent use it
+
+When `reticle` is installed and in `PATH`, one click or one command adds it as an MCP server:
+
+- Cursor: [add reticle to Cursor](https://cursor.com/install-mcp?name=reticle&config=eyJjb21tYW5kIjoicmV0aWNsZSIsImFyZ3MiOlsibWNwIl19)
+- VS Code: [add reticle to VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=reticle&config=%7B%22command%22%3A%22reticle%22%2C%22args%22%3A%5B%22mcp%22%5D%7D)
+- Claude Code: `claude mcp add --transport stdio reticle -- reticle mcp`
+
+`reticle mcp --print-config cursor`, `vscode` or `claude-code` prints the same settings with the whole path of the program, which also works when it is not in `PATH`.
+
+### Build it
+
 You need [Zig](https://ziglang.org/download/) 0.17.1. From the root of the repository:
 
 ```sh

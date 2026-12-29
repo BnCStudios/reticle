@@ -14,6 +14,8 @@ pub const Command = union(enum) {
     serve: Serving,
     /// Let an agent use the browser, with the Model Context Protocol on standard input and output
     mcp: Agents,
+    /// Print the version
+    version: void,
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Command");
 };
@@ -80,16 +82,21 @@ pub const Agents = struct {
     /// The size of a new page
     width: u32 = 1280,
     height: u32 = 720,
+    /// Do not start, but print the settings with which this program starts it, with the other flags given here
+    @"print-config": ?Client = null,
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Agents");
 };
+
+pub const Client = enum { cursor, vscode, @"claude-code" };
 
 /// punch knows only flags with two dashes and their values. This turns `-o FILE` and an address without a
 /// flag into that.
 pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
     if (args.len == 0) return args;
+    if (std.mem.eql(u8, args[0], "--version")) return std.mem.concat(arena, [:0]const u8, &.{ &.{"version"}, args[1..] });
     const switches = inline for (@typeInfo(Command).@"union".field_names, @typeInfo(Command).@"union".field_types) |name, Payload| {
-        if (std.mem.eql(u8, name, args[0])) break if (@hasField(Payload, "url")) comptime switchesOf(Payload) else return args;
+        if (std.mem.eql(u8, name, args[0])) break if (Payload != void and @hasField(Payload, "url")) comptime switchesOf(Payload) else return args;
     } else return args;
     var out: std.ArrayList([:0]const u8) = .empty;
     try out.append(arena, args[0]);
@@ -141,6 +148,8 @@ test plain {
         .{ &.{ "html", "-o" }, &.{ "html", "--out" } },
         .{ &.{ "html", "-h" }, &.{ "html", "-h" } },
         .{ &.{ "serve", "x" }, &.{ "serve", "x" } },
+        .{ &.{"--version"}, &.{"version"} },
+        .{ &.{ "mcp", "--files" }, &.{ "mcp", "--files" } },
         .{ &.{}, &.{} },
     }) |case| try std.testing.expectEqualDeep(case[1], try plain(arena.allocator(), case[0]));
 }

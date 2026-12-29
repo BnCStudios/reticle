@@ -2,6 +2,7 @@
 //!
 //! - command.zig, main.zig: the commands and their flags; reading.zig, markdown*.zig: pages as output
 //! - agents.zig: the Model Context Protocol under `serve`; `mcp` has it on standard input and output
+//! - agent_setup.zig: the settings with which other programs start `mcp`
 //! - server.zig, http.zig, access.zig, websocket.zig, client.zig: `serve`: connections of DevTools clients
 //! - browser*.zig, worker.zig, served_page.zig, interception.zig: contexts, targets, pages and sessions
 //! - message.zig, filter.zig, inbox.zig: messages, and how the threads hand each other work
@@ -15,6 +16,7 @@ pub const Options = @import("server.zig").Options;
 
 test {
     _ = @import("access.zig");
+    _ = @import("agent_setup.zig");
     _ = @import("client.zig");
     _ = @import("command.zig");
     _ = @import("filter.zig");

@@ -2,7 +2,17 @@
 // exact: it goes down with the code, and a new use needs a reason here.
 .{
     .allow = .{
-        .{ .rule = "files", .path = "reticle-cli/src/main.zig", .count = 2, .reason = "a program: writes its help and its errors" },
+        .{ .rule = "language", .path = "packaging/install.ps1", .count = 1, .reason = "a Windows without the program can run nothing else of ours" },
+        .{ .rule = "language", .path = "packaging/install.sh", .count = 1, .reason = "a Linux or macOS without the program can run nothing else of ours" },
+        .{ .rule = "language", .path = "packaging/npm/reticle.js", .count = 1, .reason = "npx starts a script of Node" },
+        .{ .rule = "system", .path = "packaging/src/place.zig", .count = 3, .reason = "runs the installers" },
+        .{ .rule = "files", .path = "packaging/src/release.zig", .count = 1, .reason = "reads the program that it packs for the tests" },
+        .{ .rule = "files", .path = "packaging/src/stand_in.zig", .count = 2, .reason = "a program: repeats its input" },
+        .{ .rule = "files", .path = "packaging/src/tests_npm.zig", .count = 1, .reason = "copies the npm package" },
+        .{ .rule = "system", .path = "packaging/src/tests_npm.zig", .count = 3, .reason = "runs the npm package with an open input" },
+        .{ .rule = "files", .path = "packaging/src/tests_sh.zig", .count = 1, .reason = "reads install.sh to run a part of it" },
+        .{ .rule = "system", .path = "packaging/src/tests_sh.zig", .count = 1, .reason = "looks at how that part ended" },
+        .{ .rule = "files", .path = "reticle-cli/src/main.zig", .count = 3, .reason = "a program: writes its help, its settings and its errors" },
         .{ .rule = "files", .path = "reticle-cli/src/reading.zig", .count = 4, .reason = "a program: writes the page or the picture that it was asked for" },
         .{ .rule = "network.open", .path = "reticle-cli/src/server.zig", .count = 12, .reason = "listens for the programs that drive the browser" },
         .{ .rule = "network.open", .path = "reticle-cli/src/client.zig", .count = 2, .reason = "holds the connection of one such program" },
@@ -10,7 +20,7 @@
         .{ .rule = "network.open", .path = "reticle-cli/src/tests/client.zig", .count = 5, .reason = "connects to the program as such a client does" },
         .{ .rule = "network.open", .path = "reticle-cli/src/tests/http.zig", .count = 2, .reason = "connects to the program as such a client does" },
         .{ .rule = "network.open", .path = "reticle-cli/src/tests/stopping.zig", .count = 1, .reason = "connects to the program as such a client does" },
-        .{ .rule = "system", .path = "reticle-cli/src/tests/program.zig", .count = 9, .reason = "runs the built program" },
+        .{ .rule = "system", .path = "reticle-cli/src/tests/program.zig", .count = 11, .reason = "runs the built program" },
         .{ .rule = "files", .path = "reticle-engine/src/main.zig", .count = 4, .reason = "a program: reads a page and writes a picture" },
         .{ .rule = "files", .path = "reticle-fetch/src/main.zig", .count = 1, .reason = "a program: writes the answer" },
         .{ .rule = "files", .path = "reticle-font/src/host.zig", .count = 4, .reason = "reads the fonts of the machine, for programs on a desktop" },

@@ -1,0 +1,11 @@
+{
+  "name": "reticle",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One web browser in pure Zig, for people and agents",
+  "license": "MIT",
+  "repository": "github:William-BnCRocks/reticle",
+  "bin": { "reticle": "reticle.js" },
+  "files": ["reticle.js", "SHA256SUMS"],
+  "engines": { "node": ">=18" }
+}

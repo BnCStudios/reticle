@@ -41,6 +41,9 @@ test "the program explains itself" {
         .{ &.{ program, "serve", "--help" }, 0, "--allow-origin" },
         .{ &.{ program, "serve", "--port", "x" }, 2, "port" },
         .{ &.{ program, "serve", "--host", "site.example" }, 1, "reticle: " },
+        .{ &.{ program, "--version" }, 0, "reticle/" },
+        .{ &.{ program, "version" }, 0, "reticle/" },
+        .{ &.{ program, "mcp", "--print-config", "emacs" }, 2, "cursor|vscode|claude-code" },
         .{ &.{ program, "html" }, 2, "--url" },
         .{ &.{ program, "html", "a.example", "b.example" }, 2, "--url" },
         .{ &.{ program, "screenshot", "about:blank", "--json" }, 2, "--out" },
@@ -54,6 +57,23 @@ test "the program explains itself" {
         try testing.expect(std.mem.indexOf(u8, text, case[2]) != null);
         try testing.expectEqualStrings("", other);
     }
+}
+
+test "the settings for an agent start this program" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const run: Run = try .of(&.{ "mcp", "--files", "--print-config", "claude-code" });
+    defer run.deinit();
+    try testing.expect(std.mem.find(u8, run.result.stderr, "claude mcp add --transport stdio reticle -- ") != null);
+    const Settings = struct { mcpServers: struct { reticle: struct { type: []const u8, command: []const u8, args: []const []const u8 } } };
+    const server = (try std.json.parseFromSliceLeaky(Settings, arena.allocator(), run.result.stdout, .{})).mcpServers.reticle;
+    try testing.expect(std.fs.path.isAbsolute(server.command));
+    // What it says is enough to start the server: at the end of its input it ends without a mistake.
+    const argv = try std.mem.concat(arena.allocator(), []const u8, &.{ &.{server.command}, server.args });
+    var child = try std.process.spawn(io, .{ .argv = argv, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
+    defer child.kill(io);
+    try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, try child.wait(io));
+    try testing.expectEqualStrings("--files", server.args[1]);
 }
 
 const page_html =

@@ -2,7 +2,9 @@ const std = @import("std");
 const host_mod = @import("host");
 const mcp = @import("mcp");
 const punch = @import("punch");
+const agent_setup = @import("agent_setup.zig");
 const agents_mod = @import("agents.zig");
+const browser_methods = @import("browser_methods.zig");
 const command_mod = @import("command.zig");
 const markdown = @import("markdown.zig");
 const reading = @import("reading.zig");
@@ -43,7 +45,9 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
         .markdown => |options| try reading.read(init.gpa, init.io, .markdown, options, notes),
         .screenshot => |options| try reading.picture(init.gpa, init.io, options, notes),
         .serve => |options| try serve(init, options, notes),
+        .version => try print(init.io, browser_methods.product ++ "\n"),
         .mcp => |options| {
+            if (options.@"print-config") |client| return printConfig(init, client, options, notes);
             var host: host_mod.Host = try .init(init.gpa, init.io, mcp.hostOptions(.{ .private_addresses = options.private, .files = options.files }));
             defer host.deinit();
             const server: *mcp.Server = try .create(&host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of });
@@ -51,6 +55,17 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
             try server.serveStdio();
         },
     }
+}
+
+fn printConfig(init: std.process.Init, client: command_mod.Client, options: command_mod.Agents, notes: *Io.Writer) !void {
+    const arena = init.arena.allocator();
+    var text: Io.Writer.Allocating = .init(arena);
+    try agent_setup.write(arena, client, try std.process.executablePathAlloc(init.io, arena), options, &text.writer, notes);
+    try print(init.io, text.written());
+}
+
+fn print(io: Io, text: []const u8) !void {
+    try Io.File.stdout().writeStreamingAll(io, text);
 }
 
 fn serve(init: std.process.Init, options: command_mod.Serving, notes: *Io.Writer) !void {

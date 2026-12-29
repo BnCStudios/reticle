@@ -45,6 +45,7 @@ pub const native = [_]Gate{
     .{ .package = "reticle-paired" },
     .{ .package = "reticle-mcp", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "reticle-cli", .also = &.{"fmt-check"}, .vendored = true },
+    .{ .package = "packaging", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "reticle-window", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "reticle-test262", .also = &.{"fmt-check"} },
     .{ .package = "reticle-web-tests", .also = &.{"fmt-check"} },

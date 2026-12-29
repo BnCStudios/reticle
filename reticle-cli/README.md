@@ -8,7 +8,10 @@ reticle markdown page.html --json -o page.json
 reticle screenshot example.org --full-page -o page.png
 reticle serve --port 9222
 reticle mcp
+reticle version
 ```
+
+[`packaging`](../packaging/README.md) installs it.
 
 `zig build` puts it into `zig-out/bin`, and `--help` shows its commands. `zig build
 -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl` makes one file that needs nothing else.
@@ -55,6 +58,11 @@ const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
   and a client that leaves 256 MiB unread loses its connection. There are at most 256 connections.
 
 ## `mcp`
+
+`reticle mcp --print-config cursor` prints the settings with which Cursor starts this program, as the JSON of its
+`mcp.json`, and does not start. On standard error it says where they belong, and a link that adds them. `vscode` and
+`claude-code` do the same for those, the latter with a command instead of a link. Other flags, such as `--files`,
+become a part of the settings.
 
 Agents that use the [Model Context Protocol](../reticle-mcp) start `reticle mcp` and talk to it over
 standard input and output, or send their messages to `http://127.0.0.1:9222/mcp` when `serve` was started
