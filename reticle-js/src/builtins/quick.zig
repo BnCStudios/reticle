@@ -1,6 +1,5 @@
 //! What the most called functions do for the usual arguments; `JsNativeFn.quick`.
 
-const std = @import("std");
 const arrays = @import("arrays.zig");
 const common = @import("common.zig");
 const value = @import("../value.zig");

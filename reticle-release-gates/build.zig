@@ -1,5 +1,5 @@
-//! Only the checks that need jig. The root build.zig runs the others, which
-//! need no package.
+//! Only what needs jig. The root build.zig runs the other checks, which need no
+//! package.
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
@@ -26,6 +26,36 @@ pub fn build(b: *std.Build) void {
     b.step("audit", "Hold every source file to placement.zon and find unused imports").dependOn(&check.step);
 
     const tests = b.addTest(.{ .name = "audit-sources", .root_module = program, .use_llvm = use_llvm });
-    b.step("test", "Run every test of this package").dependOn(&b.addRunArtifact(tests).step);
-    @import("browser_build").formatCheck(b, &.{ "audit_sources.zig", "placement.zon", "placement.allow.zon" });
+    const test_step = b.step("test", "Run every test of this package");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+
+    // The root build.zig has a step with the same name that runs this one.
+    const base = b.option([]const u8, "base", "Commit or branch to compare with (default origin/main)") orelse "origin/main";
+    const jobs = b.option(u8, "package-jobs", "Compiler jobs per package gate (default 2)") orelse 2;
+    const vendor = b.option([]const u8, "vendor-dir", "Absolute path of the verified pinned packages; without it the gates may fetch them") orelse "-";
+    // It follows every declaration of the engine once for each file with tests, so it is always optimized.
+    const fast_jig = b.dependency("jig", .{ .target = b.graph.host, .optimize = .safe, .codemode = false });
+    const affected_program = b.addExecutable(.{ .name = "browser-affected", .root_module = affectedModule(b, "affected_main.zig", .safe, fast_jig.module("jig")) });
+    const affected = b.addRunArtifact(affected_program);
+    affected.addArg(b.graph.zig_exe);
+    affected.addArgs(&.{ "..", base, b.fmt("{d}", .{jobs}), vendor });
+    affected.addPassthruArgs();
+    affected.setCwd(b.path("."));
+    affected.has_side_effects = true;
+    affected.stdio = .inherit;
+    b.step("affected", "Run the tests that the changes since -Dbase can reach (-- --plan only lists them)").dependOn(&affected.step);
+    const chooser_tests = b.addTest(.{ .name = "affected", .root_module = affectedModule(b, "affected_tests.zig", optimize, jig.module("jig")), .use_llvm = use_llvm });
+    test_step.dependOn(&b.addRunArtifact(chooser_tests).step);
+    test_step.dependOn(&affected_program.step);
+
+    @import("browser_build").formatCheck(b, &.{ "audit_sources.zig", "affected.zig", "affected_main.zig", "affected_tests.zig", "placement.zon", "placement.allow.zon" });
+}
+
+fn affectedModule(b: *std.Build, file: []const u8, optimize: std.builtin.OptimizeMode, jig: *std.Build.Module) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path(file),
+        .target = b.graph.host,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "jig", .module = jig }},
+    });
 }

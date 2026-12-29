@@ -6,14 +6,18 @@
     .dependencies = .{
         .browser_build = .{ .path = "../reticle-build" },
         .jig = .{
-            .url = "git+https://github.com/William-BnCRocks/jig#1c80ae4ea8431c2c5db875eba9dac11182e4b56f",
-            .hash = "jig-0.1.0-JcSByi07GwCFn2tKDkP0tscgaeZevRUMmk2Ilt4Ck8ki",
+            .url = "git+https://github.com/William-BnCRocks/jig#03ed9cfe48e51a570a0091fc151175e7505f65f2",
+            .hash = "jig-0.1.0-JcSByspPJACeToRkinc1NH_UWlT7vxvnrPaOjLVQ0IqF",
         },
     },
     .paths = .{
         "build.zig",
         "build.zig.zon",
         "README.md",
+        "affected.zig",
+        "affected_main.zig",
+        "affected_tests.zig",
+        "audit_registry.zig",
         "audit_sources.zig",
         "placement.zon",
         "placement.allow.zon",

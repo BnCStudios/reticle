@@ -5,7 +5,6 @@ const calc = @import("specified/calc.zig");
 const component = @import("specified/component.zig");
 const length_value = @import("length_value.zig");
 const property_table = @import("property_table.zig");
-const tokenizer = @import("tokenizer.zig");
 
 const Allocator = std.mem.Allocator;
 const Error = Allocator.Error;

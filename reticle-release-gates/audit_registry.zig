@@ -8,6 +8,9 @@ pub const Gate = struct {
     also: []const []const u8 = &.{ "fmt-check", "freestanding" },
     /// The package or one that it depends on fetches pinned dependencies, so its gate needs `-Dvendor-dir`.
     vendored: bool = false,
+    /// `test` only runs the tests that `library` of reticle-build adds, so `zig build affected`
+    /// may pick some of them. Not for tests that start built programs or compile other files.
+    selects: bool = false,
 
     /// `zig build test-css` runs the gate of `reticle-css`.
     pub fn lane(gate: Gate) []const u8 {
@@ -26,22 +29,22 @@ pub const Exclusion = struct {
 // is missing.
 pub const native = [_]Gate{
     .{ .package = "reticle-release-gates", .also = &.{ "fmt-check", "audit" }, .vendored = true },
-    .{ .package = "reticle-html" },
-    .{ .package = "reticle-css" },
-    .{ .package = "reticle-js" },
-    .{ .package = "reticle-layout" },
-    .{ .package = "reticle-font" },
-    .{ .package = "reticle-media" },
-    .{ .package = "reticle-svg" },
-    .{ .package = "reticle-net" },
+    .{ .package = "reticle-html", .selects = true },
+    .{ .package = "reticle-css", .selects = true },
+    .{ .package = "reticle-js", .selects = true },
+    .{ .package = "reticle-layout", .selects = true },
+    .{ .package = "reticle-font", .selects = true },
+    .{ .package = "reticle-media", .selects = true },
+    .{ .package = "reticle-svg", .selects = true },
+    .{ .package = "reticle-net", .selects = true },
     .{ .package = "reticle-fetch", .also = &.{"fmt-check"}, .vendored = true },
-    .{ .package = "reticle-storage" },
-    .{ .package = "reticle-render" },
-    .{ .package = "reticle-dom-runtime" },
-    .{ .package = "reticle-devtools" },
-    .{ .package = "reticle-engine" },
-    .{ .package = "reticle-host", .also = &.{"fmt-check"}, .vendored = true },
-    .{ .package = "reticle-wpt" },
+    .{ .package = "reticle-storage", .selects = true },
+    .{ .package = "reticle-render", .selects = true },
+    .{ .package = "reticle-dom-runtime", .selects = true },
+    .{ .package = "reticle-devtools", .selects = true },
+    .{ .package = "reticle-engine", .selects = true },
+    .{ .package = "reticle-host", .also = &.{"fmt-check"}, .vendored = true, .selects = true },
+    .{ .package = "reticle-wpt", .selects = true },
     .{ .package = "reticle-paired" },
     .{ .package = "reticle-mcp", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "reticle-cli", .also = &.{"fmt-check"}, .vendored = true },

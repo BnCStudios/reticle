@@ -1,6 +1,5 @@
 //! What the CSS units `ex` and `ch` measure in the fonts of a page.
 
-const std = @import("std");
 const css_mod = @import("css");
 const font_mod = @import("font");
 const text_measurer = @import("text_measurer.zig");

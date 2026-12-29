@@ -11,6 +11,7 @@ Pointers for agents that work on this repository. Each fact lives in one place; 
 ## Check a change
 
 - `zig build test-<pkg>`: the gate of one package, such as `zig build test-css`. Run it for the package you change and for those that build on it.
+- `zig build affected -Dbase=origin/main -Dvendor-dir=DIR`: only the tests that your changes can reach, in every package. With `-- --plan` at the end it only lists them.
 - `zig build audit-coverage`: every package has a gate, and the README table matches each `build.zig.zon`.
 - `zig fmt --check .`: formatting.
 - `zig build check` inside a package: compile errors only, without running tests.

@@ -91,6 +91,7 @@ An older engine line and its receipts were removed after commit `e4b87dbb`; git 
 zig build audit-map                       # list every gate
 zig build test-css                        # run one gate
 zig build test-release-gates -Dvendor-dir=DIR # find misplaced code and unused imports, in seconds
+zig build affected -Dvendor-dir=DIR       # run only the tests that your changes can reach
 zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every failure
 ```
 

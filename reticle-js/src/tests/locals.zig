@@ -3,7 +3,6 @@
 const std = @import("std");
 const bytecode = @import("../bytecode.zig");
 const support = @import("support.zig");
-const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const gpa = testing.allocator;

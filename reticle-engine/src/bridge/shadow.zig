@@ -4,7 +4,6 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
-const node_lists = @import("node_lists.zig");
 
 const Call = members.Call;
 const Value = js_mod.Value;

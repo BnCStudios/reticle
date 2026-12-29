@@ -45,6 +45,22 @@ pub fn build(b: *std.Build) void {
         audit.dependOn(&b.addFail("Unknown package; see zig build audit-map").step);
     }
 
+    // A step of reticle-release-gates, because it needs jig and this build needs no package.
+    const affected = b.addSystemCommand(&.{ b.graph.zig_exe, "build", "affected", b.fmt("-Dpackage-jobs={d}", .{jobs}) });
+    if (b.option([]const u8, "base", "Commit or branch that `affected` compares with (default origin/main)")) |base| affected.addArg(b.fmt("-Dbase={s}", .{base}));
+    if (b.user_input_options.contains("vendor-dir")) {
+        affected.addArg("--system");
+        affected.addDirectoryArg(optionPath(b, vendor));
+        affected.addPrefixedDirectoryArg("-Dvendor-dir=", optionPath(b, vendor));
+    }
+    affected.addArg("--");
+    affected.addPassthruArgs();
+    affected.setCwd(b.path("reticle-release-gates"));
+    affected.has_side_effects = true;
+    affected.stdio = .inherit;
+    affected.step.dependOn(&check_coverage.step);
+    b.step("affected", "Run the tests that the changes since -Dbase can reach (-- --plan only lists them)").dependOn(&affected.step);
+
     const map = b.addExecutable(.{
         .name = "browser-audit-map",
         .root_module = b.createModule(.{
