@@ -6,6 +6,7 @@ comptime {
     _ = @import("shorthand_tests.zig");
     _ = @import("computed_tests.zig");
     _ = @import("cascade_tests.zig");
+    _ = @import("attribute_hints_tests.zig");
     _ = @import("robustness_tests.zig");
     _ = @import("style_set_tests.zig");
     _ = @import("specified/tests.zig");

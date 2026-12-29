@@ -42,6 +42,7 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
         const tv = css_mod.parser.trimCss(vis);
         if (std.ascii.eqlIgnoreCase(tv, "hidden") or std.ascii.eqlIgnoreCase(tv, "collapse")) {
             out.visible = false;
+            out.collapses = tv.len == "collapse".len;
         } else if (std.ascii.eqlIgnoreCase(tv, "visible")) {
             out.visible = true;
         }
@@ -88,8 +89,8 @@ fn parseDisplay(s: []const u8) layout_mod.Display {
         .{ "table-row", .table_row },
         .{ "table-cell", .table_cell },
         .{ "table-caption", .table_caption },
-        .{ "table-column", .none },
-        .{ "table-column-group", .none },
+        .{ "table-column", .table_column },
+        .{ "table-column-group", .table_column_group },
     };
     for (names) |n| if (std.ascii.eqlIgnoreCase(s, n[0])) return n[1];
     return .block;

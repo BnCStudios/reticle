@@ -27,7 +27,7 @@ const TextMeasurer = text_measure.TextMeasurer;
 pub fn ownFrame(n: *const LayoutNode, around: Frame) Frame {
     if (n.kind == .text or n.kind == .image) return around;
     return switch (n.style.display) {
-        .none, .inline_flow, .table_row_group, .table_header_group, .table_footer_group, .table_row => around,
+        .none, .inline_flow, .table_row_group, .table_header_group, .table_footer_group, .table_row, .table_column, .table_column_group => around,
         else => n.style.writing,
     };
 }

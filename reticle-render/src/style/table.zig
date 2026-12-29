@@ -11,6 +11,7 @@ pub fn map(m: *StyleMap) void {
     if (std.ascii.eqlIgnoreCase(cs.getOrInitial("table-layout"), "fixed")) out.table_layout = .fixed;
     if (std.ascii.eqlIgnoreCase(cs.getOrInitial("border-collapse"), "collapse")) out.border_collapse = .collapse;
     if (std.ascii.eqlIgnoreCase(cs.getOrInitial("caption-side"), "bottom")) out.caption_side = .bottom;
+    if (out.border_collapse == .separate and std.ascii.eqlIgnoreCase(cs.getOrInitial("empty-cells"), "hide")) m.extra.hides_if_empty = true;
     if (cs.get("border-spacing")) |raw| {
         var words = std.mem.tokenizeAny(u8, raw, " \t\r\n\x0c");
         const x = css_mod.values.parseLength(words.next() orelse return) orelse return;

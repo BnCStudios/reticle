@@ -118,6 +118,20 @@ pub const Display = enum {
     table_row,
     table_cell,
     table_caption,
+    table_column,
+    table_column_group,
+
+    /// Whether only cells give the box its size, and its borders and padding say nothing about that.
+    pub fn isTrack(self: Display) bool {
+        return switch (self) {
+            .table_row_group, .table_header_group, .table_footer_group, .table_row => true,
+            else => self.isColumn(),
+        };
+    }
+
+    pub fn isColumn(self: Display) bool {
+        return self == .table_column or self == .table_column_group;
+    }
 };
 
 pub const TableLayout = enum {
@@ -416,6 +430,8 @@ pub const LayoutStyle = struct {
     z_index: ?i32 = null,
     opacity: f32 = 1.0,
     visible: bool = true,
+    /// `visibility: collapse`, which takes rows and columns out of their table.
+    collapses: bool = false,
     pointer_events: bool = true,
 
     width: Length = .auto,
@@ -624,6 +640,11 @@ pub const LayoutStyle = struct {
             .inline_block, .flex, .grid, .table, .table_cell, .table_caption => true,
             else => false,
         };
+    }
+
+    /// Whether the content of the cells of a table says nothing about its columns.
+    pub fn hasFixedColumns(self: *const LayoutStyle) bool {
+        return self.table_layout == .fixed and self.width != .auto;
     }
 
     /// Whether the box takes part in a line as a whole.

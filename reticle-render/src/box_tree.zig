@@ -4,6 +4,7 @@ const html_mod = @import("html");
 const layout_mod = @import("layout");
 const page_mod = @import("page.zig");
 const style_map = @import("style_map.zig");
+const table_boxes = @import("table_boxes.zig");
 const page_images = @import("page_images.zig");
 const replaced_elements = @import("replaced_elements.zig");
 const text_field = @import("text_field.zig");
@@ -75,6 +76,8 @@ pub const BuildCtx = struct {
         if (style.display == .table_cell) {
             style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "colspan"), 1000);
             style.rowspan = spanAttr(self.page.doc.getAttr(dom_id, "rowspan"), 65534);
+        } else if (style.display.isColumn()) {
+            style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "span"), 1000);
         }
 
         // Inline <svg>: serialize subtree and rasterize via svg_mod.
@@ -100,7 +103,7 @@ pub const BuildCtx = struct {
             const kind = self.page.doc.getAttr(dom_id, "type") orelse "";
             if (std.ascii.eqlIgnoreCase(kind, "checkbox") or std.ascii.eqlIgnoreCase(kind, "radio")) {
                 drawToggle(&style, &extra);
-            }
+            } else drawField(&style, &extra);
         }
 
         const is_interactive = std.mem.eql(u8, tag, "a") or
@@ -136,6 +139,7 @@ pub const BuildCtx = struct {
         }
 
         try self.buildChildren(dom_id, lid, style, extra, depth);
+        try table_boxes.complete(self.page, self.arena, dom_id, lid, style, extra);
     }
 
     fn addText(
@@ -255,8 +259,10 @@ fn pixelsOf(length: layout_mod.Length) ?f32 {
 }
 
 /// The style of text in a box with the given style.
-fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
+pub fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
     var out = style;
+    // How a cell places its content says nothing of the text in its lines.
+    if (style.display != .inline_flow) out.vertical_align = .baseline;
     out.display = .inline_flow;
     out.inline_level = false;
     out.background_color = layout_mod.Color.transparent;
@@ -329,10 +335,22 @@ fn drawToggle(style: *layout_mod.LayoutStyle, extra: *NodePaintExtra) void {
     }
 }
 
-/// Layout places an inline image like an inline block.
+/// The browser paints the frame of a field that the page does not style as a flat one, although the
+/// style says `inset`.
+fn drawField(style: *const layout_mod.LayoutStyle, extra: *NodePaintExtra) void {
+    if (!std.meta.eql(style.background_color, .white)) return;
+    const own: layout_mod.Color = .{ .r = 118, .g = 118, .b = 118, .a = 255 };
+    inline for (.{ "top", "right", "bottom", "left" }) |side| {
+        if (@field(extra.border_styles, side) != .inset or @field(style.border, side) != 2) return;
+        if (!std.meta.eql(@field(extra.border_colors, side), @as(?layout_mod.Color, own))) return;
+    }
+    extra.border_styles = .{};
+}
+
+/// Layout places an inline image like an inline block. An image is no part of a table either.
 fn replacedStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
     var out = style;
-    if (out.display == .inline_flow) out.display = .inline_block;
+    if (out.display == .inline_flow or table_boxes.isPart(out.display)) out.display = .inline_block;
     return out;
 }
 
@@ -356,7 +374,7 @@ fn parseAttrFloat(raw: ?[]const u8) ?f32 {
     return v;
 }
 
-fn isAllWhitespace(s: []const u8) bool {
+pub fn isAllWhitespace(s: []const u8) bool {
     for (s) |c| {
         if (c != ' ' and c != '\t' and c != '\n' and c != '\r' and c != '\x0c') return false;
     }

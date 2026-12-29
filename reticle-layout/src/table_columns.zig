@@ -25,9 +25,13 @@ fn cellSpecifiedBorderWidth(style: *const style_mod.LayoutStyle, basis: f32) ?f3
     return raw + style.padding.horiz() + style.border.horiz();
 }
 
-/// The columns of a table with `table-layout: fixed`, which only the first row decides (CSS 2.1
-/// 17.5.2.1). `widths` starts as zeros.
+/// The columns of a table with `table-layout: fixed`, which the boxes for columns and the first row
+/// decide (CSS 2, 17.5.2.1). `widths` starts as zeros.
 pub fn computeFixedColumnWidths(tree: *const LayoutTree, cells: *const Cells, avail_cols_w: f32, h_space: f32, widths: []f32) void {
+    var boxes = boxWidths(tree, cells, avail_cols_w);
+    while (boxes.next()) |known| {
+        for (widths[known.first..][0..known.span]) |*w| w.* = known.width;
+    }
     for (cells.cells) |*cell| {
         if (cell.row != 0) break;
         const width = cellSpecifiedBorderWidth(&tree.nodes.items[cell.node_id].style, avail_cols_w) orelse continue;
@@ -57,7 +61,7 @@ pub const AutoColumns = struct {
     /// By column.
     min: []f32,
     max: []f32,
-    /// Whether some cell of only this column has a width in its style.
+    /// Whether the column, or some cell of only this column, has a width in its style.
     is_fixed: []bool,
     min_sum: f32 = 0,
     max_sum: f32 = 0,
@@ -73,6 +77,11 @@ pub const AutoColumns = struct {
         @memset(self.max, 0);
         @memset(self.is_fixed, false);
 
+        var boxes = boxWidths(tree, cells, avail_cols_w);
+        while (boxes.next()) |known| {
+            @memset(self.max[known.first..][0..known.span], known.width);
+            @memset(self.is_fixed[known.first..][0..known.span], true);
+        }
         for (cells.cells) |*cell| {
             if (cell.col_span != 1) continue;
             const needed = try widthsOf(tree, cell.node_id, avail_cols_w, measurer, depth);
@@ -149,6 +158,29 @@ pub const AutoColumns = struct {
     }
 };
 
+const BoxWidth = struct { first: usize, span: usize, width: f32 };
+
+const BoxWidths = struct {
+    tree: *const LayoutTree,
+    boxes: []const table_rows.Columns,
+    basis: f32,
+
+    fn next(self: *BoxWidths) ?BoxWidth {
+        while (self.boxes.len > 0) {
+            const box_of = self.boxes[0];
+            self.boxes = self.boxes[1..];
+            const width = self.tree.nodes.items[box_of.node_id].style.width.resolve(self.basis) orelse continue;
+            if (width > 0) return .{ .first = box_of.first, .span = box_of.span, .width = width };
+        }
+        return null;
+    }
+};
+
+/// The widths that the boxes for columns give each of theirs. Later ones win.
+fn boxWidths(tree: *const LayoutTree, cells: *const Cells, basis: f32) BoxWidths {
+    return .{ .tree = tree, .boxes = cells.column_boxes, .basis = basis };
+}
+
 /// Leaves out what is less than a 64th of a pixel. The last column that got such a part has all of these.
 fn wholeUnits(widths: []f32, sum: f32) void {
     var last: ?usize = null;
@@ -166,18 +198,21 @@ fn widthsOf(tree: *const LayoutTree, id: NodeId, basis: f32, measurer: TextMeasu
     const s = &tree.nodes.items[id].style;
     const inner = try intrinsic_width.measure(tree, id, .{}, measurer, depth + 1);
     const own = s.padding.horiz() + s.border.horiz();
-    const specified = cellSpecifiedBorderWidth(s, basis);
+    // The share of a column has all of the cell in it, unless the layout is fixed.
+    const specified = if (s.width.isRelative()) s.width.resolve(basis) else cellSpecifiedBorderWidth(s, basis);
     const min = inner.min_w + own;
     return .{ .min = min, .max = @max(min, specified orelse inner.max_w + own), .is_fixed = specified != null };
 }
 
-/// The least width of a table that its captions leave it.
-pub fn captionsWidth(tree: *const LayoutTree, rows: *const table_rows.Rows, measurer: TextMeasurer, depth: usize) LayoutError!f32 {
+/// The least width of the content box of a table that its captions, which are as wide as its border
+/// box, leave it.
+pub fn captionsWidth(tree: *const LayoutTree, table_id: NodeId, rows: *const table_rows.Rows, measurer: TextMeasurer, depth: usize) LayoutError!f32 {
     var out: f32 = 0;
     for ([2][]const NodeId{ rows.top_captions, rows.bottom_captions }) |captions| for (captions) |id| {
         out = @max(out, (try content_width.outerWidths(tree, id, .{}, measurer, depth + 1)).min_w);
     };
-    return out;
+    const s = &tree.nodes.items[table_id].style;
+    return @max(0, out - s.padding.horiz() - s.border.horiz());
 }
 
 /// The widths that the content box of a table can have.
@@ -187,7 +222,7 @@ pub fn measureTable(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer,
     const a = arena.allocator();
     const rows = try table_rows.collect(a, tree, id);
     const cells = try table_cells.place(a, tree, &rows, false);
-    const least = try captionsWidth(tree, &rows, measurer, depth);
+    const least = try captionsWidth(tree, id, &rows, measurer, depth);
     if (cells.columns == 0) return .{ .min_w = least, .max_w = least };
     const space = Space.of(&tree.nodes.items[id].style);
     const columns = try AutoColumns.init(a, tree, &cells, style_mod.indefinite, space.between_x, measurer, depth + 1);

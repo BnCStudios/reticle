@@ -354,7 +354,7 @@ fn paint(
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
                     const radii = resolveCmdRadii(extra, cmd, box);
-                    const styles = if (extra) |ex| ex.border_styles else border_style.BorderEdgeStyles{};
+                    const styles = if (extra) |ex| ex.border_styles else cmd.edges;
                     const widths = resolveBorderWidths(extra, cmd.stroke_width);
                     const colors = if (extra) |ex| ex.border_colors else border_style.BorderColors{};
                     if (box_xf.is_identity) {

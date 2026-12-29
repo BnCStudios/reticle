@@ -9,6 +9,7 @@ const text_direction = @import("text_direction.zig");
 const ua_stylesheet_mod = @import("ua_stylesheet.zig");
 const style_map = @import("style_map.zig");
 const box_tree = @import("box_tree.zig");
+const table_look = @import("table_look.zig");
 const viewport = @import("viewport.zig");
 const text_field = @import("text_field.zig");
 
@@ -287,6 +288,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
     }
     viewport.takeFromRoot(&page);
     takeWritingMode(&page);
+    try table_look.prepare(&page, ca);
     try page_frames.add(&page, options);
 
     // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.

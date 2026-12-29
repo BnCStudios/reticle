@@ -41,6 +41,7 @@ pub const properties = [_]Property{
     .{ .name = "border-collapse", .supports = grammar.keywords(&.{ "separate", "collapse" }), .kind = .keyword, .inherited = true, .initial = "separate" },
     .{ .name = "border-spacing", .supports = grammar.lengthsValue, .kind = .length_pair, .inherited = true, .initial = "0px" },
     .{ .name = "caption-side", .supports = grammar.keywords(&.{ "top", "bottom" }), .kind = .keyword, .inherited = true, .initial = "top" },
+    .{ .name = "empty-cells", .supports = grammar.keywords(&.{ "show", "hide" }), .kind = .keyword, .inherited = true, .initial = "show" },
     .{ .name = "table-layout", .supports = grammar.keywords(&.{ "auto", "fixed" }), .kind = .keyword, .initial = "auto" },
 };
 

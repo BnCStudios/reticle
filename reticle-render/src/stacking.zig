@@ -1,5 +1,8 @@
 const std = @import("std");
 const layout_mod = @import("layout");
+const border_style = @import("border_style.zig");
+const collapsed_borders = @import("collapsed_borders.zig");
+const table_backgrounds = @import("table_backgrounds.zig");
 const transform = @import("transform.zig");
 const blend_mode_mod = @import("blend_mode.zig");
 const filters_mod = @import("filters.zig");
@@ -36,6 +39,8 @@ pub const RenderCommand = struct {
     color: Color = Color.transparent,
     radius: f32 = 0,
     stroke_width: f32 = 0,
+    /// Of a border that belongs to no single box.
+    edges: border_style.BorderEdgeStyles = .{},
     opacity: f32 = 1.0,
     blend_mode: blend_mode_mod.MixBlendMode = .normal,
     filters: filters_mod.FilterList = .{},
@@ -89,6 +94,8 @@ pub fn createsStackingContext(
     if (node_id >= tree.nodes.items.len) return false;
     const n = &tree.nodes.items[node_id];
     const s = &n.style;
+    // Nothing applies to columns but their background, border, width and visibility.
+    if (s.display.isColumn()) return false;
 
     if (s.position == .fixed or s.position == .sticky or s.establishesFixedContainingBlock()) return true;
     if (s.position != .static and s.z_index != null) return true;
@@ -350,7 +357,7 @@ fn collectPositionedAndStacking(
     defer children.deinit(allocator);
     for (children.ids) |cid| {
         const cn = &tree.nodes.items[cid];
-        if (cn.style.display == .none) continue;
+        if (cn.style.display == .none or cn.style.display.isColumn()) continue;
 
         const is_ctx = createsStackingContext(tree, node_extras, cid, false);
         const is_clip = cn.style.overflow_x.clips() or cn.style.overflow_y.clips();
@@ -504,7 +511,8 @@ fn emitFlowPhase(
     defer children.deinit(list.allocator);
     for (children.ids) |cid| {
         const cn = &tree.nodes.items[cid];
-        if (cn.style.display == .none) continue;
+        // The table paints the columns.
+        if (cn.style.display == .none or cn.style.display.isColumn()) continue;
         if (createsStackingContext(tree, node_extras, cid, false)) continue;
         if (cn.style.position != .static) continue;
 
@@ -557,6 +565,9 @@ fn emitFlowPhase(
         const next_dy = scroll_dy - cn.scroll_y;
         try emitFlowPhase(tree, node_extras, cid, next_dx, next_dy, phase, list, depth + 1);
     }
+    if (phase == .blocks and parent_id < node_extras.len) if (node_extras[parent_id].collapsed_borders) |borders| {
+        try collapsed_borders.emit(borders, tree, parent_id, scroll_dx, scroll_dy, list);
+    };
 }
 
 /// Paints an atomic inline-block, float, or `z-index: auto` positioned box
@@ -613,11 +624,12 @@ fn emitBoxBackgroundAndBorder(
 ) layout_mod.LayoutError!void {
     const n = &tree.nodes.items[id];
     const s = &n.style;
-    const br: Rect = .{ .x = n.geom.border.x + dx, .y = n.geom.border.y + dy, .w = n.geom.border.w, .h = n.geom.border.h };
+    const border = if (s.display == .table) table_backgrounds.withoutCaptions(tree, id) else n.geom.border;
+    const br: Rect = .{ .x = border.x + dx, .y = border.y + dy, .w = border.w, .h = border.h };
     const extra: ?*const page.NodePaintExtra = if (id < node_extras.len) &node_extras[id] else null;
 
-    const has_bg_paint = s.background_color.isVisible() or
-        (if (extra) |ex| (ex.gradient_index != null or ex.shadows.len > 0 or ex.bg_image.image_id > 0) else false);
+    const by_cells = s.display.isTrack() and (if (extra) |ex| ex.shadows.len == 0 else true);
+    const has_bg_paint = !by_cells and table_backgrounds.isPainted(s, extra);
 
     const has_border_paint = s.border_color.isVisible() and s.border.any();
     if (!has_bg_paint and !has_border_paint and takesHits(n)) {
@@ -654,6 +666,9 @@ fn emitBoxBackgroundAndBorder(
             .radius = s.border_radius,
         });
     }
+
+    if (by_cells and table_backgrounds.isPainted(s, extra)) try table_backgrounds.emitRows(tree, extra, id, dx, dy, list);
+    if (s.display == .table) try table_backgrounds.emitColumns(tree, node_extras, id, dx, dy, list);
 
     if (extra) |ex| {
         if (ex.outline.isVisible() and br.w > 0 and br.h > 0) {

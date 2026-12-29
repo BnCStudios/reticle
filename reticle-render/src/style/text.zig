@@ -39,10 +39,11 @@ pub fn map(m: *StyleMap) RenderError!void {
     if (out.writing.rtl) out.text_align = .right;
     if (cs.get("text-align")) |ta| {
         const at_end = std.ascii.eqlIgnoreCase(ta, "end");
-        if (std.ascii.eqlIgnoreCase(ta, "center")) {
+        const side = if (std.ascii.startsWithIgnoreCase(ta, "-webkit-")) ta["-webkit-".len..] else ta;
+        if (std.ascii.eqlIgnoreCase(side, "center")) {
             out.text_align = .center;
-        } else if (std.ascii.eqlIgnoreCase(ta, "left") or std.ascii.eqlIgnoreCase(ta, "right")) {
-            out.text_align = if (std.ascii.eqlIgnoreCase(ta, "right")) .right else .left;
+        } else if (std.ascii.eqlIgnoreCase(side, "left") or std.ascii.eqlIgnoreCase(side, "right")) {
+            out.text_align = if (std.ascii.eqlIgnoreCase(side, "right")) .right else .left;
         } else out.text_align = if (at_end != out.writing.rtl) .right else .left;
         out.justify = std.ascii.eqlIgnoreCase(ta, "justify");
     }

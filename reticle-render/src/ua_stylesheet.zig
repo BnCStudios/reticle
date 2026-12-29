@@ -66,6 +66,9 @@ pub const ua_stylesheet =
     \\  display: table; box-sizing: border-box; text-indent: 0;
     \\  border-spacing: 2px; border-collapse: separate;
     \\}
+    \\thead, tbody, tfoot, tr, td, th {
+    \\  border-top-color: inherit; border-right-color: inherit; border-bottom-color: inherit; border-left-color: inherit;
+    \\}
     \\caption { display: table-caption; text-align: center; }
     \\colgroup { display: table-column-group; }
     \\col { display: table-column; }
@@ -73,6 +76,7 @@ pub const ua_stylesheet =
     \\tbody { display: table-row-group; vertical-align: middle; }
     \\tfoot { display: table-footer-group; vertical-align: middle; }
     \\tr { display: table-row; vertical-align: inherit; }
+    \\table > tr { vertical-align: middle; }
     \\td, th {
     \\  display: table-cell; vertical-align: inherit;
     \\  padding-top: 1px; padding-right: 1px; padding-bottom: 1px; padding-left: 1px;

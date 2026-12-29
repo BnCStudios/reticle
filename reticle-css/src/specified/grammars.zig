@@ -133,6 +133,7 @@ const table = .{
     .{ "separate | collapse", .{"border-collapse"} },
     .{ "<length [0,]>{1,2}~", .{"border-spacing"} },
     .{ "top | bottom", .{"caption-side"} },
+    .{ "show | hide", .{"empty-cells"} },
     .{ "auto | fixed", .{"table-layout"} },
 
     .{ "<family>#", .{"font-family"} },

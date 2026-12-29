@@ -17,9 +17,22 @@ pub const BorderLineStyle = enum(u8) {
     solid,
     dashed,
     dotted,
+    double,
+    groove,
+    ridge,
+    inset,
+    outset,
 
     pub fn isVisible(self: BorderLineStyle) bool {
         return self != .none and self != .hidden;
+    }
+
+    /// Whether the line is painted as one piece.
+    pub fn isUnbroken(self: BorderLineStyle) bool {
+        return switch (self) {
+            .none, .hidden, .dashed, .dotted => false,
+            .solid, .double, .groove, .ridge, .inset, .outset => true,
+        };
     }
 };
 
@@ -31,8 +44,8 @@ pub const BorderEdgeStyles = struct {
     left: BorderLineStyle = .solid,
 
     pub fn isAllSolid(self: BorderEdgeStyles) bool {
-        return self.top == .solid and self.right == .solid and
-            self.bottom == .solid and self.left == .solid;
+        return self.top.isUnbroken() and self.right.isUnbroken() and
+            self.bottom.isUnbroken() and self.left.isUnbroken();
     }
 
     pub fn anyVisible(self: BorderEdgeStyles) bool {
@@ -189,20 +202,7 @@ pub fn parseOutlineOffset(raw: []const u8, len_ctx: css_mod.LengthContext) ?f32 
 /// Parses a single CSS `border-*-style` keyword.
 pub fn parseBorderLineStyle(raw: []const u8) ?BorderLineStyle {
     const s = css_mod.parser.trimCss(raw);
-    if (s.len == 0) return null;
-    if (std.ascii.eqlIgnoreCase(s, "none")) return .none;
-    if (std.ascii.eqlIgnoreCase(s, "hidden")) return .hidden;
-    if (std.ascii.eqlIgnoreCase(s, "solid")) return .solid;
-    if (std.ascii.eqlIgnoreCase(s, "dashed")) return .dashed;
-    if (std.ascii.eqlIgnoreCase(s, "dotted")) return .dotted;
-    if (std.ascii.eqlIgnoreCase(s, "double") or
-        std.ascii.eqlIgnoreCase(s, "groove") or
-        std.ascii.eqlIgnoreCase(s, "ridge") or
-        std.ascii.eqlIgnoreCase(s, "inset") or
-        std.ascii.eqlIgnoreCase(s, "outset"))
-    {
-        return .solid;
-    }
+    for (std.enums.values(BorderLineStyle)) |style| if (std.ascii.eqlIgnoreCase(s, @tagName(style))) return style;
     return null;
 }
 

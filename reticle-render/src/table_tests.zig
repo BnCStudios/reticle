@@ -1,5 +1,8 @@
 //! Tables: their columns, and the cells that span them.
 
+const std = @import("std");
+const render = @import("render");
+const testing = std.testing;
 const expectBoxes = @import("flex_grid_tests.zig").expectBoxes;
 
 test "columns that no cell starts in take no space" {
@@ -314,4 +317,244 @@ test "rows and groups" {
         .{ "o", .{ 0, 32, 90, 5 } },
         .{ "p", .{ 2, 39, 86, 5 } },
     });
+}
+
+test "a table has the boxes that its parts need" {
+    const box = "<div style='width:20px;height:5px'></div>";
+    try expectBoxes("<style>.t{display:table}.r{display:table-row}.c{display:table-cell}.g{display:table-row-group}</style>" ++
+        // Cells beside each other share a row, and what is no cell shares a cell.
+        "<div><div class=c id=a>" ++ box ++ "</div> <div class=c id=b>" ++ box ++ "</div></div>" ++
+        "<div class=t><div class=g>" ++ box ++ "<div id=c>" ++ box ++ "</div></div><div class=c id=d>" ++ box ++ "</div><div class=c id=e>" ++ box ++ "</div></div>" ++
+        // Text between two rows ends a table, and starts another one after it.
+        "<div style='line-height:10px'><div class=r><div class=c id=f>" ++ box ++ "</div></div>x<div class=r><div class=c id=g>" ++ box ++ "</div></div></div>" ++
+        // The table is a part of the line that it is in.
+        "<div style='font-size:0;line-height:0'><span><b style='display:inline-block;width:10px;height:5px'></b><b class=c id=h>" ++ box ++ "</b> <b class=c id=i>" ++ box ++ "</b><b id=j style='display:inline-block;width:10px;height:5px'></b></span></div>", &.{
+        .{ "a", .{ 0, 0, 20, 5 } },   .{ "b", .{ 20, 0, 20, 5 } },
+        .{ "c", .{ 0, 10, 20, 5 } },  .{ "d", .{ 0, 15, 20, 5 } },
+        .{ "e", .{ 20, 15, 20, 5 } }, .{ "f", .{ 0, 20, 20, 5 } },
+        .{ "g", .{ 0, 35, 20, 5 } },  .{ "h", .{ 10, 40, 20, 5 } },
+        .{ "i", .{ 30, 40, 20, 5 } }, .{ "j", .{ 50, 40, 10, 5 } },
+    });
+}
+
+test "attributes of a table and its cells" {
+    try expectBoxes(
+        \\<table id="a" cellpadding="3" cellspacing="0" width="100" align="right"><tr><td id="b" width="25%" height="20"><div style="width:10px;height:5px"></div></td><td id="c"></td></tr></table>
+    , &.{ .{ "a", .{ 220, 0, 100, 26 } }, .{ "b", .{ 220, 0, 25, 26 } }, .{ "c", .{ 245, 0, 75, 26 } } });
+}
+
+test "a fixed table adds the padding of a cell to its share" {
+    try expectBoxes(
+        \\<table style="border-spacing:0;table-layout:fixed;width:100px"><tr><td id="a" style="padding:0 10px;width:50%"></td><td id="b" style="padding:0"></td></tr></table>
+    , &.{ .{ "a", .{ 0, 0, 70, 0 } }, .{ "b", .{ 70, 0, 30, 0 } } });
+}
+
+test "columns give the cells their width, and lie behind them" {
+    const box = "<div style='width:10px;height:5px'></div>";
+    try expectBoxes("<style>td{padding:0}table{border-spacing:2px}</style>" ++
+        "<table id=a><colgroup id=b width=30><col id=c><col id=d span=2 width=20></colgroup><col id=e><tr><td id=f>" ++ box ++ "<td id=g>" ++ box ++ "<td>" ++ box ++ "<td id=h>" ++ box ++ "</table>" ++
+        "<table id=i style='table-layout:fixed;width:108px'><col id=j width=40><tr><td width=10>" ++ box ++ "<td id=k>" ++ box ++ "</table>", &.{
+        .{ "a", .{ 0, 0, 90, 9 } },   .{ "b", .{ 2, 2, 74, 5 } },
+        .{ "c", .{ 2, 2, 30, 5 } },   .{ "d", .{ 34, 2, 42, 5 } },
+        .{ "e", .{ 78, 2, 10, 5 } },  .{ "f", .{ 2, 2, 30, 5 } },
+        .{ "g", .{ 34, 2, 20, 5 } },  .{ "h", .{ 78, 2, 10, 5 } },
+        .{ "i", .{ 0, 9, 108, 9 } },  .{ "j", .{ 2, 11, 40, 5 } },
+        .{ "k", .{ 44, 11, 62, 5 } },
+    });
+}
+
+test "captions are outside of the border of a table" {
+    try expectBoxes("<style>td{padding:0}caption{height:6px}</style>" ++
+        "<table id=a cellspacing=0 style='border:3px solid;padding:4px;height:40px'><caption id=b></caption><caption id=c style='caption-side:bottom'></caption><tr id=d><td id=e><div style='width:20px;height:5px'></div></table>", &.{
+        .{ "a", .{ 0, 0, 34, 52 } },  .{ "b", .{ 0, 0, 34, 6 } },   .{ "c", .{ 0, 46, 34, 6 } },
+        .{ "d", .{ 7, 13, 20, 26 } }, .{ "e", .{ 7, 13, 20, 26 } },
+    });
+}
+
+test "the rows share the height of their table" {
+    const box = "<div style='width:10px;height:5px'></div>";
+    try expectBoxes("<style>td{padding:0;vertical-align:top}table{border-spacing:0;height:100px}</style>" ++
+        // Rows that say nothing get all of the rest, by the height that they have.
+        "<table><thead><tr id=a><td>" ++ box ++ "<tbody><tr id=b style='height:20px'><td>" ++ box ++ "<tr id=c><td>" ++ box ++ "<tr id=d><td>" ++ box ++ box ++ "</table>" ++
+        "<table><tr id=e style='height:30%'><td>" ++ box ++ "<tr id=f><td>" ++ box ++ "</table>" ++
+        "<table><tr id=g style='height:10px'><td>" ++ box ++ "<tr id=h style='height:30px'><td>" ++ box ++ "</table>" ++
+        // It is only a least height.
+        "<table id=i style='height:3px'><tr><td>" ++ box ++ "</table>", &.{
+        .{ "a", .{ 0, 0, 10, 5 } },    .{ "b", .{ 0, 5, 10, 20 } },
+        .{ "c", .{ 0, 25, 10, 25 } },  .{ "d", .{ 0, 50, 10, 50 } },
+        .{ "e", .{ 0, 100, 10, 30 } }, .{ "f", .{ 0, 130, 10, 70 } },
+        .{ "g", .{ 0, 200, 10, 25 } }, .{ "h", .{ 0, 225, 10, 75 } },
+        .{ "i", .{ 0, 300, 10, 5 } },
+    });
+}
+
+test "cells of a row share a baseline" {
+    const line = "<b style='display:inline-block;width:10px;vertical-align:baseline;height:";
+    try expectBoxes("<style>td{padding:0;vertical-align:baseline;line-height:0;font-size:0}</style>" ++
+        "<table cellspacing=0><tr id=a><td>" ++ line ++ "30px'></b><td>" ++ line ++ "10px' id=b></b><div style='height:15px'></div><td><div id=c style='height:4px'></div></table>", &.{
+        .{ "a", .{ 0, 0, 20, 45 } }, .{ "b", .{ 10, 20, 10, 10 } }, .{ "c", .{ 20, 26, 0, 4 } },
+    });
+}
+
+test "the height of a cell of its own is not above a shared baseline" {
+    const css = "<style>td{padding:0;vertical-align:baseline;line-height:0;font-size:0;width:10px}</style><table cellspacing=0><tr>";
+    const line = "<td><b id=b style='display:inline-block;width:10px;height:10px'></b></table>";
+    try expectBoxes(css ++ "<td id=a style='height:30px'>" ++ line, &.{ .{ "a", .{ 0, 0, 10, 30 } }, .{ "b", .{ 10, 0, 10, 10 } } });
+    try expectBoxes(css ++ "<td id=a style='height:30px'><div id=c style='height:5px'></div>" ++ line, &.{ .{ "a", .{ 0, 0, 10, 30 } }, .{ "b", .{ 10, 0, 10, 10 } }, .{ "c", .{ 0, 5, 10, 5 } } });
+    try expectBoxes(css ++ "<td id=a style='padding:20px 0 7px'>" ++ line, &.{ .{ "a", .{ 0, 0, 10, 27 } }, .{ "b", .{ 10, 0, 10, 10 } } });
+    try expectBoxes(css ++ "<td id=a style='padding:20px 0 7px;height:30px'><div style='height:5px'></div>" ++ line, &.{ .{ "a", .{ 0, 0, 10, 57 } }, .{ "b", .{ 10, 15, 10, 10 } } });
+}
+
+test "text in a cell with its content in the middle lies on the baseline of its line" {
+    var page = try render.renderPage(testing.allocator, "<table><tr><td>a<span style='font-size:2em'>b</span></table>", .{ .viewport_width = 120, .viewport_height = 120 });
+    defer page.deinit();
+    const runs = page.page.tree.line_runs.items;
+    try testing.expectEqual(2, runs.len);
+    try testing.expectEqual(runs[1].baseline, runs[0].baseline);
+}
+
+test "the rows that a cell reaches over share what it needs" {
+    const css = "<style>td{padding:0;vertical-align:top;width:10px}</style><table cellspacing=0><tr id=a><td rowspan=2 style='height:90px'>";
+    try expectBoxes(css ++ "<td style='height:30px'><tr id=b><td style='height:40px'></table>", &.{ .{ "a", .{ 0, 0, 20, 38.5625 } }, .{ "b", .{ 0, 38.5625, 20, 51.4375 } } });
+    try expectBoxes(css ++ "<td style='height:10px'><tr id=b><td><div style='height:20px'></div></table>", &.{ .{ "a", .{ 0, 0, 20, 10 } }, .{ "b", .{ 0, 10, 20, 80 } } });
+    try expectBoxes(css ++ "<td><tr id=b><td></table>", &.{ .{ "a", .{ 0, 0, 20, 0 } }, .{ "b", .{ 0, 0, 20, 90 } } });
+}
+
+test "a table in a flex box starts from the height of its content, and its ratio makes it higher" {
+    try expectBoxes("<style>.f{display:flex;flex-direction:column;width:100px}.t{display:table;width:100px}</style>" ++
+        "<div class=f><div id=a class=t style='height:500px;flex:0 0 100px'></div></div>" ++
+        "<div class=f style='height:200px'><div id=b class=t style='min-height:80px;flex:1 0 auto'><div style='height:1px'></div></div><div style='flex:1 0 1px'></div></div>" ++
+        "<div id=c class=t style='aspect-ratio:2'></div>", &.{
+        .{ "a", .{ 0, 0, 100, 100 } }, .{ "b", .{ 0, 100, 100, 100 } }, .{ "c", .{ 0, 300, 100, 50 } },
+    });
+}
+
+test "rows and columns that collapse are gone, and change no other" {
+    const box = "<div style='width:10px;height:5px'></div>";
+    try expectBoxes("<style>td{padding:0}table{border-spacing:2px}</style>" ++
+        "<table id=a><col><col style='visibility:collapse'><col><tr><td>" ++ box ++ "<td>" ++ box ++ box ++ "<td id=b>" ++ box ++ "<tr id=c style='visibility:collapse'><td colspan=3><div style='width:60px;height:20px'></div><tr id=d><td id=e colspan=2><td></table>", &.{
+        .{ "a", .{ 0, 0, 43.34375, 16 } }, .{ "b", .{ 22.65625, 2, 18.6875, 10 } }, .{ "c", .{ 2, 12, 39.34375, 0 } },
+        .{ "d", .{ 2, 14, 39.34375, 0 } }, .{ "e", .{ 2, 14, 18.65625, 0 } },
+    });
+}
+
+const Spot = struct { u32, u32, u24 };
+
+fn expectColors(comptime html: []const u8, spots: []const Spot) !void {
+    var page = try render.renderPage(testing.allocator, "<!doctype html><style>body{margin:0}td{padding:0;width:20px;height:20px}</style>" ++ html, .{ .viewport_width = 120, .viewport_height = 120 });
+    defer page.deinit();
+    var failed = false;
+    for (spots) |spot| {
+        const x, const y, const expected = spot;
+        const p = page.framebuffer.getPixel(x, y);
+        const found = @as(u24, p.r) << 16 | @as(u24, p.g) << 8 | p.b;
+        if (found == expected) continue;
+        std.debug.print("{d},{d}: expected {x:0>6}, found {x:0>6}\n", .{ x, y, expected, found });
+        failed = true;
+    }
+    if (failed) return error.WrongColor;
+}
+
+test "backgrounds of columns, groups and rows show behind their cells only" {
+    try expectColors("<table cellspacing=10 style='background:#111111'>" ++
+        "<colgroup style='background:#222222'><col><col style='background:#333333'></colgroup><col style='background:#444444'>" ++
+        "<tbody style='background:#555555'><tr><td style='background:#666666'><td><td></tbody><tr><td><td style='background:linear-gradient(#777777,#777777)'><td>" ++
+        "</table>", &.{
+        .{ 15, 15, 0x666666 }, .{ 45, 15, 0x555555 }, .{ 75, 15, 0x555555 }, .{ 35, 15, 0x111111 },
+        .{ 15, 45, 0x222222 }, .{ 45, 45, 0x777777 }, .{ 75, 45, 0x444444 }, .{ 65, 45, 0x111111 },
+    });
+    // A cell keeps the row that it starts in.
+    try expectColors("<table cellspacing=0><col style='background:#111111;visibility:hidden'><col style='background:#222222'>" ++
+        "<tr style='background:linear-gradient(#333333,#333333)'><td><td rowspan=2><tr><td><tr><td><td></table>", &.{
+        .{ 5, 5, 0x333333 }, .{ 25, 5, 0x333333 }, .{ 5, 25, 0x111111 }, .{ 25, 45, 0x222222 },
+    });
+}
+
+test "a cell without content can be without border and background" {
+    try expectColors("<table cellspacing=0 style='empty-cells:hide'><tr style='background:#111111'><td style='background:#222222;border:2px solid #333333'><td style='background:#222222'>&nbsp;</table>", &.{
+        .{ 0, 0, 0x111111 }, .{ 10, 10, 0x111111 }, .{ 38, 1, 0x222222 },
+    });
+}
+
+test "collapsed borders: the winner of each edge" {
+    const table = "<table style='border-collapse:collapse;border:4px solid #111111'>";
+    // The wider one wins, and half of it is in each cell.
+    try expectColors(table ++ "<tr><td style='border-right:2px solid #222222'><td style='border-left:6px solid #333333'></table>", &.{
+        .{ 1, 12, 0x111111 },  .{ 3, 12, 0x111111 },  .{ 4, 12, 0xffffff },  .{ 23, 12, 0xffffff },
+        .{ 24, 12, 0x333333 }, .{ 29, 12, 0x333333 }, .{ 30, 12, 0xffffff }, .{ 51, 12, 0x111111 },
+        // Where they meet, too.
+        .{ 26, 1, 0x333333 },
+    });
+    // Of the same width: double, solid, dashed, and then the left one.
+    try expectColors(table ++ "<tr><td style='border-right:4px solid #222222'><td style='border:4px double #333333'><td style='border-left:4px dashed #222222'></table>", &.{
+        .{ 24, 12, 0x333333 }, .{ 25, 12, 0xffffff }, .{ 48, 12, 0x333333 }, .{ 49, 12, 0xffffff }, .{ 1, 12, 0x111111 },
+    });
+    try expectColors(table ++ "<tr><td style='border-right:4px solid #222222'><td style='border-left:4px solid #333333'></table>", &.{.{ 25, 12, 0x222222 }});
+    try expectColors("<table style='border-collapse:collapse'><tr><td style='border:4px solid #111111'><td style='border:4px solid #222222'><tr><td style='border:4px solid #333333'><td style='border:4px solid #444444'></table>", &.{
+        .{ 25, 1, 0x111111 }, .{ 30, 1, 0x222222 }, .{ 25, 25, 0x111111 }, .{ 1, 25, 0x111111 }, .{ 25, 40, 0x333333 }, .{ 49, 25, 0x222222 },
+    });
+    // A cell comes before its row, that before its group, and so on. `hidden` beats all.
+    const colors = "<style>table{border-collapse:collapse}td{border:4px solid #111111}tr{border:4px solid #222222}tbody{border:4px solid #333333}col{border:4px solid #444444}table{border:4px solid #555555}</style>";
+    try expectColors(colors ++ "<table><col><tbody><tr><td></table>", &.{.{ 1, 12, 0x111111 }});
+    try expectColors(colors ++ "<table><col><tbody><tr><td style='border:0'></table>", &.{.{ 1, 12, 0x222222 }});
+    try expectColors(colors ++ "<table><col><tbody><tr style='border:0'><td style='border:0'></table>", &.{.{ 1, 12, 0x333333 }});
+    try expectColors(colors ++ "<table><col><tbody style='border:0'><tr style='border:0'><td style='border:0'></table>", &.{.{ 1, 12, 0x444444 }});
+    try expectColors(colors ++ "<table><tbody style='border:0'><tr style='border:0'><td style='border:0'></table>", &.{.{ 1, 12, 0x555555 }});
+    try expectColors(colors ++ "<table><tbody><tr><td style='border-style:hidden'></table>", &.{ .{ 1, 12, 0xffffff }, .{ 12, 1, 0xffffff } });
+}
+
+test "no border of a row or column goes through a cell" {
+    try expectColors("<style>table{border-collapse:collapse}tr{border:2px solid #111111}col{border:2px solid #222222}td{height:18px;width:18px}</style>" ++
+        "<table><col><col><tr><td rowspan=2 colspan=2><td><tr><td></table>", &.{
+        .{ 11, 10, 0xffffff }, .{ 5, 21, 0xffffff }, .{ 21, 10, 0x222222 }, .{ 30, 21, 0x111111 },
+    });
+}
+
+test "the widest collapsed borders fit into the table" {
+    const box = "<div style='width:8px;height:6px'></div>";
+    try expectBoxes("<style>td{padding:0}</style><table id=a style='border-collapse:collapse;padding:9px'><tr><td id=b style='border-left:20px solid'><div style='height:6px'></div><tr><td id=c style='border-right:10px solid'>" ++ box ++ "</table>", &.{
+        .{ "a", .{ 0, 0, 28, 12 } }, .{ "b", .{ 10, 0, 13, 6 } }, .{ "c", .{ 10, 6, 13, 6 } },
+    });
+}
+
+test "a page can not make the tables with collapsed borders too large" {
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(testing.allocator);
+    try html.appendSlice(testing.allocator, "<style>table{border-collapse:collapse}td{border:1px solid}</style><table><col span=1000><col span=1000><col span=1000>");
+    for (0..600) |_| try html.appendSlice(testing.allocator, "<tr><td rowspan=65534 colspan=1000><td rowspan=65534 colspan=1000>");
+    var page = try render.buildPage(testing.allocator, html.items, .{});
+    defer page.deinit();
+}
+
+test "the sides of a border meet in diagonals" {
+    const Row = struct { u32, []const u24 };
+    const cases = [_]struct { []const u8, []const Row }{
+        .{ "border:10px solid transparent;border-top-color:red", &.{
+            .{ 0, &.{ 0xff7f7f, 0xff0000 } }, .{ 1, &.{ 0xffffff, 0xff7f7f, 0xff0000 } }, .{ 10, &.{ 0xffffff, 0xffffff } },
+        } },
+        .{ "border:6px inset red;width:9px;height:9px", &.{
+            .{ 0, &.{ 0xab0000, 0xab0000 } },
+            .{ 5, &.{ 0xab0000, 0xab0000, 0xab0000, 0xab0000, 0xab0000, 0xab0000, 0xab0000 } },
+            .{ 6, &.{ 0xab0000, 0xab0000, 0xab0000, 0xab0000, 0xab0000, 0xab0000, 0xffffff } },
+        } },
+        .{ "border:4px double;width:9px;height:9px", &.{
+            .{ 0, &.{ 0, 0, 0, 0, 0 } },               .{ 1, &.{ 0, 0xffffff, 0xffffff, 0xffffff } },
+            .{ 3, &.{ 0, 0xffffff, 0xffffff, 0, 0 } }, .{ 4, &.{ 0, 0xffffff, 0xffffff, 0, 0xffffff } },
+        } },
+        .{ "border-left:5px groove red;height:9px", &.{.{ 2, &.{ 0xab0000, 0xab0000, 0xab0000, 0xff0000, 0xff0000, 0xffffff } }} },
+        .{ "border-left:2px outset #101010;border-right:2px outset #808080;width:0;height:9px", &.{.{ 2, &.{ 0xb8b8b8, 0xb8b8b8, 0x2c2c2c, 0x2c2c2c } }} },
+    };
+    for (cases) |case| {
+        const html = try std.mem.concat(testing.allocator, u8, &.{ "<!doctype html><style>body{margin:0}div{width:0;height:0;", case[0], "}</style><div></div>" });
+        defer testing.allocator.free(html);
+        var page = try render.renderPage(testing.allocator, html, .{ .viewport_width = 40, .viewport_height = 40 });
+        defer page.deinit();
+        for (case[1]) |row| for (row[1], 0..) |expected, x| {
+            const p = page.framebuffer.getPixel(@intCast(x), row[0]);
+            inline for (.{ p.r, p.g, p.b }, .{ 16, 8, 0 }) |found, shift| {
+                errdefer std.debug.print("{s}: {d},{d} is {any}\n", .{ case[0], x, row[0], p });
+                try testing.expectApproxEqAbs(@as(f32, @floatFromInt(expected >> shift & 0xff)), @as(f32, @floatFromInt(found)), 1);
+            }
+        };
+    }
 }

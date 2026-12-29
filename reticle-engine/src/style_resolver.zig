@@ -127,6 +127,7 @@ pub const StyleResolver = struct {
         /// By shadow root, or by the root of the document.
         cascades: std.AutoHashMapUnmanaged(NodeId, *Cascade) = .empty,
         matches: std.ArrayList(css_mod.cascade.Match) = .empty,
+        hints: std.ArrayList(u8) = .empty,
         styles: std.AutoHashMapUnmanaged(usize, Entry) = .empty,
     };
 
@@ -156,6 +157,7 @@ pub const StyleResolver = struct {
         while (styles.next()) |entry| entry.style.deinit();
         now.styles.deinit(self.allocator);
         now.matches.deinit(self.allocator);
+        now.hints.deinit(self.allocator);
         now.arena.deinit();
         self.current = null;
     }
@@ -242,11 +244,13 @@ pub const StyleResolver = struct {
         const cascade = try self.cascadeFor(node, input);
         const ancestors: css_mod.AncestorFilter = if (parent) |p| p.ancestors.below(now.elements[now.elements[element].parent.?]) else .{};
         try cascade.match(self.allocator, &now.matches, now.elements, element, &ancestors, containers.items);
+        now.hints.clearRetainingCapacity();
+        try css_mod.attribute_hints.write(self.allocator, &now.hints, now.elements, element);
         var style = try css_mod.cascade.computeStyle(
             self.allocator,
             cascade,
             now.matches.items,
-            input.dom.styleText(node),
+            .{ .text = input.dom.styleText(node), .hints = now.hints.items },
             if (parent) |p| &p.style else null,
             .of(now.elements, element),
         );

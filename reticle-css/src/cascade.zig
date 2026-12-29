@@ -7,6 +7,7 @@ const computed_values = @import("computed_values.zig");
 const media_query = @import("media_query.zig");
 const container_query = @import("container_query.zig");
 const rule_index = @import("rule_index.zig");
+const attribute_hints = @import("attribute_hints.zig");
 const declarations = @import("declarations.zig");
 const variables = @import("variables.zig");
 const property_table = @import("property_table.zig");
@@ -29,11 +30,12 @@ pub const Origin = enum(u8) {
 
 pub const CascadeLevel = enum(u8) {
     ua_normal = 0,
-    author_normal = 1,
-    inline_normal = 2,
-    author_important = 3,
-    inline_important = 4,
-    ua_important = 5,
+    attribute = 1,
+    author_normal = 2,
+    inline_normal = 3,
+    author_important = 4,
+    inline_important = 5,
+    ua_important = 6,
 };
 
 pub const CascadeKey = struct {
@@ -76,12 +78,13 @@ pub const CascadeKey = struct {
     }
 };
 
-/// The browser's sheet, then the layers of the author in their order, the rest of the author's
+/// The browser's sheet, what attributes say, then the layers of the author in their order, the rest of the author's
 /// rules and the inline style. `revert-layer` goes down these steps.
 fn stepOf(key: CascadeKey) u64 {
     return switch (key.level) {
         .ua_normal, .ua_important => 0,
-        .author_normal, .author_important => if (key.layer_rank) |rank| 1 + @as(u64, rank) else std.math.maxInt(u64) - 1,
+        .attribute => 1,
+        .author_normal, .author_important => if (key.layer_rank) |rank| 2 + @as(u64, rank) else std.math.maxInt(u64) - 1,
         .inline_normal, .inline_important => std.math.maxInt(u64),
     };
 }
@@ -99,8 +102,10 @@ const Declared = struct {
 const Declarations = struct {
     cascade: *const Cascade,
     matches: []const Match,
+    attribute_settings: []const Setting,
     inline_settings: []const Setting,
     match: usize = 0,
+    attributes_left: bool = true,
     at: usize = 0,
 
     fn next(self: *Declarations) ?Declared {
@@ -124,6 +129,14 @@ const Declarations = struct {
                 .scope_proximity = m.scope_proximity,
                 .order = ref.first_order +| @as(u32, @intCast(self.at)),
             } };
+        }
+        if (self.attributes_left) {
+            if (self.at < self.attribute_settings.len) {
+                defer self.at += 1;
+                return .{ .setting = &self.attribute_settings[self.at], .key = .{ .level = .attribute, .order = @intCast(self.at) } };
+            }
+            self.attributes_left = false;
+            self.at = 0;
         }
         if (self.at == self.inline_settings.len) return null;
         defer self.at += 1;
@@ -313,19 +326,30 @@ pub fn computeElementStyleWithContainers(
     var found: std.ArrayList(Match) = .empty;
     defer found.deinit(allocator);
     try cascade.match(allocator, &found, elements, index, null, containers);
-    return computeStyle(allocator, &cascade, found.items, inline_style, parent_style, .of(elements, index));
+    var hints: std.ArrayList(u8) = .empty;
+    defer hints.deinit(allocator);
+    try attribute_hints.write(allocator, &hints, elements, index);
+    return computeStyle(allocator, &cascade, found.items, .{ .text = inline_style, .hints = hints.items }, parent_style, .of(elements, index));
 }
+
+/// The declarations that an element has on its own.
+pub const Own = struct {
+    /// Its style attribute. One that is too large counts as none.
+    text: ?[]const u8 = null,
+    /// Those of `attribute_hints`.
+    hints: []const u8 = "",
+};
 
 pub const Role = computed_values.Role;
 pub const isRoot = computed_values.isRoot;
 
-/// The style of an element that `matches` apply to. It keeps nothing of the style sheets, the
-/// inline style or the parent. An inline style that is too large counts as none.
+/// The style of an element that `matches` apply to. It keeps nothing of the style sheets, `own` or
+/// the parent.
 pub fn computeStyle(
     allocator: std.mem.Allocator,
     cascade: *const Cascade,
     matches: []const Match,
-    inline_style: ?[]const u8,
+    own: Own,
     parent_style: ?*const ComputedStyle,
     role: Role,
 ) std.mem.Allocator.Error!ComputedStyle {
@@ -340,12 +364,12 @@ pub fn computeStyle(
     defer scratch.deinit();
     const sa = scratch.allocator();
 
-    // An inline style that is too large counts as none.
-    const inline_settings: []const Setting = if (inline_style) |text| (if (text.len <= limits.max_input_bytes)
+    const inline_settings: []const Setting = if (own.text) |text| (if (text.len <= limits.max_input_bytes)
         try declarations.settingsOf(sa, try declarations.parseDeclarations(sa, text, limits.max_declarations_per_rule), null)
     else
         &.{}) else &.{};
-    const all: Declarations = .{ .cascade = cascade, .matches = matches, .inline_settings = inline_settings };
+    const attribute_settings: []const Setting = if (own.hints.len == 0) &.{} else try declarations.settingsOf(sa, try declarations.parseDeclarations(sa, own.hints, limits.max_declarations_per_rule), null);
+    const all: Declarations = .{ .cascade = cascade, .matches = matches, .attribute_settings = attribute_settings, .inline_settings = inline_settings };
     var rollback: Rollback = .{ .a = sa, .declarations = all };
     var winners: std.StringHashMapUnmanaged(Declared) = .empty;
     var some_logical = false;

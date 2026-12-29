@@ -6,6 +6,7 @@ const font_mod = @import("font");
 const text_measurer = @import("text_measurer.zig");
 const corner_radii_mod = @import("corner_radii.zig");
 const box_shadow = @import("box_shadow.zig");
+const collapsed_borders = @import("collapsed_borders.zig");
 const border_style = @import("border_style.zig");
 const transform = @import("transform.zig");
 const blend_mode = @import("blend_mode.zig");
@@ -150,6 +151,10 @@ pub const NodePaintExtra = struct {
     text_shadows: text_paint_style.TextShadowSlice = .{},
     text_overflow: text_paint_style.TextOverflow = .clip,
     color_scheme: css_mod.ColorScheme = .light,
+    /// Of a cell: without content it shows no background or border.
+    hides_if_empty: bool = false,
+    /// The borders of a table and all parts of it, if they collapse. Of the page.
+    collapsed_borders: ?*const collapsed_borders.Borders = null,
 
     /// The radii of the inner side of the border, around the padding box `padding`.
     pub fn paddingRadii(self: *const NodePaintExtra, padding: layout_mod.Rect) corner_radii_mod.ResolvedCornerRadii {

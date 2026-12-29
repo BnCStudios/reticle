@@ -291,3 +291,22 @@ test "what is fixed in a box with a transform scrolls with it" {
     _ = try engine.evalJs("scrollTo(0, 60)");
     try expect(&engine, "[box('F'), box('V'), at(35, 65), at(35, 95), at(35, 125), at(255, 205), document.getElementById('F').offsetParent.id].join('|')", "30 60 30 20|250 200 30 20|F|DIV|T|V|T");
 }
+
+test "attributes that say something of the style count until script changes them" {
+    var engine = try open(
+        \\<body bgcolor="teal"><table id="t" cellpadding="4" width="100" align="right"><tr><td id="c" align="center">x</td></tr></table>
+        \\<div id="d" style="width:100px"><span style="display:table-cell;width:20px;height:10px"></span></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('t', 'width float')", "100px|right");
+    try expect(&engine, "read('c', 'padding-left text-align')", "4px|-webkit-center");
+    try expect(&engine, "getComputedStyle(document.body).backgroundColor", "rgb(0, 128, 128)");
+    _ = try engine.evalJs("t.setAttribute('cellpadding', '9'); t.removeAttribute('align'); t.style.width = '70px'");
+    try expect(&engine, "read('t', 'width float')", "70px|none");
+    try expect(&engine, "read('c', 'padding-left')", "9px");
+    // Rows that script puts right into a table are as those of a group.
+    try expect(&engine, "read(d.appendChild(document.createElement('table')).appendChild(Object.assign(document.createElement('tr'), { id: 'r' })).id, 'vertical-align')", "middle");
+    _ = try engine.evalJs("d.lastChild.remove()");
+    // A box that no element has is not in the way of the one that it is in.
+    try expect(&engine, "String(d.getBoundingClientRect().width)", "100");
+}

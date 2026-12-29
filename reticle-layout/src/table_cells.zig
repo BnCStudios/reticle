@@ -18,12 +18,36 @@ pub const Cell = struct {
     col: usize,
     row_span: usize,
     col_span: usize,
+    /// With `shift`, once that is known.
     natural_border_h: f32 = 0,
+    /// The same without a height of the cell's own and without `shift`.
+    content_border_h: f32 = 0,
+    /// The baseline that the cell shares with others in its first row, from the top edge.
+    baseline: ?f32 = null,
+    /// How far down that moves the content.
+    shift: f32 = 0,
 };
 
 pub const Cells = struct {
     cells: []Cell,
     columns: usize,
+    /// The boxes for columns, counted without those that are left out.
+    column_boxes: []const table_rows.Columns,
+
+    /// Which columns collapse. Null if none does.
+    pub fn collapsing(self: *const Cells, arena: Allocator, tree: *const LayoutTree) Allocator.Error!?[]const bool {
+        for (self.column_boxes) |*columns| {
+            if (columns.span > 0 and tree.nodes.items[columns.node_id].style.collapses) break;
+        } else return null;
+        const out = try arena.alloc(bool, self.columns);
+        @memset(out, false);
+        for (self.column_boxes) |*columns| {
+            // The columns in a group can stay when it says that it collapses.
+            const s = &tree.nodes.items[columns.node_id].style;
+            if (s.display == .table_column or s.collapses) @memset(out[columns.first..][0..columns.span], s.collapses);
+        }
+        return out;
+    }
 };
 
 /// How often the space between columns, or between rows, is part of so many of them.
@@ -32,8 +56,8 @@ pub fn gaps(span: usize) f32 {
 }
 
 /// Puts each cell into the first free column of its row (HTML 4.9.12.1), from where it may run into
-/// a cell that spans rows. Columns that no cell starts in take no space, so they are not counted
-/// unless `keeps_all` is set.
+/// a cell that spans rows. Columns without a box that no cell starts in take no space, so they are
+/// not counted unless `keeps_all` is set.
 pub fn place(arena: Allocator, tree: *const LayoutTree, rows: *const table_rows.Rows, keeps_all: bool) Allocator.Error!Cells {
     const cells = try arena.alloc(Cell, rows.cells.len);
     var count: usize = 0;
@@ -65,10 +89,13 @@ pub fn place(arena: Allocator, tree: *const LayoutTree, rows: *const table_rows.
         }
     }
 
-    if (keeps_all) return .{ .cells = cells[0..count], .columns = columns };
+    var with_box: usize = 0;
+    for (rows.columns) |*box_of| with_box = @max(with_box, box_of.first + box_of.span);
+    if (keeps_all) return .{ .cells = cells[0..count], .columns = @max(columns, with_box), .column_boxes = rows.columns };
 
-    const starts = try arena.alloc(usize, count);
-    for (starts, cells[0..count]) |*start, *cell| start.* = cell.col;
+    const starts = try arena.alloc(usize, count + with_box);
+    for (starts[0..count], cells[0..count]) |*start, *cell| start.* = cell.col;
+    for (starts[count..], 0..) |*start, col| start.* = col;
     std.mem.sortUnstable(usize, starts, {}, std.sort.asc(usize));
     var kept: usize = 0;
     for (starts) |start| {
@@ -81,7 +108,8 @@ pub fn place(arena: Allocator, tree: *const LayoutTree, rows: *const table_rows.
         cell.col = keptBefore(starts[0..kept], cell.col);
         cell.col_span = end - cell.col;
     }
-    return .{ .cells = cells[0..count], .columns = kept };
+    // None before the last one with a box is left out.
+    return .{ .cells = cells[0..count], .columns = kept, .column_boxes = rows.columns };
 }
 
 fn keptBefore(starts: []const usize, col: usize) usize {

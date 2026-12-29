@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const box = @import("box.zig");
+const table_cells = @import("table_cells.zig");
 const tree_mod = @import("tree.zig");
 
 const Allocator = std.mem.Allocator;
@@ -19,8 +20,16 @@ pub const Row = struct {
 
 pub const Group = struct { node_id: NodeId, group: u32 };
 
+/// A box for columns, counted as in the source.
+pub const Columns = struct { node_id: NodeId, first: usize, span: usize };
+
 pub const Rows = struct {
     rows: []const Row = &.{},
+    /// The rows between those of the header and those of the footer.
+    body_start: usize = 0,
+    body_end: usize = 0,
+    /// A group comes before its columns.
+    columns: []const Columns = &.{},
     cells: []const NodeId = &.{},
     groups: []const Group = &.{},
     top_captions: []const NodeId = &.{},
@@ -38,15 +47,13 @@ pub const Rows = struct {
 /// Everything in the result is of `arena`.
 pub fn collect(arena: Allocator, tree: *const LayoutTree, table_id: NodeId) Allocator.Error!Rows {
     var self: Collector = .{ .a = arena, .tree = tree };
-    const table = &tree.nodes.items[table_id];
-    for (table.children.items) |id| {
+    for (tree.nodes.items[table_id].children.items) |id| {
         const s = &tree.nodes.items[id].style;
         if (try self.isAside(id)) continue;
         switch (s.display) {
             .table_caption => {
                 try self.endLoose(&self.body);
-                const at_bottom = s.caption_side == .bottom or table.style.caption_side == .bottom;
-                try (if (at_bottom) &self.bottom_captions else &self.top_captions).append(arena, id);
+                try (if (s.caption_side == .bottom) &self.bottom_captions else &self.top_captions).append(arena, id);
             },
             .table_header_group, .table_row_group, .table_footer_group => {
                 try self.endLoose(&self.body);
@@ -63,14 +70,21 @@ pub fn collect(arena: Allocator, tree: *const LayoutTree, table_id: NodeId) Allo
                 try self.endLoose(rows);
                 self.group += 1;
             },
+            .table_column => try self.addColumns(id),
+            .table_column_group => try self.addColumnGroup(id),
             else => try self.add(&self.body, id),
         }
     }
     try self.endLoose(&self.body);
+    const body_start = self.header.items.len;
     try self.header.appendSlice(arena, self.body.items);
+    const body_end = self.header.items.len;
     try self.header.appendSlice(arena, self.footer.items);
     return .{
         .rows = self.header.items,
+        .body_start = body_start,
+        .body_end = body_end,
+        .columns = self.columns.items,
         .cells = self.cells.items,
         .groups = self.groups.items,
         .top_captions = self.top_captions.items,
@@ -88,6 +102,9 @@ const Collector = struct {
     footer: std.ArrayList(Row) = .empty,
     cells: std.ArrayList(NodeId) = .empty,
     groups: std.ArrayList(Group) = .empty,
+    columns: std.ArrayList(Columns) = .empty,
+    /// The column after those that already have a box.
+    next_column: usize = 0,
     top_captions: std.ArrayList(NodeId) = .empty,
     bottom_captions: std.ArrayList(NodeId) = .empty,
     aside: std.ArrayList(NodeId) = .empty,
@@ -113,6 +130,27 @@ const Collector = struct {
             if (!try self.isAside(cid)) try self.cells.append(self.a, cid);
         }
         try rows.append(self.a, .{ .node_id = id, .group = self.group, .first_cell = first, .cell_count = self.cells.items.len - first });
+    }
+
+    fn addColumns(self: *Collector, id: NodeId) Allocator.Error!void {
+        const span = @min(@max(1, self.tree.nodes.items[id].style.colspan), table_cells.max_columns - self.next_column);
+        try self.columns.append(self.a, .{ .node_id = id, .first = self.next_column, .span = span });
+        self.next_column += span;
+    }
+
+    fn addColumnGroup(self: *Collector, id: NodeId) Allocator.Error!void {
+        const group = self.columns.items.len;
+        const first = self.next_column;
+        try self.addColumns(id);
+        var is_empty = true;
+        for (self.tree.nodes.items[id].children.items) |cid| {
+            if (self.tree.nodes.items[cid].style.display != .table_column) continue;
+            // The columns in a group count instead of its own number of them.
+            if (is_empty) self.next_column = first;
+            is_empty = false;
+            try self.addColumns(cid);
+        }
+        self.columns.items[group].span = self.next_column - first;
     }
 
     fn endLoose(self: *Collector, rows: *std.ArrayList(Row)) Allocator.Error!void {

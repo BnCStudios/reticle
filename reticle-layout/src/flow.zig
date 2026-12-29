@@ -118,13 +118,16 @@ pub fn layoutNodeWithFloats(
     else
         null;
 
+    var table_h: ?f32 = null;
     var auto_h: f32 = switch (style.display) {
         .flex => try flex.layoutFlex(tree, id, cx, cy, cw, definite_h, containing_h, measurer, depth + 1),
         .grid => try grid.layoutGrid(tree, id, cx, cy, cw, definite_h orelse ratio_h, definite_h == null and style.keepsContentHeight(), containing_h, measurer, depth + 1),
         .table => blk: {
-            const laid_out = try table.layoutTable(tree, id, cx, cy, cw, given_width != null, containing_h, measurer, depth + 1);
+            const least_h = sizing.clampAxis(definite_h orelse ratio_h orelse 0, style.min_height, .auto, containing_h, style.box_sizing, pad_border_v);
+            const laid_out = try table.layoutTable(tree, id, cx, cy, cw, given_width != null, least_h, containing_h, measurer, depth + 1);
             cw = laid_out.w;
             baseline.setOfTable(tree, id);
+            table_h = laid_out.needed_h;
             break :blk laid_out.h;
         },
         else => try block_flow.layoutBlockChildren(
@@ -156,7 +159,7 @@ pub fn layoutNodeWithFloats(
         }
     };
 
-    tree.nodes.items[id].content_height = auto_h;
+    tree.nodes.items[id].content_height = table_h orelse auto_h;
 
     // CSS Containment Level 3: `container-type: size` applies size containment on both axes,
     // so an auto height must not depend on descendants (preventing container query cycles).
@@ -168,7 +171,8 @@ pub fn layoutNodeWithFloats(
     else
         effective_auto_h;
 
-    ch = sizing.clampAxis(
+    // The height of a table is a least one, which its rows already share.
+    ch = if (style.display == .table) auto_h else sizing.clampAxis(
         ch,
         style.min_height,
         style.max_height,

@@ -290,9 +290,9 @@ test "table: colspan, rowspan, rowspan=0, and row-group boundary clamping" {
     try expectApprox(tree.getNode(cell_c).?.geom.border.x, 100, 0.01);
     try expectApprox(tree.getNode(cell_d).?.geom.border.x, 200, 0.01);
 
-    // Row 0 natural = 30, Row 1 natural = 40, total = 70. cell_a needs 90 => +10 deficit per row => 40 and 50.
-    try expectApprox(tree.getNode(r0).?.geom.border.h, 40, 0.01);
-    try expectApprox(tree.getNode(r1).?.geom.border.h, 50, 0.01);
+    // The rows are 30 and 40 high, and share the 20 that cell_a needs besides by that, as in Chrome.
+    try std.testing.expectEqual(38.5625, tree.getNode(r0).?.geom.border.h);
+    try std.testing.expectEqual(51.4375, tree.getNode(r1).?.geom.border.h);
     try expectApprox(tree.getNode(cell_a).?.geom.border.h, 90, 0.01);
 
     // cell_e in g2 lands at col 0, y = 90.

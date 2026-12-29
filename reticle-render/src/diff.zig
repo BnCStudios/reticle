@@ -515,6 +515,7 @@ fn buildFingerprints(
                 hashColor(&h, cmd.color);
                 hashF32(&h, cmd.radius);
                 hashF32(&h, cmd.stroke_width);
+                inline for (.{ "top", "right", "bottom", "left" }) |side| hashU8(&h, @backingInt(@field(cmd.edges, side)));
                 hashF32(&h, cmd.font.size);
                 hashU32(&h, cmd.font.id);
                 hashU32(&h, @intFromBool(cmd.font.rtl));

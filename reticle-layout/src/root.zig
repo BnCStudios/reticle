@@ -49,6 +49,7 @@ pub const Length = style.Length;
 pub const Calc = style.Calc;
 pub const RelativeEdges = @import("edges.zig").RelativeEdges;
 pub const UsedTracks = tree.UsedTracks;
+pub const table_grid = @import("table_grid.zig");
 pub const Display = style.Display;
 pub const Position = style.Position;
 pub const Overflow = style.Overflow;

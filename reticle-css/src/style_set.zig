@@ -4,6 +4,7 @@
 const std = @import("std");
 const selector = @import("selector.zig");
 const computed_style = @import("computed_style.zig");
+const attribute_hints = @import("attribute_hints.zig");
 const cascade_mod = @import("cascade.zig");
 const rule_index = @import("rule_index.zig");
 
@@ -13,13 +14,14 @@ const ComputedStyle = computed_style.ComputedStyle;
 pub const StyleSet = struct {
     allocator: Allocator,
     cascade: rule_index.Cascade,
-    /// By what the style depends on: the parent style, the matches and the inline style.
+    /// By what the style depends on: the parent style, the matches and the element's own declarations.
     styles: std.StringHashMapUnmanaged(*Shared) = .empty,
     next_id: u64 = 0,
     pass: u64 = 0,
     used: usize = 0,
     matches: std.ArrayList(rule_index.Match) = .empty,
     key: std.ArrayList(u8) = .empty,
+    hints: std.ArrayList(u8) = .empty,
 
     pub const Shared = struct {
         style: ComputedStyle,
@@ -41,6 +43,7 @@ pub const StyleSet = struct {
         self.styles.deinit(self.allocator);
         self.matches.deinit(self.allocator);
         self.key.deinit(self.allocator);
+        self.hints.deinit(self.allocator);
         self.cascade.deinit();
         self.* = undefined;
     }
@@ -81,6 +84,8 @@ pub const StyleSet = struct {
     ) Allocator.Error!*const Shared {
         const a = self.allocator;
         try self.cascade.match(a, &self.matches, elements, index, ancestors, &.{});
+        self.hints.clearRetainingCapacity();
+        try attribute_hints.write(a, &self.hints, elements, index);
         const role: cascade_mod.Role = .of(elements, index);
 
         self.key.clearRetainingCapacity();
@@ -94,6 +99,8 @@ pub const StyleSet = struct {
             const proximity: u32 = if (m.scope_proximity) |p| p +| 1 else 0;
             try self.key.appendSlice(a, std.mem.asBytes(&proximity));
         }
+        try self.key.appendSlice(a, std.mem.asBytes(&self.hints.items.len));
+        try self.key.appendSlice(a, self.hints.items);
         if (inline_style) |text| try self.key.appendSlice(a, text);
 
         const known = try self.styles.getOrPutAdapted(a, self.key.items, std.hash_map.StringContext{});
@@ -106,7 +113,7 @@ pub const StyleSet = struct {
             const shared = try a.create(Shared);
             errdefer a.destroy(shared);
             shared.* = .{
-                .style = try cascade_mod.computeStyle(a, &self.cascade, self.matches.items, inline_style, if (parent) |p| &p.style else null, role),
+                .style = try cascade_mod.computeStyle(a, &self.cascade, self.matches.items, .{ .text = inline_style, .hints = self.hints.items }, if (parent) |p| &p.style else null, role),
                 .id = self.next_id,
                 .last_pass = 0,
             };

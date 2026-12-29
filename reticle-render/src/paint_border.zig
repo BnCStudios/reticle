@@ -1,6 +1,7 @@
 const std = @import("std");
 const layout_mod = @import("layout");
 const layers = @import("layers.zig");
+const border_shade = @import("border_shade.zig");
 const border_style = @import("border_style.zig");
 const corner_radii = @import("corner_radii.zig");
 const clip_state_mod = @import("clip_state.zig");
@@ -43,6 +44,9 @@ pub fn drawStrokeRect(
     const c_bottom = colors.forEdge(.bottom, fallback_color);
     const c_left = colors.forEdge(.left, fallback_color);
 
+    if (radii.isZero() and hasJoins(widths, styles, .{ c_top, c_right, c_bottom, c_left })) {
+        return drawJoined(target, rect, widths, styles, .{ c_top, c_right, c_bottom, c_left }, opacity, clip_state);
+    }
     if (radii.isZero()) {
         // Straight rectangular border: render each edge with its style, width, and color.
         if (styles.top.isVisible() and widths.top > 0.0 and c_top.a > 0) {
@@ -178,7 +182,7 @@ pub fn drawStrokeRect(
 
             switch (style) {
                 .none, .hidden => continue,
-                .solid => {},
+                .solid, .double, .groove, .ridge, .inset, .outset => {},
                 .dashed => {
                     const s = perim.arcLengthAt(px, py);
                     const phase = @mod(s, dash_period);
@@ -309,6 +313,94 @@ pub fn drawStrokeRectTransformed(
     }
 }
 
+/// Whether it can be seen how the sides of a border meet. Dashes and dots do not meet.
+fn hasJoins(widths: border_style.BorderWidths, styles: border_style.BorderEdgeStyles, colors: [4]layout_mod.Color) bool {
+    var is_shaded = false;
+    var seen: ?layout_mod.Color = null;
+    var differs = false;
+    inline for (.{ "top", "right", "bottom", "left" }, colors) |side, color| {
+        const style = @field(styles, side);
+        if (@field(widths, side) > 0) {
+            // What is hidden has no width.
+            if (!style.isUnbroken()) return false;
+            if (border_shade.isShaded(style)) is_shaded = true;
+            if (seen) |other| differs = differs or !colorEql(other, color);
+            seen = color;
+        }
+    }
+    return is_shaded or differs;
+}
+
+/// Draws each side up to the diagonals between it and the next ones.
+fn drawJoined(target: RenderTarget, rect: layout_mod.Rect, widths: border_style.BorderWidths, styles: border_style.BorderEdgeStyles, colors: [4]layout_mod.Color, opacity: f32, clip_state: ClipState) void {
+    const w: [4]f32 = .{ widths.top, widths.right, widths.bottom, widths.left };
+    const style: [4]border_style.BorderLineStyle = .{ styles.top, styles.right, styles.bottom, styles.left };
+    const bounds = clip_state.bounds();
+    // The later sides are above the earlier ones, so that nothing shines through where they meet.
+    for ([_]border_shade.Side{ .top, .bottom, .left, .right }) |side| {
+        const i: usize = @backingInt(side);
+        const lies = side == .top or side == .bottom;
+        const across = if (lies) rect.h else rect.w;
+        const width = @min(w[i], across);
+        if (!(width > 0)) continue;
+        const length = if (lies) rect.w else rect.h;
+        const before: usize = if (lies) 3 else 0;
+        const after: usize = before ^ 2;
+        const parts = border_shade.linesOf(style[i], side, width, colors[i]);
+        // How far the visible part of the side goes, from the outer edge.
+        const outer = switch (side) {
+            .top => @as(f32, @floatFromInt(bounds.y0)) - rect.y,
+            .left => @as(f32, @floatFromInt(bounds.x0)) - rect.x,
+            .bottom => rect.y + rect.h - @as(f32, @floatFromInt(bounds.y1)),
+            .right => rect.x + rect.w - @as(f32, @floatFromInt(bounds.x1)),
+        };
+        if (!std.math.isFinite(outer)) continue;
+        const inner = outer + @as(f32, @floatFromInt(if (lies) bounds.y1 - bounds.y0 else bounds.x1 - bounds.x0));
+        for (parts.slice()) |part| {
+            const start = @max(part.from, @floor(outer));
+            // Positions can be so large that adding one changes nothing, so the lines are counted.
+            const count = std.math.lossyCast(u32, @ceil(@min(part.to, inner) - start));
+            for (0..count) |n| {
+                const at = start + @as(f32, @floatFromInt(n));
+                const thickness = std.math.clamp(part.to - at, 0, 1);
+                const middle = (at + thickness / 2) / width;
+                // Under a side that is still to come, the line is a little longer.
+                const covers_start = lies and w[before] > 0 and colors[before].a == 255;
+                const covers_end = lies and w[after] > 0 and colors[after].a == 255;
+                const from = if (covers_start) @floor(w[before] * at / width) else w[before] * middle;
+                const to = length - if (covers_end) @floor(w[after] * at / width) else w[after] * middle;
+                const depth = switch (side) {
+                    .top => rect.y + at,
+                    .left => rect.x + at,
+                    .bottom => rect.y + rect.h - at - thickness,
+                    .right => rect.x + rect.w - at - thickness,
+                };
+                drawJoinedLine(target, lies, if (lies) rect.x else rect.y, depth, thickness, from, to, part.color, opacity, clip_state);
+            }
+        }
+    }
+}
+
+/// One row or column of pixels. Those at its ends are only covered in part.
+fn drawJoinedLine(target: RenderTarget, lies: bool, origin: f32, depth: f32, thickness: f32, from: f32, to: f32, color: layout_mod.Color, opacity: f32, clip_state: ClipState) void {
+    if (to <= from) return;
+    const first = @ceil(from);
+    const last = @floor(to);
+    const pieces: [3][3]f32 = if (first > last)
+        .{ .{ last, first, to - from }, .{ 0, 0, 0 }, .{ 0, 0, 0 } }
+    else
+        .{ .{ first - 1, first, first - from }, .{ first, last, 1 }, .{ last, last + 1, to - last } };
+    for (pieces) |piece| {
+        const start, const end, const coverage = piece;
+        if (end <= start or coverage <= 0) continue;
+        const strip: layout_mod.Rect = if (lies)
+            .{ .x = origin + start, .y = depth, .w = end - start, .h = thickness }
+        else
+            .{ .x = depth, .y = origin + start, .w = thickness, .h = end - start };
+        drawFillRect(target, strip, color, opacity * coverage, clip_state);
+    }
+}
+
 fn drawStraightBorderEdge(
     target: RenderTarget,
     strip: layout_mod.Rect,
@@ -321,7 +413,7 @@ fn drawStraightBorderEdge(
 ) void {
     switch (style) {
         .none, .hidden => return,
-        .solid => {
+        .solid, .double, .groove, .ridge, .inset, .outset => {
             drawFillRect(target, strip, color, opacity, clip_state);
             return;
         },
