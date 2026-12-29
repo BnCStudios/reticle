@@ -1,15 +1,15 @@
 # Security Policy
 
-`William-BnCRocks/browser2dot0` is released under the [MIT License](LICENSE).
+`William-BnCRocks/reticle` is released under the [MIT License](LICENSE).
 
 ## Supported versions
 
-Security fixes go to the latest commit on the `zig` branch. Older commits get no separate fixes.
+Security fixes go to the latest commit on the `main` branch. Older commits get no separate fixes.
 
 ## Reporting a vulnerability
 
 Report vulnerabilities privately at
-<https://github.com/William-BnCRocks/browser2dot0/security/advisories/new>.
+<https://github.com/William-BnCRocks/reticle/security/advisories/new>.
 Do not open a public issue, pull request or discussion for them.
 
 Please include:
