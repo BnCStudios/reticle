@@ -105,7 +105,7 @@ fn codeOf(vm: *Vm, source: []const u8) !bytecode.Chunk {
 
 fn count(chunk: bytecode.Chunk, op: bytecode.OpCode) usize {
     var n: usize = 0;
-    for (chunk.code) |inst| n += @intFromBool(inst.op == op);
+    for (chunk.code) |inst| n += @intFromBool(inst.op.first() == op);
     return n;
 }
 

@@ -10,6 +10,7 @@ const arrays = @import("../builtins/arrays.zig");
 const budget = @import("budget.zig");
 const errors_mod = @import("errors.zig");
 const internal = @import("../value/internal.zig");
+const key_index = @import("../value/key_index.zig");
 const namespaces = @import("../modules/namespaces.zig");
 const properties = @import("properties.zig");
 const proxy = @import("proxy.zig");
@@ -367,6 +368,16 @@ pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDe
     if (val == .proxy) return try proxy.defineOwn(vm, val.proxy, try vm.propertyKey(key_val), desc);
     var buf: Vm.KeyBuffer = undefined;
     return try defineByKey(vm, val, try properties.keyOf(vm, key_val, &buf), desc);
+}
+
+/// Give an object that is being made one more property. False when it has to go the long way.
+pub fn addMember(vm: *Vm, obj: *value.JsObject, key: []const u8, val: Value) Error!bool {
+    const members = obj.props.items;
+    if (obj.rare != null or !obj.extensible or members.len >= key_index.min_length or key.len > budget.key_piece) return false;
+    for (members) |*p| if (value.sameKey(p.key, key)) return false;
+    try vm.chargeSearch(members.len, key.len);
+    try obj.append(vm.heap.alloc(), .{ .key = try vm.heap.keepName(key), .val = val });
+    return true;
 }
 
 /// `defineOwnProperty` of anything but a proxy.

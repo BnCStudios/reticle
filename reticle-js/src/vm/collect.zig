@@ -115,6 +115,7 @@ pub noinline fn collect(self: *Vm) void {
     defer tracer.deinit();
     // These hold nothing but room for variables.
     self.spare_envs.clearRetainingCapacity();
+    self.heap.names = @splat(null);
     self.call_room.trim(self.backing);
     muting.forgetFreed(self);
     visitRoots(self, &tracer);

@@ -27,7 +27,11 @@ pub inline fn read(self: *Vm, obj: Value, key: Value, near: *u16) ?Value {
             else => null,
         };
     }
-    const name = key.string.bytes;
+    return named(self, obj, key.string.bytes, near);
+}
+
+/// `obj.name`.
+pub inline fn named(self: *Vm, obj: Value, name: []const u8, near: *u16) ?Value {
     const start = switch (obj) {
         .object => |o| o,
         .array => |arr| start: {

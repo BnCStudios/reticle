@@ -31,6 +31,7 @@ comptime {
     _ = @import("tests/promise_protocol.zig");
     _ = @import("tests/proxies.zig");
     _ = @import("tests/quick.zig");
+    _ = @import("tests/fused.zig");
     _ = @import("tests/random.zig");
     _ = @import("tests/reentrancy.zig");
     _ = @import("tests/references.zig");

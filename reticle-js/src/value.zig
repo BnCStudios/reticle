@@ -169,7 +169,8 @@ pub const Value = union(enum) {
 
     pub fn toInt32(self: Value) i32 {
         const n = self.toNumber();
-        if (std.math.isNan(n) or std.math.isInf(n) or n == 0.0) return 0;
+        if (@abs(n) < 9007199254740992) return @truncate(@as(i64, @intFromFloat(n)));
+        if (std.math.isNan(n) or std.math.isInf(n)) return 0;
         const trunc_val = @trunc(n);
         const mod = @mod(trunc_val, 4294967296.0);
         const u: u32 = @intFromFloat(mod);

@@ -92,7 +92,7 @@ pub inline fn noteParts(self: *Vm, parts: usize) void {
 /// Count an instruction that `interpreter.execInstruction` is about to run, without the calls,
 /// searches and copies in it, which are charged where they happen.
 pub inline fn noteOp(self: *Vm, op: OpCode) void {
-    self.noteParts(costOf(op));
+    self.noteParts(costOf(op.first()));
 }
 
 inline fn costOf(op: OpCode) usize {

@@ -138,7 +138,7 @@ pub inline fn execInstruction(
     current_fn: ?*value.JsFunction,
     try_stack: *std.ArrayListUnmanaged(TryHandler),
 ) Error!?Value {
-    return execute(self, chunk, inst, ip, env, this_val, current_fn, try_stack) catch |raw| failureOf(self, raw);
+    return execute(self, chunk, .{ .op = inst.op.first(), .near = inst.near, .operand = inst.operand }, ip, env, this_val, current_fn, try_stack) catch |raw| failureOf(self, raw);
 }
 
 noinline fn failureOf(self: *Vm, raw: Error) Error {
@@ -170,7 +170,7 @@ fn execute(
                 },
                 .made_string => |constant| try self.push(.{ .string = constant.made }),
                 .string => |text| {
-                    const made = try self.heap.newString(text);
+                    const made = try self.heap.newName(text);
                     chunk.consts[inst.operand] = .{ .made_string = .{ .text = text, .made = made } };
                     try self.push(.{ .string = made });
                 },
@@ -357,6 +357,7 @@ fn execute(
         },
         .make_array => {
             const arr = try self.heap.newArray();
+            if (inst.operand > 0) try arr.items.ensureTotalCapacityPrecise(self.heap.alloc(), inst.operand);
             try self.push(.{ .array = arr });
         },
         .array_hole => {
@@ -392,6 +393,7 @@ fn execute(
         },
         .make_object => {
             const obj = try self.heap.newObject(self.realm.object_proto);
+            if (inst.operand > 0) try obj.props.ensureTotalCapacityPrecise(self.heap.alloc(), inst.operand);
             try self.push(.{ .object = obj });
         },
         .make_regex => {
@@ -407,7 +409,7 @@ fn execute(
             const flags: bytecode.SetFlags = @bitCast(inst.operand);
             if (flags.names and val == .function and val.function.name.len == 0) try classes.setFunctionName(self, val, key, "");
             if (flags.is_method) val.function.home = obj;
-            try self.defineData(.{ .object = obj }, key, val);
+            if (key != .string or !try objects.addMember(self, obj, key.string.bytes, val)) try self.defineData(.{ .object = obj }, key, val);
         },
         .object_accessor => {
             const fn_val = try self.pop();
@@ -695,6 +697,11 @@ fn execute(
                 .{ .number = n.toNumber() + @as(f64, if (inst.op == .inc_local) 1 else -1) };
         },
         .init_local => localsOf(self)[inst.operand] = try self.pop(),
+        // `execInstruction` has put the first of their parts in their place.
+        .local_const, .local_local, .local_named, .named, .method_named => unreachable,
+        .const_add, .const_sub, .const_mul, .const_div, .const_mod => unreachable,
+        .const_bit_and, .const_bit_or, .const_bit_xor, .const_shl, .const_shr, .const_ushr => unreachable,
+        .const_lt, .const_lte, .const_gt, .const_gte, .const_strict_eq, .const_strict_neq => unreachable,
         .const_local => {
             if (self.isUninit(localsOf(self)[inst.operand])) return self.throwUninit();
             return self.throwJsError("TypeError", "Assignment to constant variable");

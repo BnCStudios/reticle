@@ -311,7 +311,7 @@ fn setQuickly(self: *Vm, obj: Value, key: []const u8, val: Value) Error!?bool {
             if (own) |p| return if (o.replace(p, val)) true else null;
             if (o.proto) |proto| if (try search(self, proto, .{ .text = key }) != .none) return null;
             if (!o.extensible) return false;
-            try o.append(self.heap.alloc(), .{ .key = try self.heap.alloc().dupe(u8, key), .val = val });
+            try o.append(self.heap.alloc(), .{ .key = try self.heap.keepName(key), .val = val });
             return true;
         },
         .array => |arr| if (objects.arrayIndex(key)) |idx| {

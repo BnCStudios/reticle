@@ -58,12 +58,12 @@ pub const OpCode = enum(u8) {
     with_delete, // stack: [object or undefined] -> [bool]
 
     // Objects & arrays
-    make_array,
+    make_array, // operand = elements to have room for
     array_push,
     array_hole, // stack: [arr] -> [arr], one missing element longer
     array_spread,
     array_slice_from,
-    make_object,
+    make_object, // operand = properties to have room for
     make_regex,
     object_set, // operand = ObjectSetFlags; stack: [obj, key, val] -> [obj]
     object_accessor, // operand = 0 getter, 1 setter; stack: [obj, key, fn] -> [obj]
@@ -208,6 +208,44 @@ pub const OpCode = enum(u8) {
     uninit_locals, // operand = Slots; they cannot be used before they are defined
     const_local, // operand = slot; always throws, as the variable is a constant
     rest_args, // operand = index; pushes an array of the arguments from there on
+
+    // Several instructions in one step of `vm/fast.zig`. `compiler/fuse.zig` puts these in the place of
+    // the first of them, with its operand. The others stay behind it, for jumps and for the slow way.
+    local_const, // get_local, push_const
+    local_local, // get_local, get_local
+    local_named, // get_local, push_const with a text, get_prop
+    named, // push_const with a text, get_prop
+    method_named, // dup, push_const with a text, get_prop
+    // push_const with a number, and what the name says
+    const_add,
+    const_sub,
+    const_mul,
+    const_div,
+    const_mod,
+    const_bit_and,
+    const_bit_or,
+    const_bit_xor,
+    const_shl,
+    const_shr,
+    const_ushr,
+    const_lt,
+    const_lte,
+    const_gt,
+    const_gte,
+    const_strict_eq,
+    const_strict_neq,
+
+    /// The instruction that `self` was put in the place of.
+    pub fn first(self: OpCode) OpCode {
+        return switch (self) {
+            .local_const, .local_local, .local_named => .get_local,
+            .method_named => .dup,
+            .named, .const_add, .const_sub, .const_mul, .const_div, .const_mod => .push_const,
+            .const_bit_and, .const_bit_or, .const_bit_xor, .const_shl, .const_shr, .const_ushr => .push_const,
+            .const_lt, .const_lte, .const_gt, .const_gte, .const_strict_eq, .const_strict_neq => .push_const,
+            else => self,
+        };
+    }
 };
 
 /// Operand of `uninit_locals`.

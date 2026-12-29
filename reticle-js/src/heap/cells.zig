@@ -99,11 +99,24 @@ pub fn numberAt(address: usize) u64 {
     return cell.block.serial * (page_len / min_cell) + cell.number;
 }
 
+/// Every pointer that a collection follows is looked up by its page, so this must take no time.
+const PageContext = struct {
+    pub fn hash(_: PageContext, page: usize) u64 {
+        const mixed = @as(u64, page) *% 0x9E3779B97F4A7C15;
+        // The map takes both ends.
+        return mixed ^ (mixed >> 32);
+    }
+
+    pub fn eql(_: PageContext, a: usize, b: usize) bool {
+        return a == b;
+    }
+};
+
 pub const Cells = struct {
     child: Allocator,
     blocks: std.ArrayListUnmanaged(*Block) = .empty,
     /// The block of every page that belongs to one.
-    pages: std.AutoHashMapUnmanaged(usize, *Block) = .empty,
+    pages: std.HashMapUnmanaged(usize, *Block, PageContext, std.hash_map.default_max_load_percentage) = .empty,
     /// Blocks that may have a free cell, by size class.
     open: [sizes.len]?*Block = @splat(null),
     /// Blocks without a cell in use.

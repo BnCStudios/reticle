@@ -77,6 +77,9 @@ const stress_everywhere = false;
 /// Memory is taken in blocks, so what `Heap.checkRoom` allows can be a few of them more.
 const slack = 4 * cells_mod.page_len;
 
+/// Longer texts are seldom names.
+const max_name = 64;
+
 /// How much may be made before the first collection.
 const first_bytes = 8 * 1024 * 1024;
 const first_objects = 100_000;
@@ -102,6 +105,9 @@ pub const Heap = struct {
     /// The empty string and those of one unit below 256, made once.
     empty: ?*JsString = null,
     chars: [256]?*JsString = @splat(null),
+    /// Names of properties that were used last, by their hash. Whoever asks for one of them gets the
+    /// same text, so that comparing two names seldom looks at them. Forgotten at a collection.
+    names: [256]?*JsString = @splat(null),
 
     /// Text of long strings that were joined last, the oldest at `next_growing`. This
     /// alone keeps none alive. See `string.concat`.
@@ -253,6 +259,22 @@ pub const Heap = struct {
         const s = try self.alloc().create(JsString);
         s.* = .{ .bytes = text, .len = shape.units };
         return s;
+    }
+
+    /// `newString` for what is often the name of a property.
+    pub fn newName(self: *Heap, bytes: []const u8) HeapError!*JsString {
+        if (bytes.len < 2 or bytes.len > max_name) return try self.newString(bytes);
+        const place = &self.names[@as(u8, @truncate(std.hash.Wyhash.hash(0, bytes)))];
+        if (place.*) |known| if (std.mem.eql(u8, known.bytes, bytes)) return known;
+        const made = try self.newLongString(bytes);
+        // Bytes that are no text become others.
+        if (made.bytes.len == bytes.len) place.* = made;
+        return made;
+    }
+
+    /// The text of a name for a property to keep. `bytes` are those of a string.
+    pub fn keepName(self: *Heap, bytes: []const u8) HeapError![]const u8 {
+        return if (bytes.len <= max_name) (try self.newName(bytes)).bytes else try self.alloc().dupe(u8, bytes);
     }
 
     /// `newString` for what is known to be ASCII, more than one byte of it.

@@ -12,6 +12,9 @@ const SetFlags = bytecode.SetFlags;
 const args_name = bytecode.args_name;
 const new_target_name = bytecode.new_target_name;
 
+/// Longer literals grow while they are made.
+const max_reserved = 1024;
+
 pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {
     switch (expr.*) {
         .number => |n| {
@@ -55,7 +58,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             }
         },
         .array_lit => |elems| {
-            try self.emit(cidx, .make_array, 0);
+            try self.emit(cidx, .make_array, @intCast(@min(elems.len, max_reserved)));
             for (elems) |el| {
                 if (el.expr.* == .elision) {
                     try self.emit(cidx, .array_hole, 0);
@@ -66,7 +69,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             }
         },
         .object_lit => |props| {
-            try self.emit(cidx, .make_object, 0);
+            try self.emit(cidx, .make_object, @intCast(@min(props.len, max_reserved)));
             for (props) |p| {
                 switch (p) {
                     .key_val => |kv| {

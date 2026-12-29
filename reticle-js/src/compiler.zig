@@ -7,6 +7,7 @@ const classes = @import("compiler/classes.zig");
 const control = @import("compiler/control.zig");
 const expressions = @import("compiler/expressions.zig");
 const functions = @import("compiler/functions.zig");
+const fuse = @import("compiler/fuse.zig");
 const locals = @import("compiler/locals.zig");
 const modules = @import("compiler/modules.zig");
 const names_mod = @import("compiler/names.zig");
@@ -131,12 +132,14 @@ pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog:
         const is_leaf = for (made.code) |inst| {
             if (inst.op == .make_closure or inst.op == .call_eval) break false;
         } else true;
+        const is_closed = isClosed(made.code);
+        if (is_closed) fuse.mark(made.code, cb.consts.items);
         out_chunks[i] = .{
             .code = made.code,
             .consts = try cb.consts.toOwnedSlice(comp.alloc),
             .is_leaf = is_leaf,
             .needs = made.needs,
-            .is_closed = isClosed(made.code),
+            .is_closed = is_closed,
             .body_ip = made.body_ip,
             .source = cb.source,
         };

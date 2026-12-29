@@ -54,8 +54,6 @@ fn Parser(comptime recorded: bool) type {
         arena: if (recorded) std.mem.Allocator else void,
         pos: usize = 0,
         depth: usize = 0,
-        /// Keys seen lately. Objects of the same shape share them.
-        keys: [256][]const u8 = @splat(""),
         /// The elements so far of the arrays that are not at their end.
         elements: std.ArrayListUnmanaged(Value) = .empty,
         /// How many members the last object had, by depth. The next is probably like it.
@@ -208,9 +206,7 @@ fn Parser(comptime recorded: bool) type {
         fn parseKey(self: *Self) vm_mod.Error![]const u8 {
             if (self.peek() != '"') return self.fail("Expected JSON string");
             const text = self.parsePlain() orelse return (try self.parseString()).bytes;
-            const place = &self.keys[@as(u8, @truncate(std.hash.Wyhash.hash(0, text)))];
-            if (!std.mem.eql(u8, place.*, text)) place.* = (try self.vm.heap.newString(text)).bytes;
-            return place.*;
+            return (try self.vm.heap.newName(text)).bytes;
         }
 
         /// Whether the list goes on, after one of its items.
