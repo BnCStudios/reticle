@@ -5,6 +5,7 @@
 //! - agent_setup.zig: the settings with which other programs start `mcp`
 //! - server.zig, http.zig, access.zig, websocket.zig, client.zig: `serve`: connections of DevTools clients
 //! - browser*.zig, worker.zig, served_page.zig, interception.zig: contexts, targets, pages and sessions
+//! - heap.zig: memory that goes from thread to thread
 //! - message.zig, filter.zig, inbox.zig: messages, and how the threads hand each other work
 //!
 //! A message goes from the thread of its connection to that of the browser, and if it is for a page on to
@@ -13,6 +14,7 @@
 pub const markdown = @import("markdown.zig").of;
 pub const Server = @import("server.zig").Server;
 pub const Options = @import("server.zig").Options;
+pub const Heap = @import("heap.zig").Heap;
 
 test {
     _ = @import("access.zig");
@@ -20,6 +22,7 @@ test {
     _ = @import("client.zig");
     _ = @import("command.zig");
     _ = @import("filter.zig");
+    _ = @import("heap.zig");
     _ = @import("markdown_text.zig");
     _ = @import("message.zig");
     _ = @import("served_page.zig");
