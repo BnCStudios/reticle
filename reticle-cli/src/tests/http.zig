@@ -15,7 +15,11 @@ const io = testing.io;
 
 /// What the server says to a request, as text.
 fn ask(world: *const World, request: []const u8) ![]u8 {
-    const address: Io.net.IpAddress = .{ .ip4 = .loopback(world.server.port()) };
+    return askAt(world.server.port(), request);
+}
+
+pub fn askAt(port: u16, request: []const u8) ![]u8 {
+    const address: Io.net.IpAddress = .{ .ip4 = .loopback(port) };
     const stream = try address.connect(io, .{ .mode = .stream });
     defer stream.close(io);
     var writer = stream.writer(io, &.{});

@@ -23,6 +23,7 @@ pub const Server = server.Server;
 pub const Options = server.Options;
 /// Which tools scripts may call, how often, and how much. It is in `Options.limits`.
 pub const Limits = @import("policy.zig").Limits;
+pub const checkLimits = server.checkLimits;
 pub const hostOptions = server.hostOptions;
 
 test {

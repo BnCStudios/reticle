@@ -66,7 +66,8 @@ become a part of the settings.
 
 Agents that use the [Model Context Protocol](../reticle-mcp) start `reticle mcp` and talk to it over
 standard input and output, or send their messages to `http://127.0.0.1:9222/mcp` when `serve` was started
-with `--mcp`. Those over HTTP share their tabs. Their pages open no file and no server of this computer or
+with `--mcp`. Both take the same flags that [limit the scripts](../reticle-mcp/README.md#what-a-script-may-do),
+such as `--deny-tool` and `--max-page-loads`. Agents over HTTP share their tabs and these limits. Their pages open no file and no server of this computer or
 its network unless a flag allows it.
 
 `src/root.zig` is the same as a library: `Server` runs inside another program.

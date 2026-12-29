@@ -1,6 +1,7 @@
 //! What `reticle` is asked to do. `--help` shows the comments of the fields.
 
 const std = @import("std");
+const mcp = @import("mcp");
 const punch = @import("punch");
 
 pub const Command = union(enum) {
@@ -70,6 +71,16 @@ pub const Serving = struct {
     @"mcp-private": bool = false,
     /// Let agents open files
     @"mcp-files": bool = false,
+    /// Let scripts call only this tool, such as read.text, or read.* for all of a namespace
+    @"allow-tool": []const []const u8 = &.{},
+    /// Let no script call this tool
+    @"deny-tool": []const []const u8 = &.{},
+    /// How many pages the agents may load
+    @"max-page-loads": u64 = 100_000,
+    /// How many tools scripts may call in a minute
+    @"calls-per-minute": u64 = 3_000,
+    /// How deep the JSON of a message may be nested, at most 512
+    @"max-json-depth": u32 = 32,
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Serving");
 };
@@ -97,6 +108,22 @@ pub const Agents = struct {
 
     pub const descriptions = punch.docs(@embedFile("command.zig"), "Agents");
 };
+
+/// What `mcp` and `serve --mcp` have in common. punch has no way to share the fields themselves.
+pub fn limitsOf(options: anytype) mcp.Limits {
+    comptime for (.{ "allow-tool", "deny-tool", "max-page-loads", "calls-per-minute", "max-json-depth" }) |name| {
+        const usual = @field(@as(Agents, .{}), name);
+        if (!std.meta.eql(@field(@as(@TypeOf(options), .{}), name), usual)) @compileError("--" ++ name ++ " differs between the commands");
+    };
+    var limits: mcp.Limits = .{
+        .deny = options.@"deny-tool",
+        .page_loads = options.@"max-page-loads",
+        .calls_per_minute = options.@"calls-per-minute",
+        .json_depth = options.@"max-json-depth",
+    };
+    if (options.@"allow-tool".len != 0) limits.allow = options.@"allow-tool";
+    return limits;
+}
 
 pub const Client = enum { cursor, vscode, @"claude-code" };
 

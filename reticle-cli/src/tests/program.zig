@@ -4,6 +4,7 @@ const std = @import("std");
 const media = @import("media");
 const site_mod = @import("site");
 const Client = @import("client.zig").Client;
+const askAt = @import("http.zig").askAt;
 
 const Io = std.Io;
 const testing = std.testing;
@@ -45,6 +46,7 @@ test "the program explains itself" {
         .{ &.{ program, "version" }, 0, "reticle/" },
         .{ &.{ program, "mcp", "--print-config", "emacs" }, 2, "cursor|vscode|claude-code" },
         .{ &.{ program, "mcp", "--deny-tool", "read.evalute" }, 1, "reticle: NoSuchTool" },
+        .{ &.{ program, "serve", "--port", "0", "--mcp", "--deny-tool", "read.evalute" }, 1, "reticle: NoSuchTool" },
         .{ &.{ program, "html" }, 2, "--url" },
         .{ &.{ program, "html", "a.example", "b.example" }, 2, "--url" },
         .{ &.{ program, "screenshot", "about:blank", "--json" }, 2, "--out" },
@@ -176,6 +178,8 @@ test "an agent over standard input and output" {
     try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, try child.wait(io));
 }
 
+const open_message = "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"exec\",\"arguments\":{{\"script\":\"return tabs.open({{ url: '{s}' }})\"}}}}}}";
+
 test "an agent goes only where a person allowed it" {
     for ([_]struct { []const []const u8, []const u8, []const u8 }{
         .{ &.{ program, "mcp" }, "http://127.0.0.1:1/", "PrivateIpBlocked" },
@@ -189,7 +193,7 @@ test "an agent goes only where a person allowed it" {
         .{ &.{ program, "mcp", "--max-json-depth", "2" }, "about:blank", "nested deeper than 2 levels" },
         .{ &.{ program, "mcp", "--allow-tool", "tabs.open", "--max-page-loads", "1", "--max-json-depth", "3" }, "about:blank", "settled" },
     }) |case| {
-        const message = try std.fmt.allocPrint(testing.allocator, "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"exec\",\"arguments\":{{\"script\":\"return tabs.open({{ url: '{s}' }})\"}}}}}}\n", .{case[1]});
+        const message = try std.fmt.allocPrint(testing.allocator, open_message ++ "\n", .{case[1]});
         defer testing.allocator.free(message);
         var child = try std.process.spawn(io, .{ .argv = case[0], .stdin = .pipe, .stdout = .pipe });
         defer child.kill(io);
@@ -212,15 +216,49 @@ pub const agent_messages = [3][]const u8{
 };
 pub const agent_result = "# Agent";
 
+/// What the first line of a server says.
+fn placeOf(line: []const u8) !struct { u16, []const u8 } {
+    const rest = std.mem.cutPrefix(u8, line, "DevTools listening on ws://127.0.0.1:").?;
+    const slash = std.mem.indexOfScalar(u8, rest, '/').?;
+    return .{ try std.fmt.parseInt(u16, rest[0..slash], 10), rest[slash..] };
+}
+
+test "agents over HTTP have the same limits" {
+    const message = std.fmt.comptimePrint(open_message, .{"about:blank"});
+    const request = std.fmt.comptimePrint("POST /mcp HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {d}\r\n\r\n{s}", .{ message.len, message });
+    // What the first call says, and what the second one says.
+    for ([_]struct { []const []const u8, []const u8, []const u8 }{
+        .{ &.{ "--allow-tool", "nav.*", "--deny-tool", "nav.back" }, "ToolDenied", "ToolDenied" },
+        .{ &.{ "--deny-tool", "tabs.*" }, "ToolDenied", "ToolDenied" },
+        .{ &.{ "--max-page-loads", "1" }, "settled", "LoadsDenied" },
+        .{ &.{ "--calls-per-minute", "1" }, "settled", "RateDenied" },
+        .{ &.{ "--max-json-depth", "2" }, "nested deeper than 2 levels", "nested deeper than 2 levels" },
+        .{ &.{ "--allow-tool", "tabs.open", "--max-page-loads", "200000", "--calls-per-minute", "6000", "--max-json-depth", "3" }, "settled", "settled" },
+    }) |case| {
+        const argv = try std.mem.concat(testing.allocator, []const u8, &.{ &.{ program, "serve", "--port", "0", "--mcp" }, case[0] });
+        defer testing.allocator.free(argv);
+        var child = try std.process.spawn(io, .{ .argv = argv, .stderr = .pipe });
+        defer child.kill(io);
+        var buffer: [1024]u8 = undefined;
+        var reader = child.stderr.?.readerStreaming(io, &buffer);
+        const port, _ = try placeOf(try reader.interface.takeDelimiterExclusive('\n'));
+        for ([_][]const u8{ case[1], case[2] }) |expected| {
+            const answer = try askAt(port, request);
+            defer testing.allocator.free(answer);
+            errdefer std.debug.print("{s} {s}\n{s}\n", .{ case[0][0], case[0][1], answer });
+            try testing.expect(std.mem.indexOf(u8, answer, expected) != null);
+        }
+    }
+}
+
 test "a client starts the program, uses it and ends it" {
     var child = try std.process.spawn(io, .{ .argv = &.{ program, "serve", "--port", "0", "--width", "500" }, .stderr = .pipe });
     defer child.kill(io);
     var buffer: [1024]u8 = undefined;
     var reader = child.stderr.?.readerStreaming(io, &buffer);
     const line = try reader.interface.takeDelimiterExclusive('\n');
-    const rest = std.mem.cutPrefix(u8, line, "DevTools listening on ws://127.0.0.1:").?;
-    const slash = std.mem.indexOfScalar(u8, rest, '/').?;
-    const client: *Client = try .connect(try std.fmt.parseInt(u16, rest[0..slash], 10), rest[slash..]);
+    const port, const path = try placeOf(line);
+    const client: *Client = try .connect(port, path);
     defer client.close();
     const page = try client.openPage();
     _ = try page.go("data:text/html,<title>Real</title>");

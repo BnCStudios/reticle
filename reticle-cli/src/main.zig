@@ -63,14 +63,7 @@ fn run(init: std.process.Init, command: Command, notes: *Io.Writer) !void {
             if (options.@"print-config") |client| return printConfig(init, client, options, notes);
             var host: host_mod.Host = try .init(init.gpa, init.io, mcp.hostOptions(.{ .private_addresses = options.private, .files = options.files }));
             defer host.deinit();
-            var limits: mcp.Limits = .{
-                .deny = options.@"deny-tool",
-                .page_loads = options.@"max-page-loads",
-                .calls_per_minute = options.@"calls-per-minute",
-                .json_depth = options.@"max-json-depth",
-            };
-            if (options.@"allow-tool".len != 0) limits.allow = options.@"allow-tool";
-            const server: *mcp.Server = try .create(&host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of, .limits = limits });
+            const server: *mcp.Server = try .create(&host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of, .limits = command_mod.limitsOf(options) });
             defer server.destroy();
             try server.serveStdio();
         },
@@ -92,8 +85,11 @@ fn serve(init: std.process.Init, options: command_mod.Serving, notes: *Io.Writer
     var address: Io.net.IpAddress = try .parse(options.host, options.port);
     var agents_host: host_mod.Host = try .init(init.gpa, init.io, mcp.hostOptions(.{ .private_addresses = options.@"mcp-private", .files = options.@"mcp-files" }));
     defer agents_host.deinit();
+    const limits = command_mod.limitsOf(options);
+    // Its thread could tell nobody.
+    if (options.mcp) try mcp.checkLimits(limits);
     var agents: agents_mod.Agents = undefined;
-    if (options.mcp) try agents.start(&agents_host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of });
+    if (options.mcp) try agents.start(&agents_host, .{ .page = .{ .width = options.width, .height = options.height }, .markdown = markdown.of, .limits = limits });
     defer if (options.mcp) agents.stop();
 
     var host: host_mod.Host = try .init(init.gpa, init.io, .{});

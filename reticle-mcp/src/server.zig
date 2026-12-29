@@ -71,12 +71,10 @@ pub const Server = struct {
     guards: [1]turret.engine.Guard,
     mcp: turret.mcp.Server,
 
-    /// `NoSuchTool` when a pattern of the limits fits no tool: a refusal with a typo would refuse nothing.
+    /// Fails for what `checkLimits` refuses.
     pub fn create(host: *Host, options: Options) !*Server {
         std.debug.assert(options.max_tabs > 0 and options.request_ms > 0 and options.wait_ms > 0);
-        for ([_][]const []const u8{ options.limits.allow, options.limits.deny }) |patterns| {
-            for (patterns) |pattern| if (!fitsTool(pattern)) return error.NoSuchTool;
-        }
+        try checkLimits(options.limits);
         const self = try host.gpa.create(Server);
         self.* = .{ .state = .init(host, options), .policy = .init(host.io, options.limits), .guards = undefined, .mcp = undefined };
         self.guards = .{self.policy.guard()};
@@ -157,6 +155,13 @@ pub const Server = struct {
         }
     }
 };
+
+/// `NoSuchTool` when a pattern fits no tool: a refusal with a typo would refuse nothing.
+pub fn checkLimits(limits: policy_mod.Limits) error{NoSuchTool}!void {
+    for ([_][]const []const u8{ limits.allow, limits.deny }) |patterns| {
+        for (patterns) |pattern| if (!fitsTool(pattern)) return error.NoSuchTool;
+    }
+}
 
 fn fitsTool(pattern: []const u8) bool {
     return for (tools.signatures) |signature| {

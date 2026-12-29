@@ -49,7 +49,7 @@ output, `answer` for the body of an HTTP request. A program that listens for HTT
 
 ## What a script may do
 
-`Options.limits` holds for all scripts of a server, and in the program flags of `reticle mcp` set it. A refused
+`Options.limits` holds for all scripts of a server, and in the program flags of `reticle mcp` and `reticle serve --mcp` set it. A refused
 call does not run, counts for nothing, and fails with a code that the script can catch. What is not clear is
 refused, too: a limit that makes no sense, or a tool without an entry in [`src/policy.zig`](src/policy.zig).
 
@@ -57,7 +57,7 @@ refused, too: a limit that makes no sense, or a tool without an entry in [`src/p
 |---|---|---|
 | `--allow-tool`, such as `read.text` or `read.*` | all | `ToolDenied` |
 | `--deny-tool`, which counts more | none | `ToolDenied` |
-| `--max-page-loads`, as long as the server lives | 100000 | `LoadsDenied` |
+| `--max-page-loads`, as long as the server lives; raise it for one that runs for months | 100000 | `LoadsDenied` |
 | `--calls-per-minute`, which may also come at once | 3000 | `RateDenied` |
 | `--max-json-depth` of a message | 32 | an error of JSON-RPC |
 
