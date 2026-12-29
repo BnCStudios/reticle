@@ -272,3 +272,22 @@ test "each session hears where the nodes are that it gets the numbers of" {
     _ = try clients[1].call(null, "Browser.getVersion", "{}");
     for (clients) |client| for (client.events.items) |event| try testing.expect(!std.mem.startsWith(u8, event.method, "DOM.childNode"));
 }
+
+test "a client has no more sessions than it may, and others are not in its way" {
+    var world: World = undefined;
+    try world.start(&.{}, .{ .browser = .{ .max_sessions = 4 } });
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const other = try world.client();
+    defer other.close();
+    const outer = try attachBelow(client, null);
+    const inner = try attachBelow(client, outer);
+    _ = try client.call(inner, "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+    try testing.expectEqualStrings("Too many sessions", try client.refusal(inner, "Target.attachToBrowserTarget", "{}"));
+    try testing.expectEqualStrings("Too many sessions", try client.refusal(inner, "Target.setAutoAttach", "{\"autoAttach\":true,\"flatten\":true,\"filter\":[{}]}"));
+    // The page that it would attach to by itself is there all the same.
+    try (try other.openPage()).expect("'on'", "on");
+    _ = try client.call(null, "Target.detachFromTarget", try std.fmt.allocPrint(client.arena.allocator(), "{{\"sessionId\":\"{s}\"}}", .{inner}));
+    _ = try attachBelow(client, outer);
+}

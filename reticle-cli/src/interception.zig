@@ -6,10 +6,8 @@ const served_page = @import("served_page.zig");
 const worker_mod = @import("worker.zig");
 
 const Attached = served_page.Attached;
-const Order = worker_mod.Order;
 const Passed = worker_mod.Passed;
 const ServedPage = served_page.ServedPage;
-const Worker = worker_mod.Worker;
 
 /// For the methods of `Fetch`.
 pub fn receive(page: *ServedPage, attached: *Attached, passed: *const Passed) !void {
@@ -25,59 +23,13 @@ pub fn receive(page: *ServedPage, attached: *Attached, passed: *const Passed) !v
     attached.hears.fetch = page.page.engine.state.devtools.interception.is_enabled;
 }
 
-/// For `host.PageOptions.client`: a script of the page waits, and with it the thread.
+/// For `host.PageOptions.client`: a script of the page waits, and with it a thread.
 pub fn wait(ctx: *anyopaque) anyerror!bool {
     const page: *ServedPage = @ptrCast(@alignCast(ctx));
-    const worker = page.worker;
-    if (worker.is_canceled) return error.Canceled;
-    try page.flush(null);
-    // What came for other pages meanwhile woke this thread as well.
-    defer worker.inbox.wake(worker.io);
-    var i = worker.next_order;
-    while (true) {
-        while (i < worker.orders.items.len) : (i += 1) switch (meaningOf(worker, page, worker.orders.items[i])) {
-            .later => {},
-            .leaves => return false,
-            .word => |of| {
-                const passed = worker.orders.orderedRemove(i).message.passed;
-                defer passed.done(worker.gpa);
-                try of.receive(&passed);
-                return true;
-            },
-            .goes => |gone| {
-                gone.hears.fetch = false;
-                try page.command("Fetch.disable", "{}");
-                return true;
-            },
-        };
-        worker.takeOrders(.none) catch |err| {
-            if (err == error.Canceled) worker.is_canceled = true;
-            return err;
-        };
-    }
+    return page.worker.wait(page, .requests);
 }
 
-/// What an order means for a script that waits.
-fn meaningOf(worker: *const Worker, page: *ServedPage, order: Order) union(enum) {
-    later,
-    /// Nobody will need the rest of the document.
-    leaves,
-    /// The session that decides goes away.
-    goes: *Attached,
-    /// Something about requests, for this page.
-    word: *ServedPage,
-} {
-    if (order.endingOf(&page.name) != null) return .leaves;
-    switch (order) {
-        .detach => |it| if (std.mem.eql(u8, &it.page, &page.name)) {
-            const attached = page.find(it.client, it.session) orelse return .later;
-            if (attached.hears.fetch) return .{ .goes = attached };
-        },
-        .message => |message| {
-            const method = message.passed.message.method;
-            if (std.mem.startsWith(u8, method, "Fetch.") or std.mem.startsWith(u8, method, "IO.")) return if (worker.find(message.page)) |of| .{ .word = of } else .later;
-        },
-        .open, .close, .go, .attach, .of_context, .resize, .stop => {},
-    }
-    return .later;
+/// Whether a message is about the requests of a page.
+pub fn isAbout(method: []const u8) bool {
+    return std.mem.startsWith(u8, method, "Fetch.") or std.mem.startsWith(u8, method, "IO.");
 }

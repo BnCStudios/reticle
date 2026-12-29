@@ -45,6 +45,7 @@ pub const FetchAnswer = @import("fetch.zig").FetchAnswer;
 pub const FetchOutcome = @import("fetch.zig").FetchOutcome;
 pub const ResponseHeaders = security.ResponseHeaders;
 pub const loads = engine.loads;
+pub const dialogs = @import("engine/dialogs.zig");
 pub const data_url = @import("engine/data_url.zig");
 
 pub const SseEvent = streaming.SseEvent;

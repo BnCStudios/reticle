@@ -1,5 +1,6 @@
 test {
     _ = @import("root.zig");
+    _ = @import("tests/dialogs.zig");
     _ = @import("tests/http.zig");
     _ = @import("tests/interception.zig");
     _ = @import("tests/markdown.zig");

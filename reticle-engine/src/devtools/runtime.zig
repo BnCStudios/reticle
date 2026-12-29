@@ -7,6 +7,7 @@ const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const arguments = @import("arguments.zig");
 const awaited = @import("awaited.zig");
 const contexts = @import("contexts.zig");
+const dialogs = @import("../engine/dialogs.zig");
 const exceptions = @import("exceptions.zig");
 const mirror = @import("mirror.zig");
 const Request = @import("request.zig").Request;
@@ -34,6 +35,7 @@ pub fn evaluate(it: Request) ![]u8 {
     const vm = &st.js.inner;
     try it.engine.fireTextEvents();
     try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
+    if (it.boolean("userGesture") orelse false) dialogs.noteGesture(.of(bridge));
 
     var held: Held = .{};
     const record = vm.hold(&held);
@@ -72,6 +74,7 @@ pub fn callFunctionOn(it: Request) ![]u8 {
         .missing => |why| return it.refuse(why),
     } else if (bridge.window_obj) |window| held.this = .{ .object = window };
     if (bridge.dom.is_closed) return it.refuse(contexts.not_found);
+    if (it.boolean("userGesture") orelse false) dialogs.noteGesture(.of(bridge));
 
     var list: std.ArrayList(Value) = .empty;
     defer list.deinit(it.allocator);

@@ -6,6 +6,7 @@ const host_mod = @import("host");
 const history = @import("history.zig");
 const interception = @import("interception.zig");
 const message_mod = @import("message.zig");
+const dialogs = @import("dialogs.zig");
 const Client = @import("client.zig").Client;
 const worker_mod = @import("worker.zig");
 
@@ -57,6 +58,7 @@ const switches: std.StaticStringMap(Switch) = .initComptime(.{
 /// The methods for which the engine needs its host. The others are in the engine.
 const own = std.StaticStringMap(*const fn (*ServedPage, *const Passed) anyerror!void).initComptime(.{
     .{ "Page.getNavigationHistory", history.get },
+    .{ "Page.handleJavaScriptDialog", dialogs.handle },
     .{ "Page.navigateToHistoryEntry", history.goTo },
     .{ "Page.reload", reload },
     .{ "Page.stopLoading", stopLoading },
@@ -89,6 +91,8 @@ pub const Attached = struct {
     /// What the engine knows it by.
     number: u64,
     hears: Hears = .{},
+    /// Whether it goes as soon as the script that waits has ended.
+    is_going: bool = false,
     /// What it has the engine run in new documents.
     scripts: std.ArrayList(u64) = .empty,
 
@@ -113,12 +117,20 @@ pub const ServedPage = struct {
     owed: std.ArrayList(Owed) = .empty,
     /// The engine gets numbers of ours, because two sessions may use the same ones.
     next_number: i64 = 1,
+    /// How many messages the engine is just answering. A script of one can wait while there is another.
+    asking: usize = 0,
     next_attached: u64 = 1,
     /// What the browser knows of the page.
     url: []u8 = &.{},
     title: []u8 = &.{},
     /// When the scripts of a page that a client wants to leave have to end.
     leave_by: std.Io.Timeout = .none,
+    /// What a script of the page waits for. Nothing but that may be done with the page meanwhile.
+    wait: ?*worker_mod.Wait = null,
+    dialog: ?*dialogs.Showing = null,
+    /// The orders that have come since, from `next_kept` on.
+    kept: std.ArrayList(worker_mod.Order) = .empty,
+    next_kept: usize = 0,
 
     pub fn create(worker: *Worker, name: Id, width: u32, height: u32) !*ServedPage {
         const gpa = worker.gpa;
@@ -132,6 +144,7 @@ pub const ServedPage = struct {
             .wake = .{ .ctx = worker, .call = Worker.wake },
             .stop = .{ .ctx = self, .is_due = mustStop },
             .client = .{ .ctx = self, .call = interception.wait },
+            .dialogs = .{ .ctx = self, .wait = dialogs.wait },
         }) };
         const state = self.page.engine.state;
         state.devtools.frame_id = &self.name;
@@ -148,8 +161,11 @@ pub const ServedPage = struct {
     /// They all leave after each message and each step.
     const max_events = 16_384;
 
+    /// There are no kept orders any more.
     pub fn destroy(self: *ServedPage) void {
         const gpa = self.worker.gpa;
+        std.debug.assert(self.wait == null and self.kept.items.len == 0);
+        self.kept.deinit(gpa);
         self.page.destroy();
         for (self.attached.items) |*attached| {
             attached.scripts.deinit(gpa);
@@ -219,6 +235,23 @@ pub const ServedPage = struct {
         return false;
     }
 
+    /// Whether a session that stays hears of dialogs.
+    pub fn hasListener(self: *const ServedPage) bool {
+        for (self.attached.items) |*attached| if (attached.hears.page and !attached.is_going) return true;
+        return false;
+    }
+
+    /// The next one of the kept orders.
+    pub fn takeKept(self: *ServedPage) ?worker_mod.Order {
+        if (self.next_kept == self.kept.items.len) {
+            self.kept.clearRetainingCapacity();
+            self.next_kept = 0;
+            return null;
+        }
+        defer self.next_kept += 1;
+        return self.kept.items[self.next_kept];
+    }
+
     /// Something that no client asked for.
     pub fn command(self: *ServedPage, method: []const u8, params: []const u8) !void {
         const gpa = self.worker.gpa;
@@ -266,16 +299,23 @@ pub const ServedPage = struct {
     /// Has the engine answer. With `only`, the events that come of it are for that session alone.
     pub fn ask(self: *ServedPage, attached: *Attached, passed: *const Passed, only: ?*const Attached) !void {
         const gpa = self.worker.gpa;
-        try self.owed.ensureUnusedCapacity(gpa, 1);
+        self.asking += 1;
+        defer self.asking -= 1;
+        try self.owed.ensureUnusedCapacity(gpa, self.asking);
         const number = self.next_number;
         self.next_number += 1;
         const text = try passed.message.renumbered(gpa, number);
-        self.page.engine.state.devtools.client = attached.number;
+        const devtools = self.page.engine.state.devtools;
+        const client_before = devtools.client;
+        devtools.client = attached.number;
         const given = given: {
             defer gpa.free(text);
             // The script of another message can be waiting for this one.
             const before = self.page.script_end;
-            defer self.page.script_end = before;
+            defer {
+                self.page.script_end = before;
+                devtools.client = client_before;
+            }
             if (try timeoutOf(gpa, &passed.message)) |ms| self.page.limitScripts(ms);
             break :given self.page.engine.devtoolsDispatch(gpa, text) catch |err| {
                 if (err == error.OutOfMemory) return err;

@@ -25,6 +25,8 @@ pub const Options = struct {
     max_contexts: usize = 256,
     /// Over all contexts.
     max_tabs: usize = 1024,
+    /// Of one client, with the one that its connection has by itself.
+    max_sessions: usize = 1024,
     /// Whether pages use the fonts of the computer.
     has_fonts: bool = true,
 };
@@ -116,6 +118,8 @@ pub const Event = union(enum) {
     /// The browser takes over the texts.
     moved: struct { page: Id, url: []u8, title: []u8 },
     crashed: Id,
+    /// The page has agreed to be closed.
+    left: Id,
     /// The worker's thread has nothing more to do.
     ended: *Worker,
     request: *Request,
@@ -144,6 +148,8 @@ pub const Browser = struct {
     /// Set when a client closed the browser.
     over: Io.Event = .unset,
     is_stopping: bool = false,
+    /// How many threads of all contexts wait for clients.
+    waiting: std.atomic.Value(usize) = .init(0),
     workers: std.ArrayList(*Worker) = .empty,
     /// The first one is always there.
     contexts: std.ArrayList(*Context) = .empty,
@@ -204,7 +210,7 @@ pub const Browser = struct {
                 self.gpa.free(moved.title);
             },
             .request => |request| request.done.set(self.io),
-            .crashed, .ended, .stop => {},
+            .crashed, .left, .ended, .stop => {},
         }
     }
 
@@ -243,6 +249,7 @@ pub const Browser = struct {
             },
             .moved => |moved| self.noteMove(moved.page, moved.url, moved.title),
             .crashed => |page| if (self.findTab(page)) |tab| self.noteCrash(tab),
+            .left => |page| if (self.findTab(page)) |tab| self.closeTab(tab),
             .ended => |worker| {
                 const i = std.mem.indexOfScalar(*Worker, self.workers.items, worker).?;
                 _ = self.workers.swapRemove(i);
@@ -313,7 +320,12 @@ pub const Browser = struct {
 
     /// `parent` attaches to the target, once.
     pub fn attach(self: *Browser, parent: *Session, target: Target) !?*Session {
-        for (self.sessions.items) |session| if (session.parent == parent and std.meta.eql(session.target, target)) return null;
+        var count: usize = 0;
+        for (self.sessions.items) |session| {
+            if (session.parent == parent and std.meta.eql(session.target, target)) return null;
+            if (session.client == parent.client) count += 1;
+        }
+        if (count >= self.options.max_sessions) return error.SessionsUsedUp;
         const client = parent.client.retain();
         const session = self.addSession(.{
             .id = message_mod.newId(self.io),
@@ -331,6 +343,11 @@ pub const Browser = struct {
             .waitingForDebugger = session.is_holding,
         });
         return session;
+    }
+
+    /// For what a client attaches to by itself. When it has no room for it, the others are still told.
+    fn attachIfRoom(self: *Browser, parent: *Session, target: Target) !void {
+        _ = self.attach(parent, target) catch |err| if (err != error.SessionsUsedUp) return err;
     }
 
     /// With all that it is attached to.
@@ -460,7 +477,7 @@ pub const Browser = struct {
             const count = self.sessions.items.len;
             for (0..count) |i| {
                 const session = self.sessions.items[i];
-                if (session.target == .browser and session.attaches.contains(target.kind())) _ = try self.attach(session, target);
+                if (session.target == .browser and session.attaches.contains(target.kind())) try self.attachIfRoom(session, target);
             }
         }
         self.startIfFree(tab);

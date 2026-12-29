@@ -4,7 +4,8 @@
 //! - agents.zig: the Model Context Protocol under `serve`; `mcp` has it on standard input and output
 //! - agent_setup.zig: the settings with which other programs start `mcp`
 //! - server.zig, http.zig, access.zig, websocket.zig, client.zig: `serve`: connections of DevTools clients
-//! - browser*.zig, worker.zig, served_page.zig, interception.zig: contexts, targets, pages and sessions
+//! - browser*.zig, worker.zig, turns.zig, served_page.zig, interception.zig, dialogs.zig: contexts,
+//!   targets, pages and sessions, and scripts that wait for clients
 //! - heap.zig: memory that goes from thread to thread
 //! - message.zig, filter.zig, inbox.zig: messages, and how the threads hand each other work
 //!
@@ -26,5 +27,6 @@ test {
     _ = @import("markdown_text.zig");
     _ = @import("message.zig");
     _ = @import("served_page.zig");
+    _ = @import("turns.zig");
     _ = @import("websocket.zig");
 }

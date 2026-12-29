@@ -61,6 +61,8 @@ pub const EngineOptions = struct {
     resources: []const render_mod.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
     clipboard: ?clipboard_mod.Clipboard = null,
+    /// Answers the dialogs that clients of DevTools hear of. Without it nobody is asked.
+    dialogs: ?@import("dialogs.zig").Asker = null,
     ssrf_mode: security_mod.SsrfMode = .disabled,
     /// The wall clock at the start, in milliseconds since 1970. It moves on with
     /// the timers, or when the embedder sets it.

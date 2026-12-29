@@ -27,6 +27,11 @@ pub fn go(self: *BrowserEngine, delta: i32) !bool {
     const target_i: i64 = @as(i64, @intCast(cur_idx)) + @as(i64, delta);
     if (target_i < 0 or target_i >= @as(i64, @intCast(st.history.items.len))) return false;
     const next_idx: usize = @intCast(target_i);
+    const next_doc_id = st.history.items[next_idx].doc_id;
+    if (next_doc_id == 0 or next_doc_id != st.history.items[cur_idx].doc_id) {
+        // Its listeners can change the history.
+        if (!try self.mayLeave() or st.history_index != cur_idx or next_idx >= st.history.items.len) return false;
+    }
     const cur_doc_id = st.history.items[cur_idx].doc_id;
     const target_snap = st.history.items[next_idx];
 
@@ -71,7 +76,8 @@ pub fn forward(self: *BrowserEngine) !bool {
 
 pub fn reload(self: *BrowserEngine) !bool {
     const st = self.state;
-    const idx = st.history_index orelse return false;
+    if (st.history_index == null or !try self.mayLeave()) return false;
+    const idx = st.history_index.?;
     const snap = st.history.items[idx];
     try self.loadDocumentInternal(snap.url, snap.html, snap.type, snap.csp_header);
     try self.flushPendingNavigation();

@@ -7,10 +7,12 @@ const engine_mod = @import("engine");
 const cookies = @import("cookies.zig");
 const message_mod = @import("message.zig");
 const Browser = @import("browser.zig").Browser;
+const interception = @import("interception.zig");
 const Client = @import("client.zig").Client;
 const Inbox = @import("inbox.zig").Inbox;
 const served_page = @import("served_page.zig");
 const ServedPage = served_page.ServedPage;
+const Turns = @import("turns.zig").Turns;
 
 const Allocator = std.mem.Allocator;
 const Id = message_mod.Id;
@@ -41,6 +43,24 @@ pub const Ending = enum {
 
 const leave_ms = 1000;
 
+/// So many threads of a context, and of all contexts together, can wait for clients while others go on.
+/// When one more does, the other pages of its context stand still until a client has answered one of them.
+pub const max_waiting = 32;
+const max_waiting_in_all = 256;
+
+/// A script that waits for the word of a client.
+pub const Wait = struct {
+    on: For,
+    place: Turns.Place = .{},
+    is_called: bool = false,
+    /// Nobody answers any more.
+    is_left: bool = false,
+    /// Why the page cannot go on.
+    failure: ?anyerror = null,
+
+    pub const For = enum { requests, dialog };
+};
+
 pub const Order = union(enum) {
     open: struct { page: Id, width: u32, height: u32 },
     close: Id,
@@ -50,13 +70,24 @@ pub const Order = union(enum) {
     of_context: Passed,
     resize: struct { page: Id, width: u32, height: u32 },
     go: struct { page: Id, url: []u8 },
+    /// The page closes if it wants to.
+    leave: Id,
     stop,
+
+    /// The page that it is for.
+    fn pageOf(order: *const Order) ?Id {
+        return switch (order.*) {
+            .open, .of_context, .stop => null,
+            .close, .leave => |name| name,
+            inline .attach, .detach, .message, .resize, .go => |*it| it.page,
+        };
+    }
 
     /// Null for one that waits for its turn.
     fn ending(order: *const Order) ?Ending {
         return switch (order.*) {
             .stop, .close => .now,
-            .go => .leaves,
+            .go, .leave => .leaves,
             .message => |*it| if (served_page.isForFrame(&it.passed, &it.page)) null else served_page.ends_scripts.get(it.passed.message.method),
             else => null,
         };
@@ -66,7 +97,7 @@ pub const Order = union(enum) {
     pub fn endingOf(order: *const Order, page: *const Id) ?Ending {
         const found = order.ending() orelse return null;
         const name = switch (order.*) {
-            .close => |*name| name,
+            .close, .leave => |*name| name,
             inline .go, .message => |*it| &it.page,
             else => return found,
         };
@@ -79,7 +110,7 @@ pub const Order = union(enum) {
             .message => |message| message.passed.done(gpa),
             .of_context => |passed| passed.done(gpa),
             .go => |go| gpa.free(go.url),
-            .detach, .open, .close, .resize, .stop => {},
+            .detach, .open, .close, .leave, .resize, .stop => {},
         }
     }
 };
@@ -105,8 +136,8 @@ pub const Worker = struct {
     urgent: std.atomic.Value(usize) = .init(0),
     /// No order says so, because `end` has to work without memory.
     is_ending: std.atomic.Value(bool) = .init(false),
-    task: Io.Future(void) = undefined,
-    // From here on only the thread of the worker.
+    turns: Turns = .{},
+    // From here on only for the thread that has the turn.
     context: host_mod.Context,
     fonts: ?*engine_mod.InstalledFonts = null,
     pages: std.ArrayList(*ServedPage) = .empty,
@@ -115,6 +146,14 @@ pub const Worker = struct {
     next_order: usize = 0,
     /// The thread has to end, and what it waited for in the middle of a page could not tell `serve`.
     is_canceled: bool = false,
+    /// How many scripts wait for clients.
+    waiting: usize = 0,
+    /// How often one has gone on.
+    switches: usize = 0,
+    /// The one that an order was for.
+    next_up: ?*Wait = null,
+    /// Whether the thread of a script that waits has nobody to leave the other pages to.
+    is_alone: bool = false,
 
     pub fn create(browser: *Browser) !*Worker {
         const gpa = browser.gpa;
@@ -124,11 +163,11 @@ pub const Worker = struct {
             self.context.deinit();
             gpa.destroy(self);
         }
-        self.task = try self.io.concurrent(run, .{self});
+        try self.turns.threads.concurrent(self.io, run, .{self});
         return self;
     }
 
-    /// Waits for the thread, which a running script does not hold up.
+    /// Waits for the threads, which a running script does not hold up.
     pub fn destroy(self: *Worker) void {
         const gpa = self.gpa;
         self.end();
@@ -148,7 +187,7 @@ pub const Worker = struct {
     fn end(self: *Worker) void {
         self.is_ending.store(true, .monotonic);
         self.inbox.shut(self.io);
-        self.task.cancel(self.io);
+        self.turns.threads.cancel(self.io);
     }
 
     // From the thread of the browser.
@@ -200,6 +239,11 @@ pub const Worker = struct {
         self.orderOrCancel(.{ .close = page });
     }
 
+    /// Closes the page unless its user wants to stay.
+    pub fn leavePage(self: *Worker, page: Id) !void {
+        try self.put(.{ .leave = page });
+    }
+
     /// The thread ends, and says so with `.ended`.
     pub fn stop(self: *Worker) void {
         self.orderOrCancel(.stop);
@@ -210,10 +254,16 @@ pub const Worker = struct {
         self.put(order) catch self.end();
     }
 
-    // The thread.
+    // The threads.
 
     fn run(self: *Worker) void {
-        self.serve() catch {};
+        self.turns.begin(self.io);
+        defer self.turns.end(self.io);
+        if (self.serve()) |_| return else |_| {}
+        self.is_canceled = true;
+        // The scripts that wait end one after the other. The thread of the last one gives everything back.
+        for (self.pages.items) |page| if (page.wait) |waiting| return Turns.call(self.io, &waiting.place);
+        for (self.pages.items) |page| while (page.takeKept()) |order| self.drop(order);
         for (self.orders.items[self.next_order..]) |order| self.drop(order);
         self.orders.deinit(self.gpa);
         for (self.pages.items) |page| page.destroy();
@@ -223,24 +273,34 @@ pub const Worker = struct {
         self.browser.inbox.put(self.gpa, self.io, .{ .ended = self }) catch {};
     }
 
-    fn serve(self: *Worker) Io.Cancelable!void {
-        var pause: Io.Timeout = .none;
+    /// Returns when another thread has been called to go on.
+    fn serve(self: *Worker) error{ Stopped, Canceled }!void {
+        const at_once: Io.Timeout = .{ .duration = .{ .raw = .zero, .clock = .awake } };
+        // When the pages want something is not known yet.
+        var pause = at_once;
         while (true) {
+            if (self.is_canceled) return error.Canceled;
             self.takeOrders(pause) catch return error.Canceled;
-            while (self.next_order < self.orders.items.len) {
-                const order = self.orders.items[self.next_order];
-                self.next_order += 1;
-                self.noteBegun(&order);
-                self.obey(order) catch |err| return if (err == error.Canceled) error.Canceled;
+            while (self.nextOrder()) |order| {
+                try self.obey(order);
                 if (self.is_canceled) return error.Canceled;
+                if (self.next_up) |next| {
+                    self.next_up = null;
+                    return Turns.call(self.io, &next.place);
+                }
             }
-            self.orders.clearRetainingCapacity();
-            self.next_order = 0;
 
+            const before = self.switches;
             var due: ?u64 = null;
             var i: usize = 0;
             while (i < self.pages.items.len) {
                 const page = self.pages.items[i];
+                if (page.wait != null) {
+                    i += 1;
+                    continue;
+                }
+                try self.obeyKept(page.name);
+                if (!self.isAt(page, i)) continue;
                 const next = page.step() catch |err| {
                     if (err == error.Canceled) return error.Canceled;
                     self.crash(page);
@@ -248,10 +308,141 @@ pub const Worker = struct {
                 };
                 if (self.is_canceled) return error.Canceled;
                 if (next) |ms| due = @min(due orelse ms, ms);
-                i += 1;
+                if (self.isAt(page, i)) i += 1;
             }
-            pause = if (due) |ms| .{ .duration = .{ .raw = .fromMilliseconds(@min(ms, std.time.ms_per_hour)), .clock = .awake } } else .none;
+            pause = if (self.switches != before)
+                at_once
+            else if (due) |ms|
+                .{ .duration = .{ .raw = .fromMilliseconds(@min(ms, std.time.ms_per_hour)), .clock = .awake } }
+            else
+                .none;
         }
+    }
+
+    fn isAt(self: *const Worker, page: *const ServedPage, i: usize) bool {
+        return i < self.pages.items.len and self.pages.items[i] == page;
+    }
+
+    fn nextOrder(self: *Worker) ?Order {
+        if (self.next_order == self.orders.items.len) {
+            self.orders.clearRetainingCapacity();
+            self.next_order = 0;
+            return null;
+        }
+        defer self.next_order += 1;
+        return self.orders.items[self.next_order];
+    }
+
+    /// For a script of `page` that waits for a client: passes on what the page has for its clients, and lets
+    /// the other pages go on until there is an answer. False when none is to be waited for any more.
+    pub fn wait(self: *Worker, page: *ServedPage, on: Wait.For) !bool {
+        if (self.is_canceled) return error.Canceled;
+        try page.flush(null);
+        if (on == .dialog and !page.hasListener()) return false;
+        for (page.kept.items[page.next_kept..]) |*order| if (order.endingOf(&page.name) != null) return false;
+        var own: Wait = .{ .on = on };
+        page.wait = &own;
+        defer page.wait = null;
+        self.waiting += 1;
+        defer self.waiting -= 1;
+        if (self.handOver()) {
+            defer _ = self.browser.waiting.fetchSub(1, .monotonic);
+            self.turns.wait(self.io, &own.place);
+        } else self.attend(&own);
+        self.switches +%= 1;
+        if (own.failure) |err| return err;
+        if (self.is_canceled) return error.Canceled;
+        return !own.is_left;
+    }
+
+    /// Whether there is another thread for the other pages.
+    fn handOver(self: *Worker) bool {
+        if (self.waiting > max_waiting) return false;
+        const all = &self.browser.waiting;
+        if (all.fetchAdd(1, .monotonic) < max_waiting_in_all) {
+            if (self.turns.threads.concurrent(self.io, run, .{self})) |_| return true else |_| {}
+        }
+        _ = all.fetchSub(1, .monotonic);
+        return false;
+    }
+
+    /// Without a thread for them the other pages stand still, until one that waits has its answer.
+    fn attend(self: *Worker, own: *Wait) void {
+        self.is_alone = true;
+        defer self.is_alone = false;
+        while (!self.is_canceled) {
+            while (self.nextOrder()) |order| {
+                self.obey(order) catch {
+                    self.is_canceled = true;
+                };
+                if (self.is_canceled) return;
+                const next = self.next_up orelse continue;
+                self.next_up = null;
+                if (next == own) return;
+                // Its thread goes on with everything.
+                self.is_alone = false;
+                Turns.call(self.io, &next.place);
+                return self.turns.wait(self.io, &own.place);
+            }
+            self.takeOrders(.none) catch {
+                self.is_canceled = true;
+            };
+        }
+    }
+
+    /// The thread that waits like this has the turn next.
+    pub fn callUp(self: *Worker, waiting: *Wait) void {
+        if (waiting.is_called) return;
+        waiting.is_called = true;
+        std.debug.assert(self.next_up == null);
+        self.next_up = waiting;
+    }
+
+    fn leave(self: *Worker, waiting: *Wait) void {
+        waiting.is_left = true;
+        self.callUp(waiting);
+    }
+
+    /// An order for a page that nothing else can be done with now. What its script waits for is dealt with,
+    /// and the rest has to wait as well.
+    fn keep(self: *Worker, page: *ServedPage, order: Order) void {
+        switch (order) {
+            .message => |*it| {
+                const is_about_requests = interception.isAbout(it.passed.message.method);
+                if (is_about_requests or std.mem.eql(u8, it.passed.message.method, "Page.handleJavaScriptDialog")) {
+                    defer it.passed.done(self.gpa);
+                    page.receive(&it.passed) catch |err| return self.fail(page, err);
+                    if (page.wait) |waiting| if (waiting.on == .requests and is_about_requests) self.callUp(waiting);
+                    return;
+                }
+            },
+            .detach => |it| if (page.wait) |waiting| if (page.find(it.client, it.session)) |attached| switch (waiting.on) {
+                .requests => if (attached.hears.fetch) {
+                    attached.hears.fetch = false;
+                    if (page.command("Fetch.disable", "{}")) |_| self.callUp(waiting) else |err| self.fail(page, err);
+                },
+                .dialog => {
+                    attached.is_going = true;
+                    if (!page.hasListener()) self.leave(waiting);
+                },
+            },
+            else => {},
+        }
+        if (page.wait) |waiting| if (order.endingOf(&page.name) != null) self.leave(waiting);
+        page.kept.append(self.gpa, order) catch {
+            self.drop(order);
+            self.is_canceled = true;
+        };
+    }
+
+    /// The page cannot go on. A script that waits hears of it first.
+    fn fail(self: *Worker, page: *ServedPage, err: anyerror) void {
+        if (err == error.Canceled) {
+            self.is_canceled = true;
+        } else if (page.wait) |waiting| {
+            waiting.failure = err;
+            self.callUp(waiting);
+        } else self.crash(page);
     }
 
     /// Waits for orders, a `wake` or the end of `pause`, and adds what came to `orders`.
@@ -288,7 +479,9 @@ pub const Worker = struct {
         if (self.is_canceled or self.is_ending.load(.monotonic)) return true;
         if (self.urgent.load(.monotonic) == 0) return false;
         var search: Search = .{ .page = &page.name };
-        const is_over = for (self.orders.items[self.next_order..]) |*order| {
+        const is_over = for (page.kept.items[page.next_kept..]) |*order| {
+            if (search.sees(order)) break true;
+        } else for (self.orders.items[self.next_order..]) |*order| {
             if (search.sees(order)) break true;
         } else self.inbox.holds(self.io, &search);
         if (is_over or search.found == null) return is_over;
@@ -297,6 +490,22 @@ pub const Worker = struct {
     }
 
     fn obey(self: *Worker, order: Order) error{ Stopped, Canceled }!void {
+        if (order.pageOf()) |name| if (self.find(name)) |page| {
+            if (page.wait != null or self.is_alone) return self.keep(page, order);
+            try self.obeyKept(name);
+        };
+        return self.do(order);
+    }
+
+    fn obeyKept(self: *Worker, name: Id) error{ Stopped, Canceled }!void {
+        while (self.find(name)) |page| {
+            try self.do(page.takeKept() orelse return);
+            if (self.is_canceled) return error.Canceled;
+        }
+    }
+
+    fn do(self: *Worker, order: Order) error{ Stopped, Canceled }!void {
+        self.noteBegun(&order);
         const page = switch (order) {
             .stop => return error.Stopped,
             .of_context => |passed| {
@@ -305,7 +514,7 @@ pub const Worker = struct {
             },
             .open => |new| return self.open(new.page, new.width, new.height) catch self.browser.inbox.put(self.gpa, self.io, .{ .crashed = new.page }) catch {},
             .close => |name| if (self.find(name)) |page| return self.remove(page) else return,
-            inline .attach, .detach, .message, .resize, .go => |it| self.find(it.page) orelse {
+            inline .attach, .detach, .message, .resize, .go, .leave => |it| self.find(if (@TypeOf(it) == Id) it else it.page) orelse {
                 if (order == .message) {
                     const passed = &order.message.passed;
                     passed.client.sendMade(message_mod.failure(self.gpa, if (passed.session) |*name| name else null, passed.message.id, .server_error, "Target crashed"));
@@ -324,6 +533,10 @@ pub const Worker = struct {
             .go => |go| go: {
                 defer self.gpa.free(go.url);
                 break :go page.page.start(go.url);
+            },
+            .leave => left: {
+                if (!(page.page.engine.mayLeave() catch |err| break :left err)) break :left;
+                break :left self.browser.inbox.put(self.gpa, self.io, .{ .left = page.name });
             },
             .stop, .of_context, .open, .close => unreachable,
         }) catch |err| {
@@ -345,6 +558,8 @@ pub const Worker = struct {
 
     fn remove(self: *Worker, page: *ServedPage) void {
         _ = self.pages.orderedRemove(std.mem.indexOfScalar(*ServedPage, self.pages.items, page).?);
+        // Whoever sent them hears that there is no page.
+        while (page.takeKept()) |order| self.do(order) catch {};
         page.destroy();
     }
 

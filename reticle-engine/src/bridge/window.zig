@@ -58,6 +58,16 @@ pub fn dispatchObject(self: *Bridge, event_type: []const u8, obj: *JsObject) !vo
     try dispatchHeld(self, &event, obj);
 }
 
+/// Tells the window that its document is about to be left. Returns whether a listener is against it.
+pub fn dispatchLeaving(self: *Bridge) !bool {
+    const obj = try beginEvent(self);
+    var event: DomEvent = .{ .type_name = "beforeunload", .bubbles = false, .cancelable = true, .is_trusted = true, .script_object = obj };
+    try dispatchHeld(self, &event, obj);
+    if (event.default_prevented) return true;
+    const answer = event_object_mod.stateOf(obj).field("returnValue") orelse return false;
+    return answer == .string and answer.string.bytes.len > 0;
+}
+
 /// Until the first listener runs nothing else knows of the object.
 fn dispatchHeld(self: *Bridge, event: *DomEvent, obj: *JsObject) !void {
     const vm = &self.js.inner;

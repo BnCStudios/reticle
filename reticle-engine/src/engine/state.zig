@@ -170,6 +170,12 @@ pub const EngineState = struct {
     own_clipboard: clipboard_mod.OwnClipboard = .{},
     human_gestures: u64 = 0,
     human_activated: bool = false,
+    /// The document in which a script of a client counted as something that the user did.
+    gesture_document: ?u64 = null,
+    /// The document whose listeners have agreed to leave it, or whose user did not listen to them.
+    left_document: ?u64 = null,
+    /// Whether its `beforeunload` listeners run.
+    is_asking_to_leave: bool = false,
     revision: u64 = 0,
     revision_key: ?RevisionKey = null,
     current_url: []u8,

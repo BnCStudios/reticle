@@ -47,6 +47,8 @@ pub const PageOptions = struct {
     /// How the page gets the word of a client of DevTools while a script waits for a file that the
     /// client holds. Without it such a file fails.
     client: ?ClientWait = null,
+    /// Without it dialogs are dismissed at once, and nothing keeps the user from leaving a page.
+    dialogs: ?engine_mod.dialogs.Asker = null,
 };
 
 pub const ClientWait = struct {
@@ -153,6 +155,7 @@ pub const Page = struct {
             .loader = .{ .ctx = self, .load = page_files.load },
             .fetcher = .{ .ctx = self, .start = fetches.start, .cancel = fetches.cancel },
             .interceptor = .{ .ctx = self, .decide = intercept.decide, .release = intercept.release, .body = intercept.body },
+            .dialogs = options.dialogs,
             .shared_storage = &context.storage,
             .shared_cookies = &context.cookies,
             .context_id = id,
@@ -361,6 +364,7 @@ pub const Page = struct {
     pub fn startFor(self: *Page, next: *const engine_mod.SubmissionRecord) !void {
         self.stop();
         self.followed = 0;
+        if (!try self.mayDepart()) return;
         return self.depart(.{
             .url = next.url,
             .referrer = if (next.referrer) |from| .{ .url = from.url, .policy = .parse(from.policy) } else null,
@@ -371,6 +375,7 @@ pub const Page = struct {
     pub fn startReload(self: *Page) !void {
         self.stop();
         self.followed = 0;
+        if (!try self.mayDepart()) return;
         self.is_replacing = true;
         return self.depart(.{ .url = self.engine.currentUrl() });
     }
@@ -411,9 +416,10 @@ pub const Page = struct {
                 self.stop();
                 try self.engine.failNavigation("net::ERR_ABORTED");
             }
+            const may_depart = try self.mayDepart();
             self.is_replacing = self.is_passing;
             self.followed = if (self.is_passing) self.followed + 1 else 0;
-            if (self.followed > max_followed) try self.giveUp(error.TooManyRedirects) else try self.depart(wantedOf(&next, self.engine.currentUrl()));
+            if (!may_depart) self.stop() else if (self.followed > max_followed) try self.giveUp(error.TooManyRedirects) else try self.depart(wantedOf(&next, self.engine.currentUrl()));
         }
         self.traffic.cancel(NotFor{ .document = self.engine.documentId() });
         var delivered: usize = 0;
@@ -428,6 +434,13 @@ pub const Page = struct {
         const state = self.engine.state;
         if (!state.loads.is_window_waiting and state.unloaded == null) self.is_passing = false;
         return if (fired > 0 or delivered > 0) 0 else self.engine.nextDueMs();
+    }
+
+    /// Asks the page, and the user if it wants to stay. When it stays, whoever wanted to leave hears of it.
+    fn mayDepart(self: *Page) !bool {
+        if (try self.engine.mayLeave()) return true;
+        try self.engine.failNavigation("net::ERR_ABORTED");
+        return false;
     }
 
     fn depart(self: *Page, wanted: documents.Wanted) !void {

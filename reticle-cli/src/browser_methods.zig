@@ -77,7 +77,7 @@ const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Browser.setDownloadBehavior", nothing },
     .{ "Browser.setWindowBounds", setWindowBounds },
     .{ "Page.bringToFront", activateTarget },
-    .{ "Page.close", closeTarget },
+    .{ "Page.close", closePage },
     .{ "Runtime.runIfWaitingForDebugger", runIfWaiting },
     .{ "Target.activateTarget", activateTarget },
     .{ "Target.attachToBrowserTarget", attachToBrowser },
@@ -122,6 +122,7 @@ pub fn call(browser: *Browser, session: *Session, message: Message, text: []u8) 
             error.NoSession => .{ .invalid_params, "No session with given id" },
             error.NoTarget => .{ .invalid_params, "No target with given id found" },
             error.NotFlat => .{ .invalid_params, "Only flat sessions are supported" },
+            error.SessionsUsedUp => .{ .server_error, "Too many sessions" },
             error.TooManyContexts => .{ .server_error, "Too many browser contexts" },
             error.TooManySessions => .{ .server_error, "Too many sessions within each other" },
             error.TooManyTargets => .{ .server_error, "Too many targets" },
@@ -244,6 +245,13 @@ fn closeTarget(it: Call) !void {
     // Before the session goes with the page.
     if (it.params.contains("targetId")) it.answer(.{ .success = true }) else it.done();
     it.browser.closeTab(tab);
+}
+
+/// The page can ask the user whether to stay.
+fn closePage(it: Call) !void {
+    const tab = it.session.target.owner() orelse return error.NoTarget;
+    try tab.context.worker.leavePage(tab.page);
+    it.done();
 }
 
 fn createContext(it: Call) !void {

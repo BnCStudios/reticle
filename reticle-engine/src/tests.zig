@@ -16,6 +16,7 @@ comptime {
     _ = @import("tests/cdp_page_events.zig");
     _ = @import("tests/cdp_scripts.zig");
     _ = @import("tests/cdp_tasks.zig");
+    _ = @import("tests/dialogs.zig");
     _ = @import("tests/fetch.zig");
     _ = @import("tests/hosted_fetch.zig");
     _ = @import("tests/view_observers.zig");
