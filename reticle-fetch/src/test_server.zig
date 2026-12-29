@@ -65,7 +65,7 @@ pub const TestServer = struct {
                 const n = readSome(&reader.interface, req_bytes[req_len..]) catch break;
                 if (n == 0) break;
                 req_len += n;
-                if (std.mem.indexOf(u8, req_bytes[0..req_len], "\r\n\r\n") != null) break;
+                if (isWhole(req_bytes[0..req_len])) break;
             }
             if (req_len == 0 or self.stop.load(.acquire)) continue;
             self.handler(req_bytes[0..req_len], &writer.interface, &self.stop);
@@ -73,6 +73,16 @@ pub const TestServer = struct {
         }
     }
 };
+
+/// Whether the head and its body are there. A connection that is closed with
+/// input unread is reset on Windows, and the answer can be lost with it.
+fn isWhole(request: []const u8) bool {
+    const end = (std.mem.indexOf(u8, request, "\r\n\r\n") orelse return false) + 4;
+    const name = "\r\nContent-Length: ";
+    const start = (std.mem.indexOf(u8, request[0..end], name) orelse return true) + name.len;
+    const length = std.fmt.parseInt(usize, request[start..std.mem.indexOfPos(u8, request, start, "\r\n").?], 10) catch return true;
+    return request.len - end >= length;
+}
 
 fn readSome(r: *std.Io.Reader, dst: []u8) !usize {
     if (r.bufferedLen() == 0) r.fillMore() catch |err| return if (err == error.EndOfStream) 0 else err;

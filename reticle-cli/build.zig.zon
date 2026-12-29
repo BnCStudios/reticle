@@ -17,8 +17,8 @@
             .hash = "punch-0.2.1-FDBdaMp0AwCcEY3qRuJ2r483tcr6giW_LQM5BoMf79Gw",
         },
         .sluice = .{
-            .url = "git+https://github.com/William-BnCRocks/sluice#a2249ca0b31c2538d0abcc51fefc37299ae9bf0c",
-            .hash = "sluice-0.4.0-ZuzMs_zhbQCuKDWUJIM5MFOzcXO-hhNTQ9W6M8P7czX9",
+            .url = "git+https://github.com/William-BnCRocks/sluice#2c65c9fb42f16347b1c50469b6776d30184b1e55",
+            .hash = "sluice-0.4.0-ZuzMs8UwjABmLaIDeD2Tk394xhHchidmO7cAGTPsuwKP",
         },
     },
     .paths = .{

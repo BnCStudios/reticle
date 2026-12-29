@@ -7,5 +7,6 @@ test {
     _ = @import("hostile_peer_tests.zig");
     _ = @import("network_tests.zig");
     _ = @import("answer_tests.zig");
+    _ = @import("brotli_tests.zig");
     _ = @import("subresource_tests.zig");
 }

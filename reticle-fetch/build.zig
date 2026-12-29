@@ -17,7 +17,8 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run every test of this package, against servers on this machine");
     // Its TLS server, which the module does not have.
     const engine = b.createModule(.{ .root_source_file = sluice.path("packages/tls/zig_tls/root.zig"), .target = target, .optimize = optimize });
-    const tests = b.addTest(.{ .name = "fetch-tests", .root_module = b.createModule(.{
+    const filters = b.option([]const []const u8, "test-filter", "Run only tests whose full name contains this") orelse &.{};
+    const tests = b.addTest(.{ .name = "fetch-tests", .filters = filters, .root_module = b.createModule(.{
         .root_source_file = b.path("src/tests.zig"),
         .target = target,
         .optimize = optimize,
