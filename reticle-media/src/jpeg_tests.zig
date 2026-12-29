@@ -67,10 +67,7 @@ test "jpeg decodeJpegInto zero-heap path and buffer bounds" {
     try t.expectError(error.OutputBufferTooSmall, media.decodeJpegInto(fx.jpeg, .{}, .straight, &tiny_buf));
 }
 
-test "jpeg rejects progressive, invalid tables, limits, corrupt restart markers, and marker floods" {
-    // Progressive SOF2 rejected.
-    try t.expectError(error.UnsupportedFormat, media.decodeJpeg(t.allocator, &fixtures.jpeg_progressive_8x8, .{}, .straight));
-
+test "jpeg rejects invalid tables, limits, corrupt restart markers, and marker floods" {
     // Dimension and pixel limits enforced.
     try t.expectError(error.DimensionsExceedLimit, media.decodeJpeg(t.allocator, fixtures.jpeg_420_17x13.jpeg, .{ .max_width = 16 }, .straight));
     try t.expectError(error.PixelBudgetExceeded, media.decodeJpeg(t.allocator, fixtures.jpeg_420_17x13.jpeg, .{ .max_pixels = 100 }, .straight));
@@ -429,7 +426,7 @@ test "jpeg reads component ids R, G and B as RGB without a JFIF marker" {
     try expectColor(as_rgb, "RGB", &.{.{ .marker = 0xe0, .payload = "JFXX\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00" }});
 }
 
-test "jpeg refuses components in separate scans before writing a pixel" {
+test "jpeg with components in separate scans needs memory" {
     for ([_]u8{ 1, 2 }) |scan_components| {
         const file = try support.buildJpeg(t.allocator, .{
             .width = 8,
@@ -439,13 +436,12 @@ test "jpeg refuses components in separate scans before writing a pixel" {
             .blocks = &.{ .flat(100), .flat(90), .flat(200) },
         });
         defer t.allocator.free(file);
-        try t.expectError(error.UnsupportedFormat, media.decodeJpeg(t.failing_allocator, file, .{}, .straight));
+        try t.expectError(error.OutOfMemory, media.decodeJpeg(t.failing_allocator, file, .{}, .straight));
         var out: [8 * 8 * 4]u8 = @splat(0xa5);
         try t.expectError(error.UnsupportedFormat, media.decodeJpegInto(file, .{}, .straight, &out));
         for (out) |byte| try t.expectEqual(0xa5, byte);
     }
 }
-
 test "jpeg refuses hierarchical files before writing a pixel" {
     // DHP looks like a frame header and has the size of the whole picture; EXP says how to enlarge.
     const dhp: support.JpegSegment = .{ .marker = 0xde, .payload = &.{ 8, 0, 16, 0, 16, 1, 1, 0x11, 0 } };
