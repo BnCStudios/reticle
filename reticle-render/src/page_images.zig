@@ -65,6 +65,30 @@ pub fn sizeHint(hint: ?f32) ?u32 {
     return if (px >= 1 and px <= 4096) @intFromFloat(@round(px)) else null;
 }
 
+/// The page owns the work of loading its vector pictures. Keep that
+/// allowance separate from pixel storage and delegate deferred requests
+/// to the caller's loader. The context lives as long as the page.
+const PageLoader = struct {
+    deferred: ?page_mod.Loader,
+    svg_left: u64 = (svg_mod.svg.Limits{}).max_raster_work,
+
+    fn of(page: *PageContext) error{OutOfMemory}!*PageLoader {
+        if (page.loader) |loader| {
+            if (loader.load == load) return @ptrCast(@alignCast(loader.ctx));
+        }
+        const self = try page.text_arena.allocator().create(PageLoader);
+        self.* = .{ .deferred = page.loader };
+        page.loader = .{ .ctx = self, .load = load };
+        return self;
+    }
+
+    fn load(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?page_mod.Pixels {
+        const self: *const PageLoader = @ptrCast(@alignCast(ctx));
+        const deferred = self.deferred orelse return null;
+        return deferred.load(deferred.ctx, handle);
+    }
+};
+
 /// Adds a picture of an SVG image for a box of this size, as far as that is known.
 pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
     var doc = svg_mod.svg.parseDocument(page.allocator, text, .{}) catch |err| return orNull(err);
@@ -89,32 +113,25 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
     const bytes = @as(u64, w) * h * 4;
     if (bytes > options.max_image_bytes - page.image_bytes) return out;
 
-    // Reserve one page's work in two parts. Small icons get a share per
-    // image for paths and attributes, large drawings a share per pixel.
-    // Both counters belong to the page and include unsuccessful renders.
+    // The rasterizer returns pixels, not the unused part of a work grant.
+    // Start small and charge the whole grant, including failed attempts.
+    // Doubling on exhaustion bounds the number of passes over complex art.
+    const loader = try PageLoader.of(page);
     var limits: svg_mod.svg.Limits = .{};
-    const half = limits.max_raster_work / 2;
-    limits.max_raster_work = half / options.max_images + half * bytes / options.max_image_bytes;
-    // When the first share runs out, borrow from the unused byte budget.
-    // Charge every attempt, including the one that just ran out of work.
-    // Doubling the next reservation keeps the number of retries bounded.
-    const image = while (true) {
-        break svg_mod.raster.render(page.allocator, &doc, w, h, limits) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-            if (err == error.RenderWorkLimitExceeded) {
-                const next = @max(1, limits.max_raster_work * 2);
-                const cost = (@as(u128, next) * options.max_image_bytes + half - 1) / half;
-                if (cost <= options.max_image_bytes - page.image_bytes - bytes) {
-                    page.image_bytes += @intCast(cost);
-                    limits.max_raster_work = next;
-                    continue;
-                }
-            }
-            page.image_bytes += @intCast(bytes);
-            _ = try page.addImage(.{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .is_borrowed = true });
-            return out;
+    // At the default limits a quarter pays for per-image work and
+    // three quarters for twelve units per output pixel.
+    var grant = limits.max_raster_work / 4 / options.max_images + 3 * bytes;
+    const image = while (loader.svg_left > 0) {
+        limits.max_raster_work = @min(grant, loader.svg_left);
+        loader.svg_left -= limits.max_raster_work;
+        break svg_mod.raster.render(page.allocator, &doc, w, h, limits) catch |err| switch (err) {
+            error.RenderWorkLimitExceeded => {
+                grant *= 2;
+                continue;
+            },
+            else => return orNull(err),
         };
-    };
+    } else return out;
     if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;
     return out;
 }

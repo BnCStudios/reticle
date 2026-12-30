@@ -134,14 +134,41 @@ test "PNG round trip for flat, changing and noisy rows including alpha" {
     try testing.expect(try expectRoundTrip(321, 52, pixels[0 .. 321 * 52 * 4]) <= 321 * 52 * 4 + 200);
 }
 
-test "a page can spend spare image budget on a large gradient" {
+test "a large gradient pays for work separately from its pixels" {
     const red = "<stop offset='0%' stop-color='red'/>";
+    const five = red ++ red ++ red ++ red ++ red;
     const html = "<body style='margin:0'><svg width='1024' height='1024'><defs><linearGradient id='g'>" ++
-        red ++ red ++ red ++ red ++ red ++ red ++ red ++ red ++ red ++
+        five ++ five ++ five ++
         "<stop offset='100%' stop-color='blue'/></linearGradient></defs><rect width='1024' height='1024' fill='url(#g)'/></svg>";
     var shown = try render.renderPage(testing.allocator, html, .{ .viewport_width = 1024, .viewport_height = 1024 });
     defer shown.deinit();
+    try testing.expectEqual(1024 * 1024 * 4, shown.page.image_bytes);
     const center = (512 * 1024 + 512) * 4;
     const color = shown.framebuffer.pixels[center..][0..4];
     try testing.expect(color[0] > 90 and color[2] > 90 and color[1] == 0 and color[3] == 255);
+}
+
+test "inline SVGs share the page loader with deferred pictures" {
+    const Lazy = struct {
+        fn load(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render.Pixels {
+            const asked: *bool = @ptrCast(ctx);
+            asked.* = true;
+            const color: *[4]u8 = @ptrCast(handle);
+            return .{ .width = 1, .height = 1, .bytes = color };
+        }
+    };
+    var asked = false;
+    var green = [4]u8{ 0, 255, 0, 255 };
+    const svg = "<svg width='1' height='1'><rect width='1' height='1'/></svg>";
+    const html = "<body style='margin:0'><img x-picture=0 style='display:block;width:4px;height:4px'>" ++ svg ++ svg;
+    const item: render.Picture = .{ .later = .{ .width = 1, .height = 1, .picture = .{ .handle = &green, .hash = 1 } } };
+    var shown = try render.renderPage(testing.allocator, html, .{
+        .viewport_width = 40,
+        .viewport_height = 40,
+        .pictures = .{ .attribute = "x-picture", .items = &.{item}, .loader = .{ .ctx = &asked, .load = Lazy.load } },
+    });
+    defer shown.deinit();
+    try testing.expect(asked);
+    try testing.expectEqual(8, shown.page.image_bytes);
+    try testing.expectEqualSlices(u8, &green, shown.framebuffer.pixels[0..4]);
 }
