@@ -2,7 +2,7 @@
 # Installs the program reticle on Linux and macOS. `sh install.sh --help` shows the options.
 set -eu
 
-releases=https://github.com/William-BnCRocks/reticle/releases
+releases=https://github.com/BnCStudios/reticle/releases
 
 usage() {
     cat <<'END'

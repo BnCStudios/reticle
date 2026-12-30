@@ -10,17 +10,17 @@ One web browser, version one, written in Zig 0.17.1: its own HTML, CSS, JavaScri
 
 ```sh
 # Linux and macOS, into ~/.local/bin
-curl -fsSL https://github.com/William-BnCRocks/reticle/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/BnCStudios/reticle/releases/latest/download/install.sh | sh
 ```
 
 ```powershell
 # Windows, into %LOCALAPPDATA%\Programs\reticle
-irm https://github.com/William-BnCRocks/reticle/releases/latest/download/install.ps1 | iex
+irm https://github.com/BnCStudios/reticle/releases/latest/download/install.ps1 | iex
 ```
 
 ```sh
 # Without installing, with Node 18 or later; the package is a file of the release and not on npm
-npx --yes https://github.com/William-BnCRocks/reticle/releases/download/v0.1.0/reticle-npm-0.1.0.tgz markdown https://example.org/
+npx --yes https://github.com/BnCStudios/reticle/releases/download/v0.1.0/reticle-npm-0.1.0.tgz markdown https://example.org/
 ```
 
 The installers check the SHA-256 of what they download and never use `sudo`. [`packaging`](packaging/README.md) has their options and a `Dockerfile`.

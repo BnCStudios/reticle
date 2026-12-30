@@ -10,7 +10,7 @@ param([string]$Version, [string]$Dir, [string]$From)
 & {
     param([string]$Version, [string]$Dir, [string]$From)
     $ErrorActionPreference = 'Stop'
-    $releases = 'https://github.com/William-BnCRocks/reticle/releases'
+    $releases = 'https://github.com/BnCStudios/reticle/releases'
 
     # Invoke-WebRequest of Windows PowerShell waits for minutes when GitHub answers 404, and then does not know the number.
     function Get-File([string]$Url, [string]$File) {

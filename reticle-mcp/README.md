@@ -1,7 +1,7 @@
 # reticle-mcp
 
 Lets an agent drive the browser over the Model Context Protocol. A client sees three tools, from
-[turret](https://github.com/William-BnCRocks/turret): `discover` finds what there is, `exec` runs a
+[turret](https://github.com/BnCStudios/turret): `discover` finds what there is, `exec` runs a
 script that calls it, and `resume` goes on with a script that waits. A whole task is one script, and
 only what the script returns goes back to the agent.
 

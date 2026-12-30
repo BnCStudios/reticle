@@ -79,7 +79,7 @@ function unpack(tar, name) {
 /** The folder with the archives. */
 function source() {
   const given = process.env.RETICLE_DOWNLOAD_URL;
-  if (!given) return `https://github.com/William-BnCRocks/reticle/releases/download/v${version}`;
+  if (!given) return `https://github.com/BnCStudios/reticle/releases/download/v${version}`;
   if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(given)) throw new Error(`RETICLE_DOWNLOAD_URL needs an https address: ${given}`);
   if (/^https?:\/\/[^/?#\\]*@/.test(given)) throw new Error(`RETICLE_DOWNLOAD_URL must not have a user name: ${given}`);
   return given.replace(/\/+$/, "");
