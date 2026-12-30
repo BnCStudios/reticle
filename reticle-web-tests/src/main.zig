@@ -34,7 +34,15 @@ const Options = struct {
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
-    const options = try parseOptions(try init.minimal.args.toSlice(arena));
+    const args = try init.minimal.args.toSlice(arena);
+    if (args.len > 1 and std.mem.eql(u8, args[1], "evaluate")) {
+        evaluate(arena, io, args[2..]) catch |err| {
+            std.debug.print("evaluation failed: {t}\n", .{err});
+            return 1;
+        };
+        return 0;
+    }
+    const options = try parseOptions(args);
     const started: std.Io.Timestamp = .now(io, .awake);
 
     const listing = try git(arena, io, options.checkout, &(.{ "ls-files", "-t", "-z", "--" } ++ checkout.areas ++ checkout.support));
@@ -290,3 +298,147 @@ fn git(arena: std.mem.Allocator, io: std.Io, dir: []const u8, args: []const []co
     if (!result.term.success()) std.process.fatal("git failed in {s}: {s}", .{ dir, std.mem.trim(u8, result.stderr, "\n") });
     return std.mem.trim(u8, result.stdout, "\n");
 }
+
+fn readInput(a: std.mem.Allocator, io: std.Io, path: []const u8) ![]const u8 {
+    return std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(1 << 30));
+}
+
+/// Runs without a browser, a checkout or a network connection.
+fn evaluate(a: std.mem.Allocator, io: std.Io, args: []const []const u8) !void {
+    if ((args.len == 5 or args.len == 6) and std.mem.eql(u8, args[0], "wpt")) {
+        var reports: [4]results.Reader = undefined;
+        for (&reports, args[1..5]) |*reader, path| reader.* = try .open(a, try readInput(a, io, path));
+        const dispositions = if (args.len == 6)
+            try std.json.parseFromSliceLeaky([]const web_tests.compare.Disposition, a, try readInput(a, io, args[5]), .{})
+        else
+            &.{};
+        return web_tests.compare.evaluate(a, &reports, dispositions);
+    }
+    if ((args.len == 3 or args.len == 4) and std.mem.eql(u8, args[0], "paired")) {
+        const before = try Paired.read(a, try readInput(a, io, args[1]));
+        const after = try Paired.read(a, try readInput(a, io, args[2]));
+        try after.check(a, before);
+        if (args.len == 4) {
+            const doc = try std.json.parseFromSliceLeaky(paired.benchmark.report.Document, a, try readInput(a, io, args[3]), .{});
+            if (!std.mem.eql(u8, &before.correctness_sha256, &after.correctness_sha256)) return error.ChangedCorrectness;
+            try after.checkBenchmark(a, doc);
+        }
+        return;
+    }
+    std.debug.print(
+        \\evaluate wpt OLD_RETICLE OLD_CHROME NEW_RETICLE NEW_CHROME [DISPOSITIONS.json]
+        \\evaluate paired OLD_PAIRED NEW_PAIRED [BENCHMARK.json]
+        \\
+    , .{});
+    return error.InvalidArguments;
+}
+
+const Paired = struct {
+    format: []const u8,
+    complete: bool,
+    failure: ?[]const u8,
+    correctness_sha256: [64]u8,
+    chrome: paired.report.Executable,
+    zig: paired.report.Executable,
+    viewport: [2]u32,
+    altered_zig_page: ?[]const u8 = null,
+    chrome_problem: ?[]const u8 = null,
+    zig_problem: ?[]const u8 = null,
+    machine: paired.report.Machine,
+    slices: []const Slice,
+
+    const Slice = struct {
+        page: []const u8,
+        slice: paired.judge.Slice,
+        status: paired.judge.Status,
+        detail: []const u8 = "",
+        chrome_evidence_sha256: ?[64]u8,
+        zig_evidence_sha256: ?[64]u8,
+        chrome_control_sha256: ?[64]u8 = null,
+        zig_control_sha256: ?[64]u8 = null,
+
+        fn comparable(row: Slice) bool {
+            return row.status.isPaired() and row.chrome_evidence_sha256 != null and row.zig_evidence_sha256 != null;
+        }
+
+        fn key(row: Slice, a: std.mem.Allocator) ![]const u8 {
+            return std.fmt.allocPrint(a, "{t}/{s}", .{ row.slice, row.page });
+        }
+    };
+
+    fn read(a: std.mem.Allocator, data: []const u8) !Paired {
+        const input = try std.json.parseFromSliceLeaky(Paired, a, data, .{ .ignore_unknown_fields = true });
+        if (!std.mem.eql(u8, input.format, paired.report.format_name) or !input.complete or
+            input.failure != null or input.altered_zig_page != null) return error.InvalidComparison;
+        const records = try a.alloc(paired.report.SliceRecord, input.slices.len);
+        for (records, input.slices) |*record, row| record.* = .{
+            .page = row.page,
+            .slice = row.slice,
+            .status = row.status,
+            .detail = row.detail,
+            .chrome_evidence = row.chrome_evidence_sha256,
+            .zig_evidence = row.zig_evidence_sha256,
+            .chrome_control = row.chrome_control_sha256,
+            .zig_control = row.zig_control_sha256,
+        };
+        const report: paired.report.Report = .{
+            .chrome = input.chrome,
+            .zig = input.zig,
+            .machine = input.machine,
+            .viewport = input.viewport,
+            .chrome_problem = input.chrome_problem,
+            .zig_problem = input.zig_problem,
+            .records = records,
+        };
+        const actual = report.correctnessHash() orelse return error.IncompleteComparison;
+        if (!std.mem.eql(u8, &actual, &input.correctness_sha256)) return error.Damaged;
+        return input;
+    }
+
+    fn check(after: Paired, a: std.mem.Allocator, before: Paired) !void {
+        if (!std.meta.eql(after.viewport, before.viewport)) return error.DifferentViewport;
+        var old: std.StringHashMapUnmanaged(Slice) = .empty;
+        for (before.slices) |row| {
+            const entry = try old.getOrPut(a, try row.key(a));
+            if (entry.found_existing) return error.DuplicateSlice;
+            entry.value_ptr.* = row;
+        }
+        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        for (after.slices) |row| {
+            const key = try row.key(a);
+            errdefer std.debug.print("paired regression at {s}\n", .{key});
+            if ((try seen.getOrPut(a, key)).found_existing) return error.DuplicateSlice;
+            const previous = old.get(key);
+            if (previous) |p| {
+                if (p.status == .equal and row.status != .equal) return error.LostEquality;
+                if (p.comparable() and !row.comparable()) return error.LostComparison;
+                if (p.status != .unsupported and row.status == .unsupported) return error.Unsupported;
+            } else if (!row.comparable()) return error.NewUnpairedSlice;
+            if ((row.chrome_evidence_sha256 == null or row.zig_evidence_sha256 == null) and
+                (previous == null or (previous.?.chrome_evidence_sha256 != null and row.chrome_evidence_sha256 == null) or
+                    (previous.?.zig_evidence_sha256 != null and row.zig_evidence_sha256 == null))) return error.OneSided;
+        }
+        var keys = old.keyIterator();
+        while (keys.next()) |key| if (!seen.contains(key.*)) {
+            std.debug.print("missing paired slice {s}\n", .{key.*});
+            return error.MissingSlice;
+        };
+    }
+
+    fn checkBenchmark(self: Paired, a: std.mem.Allocator, doc: paired.benchmark.report.Document) !void {
+        if (!std.mem.eql(u8, doc.format, paired.benchmark.report.format_name) or doc.failure != null or
+            try doc.problem(a) != null) return error.InvalidBenchmark;
+        if (!std.mem.eql(u8, &doc.correctness_sha256, &self.correctness_sha256) or
+            !std.mem.eql(u8, &doc.chrome.sha256, &self.chrome.sha256) or !std.mem.eql(u8, &doc.zig.sha256, &self.zig.sha256) or
+            !std.meta.eql(doc.viewport, self.viewport)) return error.ChangedCorrectness;
+        const plan_mod = paired.benchmark.plan;
+        const rows = try a.alloc(plan_mod.Row, self.slices.len);
+        for (rows, self.slices) |*row, r| row.* = .{ .page = r.page, .slice = r.slice, .status = r.status };
+        const selection = try plan_mod.select(a, rows);
+        if (selection.pages.len != doc.plan.pages.len) return error.ChangedSelection;
+        for (selection.pages, doc.plan.pages) |expected, actual| {
+            if (!std.mem.eql(u8, expected.page, actual.page) or expected.kind != actual.kind or
+                !std.mem.eql(u8, &expected.fixture_sha256, &actual.fixture_sha256)) return error.ChangedFixture;
+        }
+    }
+};

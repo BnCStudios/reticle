@@ -50,7 +50,11 @@ pub fn library(b: *std.Build, options: Options) Library {
     for (options.tests) |file| {
         const tests: std.Build.TestOptions = .{
             .name = b.fmt("{s}-{s}", .{ options.name, std.fs.path.stem(file) }),
-            .filters = filters,
+            // Root test declarations have no imported-file prefix. A filter
+            // selecting this root must execute the complete test program.
+            .filters = for (filters) |filter| {
+                if (std.mem.eql(u8, filter, b.fmt("{s}.", .{std.fs.path.stem(file)}))) break &.{};
+            } else filters,
             .root_module = b.createModule(.{
                 .root_source_file = b.path(file),
                 .target = target,

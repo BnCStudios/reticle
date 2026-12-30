@@ -25,10 +25,12 @@ const files = [_]File{
     .{ "reticle-low/src/tests/two.txt", "2" },
     .{ "reticle-low/src/tool.zig", "pub fn main() void {}\n" },
     .{ "reticle-low/src/opened.txt", "" },
-    .{ "reticle-high/build.zig", "// \"reticle-low\"" },
+    .{ "reticle-high/build.zig", "" },
+    .{ "reticle-high/build.zig.zon", ".{ .dependencies = .{ .low = .{ .path = \"../reticle-low\" } } }" },
     .{ "reticle-high/src/root.zig", "const low = @import(\"low\");\npub fn high() u8 { return low.used(); }\n" },
     .{ "reticle-high/src/tests.zig", "const root = @import(\"root.zig\");\ntest \"high\" { _ = root.high(); }\n" },
-    .{ "reticle-program/build.zig", "// \"reticle-high\"" },
+    .{ "reticle-program/build.zig", "" },
+    .{ "reticle-program/build.zig.zon", ".{ .dependencies = .{ .high = .{ .path = \"../reticle-high\" } } }" },
     .{ "reticle-program/src/main.zig", "const high = @import(\"high\");\npub fn main() void { _ = high.high(); }\ntest \"program\" {}\n" },
 };
 
@@ -110,4 +112,72 @@ test "without a commit to compare with everything runs" {
         try testing.expectEqual(tests, choice.chosen);
         try testing.expectEqual(tests, choice.tests);
     }
+}
+
+test "a manifest alias reaches an import even when it differs from the package name" {
+    try expectChoicesWith(&.{
+        .{ "reticle-high/build.zig.zon", ".{ .dependencies = .{ .renamed = .{ .path = \"../reticle-low\" } } }" },
+        .{ "reticle-high/src/root.zig", "const lib = @import(\"renamed\"); pub fn high() u8 { return lib.used(); }" },
+    }, .{ "reticle-low/src/root.zig", "pub fn used() u8 { return 3; } pub fn spare() u8 {return 0;}" }, .{ "all", "one_tests. tests.two. checks", "tests. checks", "all" });
+}
+
+test "a missing import, a changed test root and a computed embed cannot disappear" {
+    try expectChoices(.{ "reticle-high/src/tests.zig", "test \"x\" { _ = @import(\"missing.zig\"); }" }, .{ "all", "-", "tests. checks", "-" });
+    try expectChoices(.{ "reticle-low/build.zig", "const tests = \"src/different.zig\";" }, .{ "all", "all", "all", "all" });
+    try expectChoices(.{ "reticle-high/src/tests.zig", "test \"x\" { _ = @embedFile(\"data\" ++ ext); }" }, .{ "all", "-", "tests. checks", "-" });
+}
+
+test "deletion, rename and an independent edit select the union" {
+    var before = testing.tmpDir(.{});
+    defer before.cleanup();
+    var after = testing.tmpDir(.{});
+    defer after.cleanup();
+    for (files) |file| for ([_]std.Io.Dir{ before.dir, after.dir }) |dir| try write(dir, file);
+    const removed = "reticle-low/src/one_tests.zig";
+    const added = "reticle-low/src/moved.zig";
+    const changed = "reticle-high/src/tests.zig";
+    try after.dir.deleteFile(io, removed);
+    try write(after.dir, .{ added, "test \"moved\" {}" });
+    try write(after.dir, .{ changed, "test \"independent\" {}" });
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const plan = try affected.choose(arena.allocator(), testing.allocator, io, &gates, .{
+        .before = before.dir,
+        .after = after.dir,
+        .changed = &.{ removed, added, changed },
+    });
+    try testing.expect(plan[1].whole != null);
+    try testing.expectEqual(1, plan[2].chosen);
+}
+
+test "concurrent writers publish only complete snapshots and never remove another base" {
+    const Publish = struct {
+        fn run(work: std.Io.Dir, cache: std.Io.Dir, commit: []const u8, failed: *bool) void {
+            var snapshot = @import("affected_main.zig").publishBase(io, work, cache, commit) catch {
+                failed.* = true;
+                return;
+            };
+            defer snapshot.close(io);
+            snapshot.access(io, commit, .{}) catch {
+                failed.* = true;
+            };
+        }
+    };
+    var cache = testing.tmpDir(.{});
+    defer cache.cleanup();
+    var group: std.Io.Group = .init;
+    var failed: [3]bool = @splat(false);
+    var dirs: [3]std.Io.Dir = undefined;
+    var opened: usize = 0;
+    defer for (dirs[0..opened]) |*dir| dir.close(io);
+    defer group.cancel(io);
+    for ([_][]const u8{ "a", "b", "c" }, [_][]const u8{ "first", "second", "first" }, &dirs, &failed) |name, commit, *dir, *bad| {
+        dir.* = try cache.dir.createDirPathOpen(io, name, .{});
+        opened += 1;
+        try dir.createDir(io, "base", .default_dir);
+        try write(dir.*, .{ if (std.mem.eql(u8, commit, "first")) "base/first" else "base/second", "complete" });
+        group.async(io, Publish.run, .{ dir.*, cache.dir, commit, bad });
+    }
+    try group.await(io);
+    for (failed) |bad| try testing.expect(!bad);
 }

@@ -194,3 +194,145 @@ fn writeRow(w: *std.Io.Writer, area: Area) !void {
         area.zig.uncaught,
     });
 }
+
+/// A disposition covers exactly one lost pass. Occurrences start at zero for
+/// repeated subtest names. Missing evidence can never be waived.
+pub const Disposition = struct {
+    url: []const u8,
+    subtest: ?[]const u8 = null,
+    occurrence: usize = 0,
+    reason: []const u8,
+};
+
+const Cases = std.StringHashMapUnmanaged(results.Status);
+fn cases(a: std.mem.Allocator, record: Record) !Cases {
+    var counts: std.StringHashMapUnmanaged(usize) = .empty;
+    var map: Cases = .empty;
+    for (record.subtests) |s| {
+        const n = (try counts.getOrPutValue(a, s.name, 0)).value_ptr;
+        try map.put(a, try std.fmt.allocPrint(a, "{d} {s}", .{ n.*, s.name }), s.status);
+        n.* += 1;
+    }
+    return map;
+}
+
+fn lost(allowed: []const Disposition, url: []const u8, key: ?[]const u8) !void {
+    for (allowed) |d| {
+        if (!std.mem.eql(u8, d.url, url) or std.mem.trim(u8, d.reason, &std.ascii.whitespace).len == 0) continue;
+        const sub = key orelse {
+            if (d.subtest == null and d.occurrence == 0) return;
+            continue;
+        };
+        const space = std.mem.indexOfScalar(u8, sub, ' ').?;
+        if (d.subtest != null and std.mem.eql(u8, sub[space + 1 ..], d.subtest.?) and
+            d.occurrence == try std.fmt.parseInt(usize, sub[0..space], 10)) return;
+    }
+    return error.LostPass;
+}
+
+fn evaluateCase(a: std.mem.Allocator, records: [4]Record, allowed: []const Disposition) !void {
+    const old, const reference, const now, const chrome = records;
+    for (records) |r| if (r.kind != old.kind or !std.mem.eql(u8, r.url, old.url)) return error.DifferentTests;
+    if (now.outcome == .unsupported or chrome.outcome == .unsupported) {
+        if (now.outcome != chrome.outcome or old.outcome != .unsupported or reference.outcome != .unsupported) return error.Unsupported;
+        return;
+    }
+    if ((now.hasNoResult() and !old.hasNoResult()) or (chrome.hasNoResult() and !reference.hasNoResult())) return error.MissingResult;
+    if (now.blank and !chrome.blank and !(old.blank and !reference.blank)) return error.NewBlank;
+    if (now.outcome == .pass and now.uncaught != null and !(old.outcome == .pass and old.uncaught != null)) return error.UncaughtPass;
+    if (old.outcome == .pass and now.outcome != .pass) try lost(allowed, old.url, null);
+    const left = try cases(a, old);
+    const right = try cases(a, reference);
+    const ours = try cases(a, now);
+    const theirs = try cases(a, chrome);
+    var it = left.iterator();
+    while (it.next()) |s| {
+        const key = s.key_ptr.*;
+        const status = ours.get(key) orelse return error.MissingSubtest;
+        if (s.value_ptr.* == .pass and status != .pass) try lost(allowed, old.url, key);
+    }
+    var refs = right.keyIterator();
+    while (refs.next()) |k| if (!theirs.contains(k.*)) return error.MissingSubtest;
+    var ours_it = ours.keyIterator();
+    while (ours_it.next()) |k| if (!theirs.contains(k.*) and !left.contains(k.*)) return error.OneSided;
+    var theirs_it = theirs.keyIterator();
+    while (theirs_it.next()) |k| if (!ours.contains(k.*) and !right.contains(k.*)) return error.OneSided;
+}
+
+/// Reports are sorted by URL. Read in lockstep so that truncation, duplicate
+/// records and a missing row on both sides all fail.
+pub fn evaluate(a: std.mem.Allocator, reports: *[4]results.Reader, allowed: []const Disposition) !void {
+    for (reports, [_]results.Browser{ .zig, .chrome, .zig, .chrome }) |reader, browser| {
+        if (reader.header.browser != browser or !std.mem.eql(u8, reader.header.filter, reports[0].header.filter)) return error.DifferentTests;
+    }
+    var previous: ?[]const u8 = null;
+    while (try reports[0].next(a)) |old| {
+        if (previous) |url| if (!std.mem.lessThan(u8, url, old.url)) return error.OutOfOrder;
+        previous = old.url;
+        errdefer std.debug.print("regression at {s}\n", .{old.url});
+        var records: [4]Record = undefined;
+        records[0] = old;
+        for (reports[1..], records[1..]) |*reader, *record| record.* = try reader.next(a) orelse return error.MissingResult;
+        try evaluateCase(a, records, allowed);
+    }
+    if (previous == null) return error.EmptyReport;
+    for (reports[1..]) |*reader| if (try reader.next(a) != null) return error.DifferentTests;
+}
+
+test "a new blank, uncaught pass, unsupported or missing result fails independently" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const ok: Record = .{ .url = "/dom/a", .kind = .reftest, .outcome = .pass };
+    var now = ok;
+    now.blank = true;
+    try std.testing.expectError(error.NewBlank, evaluateCase(a, .{ ok, ok, now, ok }, &.{}));
+    try evaluateCase(a, .{ now, ok, now, ok }, &.{});
+    now = ok;
+    now.uncaught = "exception";
+    try std.testing.expectError(error.UncaughtPass, evaluateCase(a, .{ ok, ok, now, ok }, &.{}));
+    now = ok;
+    now.outcome = .unsupported;
+    try std.testing.expectError(error.Unsupported, evaluateCase(a, .{ ok, ok, now, now }, &.{}));
+    now.outcome = .fail;
+    try std.testing.expectError(error.LostPass, evaluateCase(a, .{ ok, ok, now, ok }, &.{}));
+    try evaluateCase(a, .{ ok, ok, now, ok }, &.{.{ .url = ok.url, .reason = "upstream correction" }});
+    now.reason = results.no_result ++ "closed";
+    try std.testing.expectError(error.MissingResult, evaluateCase(a, .{ ok, ok, now, ok }, &.{}));
+}
+
+test "a disposition for one occurrence cannot hide a lost sibling or missing evidence" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const pass: results.Subtest = .{ .name = "same", .status = .pass };
+    const fail: results.Subtest = .{ .name = "same", .status = .fail };
+    const old: Record = .{ .url = "/dom/t", .kind = .testharness, .outcome = .fail, .subtests = &.{ fail, pass } };
+    var now = old;
+    now.subtests = &.{ fail, fail };
+    var d: Disposition = .{ .url = old.url, .subtest = "same", .reason = "invalid assertion" };
+    try std.testing.expectError(error.LostPass, evaluateCase(a, .{ old, old, now, old }, &.{d}));
+    d.occurrence = 1;
+    try evaluateCase(a, .{ old, old, now, old }, &.{d});
+    now.subtests = &.{fail};
+    try std.testing.expectError(error.MissingSubtest, evaluateCase(a, .{ old, old, now, old }, &.{d}));
+    try std.testing.expectError(error.OneSided, evaluateCase(a, .{ now, now, old, now }, &.{}));
+}
+
+test "only Reticle blank counts the right page, independently of other pages" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const blank: Record = .{ .url = "/dom/a.html", .kind = .reftest, .outcome = .pass, .blank = true };
+    var visible = blank;
+    visible.blank = false;
+    for ([_]Record{ visible, blank }, [_]usize{ 1, 0 }) |chrome, expected| {
+        var comparison: Comparison = .init(arena.allocator());
+        try comparison.add(blank, chrome);
+        for (comparison.areas) |area| {
+            if (std.mem.eql(u8, area.name, "dom")) {
+                try std.testing.expectEqual(expected, area.only_we_blank);
+                break;
+            }
+        } else return error.MissingArea;
+    }
+}

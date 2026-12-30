@@ -2,6 +2,7 @@
 //! package, or imports something that it does not use.
 const std = @import("std");
 const jig = @import("jig");
+const refs = jig.affected_tests;
 const placement = jig.placement;
 const static_check = jig.static_check;
 const Allocator = std.mem.Allocator;
@@ -63,6 +64,7 @@ const Worker = struct {
     scanner: placement.scan.Scanner,
     imports: static_check.Report,
     failure: ?anyerror = null,
+    private: std.ArrayList([]const u8) = .empty,
 
     fn run(worker: *Worker, files: []const File, next: *std.atomic.Value(usize)) void {
         while (true) {
@@ -79,6 +81,7 @@ const Worker = struct {
         worker.scanner.arena = worker.arena.allocator();
         try worker.scanner.file(file.path, file.text);
         if (!std.mem.endsWith(u8, file.path, ".zig")) return;
+        if (try importsPrivate(file)) try worker.private.append(worker.scanner.arena, file.path);
         try static_check.checkSource(worker.scanner.gpa, .{
             .path = file.path,
             // By its own name it would leave out test files.
@@ -126,6 +129,10 @@ fn inspect(gpa: Allocator, io: std.Io, a: Allocator, files: []const File, allowe
         try unused.appendSlice(a, worker.imports.diagnostics());
         // A report has room for a fixed number of findings, and counts the others.
         count += worker.imports.dropped();
+        for (worker.private.items) |path| {
+            try out.print("{s}: import the package's public module instead of a private source file\n", .{path});
+            count += 1;
+        }
     }
     std.mem.sort(static_check.Diagnostic, unused.items, {}, isBefore);
     const problems = try placement.scan.judge(a, contract.rules, findings.items, allowed);
@@ -227,4 +234,36 @@ test "the packages in a directory below the root are not files of the repository
     try std.testing.expectEqualStrings("src/a.zig", files[0].path);
     try std.testing.expectEqualStrings("// text", files[0].text);
     try std.testing.expectEqual(2, (try readFiles(a, io, tmp.dir, "")).len);
+}
+
+/// Resolve literal paths just as the planner does, including escapes and "..".
+/// Named modules (including test adapters) are wired by the package build.
+fn importsPrivate(file: File) !bool {
+    const dir = std.fs.path.dirnamePosix(file.path) orelse "";
+    var imports = refs.ReferenceIterator.init(file.text);
+    while (try imports.next()) |ref| {
+        if (ref.kind != .import) continue;
+        if (!std.mem.endsWith(u8, ref.text, ".zig") and !std.mem.endsWith(u8, ref.text, ".zon")) continue;
+        var buf: [refs.MAX_PATH_BYTES]u8 = undefined;
+        const path = refs.resolvePath(&buf, dir, ref.text) catch return true;
+        const slash = std.mem.indexOfScalar(u8, path, '/') orelse continue;
+        const package = path[0..slash];
+        if (!std.mem.startsWith(u8, package, "reticle-")) continue;
+        if (std.mem.startsWith(u8, file.path, path[0 .. slash + 1])) continue;
+        const relative = path[slash + 1 ..];
+        if (!std.mem.startsWith(u8, relative, "src/") or std.mem.eql(u8, relative, "src/root.zig")) continue;
+        return true;
+    }
+    return false;
+}
+
+test "other packages can import exports and named adapters but not private source" {
+    const path = "reticle-cli/src/tests.zig";
+    try std.testing.expect(try importsPrivate(.{ .path = path, .text = "const x = @import(\"../../reticle-host/src/./test_server.zig\");" }));
+    for ([_][:0]const u8{
+        "const x = @import(\"../../reticle-host/src/root.zig\");",
+        "const x = @import(\"site\");",
+        "const x = @import(\"../src/local.zig\");",
+        "// @import(\"../../reticle-host/src/secret.zig\")",
+    }) |source| try std.testing.expect(!try importsPrivate(.{ .path = path, .text = source }));
 }

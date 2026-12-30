@@ -107,11 +107,9 @@ fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, prev
     // `--system` forbids fetching. A package without dependencies gets an empty
     // directory, so it needs no vendor directory and cannot gain one unnoticed.
     const vendor_dir = if (!entry.vendored) b.addWriteFiles().getDirectory() else optionPath(b, config.vendor);
-    const command = b.addSystemCommand(&.{ b.graph.zig_exe, "build", "test" });
-    command.addArgs(entry.also);
+    const command = b.addSystemCommand(entry.command(b.allocator, b.graph.zig_exe, config.jobs, true) catch @panic("invalid gate command"));
     command.addArg("--system");
     command.addDirectoryArg(vendor_dir);
-    command.addArgs(&.{ "-Doptimize=ReleaseSafe", b.fmt("-j{d}", .{config.jobs}), "--summary", "all" });
     // Zig 0.17.1 aborts under `--system` when its global cache holds a lazy
     // package that the vendor directory lacks, so these gates use their own.
     if (entry.vendored) command.setEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR", "../.zig-cache/vendored-gates");

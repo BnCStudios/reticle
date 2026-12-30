@@ -48,6 +48,18 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(chooser_tests).step);
     test_step.dependOn(&affected_program.step);
 
+    // The product imports compare as a library, which excludes its own tests.
+    const regressions = b.addTest(.{
+        .name = "web-regressions",
+        .use_llvm = use_llvm,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("../reticle-web-tests/src/compare.zig"),
+            .target = b.graph.host,
+            .optimize = optimize,
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(regressions).step);
+
     @import("browser_build").formatCheck(b, &.{ "audit_sources.zig", "affected.zig", "affected_main.zig", "affected_tests.zig", "placement.zon", "placement.allow.zon" });
 }
 
