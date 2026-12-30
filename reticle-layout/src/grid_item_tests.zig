@@ -69,8 +69,9 @@ test "items below each other share the baselines of their vertical lines" {
         padded.padding = .{ .left = 30 };
         var last = vertical;
         last.justify_self = .last_baseline;
-        // Wide after its baseline, where the padded one is wide before.
+        // Wide after its baseline, where the padded one is wide before. Its least width leaves its text out.
         var tailed = vertical;
+        tailed.min_width = px(0);
         tailed.padding = .{ .right = 40 };
         const first = try page.add(page.grid, tailed);
         const second = try page.add(page.grid, padded);
