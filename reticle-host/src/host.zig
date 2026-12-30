@@ -69,6 +69,11 @@ pub const Host = struct {
         no_jit.store(true, .release);
     }
 
+    pub fn resetJitForTest() void {
+        if (!@import("builtin").is_test) @compileError("only tests can reset the process JIT policy");
+        no_jit.store(false, .release);
+    }
+
     pub fn jitAllowed(options: Options) bool {
         return options.allow_jit and options.profile != .privacy and !no_jit.load(.acquire);
     }

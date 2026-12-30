@@ -107,8 +107,7 @@ pub const EngineOptions = struct {
     /// What the script engine of a document made at `epoch_ms` gets.
     pub fn scriptLimits(self: EngineOptions, epoch_ms: i64) js_mod.Limits {
         var limits = self.limits.js;
-        // The standalone engine also builds against a VM without native leaves.
-        if (@hasField(js_mod.Limits, "allow_jit")) limits.allow_jit = self.jitAllowed();
+        if (!self.jitAllowed()) limits.code_memory = null;
         limits.initial_now_ms = epoch_ms;
         limits.clock = self.clock;
         limits.entropy = self.entropy;

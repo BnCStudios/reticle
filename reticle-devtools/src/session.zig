@@ -86,7 +86,11 @@ pub const DevToolsSession = struct {
     cached_vp_w: u32 = 0,
     cached_vp_h: u32 = 0,
 
-    pub fn init(allocator: std.mem.Allocator, limits: DevToolsLimits) !DevToolsSession {
+    pub fn init(allocator: std.mem.Allocator, requested: DevToolsLimits) !DevToolsSession {
+        var limits = requested;
+        // Standalone sessions have no host policy that can authorize native leaves.
+        limits.js.code_memory = null;
+
         var doc = try dom_rt.Dom.initEmpty(allocator, limits.dom);
         errdefer doc.deinit();
 

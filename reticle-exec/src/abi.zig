@@ -36,6 +36,7 @@ pub const Leaf = *const fn (*KernelState) callconv(.c) void;
 pub const Target = enum { sysv, win64, aarch64 };
 
 comptime {
+    if (@sizeOf(KernelState) != 48 or @alignOf(KernelState) != 8) @compileError("the size of the kernel state is fixed");
     for (@typeInfo(KernelState).@"struct".field_names, [_]usize{ 0, 8, 16, 24, 28, 32, 36, 40, 44 }) |name, offset| {
         if (@offsetOf(KernelState, name) != offset) @compileError("kernel operand offset changed");
     }

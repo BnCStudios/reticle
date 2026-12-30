@@ -30,6 +30,8 @@ pub const serializeDomForRender = engine.serializeDomForRender;
 pub const Clock = @import("js").Clock;
 pub const Entropy = @import("js").Entropy;
 pub const Stop = @import("js").Stop;
+/// The provider interface for `EngineLimits.js.code_memory`.
+pub const jit = @import("js").jit;
 pub const realClock = Clock.ofComputer;
 pub const realEntropy = Entropy.ofComputer;
 
