@@ -129,7 +129,8 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
                 grant *= 2;
                 continue;
             },
-            else => return orNull(err),
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return out,
         };
     } else return out;
     if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;

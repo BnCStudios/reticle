@@ -172,3 +172,16 @@ test "inline SVGs share the page loader with deferred pictures" {
     try testing.expectEqual(8, shown.page.image_bytes);
     try testing.expectEqualSlices(u8, &green, shown.framebuffer.pixels[0..4]);
 }
+
+test "a parsed SVG keeps its natural size after a raster failure" {
+    const svg = "<svg width='120' height='60'><use id='a' href='#a'/></svg>";
+    var page = try render.buildPage(testing.allocator, "<img id='picture' src='loop.svg'>", .{
+        .resources = &.{.{ .url = "loop.svg", .bytes = svg }},
+    });
+    defer page.deinit();
+    const id = page.findLayoutNodeById("picture") orelse return error.MissingPicture;
+    const rect = page.tree.nodes.items[id].geom.content;
+    try testing.expectEqual(120, rect.w);
+    try testing.expectEqual(60, rect.h);
+    try testing.expectEqual(0, page.image_bytes);
+}
