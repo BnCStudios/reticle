@@ -627,7 +627,9 @@ pub const Page = struct {
 fn wantedOf(next: *const engine_mod.SubmissionRecord, from: []const u8) documents.Wanted {
     return .{
         .url = next.url,
-        .from = from,
+        .from = if (next.initiator) |source| source.url else from,
+        .is_opaque = if (next.initiator) |source| source.is_opaque else false,
+        .is_cross_site = if (next.initiator) |source| source.is_cross_site else false,
         .method = if (next.method == .POST) .POST else .GET,
         .body = next.body,
         .content_type = next.content_type,

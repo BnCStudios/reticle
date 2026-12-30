@@ -31,6 +31,8 @@ pub const Popups = struct {
 pub const Journey = struct {
     url: []const u8,
     from: []const u8,
+    is_opaque: bool = false,
+    is_cross_site: bool = false,
     method: dom_runtime_mod.forms.FormMethod = .GET,
     body: []const u8 = "",
     content_type: ?[]const u8 = null,
@@ -123,9 +125,11 @@ pub fn choose(own: *Bridge, name: []const u8) Choice {
     else
         bridge_frames.findNamed(own, name);
     if (found) |window| return if (cross_origin.mayNavigate(own, window)) .{ .window = window } else .refused;
-    const popups = hostOf(own);
-    if (popups != null and !is_odd and name[0] != '_') if (popups.?.find(popups.?.ctx, name)) |number| return .{ .popup = number };
     if (own.sandbox.popups) return .refused;
+    const popups = hostOf(own);
+    if (popups != null and !is_odd and name[0] != '_') if (popups.?.find(popups.?.ctx, name)) |number| {
+        return if (mayAct(own, number)) .{ .popup = number } else .refused;
+    };
     return if (popups == null) .{ .window = own } else .new;
 }
 
@@ -147,9 +151,12 @@ pub const Wanted = struct {
     content_type: ?[]const u8 = null,
 
     fn journey(wanted: *const Wanted, st: *const EngineState) Journey {
+        const source = @import("loads.zig").senderOf(st);
         return .{
             .url = wanted.url,
-            .from = st.address(),
+            .from = source.url,
+            .is_opaque = source.is_opaque,
+            .is_cross_site = source.is_cross_site,
             .method = wanted.method,
             .body = wanted.body,
             .content_type = wanted.content_type,
@@ -189,11 +196,20 @@ pub fn open(st: *EngineState, wanted: *const Wanted) !?u64 {
 /// Sends a window of another page to an address that `checkUrlAllowed` has let pass.
 pub fn send(st: *EngineState, window: u64, wanted: *const Wanted) !void {
     const popups = hostOf(&st.bridge) orelse return;
+    if (!mayAct(&st.bridge, window)) return error.SecurityError;
     const sandbox = &st.bridge.sandbox;
     try popups.act(popups.ctx, window, .{ .go = .{
         .journey = wanted.journey(st),
         .may_go = !sandbox.navigation or !sandbox.top_navigation,
     } });
+}
+
+/// A frame cannot borrow the main document's authority over another window.
+pub fn mayAct(own: *Bridge, window: u64) bool {
+    if (own.sandbox.popups) return false;
+    const page = own.shared.page();
+    if (openerOf(page) == window) return own.main() == page;
+    return own.main() == page or bridge_frames.isSameOrigin(own, page);
 }
 
 /// The same for an address that nothing has checked.

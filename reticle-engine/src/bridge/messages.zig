@@ -112,21 +112,18 @@ pub fn post(vm: *Vm, sender: *Bridge, to: Target, args: []const Value) !void {
     }
     const allocator = sender.allocator;
     var wanted = try wantedOf(vm, sender, if (target == .undefined and args.len < 3) null else (try vm.toUsvString(target)).bytes);
-    errdefer if (wanted) |*known| known.origin.deinit(allocator);
+    defer drop(&wanted, allocator);
     const moved = try movedOf(vm, sender, transfer);
     const copy = try js_mod.structured_clone.clone(vm, args[0]);
     for (moved) |item| item.array_buffer.detach();
 
     const window = switch (to) {
         .window => |known| known,
-        .popup => |number| {
-            defer drop(&wanted, allocator);
-            return postOut(vm, sender, number, copy, if (wanted) |*known| &known.origin else null);
-        },
+        .popup => |number| return postOut(vm, sender, number, copy, if (wanted) |*known| &known.origin else null),
     };
     // The getters can have closed it.
-    const receiver = window orelse return drop(&wanted, allocator);
-    if (receiver.dom.is_closed) return drop(&wanted, allocator);
+    const receiver = window orelse return;
+    if (receiver.dom.is_closed) return;
     const waiting = &receiver.messages.waiting;
     if (waiting.items.len >= max_waiting) return fail(vm, sender, "DataCloneError", "too many messages wait.", .{});
     try waiting.ensureUnusedCapacity(allocator, 1);
@@ -134,6 +131,7 @@ pub fn post(vm: *Vm, sender: *Bridge, to: Target, args: []const Value) !void {
     defer allocator.free(origin);
     const text = try vm.heap.newString(origin);
     waiting.appendAssumeCapacity(.{ .id = try nextTask(receiver), .data = copy, .origin = text, .source = .{ .window = sender.dom.window_id }, .wanted = wanted });
+    wanted = null; // The receiver owns it now.
 }
 
 fn nextTask(receiver: *Bridge) !u64 {

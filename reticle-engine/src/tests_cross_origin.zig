@@ -168,7 +168,7 @@ test "the policy of a page can put it into a sandbox" {
     const html = "<!doctype html><title>T</title>" ++ frames.helpers ++ "<form action=/sent><input name=a></form><script>add({ srcdoc: '<title>in</title>' }, f => note(origin, thrown(() => localStorage), thrown(() => document.cookie), thrown(() => { document.domain = 'site.example' }), f.contentDocument, thrown(() => f.contentWindow.document))); document.forms[0].submit()</script>";
     inline for (.{
         .{ "sandbox allow-scripts", "null,SecurityError DOM,SecurityError DOM,SecurityError DOM,null,SecurityError DOM", false },
-        .{ "script-src 'unsafe-inline'; sandbox allow-scripts allow-same-origin allow-forms", "https://site.example,[object Object],,undefined,[object HTMLDocument],[object HTMLDocument]", true },
+        .{ "script-src 'unsafe-inline'; sandbox allow-scripts allow-same-origin allow-forms", "https://site.example,[object Storage],,undefined,[object HTMLDocument],[object HTMLDocument]", true },
         .{ "sandbox allow-same-origin allow-forms", null, false },
     }) |case| {
         const policy, const seen, const is_sent = case;

@@ -181,6 +181,7 @@ fn record(self: *BrowserEngine, prepared: *const forms_mod.PreparedSubmission) !
     const st = self.state;
     var made: SubmissionRecord = .{ .method = prepared.method, .url = &.{}, .body = &.{} };
     errdefer made.deinit(st.allocator);
+    try made.remember(st.allocator, loads_mod.senderOf(st));
     made.url = try st.allocator.dupe(u8, prepared.url);
     made.body = try st.allocator.dupe(u8, prepared.body);
     if (prepared.content_type) |text| made.content_type = try st.allocator.dupe(u8, text);
@@ -196,6 +197,8 @@ pub fn navigateSubmission(self: *BrowserEngine, sent: *SentForm) !void {
     if (self.findRouteEntry(loads_mod.withoutFragment(sent.url))) |route| return self.navigateMatchedRoute(sent.url, route);
     if (try self.navigateToRoute(sent.url)) return;
     try self.noteUnloadedNavigation(sent.method, sent.url, sent.body, sent.content_type);
+    errdefer self.dropUnloadedNavigation();
+    try self.state.unloaded.?.remember(self.state.allocator, sent.from);
     self.state.unloaded_form = sent;
     is_kept = true;
 }

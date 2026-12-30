@@ -78,7 +78,7 @@ pub const RevisionKey = struct {
 
 /// A navigation that a script asked for. It runs after the script returns, because loading a
 /// document destroys the VM that is executing the script. A later request replaces it.
-pub const PendingNavigation = union(enum) {
+pub const NavigationRequest = union(enum) {
     /// `from` is the address of the document that wants it, if that is of another origin than the one with the
     /// frame that goes there. `asker` is the `current_doc_id` of that document in any case.
     location: struct { url: []u8, replace: bool, from: ?[]u8 = null, asker: u64 },
@@ -86,7 +86,7 @@ pub const PendingNavigation = union(enum) {
     traverse: i32,
     submission: *SentForm,
 
-    pub fn deinit(self: PendingNavigation, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: NavigationRequest, allocator: std.mem.Allocator) void {
         switch (self) {
             .location => |l| {
                 allocator.free(l.url);
@@ -195,7 +195,7 @@ pub const EngineState = struct {
     unloaded: ?SubmissionRecord = null,
     /// The last one of these if it was a form, also after the host took it.
     unloaded_form: ?*SentForm = null,
-    pending_nav: ?PendingNavigation = null,
+    pending_nav: ?NavigationRequest = null,
     flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,
     /// What the last frame told observers about.

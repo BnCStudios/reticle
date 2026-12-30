@@ -2,6 +2,7 @@ const std = @import("std");
 const storage_mod = @import("storage");
 const devtools_mod = @import("devtools");
 
+const storageOf = @import("../engine/profile.zig").storageOf;
 const json_rpc = devtools_mod.json_rpc;
 
 fn cookieMatchesParsedUrl(
@@ -222,19 +223,19 @@ pub fn handleStorageUsage(
     const origin_str = try target_origin.serialize(allocator);
     defer allocator.free(origin_str);
 
-    const local_bytes = st.profile.storage.usedBytes(.local, target_origin) catch |err| switch (err) {
+    const local_bytes = storageOf(st, .local).usedBytes(.local, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
-    const session_bytes = st.profile.storage.usedBytes(.session, target_origin) catch |err| switch (err) {
+    const session_bytes = storageOf(st, .session).usedBytes(.session, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
-    const local_len = st.profile.storage.length(.local, target_origin) catch |err| switch (err) {
+    const local_len = storageOf(st, .local).length(.local, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
-    const session_len = st.profile.storage.length(.session, target_origin) catch |err| switch (err) {
+    const session_len = storageOf(st, .session).length(.session, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
@@ -332,13 +333,13 @@ pub fn handleStorageClearDataForOrigin(
     }
 
     if (clear_local) {
-        st.profile.storage.clear(.local, target_origin) catch |err| switch (err) {
+        storageOf(st, .local).clear(.local, target_origin) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {},
         };
     }
     if (clear_session) {
-        st.profile.storage.clear(.session, target_origin) catch |err| switch (err) {
+        storageOf(st, .session).clear(.session, target_origin) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {},
         };

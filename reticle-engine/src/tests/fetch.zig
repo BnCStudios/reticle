@@ -624,7 +624,7 @@ test "methods refuse a receiver of another kind" {
         \\function check(kind, own, args, others) {
         \\  var proto = Object.getPrototypeOf(own), source = proto === Object.prototype ? own : proto;
         \\  Object.getOwnPropertyNames(source).forEach(function(name) {
-        \\    var method = source[name];
+        \\    var method = Object.getOwnPropertyDescriptor(source, name).value;
         \\    if (typeof method !== "function" || name === "constructor") return;
         \\    [undefined, null, 1, "s", [], function() {}, {}, proto === Object.prototype ? {} : proto].concat(others).forEach(function(receiver, i) {
         \\      var label = kind + "." + name + " " + i;
@@ -757,4 +757,32 @@ test "a getter for then can start fetches while others are answered" {
         \\["a", "b", "c"].forEach(function(n) { fetch("/" + n).then(function(r) { return r.text(); }).then(function(t) { log.push(t); }); });
         \\setTimeout(function() { log.push(left, more); }, 30);
     , 30, "a,b,c,0,40");
+}
+
+test "disturbed response cannot be reset or cloned" {
+    try expectLines(
+        \\(async function() {
+        \\  const r = new Response("data"), copy = r.clone();
+        \\  const readUsed = Object.getOwnPropertyDescriptor(Response.prototype, "bodyUsed").get;
+        \\  try { readUsed.call({}) } catch (e) { console.log(e.name) }
+        \\  const reading = r.text();
+        \\  r.bodyUsed = false;
+        \\  console.log(r.bodyUsed, copy.bodyUsed);
+        \\  Object.defineProperty(r, "bodyUsed", { value: false });
+        \\  try { r.clone() } catch (e) { console.log(e.name) }
+        \\  await r.bytes().catch(e => console.log(e.name));
+        \\  console.log(await reading, await copy.text());
+        \\})();
+    , &.{ "TypeError", "true false", "TypeError", "TypeError", "data data" });
+}
+
+test "a null response body remains undisturbed while an empty string is consumed" {
+    try expectLines(
+        \\(async function() {
+        \\  const empty = new Response(""), absent = new Response(null);
+        \\  await empty.text();
+        \\  await absent.text();
+        \\  console.log(empty.bodyUsed, absent.bodyUsed, (await absent.clone().bytes()).length);
+        \\})();
+    , &.{"true false 0"});
 }

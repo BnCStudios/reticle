@@ -301,6 +301,7 @@ fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: 
     var steps: usize = 0;
     while (cur) |prev| : (steps += 1) {
         if (steps >= elements.len or prev >= elements.len) break;
+        if (@import("builtin").is_test) Element.predecessor_visits += 1;
         if (!same_tag_only or isSameType(elements[prev], elem)) {
             pos += 1;
         }

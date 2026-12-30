@@ -27,7 +27,7 @@ pub fn cookieHeaderAlloc(
 }
 
 pub fn activeStorage(self: *BrowserEngine) *storage_mod.StorageManager {
-    return self.state.shared_storage orelse &self.state.profile.storage;
+    return storageOf(self.state, .local);
 }
 
 pub fn cacheStorage(self: *BrowserEngine) *storage_mod.CacheStorage {
@@ -38,8 +38,9 @@ pub fn idbFactory(self: *BrowserEngine) *storage_mod.IdbFactory {
     return self.state.idb;
 }
 
-fn storageOf(st: *const EngineState, area: storage_mod.StorageArea) *storage_mod.StorageManager {
-    return if (area == .session) &st.profile.storage else st.shared_storage orelse &st.profile.storage;
+pub fn storageOf(st: *const EngineState, area: storage_mod.StorageArea) *storage_mod.StorageManager {
+    const areas: storage_mod.StorageManager.StorageAreaResolver = .{ .page = &st.profile.storage, .context = st.shared_storage };
+    return areas.resolve(area);
 }
 
 pub fn getStorageItem(
@@ -66,7 +67,7 @@ pub fn setStorageItem(
 /// browsing context's `context_id` into `window.onstorage` and `window` listeners.
 pub fn deliverStorageEvents(self: *BrowserEngine) !usize {
     const st = self.state;
-    const sm = st.shared_storage orelse &st.profile.storage;
+    const sm = storageOf(st, .local);
     var delivered: usize = 0;
     while (sm.popEventForContext(st.context_id)) |ev_val| {
         var ev = ev_val;

@@ -110,6 +110,7 @@ fn beginWindows(self: *BrowserEngine) !void {
 /// waits. Null when there is nothing.
 pub fn nextDueMs(self: *const BrowserEngine) ?u64 {
     const st = self.state;
+    if (st.page.loads.needs_completion) return 0;
     const never = std.math.maxInt(u64);
     var due = if (nextFetch(self, never)) |fetching| fetching.due_ms else never;
     for (st.timers.entries.items) |*timer| if (!timer.cancelled) {

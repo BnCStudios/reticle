@@ -305,7 +305,8 @@ fn native(comptime which: Function) js_mod.NativeFnPtr {
                 },
                 // A frame closes with its element.
                 .close => {
-                    if (popup != 0) if (popups.hostOf(asker)) |host| try host.act(host.ctx, popup, .close);
+                    const from = shared.incumbent(asker);
+                    if (popup != 0 and popups.mayAct(from, popup)) if (popups.hostOf(from)) |host| try host.act(host.ctx, popup, .close);
                     return .undefined;
                 },
                 .focus, .blur => return .undefined,

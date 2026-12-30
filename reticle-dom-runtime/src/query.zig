@@ -208,6 +208,7 @@ const Needs = struct {
     state: bool = false,
     /// More of the tree than the element and its ancestors.
     siblings: bool = false,
+    positions: bool = false,
 
     fn of(selectors: []const css_mod.ComplexSelector) Needs {
         var self: Needs = .{};
@@ -237,7 +238,11 @@ const Needs = struct {
                     for (inner) |one| self.add(one.selector);
                 },
                 .first_child, .last_child, .only_child, .first_of_type, .last_of_type, .only_of_type => self.siblings = true,
-                .nth_child, .nth_last_child, .nth_of_type, .nth_last_of_type => self.siblings = true,
+                .nth_of_type, .nth_last_of_type => self.siblings = true,
+                .nth_child, .nth_last_child => {
+                    self.siblings = true;
+                    self.positions = true;
+                },
             };
         }
     }
@@ -248,6 +253,7 @@ const Describer = struct {
     dom: *const Dom,
     aa: std.mem.Allocator,
     needs: Needs,
+    visited: *usize,
 
     /// Without its place among the others.
     fn describe(self: *const Describer, id: NodeId, node: *const Node) !css_mod.Element {
@@ -292,8 +298,10 @@ const Snapshot = struct {
         try self.elements.ensureTotalCapacityPrecise(describer.aa, describer.dom.nodes.count);
         var walk = describer.dom.nodes.walk();
         const top = walk.get(tree_root) orelse return self;
+        describer.visited.* += 1;
         if (top.kind == .element) _ = try self.add(describer, tree_root, top, null, null);
         try self.addBelow(describer, &walk, top, if (top.kind == .element) 0 else null, 1);
+        if (describer.needs.positions) css_mod.selector.numberSiblings(self.elements.items);
         return self;
     }
 
@@ -313,6 +321,7 @@ const Snapshot = struct {
         var prev: ?usize = null;
         var child = node.first_child;
         while (walk.get(child)) |c| : (child = c.next_sibling) {
+            describer.visited.* += 1;
             if (c.kind != .element) continue;
             const index = try self.add(describer, child, c, parent, prev);
             prev = index;
@@ -348,7 +357,10 @@ const Search = struct {
     fn enter(self: *Search, scope_id: NodeId) !void {
         var ids: std.ArrayList(NodeId) = .empty;
         var cur = scope_id;
-        while (self.walk.get(cur)) |n| : (cur = n.parent) if (n.kind == .element) try ids.append(self.describer.aa, cur);
+        while (self.walk.get(cur)) |n| : (cur = n.parent) {
+            self.describer.visited.* += 1;
+            if (n.kind == .element) try ids.append(self.describer.aa, cur);
+        }
         while (ids.pop()) |id| try self.push(id, self.walk.get(id).?);
         if (self.walk.get(scope_id).?.kind == .element) self.scope = self.path.items.len - 1;
     }
@@ -357,6 +369,7 @@ const Search = struct {
         if (depth > self.describer.dom.limits.max_depth) return;
         var child = node.first_child;
         while (self.walk.get(child)) |c| : (child = c.next_sibling) {
+            self.describer.visited.* += 1;
             if (c.kind != .element) continue;
             try self.push(child, c);
             defer _ = self.path.pop();
@@ -369,15 +382,17 @@ const Search = struct {
 };
 
 pub fn matches(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !bool {
-    return try firstMatch(self, allocator, element_id, selector_list, false) != null;
+    var visited: usize = 0;
+    return try firstMatch(self, allocator, element_id, selector_list, false, &visited) != null;
 }
 
 pub fn closest(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !?NodeId {
-    return try firstMatch(self, allocator, element_id, selector_list, true);
+    var visited: usize = 0;
+    return try firstMatch(self, allocator, element_id, selector_list, true, &visited);
 }
 
 /// The first of an element and, if `outwards`, its ancestors that matches.
-fn firstMatch(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8, outwards: bool) !?NodeId {
+pub fn firstMatch(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8, outwards: bool, visited: *usize) !?NodeId {
     const node = self.get(element_id) orelse return error.InvalidNode;
     if (node.kind != .element) return null;
 
@@ -386,11 +401,14 @@ fn firstMatch(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors) };
+    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors), .visited = visited };
     if (!describer.needs.siblings) {
         var path: std.ArrayList(NodeId) = .empty;
         var cur = element_id;
-        while (self.get(cur)) |n| : (cur = n.parent) if (n.kind == .element) try path.append(aa, cur);
+        while (self.get(cur)) |n| : (cur = n.parent) {
+            visited.* += 1;
+            if (n.kind == .element) try path.append(aa, cur);
+        }
         const elements = try aa.alloc(css_mod.Element, path.items.len);
         for (path.items, elements, 1..) |id, *e, parent| {
             e.* = try describer.describe(id, self.nodes.at(id));
@@ -443,7 +461,8 @@ pub fn querySelectorIn(
     scope_id: NodeId,
     selector_list: []const u8,
 ) !?NodeId {
-    const all = try find(self, allocator, scope_id, selector_list, 1);
+    var visited: usize = 0;
+    const all = try find(self, allocator, scope_id, selector_list, 1, &visited);
     defer allocator.free(all);
     return if (all.len > 0) all[0] else null;
 }
@@ -454,11 +473,12 @@ pub fn querySelectorAllIn(
     scope_id: NodeId,
     selector_list: []const u8,
 ) ![]NodeId {
-    return find(self, allocator, scope_id, selector_list, self.limits.max_selector_results);
+    var visited: usize = 0;
+    return find(self, allocator, scope_id, selector_list, self.limits.max_selector_results, &visited);
 }
 
 /// The first `limit` elements below `scope_id` that match.
-fn find(self: *const Dom, allocator: std.mem.Allocator, scope_id: NodeId, selector_list: []const u8, limit: usize) ![]NodeId {
+pub fn find(self: *const Dom, allocator: std.mem.Allocator, scope_id: NodeId, selector_list: []const u8, limit: usize, visited: *usize) ![]NodeId {
     const scope_node = self.get(scope_id) orelse return error.InvalidNode;
     if (scope_node.kind != .element and scope_node.kind != .document) {
         return error.InvalidNode;
@@ -469,7 +489,7 @@ fn find(self: *const Dom, allocator: std.mem.Allocator, scope_id: NodeId, select
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors) };
+    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors), .visited = visited };
     var found: std.ArrayList(NodeId) = .empty;
     errdefer found.deinit(allocator);
 

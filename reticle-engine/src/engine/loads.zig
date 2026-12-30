@@ -193,6 +193,7 @@ pub const Load = struct {
     asker: ?Asker,
     in_order: bool,
     delays_window: bool,
+    was_connected: bool = false,
     cors: Cors,
     rules: ?Rules,
     is_foreign: bool = false,
@@ -204,7 +205,7 @@ pub const Load = struct {
     /// Nothing takes the place of what is there, as for a download.
     is_aborted: bool = false,
 
-    fn deinit(self: *Load, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Load, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         if (self.from) |url| allocator.free(url);
         if (self.form) |form| form.destroy();
@@ -220,6 +221,9 @@ pub const Queue = struct {
     items: std.ArrayList(Load) = .empty,
     /// The document is there but for these.
     is_window_waiting: bool = false,
+    /// Recheck completion outside script, after any replacement has been enqueued.
+    needs_completion: bool = false,
+    images_checked_at: u64 = 0,
     /// What `finish` is running for.
     current: NodeId = none,
     /// `<script>` elements that run, or that the engine comes back to. They are kept like `current`.
@@ -229,6 +233,8 @@ pub const Queue = struct {
         for (self.items.items) |*load| load.deinit(allocator);
         self.items.clearRetainingCapacity();
         self.is_window_waiting = false;
+        self.needs_completion = false;
+        self.images_checked_at = 0;
         self.scripts.clearRetainingCapacity();
     }
 
@@ -418,6 +424,7 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
         .asker = asker,
         .in_order = wanted.in_order,
         .delays_window = wanted.delays_window,
+        .was_connected = wanted.kind == .image and st.dom.isConnected(wanted.node),
         .cors = wanted.cors,
         .rules = rules,
         .place = if (wanted.kind == .frame) .{ .frame = bridge_frames.of(&st.bridge, wanted.node).?.number, .loader = id } else st.place,
@@ -433,8 +440,47 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
 pub fn cancelLoad(self: *BrowserEngine, id: u64) void {
     const queue = &self.state.loads;
     const i = queue.indexOf(id) orelse return;
-    var load = queue.items.orderedRemove(i);
+    var load = retireLoad(self, i);
     load.deinit(self.state.allocator);
+}
+
+/// Take the request before invoking any callback. Late answers cannot find it.
+/// The page runs finishWindows at the next safe point, even if no answer is due.
+pub fn retireLoad(self: *BrowserEngine, index: usize) Load {
+    const st = self.state;
+    const load = st.loads.items.orderedRemove(index);
+    if (load.delays_window and st.loads.is_window_waiting) st.page.loads.needs_completion = true;
+    return load;
+}
+
+/// A removed image no longer holds up the document. Images created off-tree
+/// keep their requests, as do images moved within the document.
+pub fn retireRemovedImages(self: *BrowserEngine) !void {
+    const st = self.state;
+    const queue = &st.loads;
+    if (!queue.is_window_waiting or queue.images_checked_at == st.dom.generation) return;
+    queue.images_checked_at = st.dom.generation;
+    var i = queue.items.items.len;
+    while (i > 0) {
+        i -= 1;
+        const load = &queue.items.items[i];
+        if (load.kind != .image or !load.delays_window) continue;
+        if (st.dom.isConnected(load.node)) {
+            load.was_connected = true;
+            continue;
+        }
+        if (!load.was_connected) continue;
+        const id = load.node;
+        const image = st.files.images.getPtr(id) orelse continue;
+        if (image.load != load.id) continue;
+        var removed = retireLoad(self, i);
+        removed.deinit(st.allocator);
+        image.deinit(st.allocator);
+        _ = st.files.images.swapRemove(id);
+        const before = st.bridge.enter();
+        defer st.bridge.leave(before);
+        try st.bridge.settleDecodes(id, false);
+    }
 }
 
 /// The file at `url`, or null. For what the parser waits for.
@@ -749,7 +795,7 @@ fn runLoad(self: *BrowserEngine, i: usize) !void {
     const queue = &st.loads;
     const before = st.bridge.enter();
     defer st.bridge.leave(before);
-    var load = queue.items.orderedRemove(i);
+    var load = retireLoad(self, i);
     defer load.deinit(st.allocator);
     queue.current = load.node;
     defer queue.current = none;

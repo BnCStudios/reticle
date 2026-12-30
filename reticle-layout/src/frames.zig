@@ -242,14 +242,25 @@ fn layoutMirrored(
     });
     restate(n, own);
     n.definite_width = width;
-    if (floats) |f| f.mirror(outer, own);
+    if (floats) |f| mirrorFloats(tree, f, outer, own);
     try flow.layoutNodeWithFloats(tree, id, place.x - n.style.margin.left, around.y, around.w, around.h, measurer, depth, floats);
-    if (floats) |f| f.mirror(own, outer);
+    if (floats) |f| mirrorFloats(tree, f, own, outer);
 
     const out = &tree.nodes.items[id];
     move(tree, id, own, outer, depth);
     restate(out, outer);
     tree.syncBoxes(id, out.geom.content);
+}
+
+/// Once the budget is spent, availableSpan uses only the two bottoms.
+fn mirrorFloats(tree: *LayoutTree, floats: *FloatContext, from: Frame, to: Frame) void {
+    if (tree.float_checks_left < floats.floats.items.len) {
+        tree.float_checks_left = 0;
+        std.mem.swap(f32, &floats.left_bottom, &floats.right_bottom);
+        return;
+    }
+    tree.float_checks_left -= floats.floats.items.len;
+    floats.mirror(from, to);
 }
 
 /// Takes the places of a box and of all in it from one frame to another.

@@ -254,7 +254,8 @@ pub const Traffic = struct {
             .body = job.request.body,
             .keep_redirects = true,
             .max_response_bytes = options.max_response_bytes,
-            .timeout_ms = if (saves) downloads_mod.max_ms else options.request_timeout_ms,
+            // Merely being eligible for download does not extend a document's deadline.
+            .timeout_ms = if (saves and job.request.purpose == .download) downloads_mod.max_ms else options.request_timeout_ms,
             .connect_timeout_ms = if (saves) options.request_timeout_ms else 0,
             .idle_timeout_ms = if (saves) options.request_timeout_ms else 0,
             .body_target = if (saves) .{ .ctx = &asked, .choose = Asked.choose, .max_bytes = downloads_mod.max_bytes } else null,

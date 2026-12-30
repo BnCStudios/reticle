@@ -252,7 +252,40 @@ pub const Attribute = struct {
 };
 
 /// Whether people can use a control. Other elements are neither enabled nor disabled.
-pub const Ability = enum { none, enabled, disabled };
+pub const Ability = enum {
+    none,
+    enabled,
+    disabled,
+
+    /// HTML "actually disabled", for both the live DOM and the tree being styled.
+    /// Only a legend needs to know which legend comes first.
+    pub fn of(tree: anytype, id: u32) Ability {
+        const tag = tree.tagOf(id);
+        if (tag.len < 5 or tag.len > 8) return .none;
+        const Kind = enum { button, input, select, textarea, fieldset, option, optgroup };
+        const kind = std.meta.stringToEnum(Kind, tag) orelse return .none;
+        if (tree.marked(id)) return .disabled;
+        switch (kind) {
+            .optgroup => return .enabled,
+            .option => {
+                const group = tree.parent(id) orelse return .enabled;
+                return if (std.mem.eql(u8, tree.tagOf(group), "optgroup") and tree.marked(group)) .disabled else .enabled;
+            },
+            .button, .input, .select, .textarea, .fieldset => {},
+        }
+        var below = id;
+        while (tree.parent(below)) |above| : (below = above) {
+            if (!std.mem.eql(u8, tree.tagOf(above), "fieldset") or !tree.marked(above)) continue;
+            if (!std.mem.eql(u8, tree.tagOf(below), "legend")) return .disabled;
+            var child = tree.first(above);
+            while (child) |one| : (child = tree.next(one)) {
+                if (one == below) break;
+                if (std.mem.eql(u8, tree.tagOf(one), "legend")) return .disabled;
+            }
+        }
+        return .enabled;
+    }
+};
 
 pub const ElementState = struct {
     hover: bool = false,
@@ -262,6 +295,9 @@ pub const ElementState = struct {
 };
 
 pub const Element = struct {
+    /// Counts steps in the unnumbered sibling fallback in selector tests.
+    pub threadlocal var predecessor_visits: usize = 0;
+
     tag: []const u8,
     id: ?[]const u8 = null,
     classes: []const []const u8 = &.{},

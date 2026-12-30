@@ -558,3 +558,16 @@ test "the sides of a border meet in diagonals" {
         };
     }
 }
+
+test "an empty row keeps the table height and rowspan zero ends at its row group" {
+    try expectBoxes(
+        \\<style>table{border-spacing:0}td{padding:0;width:20px;height:10px}</style>
+        \\<table height=100 id=empty><tr></tr></table>
+        \\<table><tbody><tr><td id=span rowspan=0></td><td></td></tr><tr><td id=beside></td></tr></tbody><tbody><tr><td id=next></td></tr></tbody></table>
+    , &.{
+        .{ "empty", .{ 0, 0, 0, 100 } },
+        .{ "span", .{ 0, 100, 20, 20 } },
+        .{ "beside", .{ 20, 110, 20, 10 } },
+        .{ "next", .{ 0, 120, 20, 10 } },
+    });
+}

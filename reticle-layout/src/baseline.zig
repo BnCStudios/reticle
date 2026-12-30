@@ -32,7 +32,7 @@ pub fn ofItem(tree: *const LayoutTree, id: box.NodeId, container: *const LayoutS
         const from_end = !around.agrees(own, axis);
         if (inItself(tree, id, last)) |ascent| {
             const scrolls = n.style.overflow_x.isScrollContainer() or n.style.overflow_y.isScrollContainer();
-            return .{ .ascent = if (scrolls) std.math.clamp(ascent, 0, extent) else ascent, .from_end = from_end != last };
+            return .{ .ascent = if (scrolls) std.math.clamp(ascent, 0, @max(0, extent)) else ascent, .from_end = from_end != last };
         }
         // Without lines the container says which baseline is meant, and the box which side is above it.
         const middle = container.hasMiddleBaseline();

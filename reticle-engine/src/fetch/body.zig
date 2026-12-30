@@ -16,11 +16,19 @@ pub const Body = struct {
     of: Owner,
     /// A string, or an ArrayBuffer when the bytes are not text. Script never gets it.
     bytes: Value,
+    is_null: bool = false,
+    disturbed: bool = false,
 };
 
 const Slot = js_mod.Slot(Body, "Body");
 
 pub const create = Slot.create;
+
+pub fn response(vm: *Vm, val: Value) !*Body {
+    const body = try Slot.need(vm, val);
+    if (body.of != .response) return vm.throwJsError("TypeError", "Illegal invocation");
+    return body;
+}
 
 /// The body of `val` if it is a Request or a Response, whichever `owner` tells.
 pub fn of(val: Value, owner: Owner) ?Value {
@@ -73,11 +81,12 @@ pub fn reader(comptime owner: Owner, comptime what: Reading) js_mod.NativeFnPtr 
         fn call(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
             const vm = vmFromOpaque(vm_p);
             const p = try vm.heap.newPromise();
-            const body = of(this_val, owner) orelse return try reject(vm, p, "Illegal invocation");
-            if (this_val.object.getOwn("bodyUsed")) |used| {
-                if (used.isTruthy()) return try reject(vm, p, "Body has already been consumed");
-            }
-            try this_val.object.set(vm.heap.alloc(), "bodyUsed", .{ .bool_val = true });
+            const state = Slot.of(this_val) orelse return try reject(vm, p, "Illegal invocation");
+            if (state.of != owner) return try reject(vm, p, "Illegal invocation");
+            if (state.disturbed) return try reject(vm, p, "Body has already been consumed");
+            state.disturbed = !state.is_null;
+            if (owner == .request) try this_val.object.set(vm.heap.alloc(), "bodyUsed", .{ .bool_val = true });
+            const body = state.bytes;
             switch (what) {
                 .text => try vm.resolvePromise(p, try bodyText(vm, body)),
                 .json => try resolveWithJson(vm, p, try bodyText(vm, body)),
