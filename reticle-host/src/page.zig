@@ -183,6 +183,7 @@ pub const Page = struct {
             .shared_storage = &context.storage,
             .shared_cookies = &context.cookies,
             .is_private = is_private,
+            .allow_jit = Host.jitAllowed(host.options),
             .context_id = id,
         });
         return self;

@@ -48,6 +48,7 @@ pub const native = [_]Gate{
     .{ .package = "reticle-release-gates", .also = &.{ "fmt-check", "audit" }, .vendored = true },
     .{ .package = "reticle-html", .selects = true },
     .{ .package = "reticle-css", .selects = true },
+    .{ .package = "reticle-exec", .also = &.{"fmt-check"} },
     .{ .package = "reticle-js", .memory_gib = 3, .selects = true },
     .{ .package = "reticle-layout", .selects = true },
     .{ .package = "reticle-font", .selects = true },

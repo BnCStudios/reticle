@@ -67,6 +67,8 @@ pub const EngineOptions = struct {
     /// Frames of other sites have no storage, and `navigator` has `globalPrivacyControl`. What the host
     /// sends is up to the host, and cookies to `CookieJar.blocks_third_parties`.
     is_private: bool = false,
+    /// Native numeric leaves require explicit permission from the embedder.
+    allow_jit: bool = false,
     /// Opens windows for pages. Without it what would open one goes to its own window.
     popups: ?@import("popups.zig").Popups = null,
     /// The number of the window that opened this one, and what that one's sandbox forbids here.
@@ -98,9 +100,15 @@ pub const EngineOptions = struct {
     shared_cookies: ?*storage_mod.CookieJar = null,
     limits: EngineLimits = .{},
 
+    pub fn jitAllowed(self: EngineOptions) bool {
+        return self.allow_jit and !self.is_private;
+    }
+
     /// What the script engine of a document made at `epoch_ms` gets.
     pub fn scriptLimits(self: EngineOptions, epoch_ms: i64) js_mod.Limits {
         var limits = self.limits.js;
+        // The standalone engine also builds against a VM without native leaves.
+        if (@hasField(js_mod.Limits, "allow_jit")) limits.allow_jit = self.jitAllowed();
         limits.initial_now_ms = epoch_ms;
         limits.clock = self.clock;
         limits.entropy = self.entropy;

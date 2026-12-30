@@ -221,6 +221,23 @@ pub const Client = enum { cursor, vscode, @"claude-code" };
 /// punch knows only flags with two dashes and their values. This turns `-o FILE`, `-j N` and an address without a
 /// flag into that.
 pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
+    // A process-wide switch, including for Chromium launchers and MCP. Only
+    // the headless CLI handles it. Builds without exec omit the OS call.
+    for (args) |arg| {
+        if (!std.mem.eql(u8, arg, "--no-jit")) continue;
+        @import("host").Host.disableJit();
+        const root = @import("root");
+        if (@hasDecl(root, "reticle_exec")) _ = root.reticle_exec.prohibitDynamicCode();
+        var rest: std.ArrayList([:0]const u8) = .empty;
+        for (args) |item| {
+            if (!std.mem.eql(u8, item, "--no-jit")) try rest.append(arena, item);
+        }
+        return normalize(arena, rest.items);
+    }
+    return normalize(arena, args);
+}
+
+fn normalize(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
     if (args.len == 0) return args;
     if (std.mem.eql(u8, args[0], "--version")) return std.mem.concat(arena, [:0]const u8, &.{ &.{"version"}, args[1..] });
     if (std.mem.startsWith(u8, args[0], "--")) {
@@ -310,4 +327,19 @@ test plain {
         .{ &.{ "mcp", "--files" }, &.{ "mcp", "--files" } },
         .{ &.{}, &.{} },
     }) |case| try std.testing.expectEqualDeep(case[1], try plain(arena.allocator(), case[0]));
+}
+
+test "no-jit applies to every headless command and overrides explicit opt-in" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const Host = @import("host").Host;
+    try std.testing.expect(!Host.jitAllowed(.{}));
+    try std.testing.expect(!Host.jitAllowed(.{ .allow_jit = true, .profile = .privacy }));
+    try std.testing.expect(Host.jitAllowed(.{ .allow_jit = true }));
+    for ([_][2][]const [:0]const u8{
+        .{ &.{ "html", "--no-jit", "x" }, &.{ "html", "--url=x" } },
+        .{ &.{ "--no-jit", "mcp" }, &.{"mcp"} },
+        .{ &.{ "--remote-debugging-pipe", "--no-jit" }, &.{ "serve", "--remote-debugging-pipe" } },
+    }) |case| try std.testing.expectEqualDeep(case[1], try plain(arena.allocator(), case[0]));
+    try std.testing.expect(!Host.jitAllowed(.{ .allow_jit = true }));
 }
