@@ -85,6 +85,9 @@ pub fn drawGradient(
 /// More copies of a picture than this are painted as a single large one.
 const max_tiles = 1 << 16;
 
+/// The same for the rows that the copies at the edges of a box with round corners go through.
+const max_rounded_rows = 1 << 20;
+
 /// Fills `rect` with copies of a gradient that `spec` lays out in `area`.
 pub fn drawTiledGradient(
     target: RenderTarget,
@@ -105,12 +108,39 @@ pub fn drawTiledGradient(
     const across = range(area.x + offset.x, w, seen.x0, seen.x1, spec.repeat == .repeat or spec.repeat == .repeat_x);
     const down = range(area.y + offset.y, h, seen.y0, seen.y1, spec.repeat == .repeat or spec.repeat == .repeat_y);
     if (across.count * down.count > max_tiles) return drawGradient(target, rect, radii, grad, area, opacity, clip_state);
+    const tiles: Tiles = .{ .x = across.start, .y = down.start, .w = w, .h = h };
+    if (!radii.isZero()) {
+        // Each copy that a corner can reach goes through all rows of the box.
+        var rows: f32 = 0;
+        for (0..down.count) |i| for (0..across.count) |j| {
+            if (!isAwayFromCorners(tiles.at(i, j), rect, radii)) rows += rect.h;
+        };
+        if (rows > max_rounded_rows) return drawGradient(target, rect, radii, grad, area, opacity, clip_state);
+    }
     for (0..down.count) |i| for (0..across.count) |j| {
-        const tile: layout_mod.Rect = .{ .x = across.start + w * @as(f32, @floatFromInt(j)), .y = down.start + h * @as(f32, @floatFromInt(i)), .w = w, .h = h };
+        const tile = tiles.at(i, j);
         var inside = clip_state;
         inside.part = clip_state.part.intersect(.rounded(tile));
-        drawGradient(target, rect, radii, grad, tile, opacity, inside);
+        drawGradient(target, rect, if (isAwayFromCorners(tile, rect, radii)) .{} else radii, grad, tile, opacity, inside);
     };
+}
+
+const Tiles = struct {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+
+    fn at(self: Tiles, row: usize, column: usize) layout_mod.Rect {
+        return .{ .x = self.x + self.w * @as(f32, @floatFromInt(column)), .y = self.y + self.h * @as(f32, @floatFromInt(row)), .w = self.w, .h = self.h };
+    }
+};
+
+/// Whether `part` lies inside of `rect`, and below, above or between its corners.
+fn isAwayFromCorners(part: layout_mod.Rect, rect: layout_mod.Rect, radii: corner_radii.ResolvedCornerRadii) bool {
+    if (part.x < rect.x + 1 or part.y < rect.y + 1 or part.right() > rect.right() - 1 or part.bottom() > rect.bottom() - 1) return false;
+    const r = @max(radii.tl_x, radii.tl_y, radii.tr_x, radii.tr_y, radii.br_x, radii.br_y, radii.bl_x, radii.bl_y);
+    return part.x >= rect.x + r and part.right() <= rect.right() - r or part.y >= rect.y + r and part.bottom() <= rect.bottom() - r;
 }
 
 /// One side of a gradient, which has no size of its own. Null if nothing can be seen.

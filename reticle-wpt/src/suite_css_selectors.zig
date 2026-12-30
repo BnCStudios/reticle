@@ -114,7 +114,7 @@ pub fn testFirstLastChildAndStatePseudos(allocator: std.mem.Allocator) !void {
     const elems = [_]css.Element{
         .{ .tag = "form", .parent = null },
         .{ .tag = "input", .parent = 0, .prev_sibling = null, .next_sibling = 2, .state = .{ .focus = true, .checked = true } },
-        .{ .tag = "button", .parent = 0, .prev_sibling = 1, .next_sibling = null, .state = .{ .disabled = true, .hover = true } },
+        .{ .tag = "button", .parent = 0, .prev_sibling = 1, .next_sibling = null, .state = .{ .ability = .disabled, .hover = true } },
     };
 
     var arena = std.heap.ArenaAllocator.init(allocator);

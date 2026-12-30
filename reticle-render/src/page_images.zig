@@ -69,9 +69,9 @@ pub fn sizeHint(hint: ?f32) ?u32 {
 pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
     var doc = svg_mod.svg.parseDocument(page.allocator, text, .{}) catch |err| return orNull(err);
     defer doc.deinit();
-    const ratio: ?f32 = if (doc.view_box) |vb| vb.width / vb.height else if (doc.natural_width) |w| (if (doc.natural_height) |h| w / h else null) else null;
-    const natural: layout_mod.Natural = .{ .w = doc.natural_width, .h = doc.natural_height, .ratio = ratio };
-    // Without room for its pixels it still takes its place.
+    const natural = naturalOf(&doc);
+    const ratio = natural.ratio;
+    // Without room for its pixels, or when it is too much work to draw, it still takes its place.
     var out: DecodedImage = .{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .natural = natural };
     if (!page.mayDecode(options)) return out;
     // An image without a size of its own is often stretched, so it gets enough pixels for that.
@@ -84,9 +84,14 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
             size[0] = size[1] * r;
         };
     }
-    const image = svg_mod.raster.render(page.allocator, &doc, pixels(size[0]), pixels(size[1]), .{}) catch |err| return orNull(err);
+    const image = svg_mod.raster.render(page.allocator, &doc, pixels(size[0]), pixels(size[1]), .{}) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else out;
     if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;
     return out;
+}
+
+fn naturalOf(doc: *const svg_mod.svg.Document) layout_mod.Natural {
+    const ratio: ?f32 = if (doc.view_box) |vb| vb.width / vb.height else if (doc.natural_width) |w| (if (doc.natural_height) |h| w / h else null) else null;
+    return .{ .w = doc.natural_width, .h = doc.natural_height, .ratio = ratio };
 }
 
 fn pixels(size: f32) u32 {
@@ -104,14 +109,19 @@ pub fn isSvg(bytes: []const u8) bool {
     } else false;
 }
 
-/// The size that an SVG image says it has, or null when it is none.
+/// The size of an SVG image where nothing else gives it one, or null when it is none. What it does
+/// not say comes from its ratio, or else from the 300 by 150 that it has to fit (CSS Images 3, 5.3).
 pub fn svgSize(allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[2]u32 {
-    const image = svg_mod.renderSvg(allocator, text, null, null, .{}) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return null,
-    };
-    defer allocator.free(image.pixels);
-    return .{ image.width, image.height };
+    var doc = svg_mod.svg.parseDocument(allocator, text, .{}) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else null;
+    defer doc.deinit();
+    const natural = naturalOf(&doc);
+    const ratio = natural.ratio orelse return .{ whole(natural.w orelse 300), whole(natural.h orelse 150) };
+    const w = natural.w orelse if (natural.h) |h| h * ratio else @min(300, 150 * ratio);
+    return .{ whole(w), whole(natural.h orelse w / ratio) };
+}
+
+fn whole(size: f32) u32 {
+    return @max(1, std.math.lossyCast(u32, @ceil(size)));
 }
 
 pub fn serializeDomToXml(

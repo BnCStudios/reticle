@@ -251,3 +251,22 @@ test "text polish (text-decoration, sharp & blurred text-shadow, text-overflow: 
 
     try std.testing.expect(!std.mem.eql(u8, r_clip.framebuffer.pixels, r_ell.framebuffer.pixels));
 }
+
+test "an SVG image has the size it says, or the one that fits 300 by 150" {
+    const a = std.testing.allocator;
+    for ([_]struct { []const u8, ?[2]u32 }{
+        .{ "<svg/>", .{ 300, 150 } },
+        .{ "<svg width='400%' height='10%'/>", .{ 300, 150 } },
+        .{ "<svg width='60'/>", .{ 60, 150 } },
+        .{ "<svg height='60'/>", .{ 300, 60 } },
+        .{ "<svg viewBox='0 0 600 200'/>", .{ 300, 100 } },
+        .{ "<svg viewBox='0 0 200 600'/>", .{ 50, 150 } },
+        .{ "<svg width='60' viewBox='0 0 600 200'/>", .{ 60, 20 } },
+        .{ "<svg height='60' viewBox='0 0 600 200'/>", .{ 180, 60 } },
+        .{ "<svg width='60' height='40' viewBox='0 0 600 200'/>", .{ 60, 40 } },
+        // Too large to draw, and a drawing that fails.
+        .{ "<svg width='100000' height='90000'/>", .{ 100000, 90000 } },
+        .{ "<svg width='8' height='4'><g id='a'><use href='#a'/></g></svg>", .{ 8, 4 } },
+        .{ "<html/>", null },
+    }) |case| try std.testing.expectEqual(case[1], try render.svgSize(a, case[0]));
+}

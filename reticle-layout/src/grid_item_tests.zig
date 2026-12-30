@@ -69,7 +69,10 @@ test "items below each other share the baselines of their vertical lines" {
         padded.padding = .{ .left = 30 };
         var last = vertical;
         last.justify_self = .last_baseline;
-        const first = try page.add(page.grid, vertical);
+        // Wide after its baseline, where the padded one is wide before.
+        var tailed = vertical;
+        tailed.padding = .{ .right = 40 };
+        const first = try page.add(page.grid, tailed);
         const second = try page.add(page.grid, padded);
         const plain = try page.add(page.grid, .{ .width = px(10), .height = px(5) });
         const other = try page.add(page.grid, last);
@@ -86,7 +89,7 @@ test "items below each other share the baselines of their vertical lines" {
         try std.testing.expect(x(&page, plain) > 30 and x(&page, plain) < 50);
         // The column has room for the shifted ones, and the last baseline counts from its end.
         const width = page.tree.used_tracks.get(page.grid).?.columns[0];
-        try std.testing.expect(width >= 50);
+        try std.testing.expectEqual(90, width);
         try std.testing.expectEqual(width - 20, x(&page, other));
     }
 }

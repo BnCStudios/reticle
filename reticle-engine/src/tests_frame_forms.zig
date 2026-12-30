@@ -100,6 +100,15 @@ test "a form goes to the frame that its target names" {
     });
 }
 
+test "a link goes to its window without a place in the page, but not out of a document that has none" {
+    const link = "a.href = '/x'; a.target = 'f'; a.click() })";
+    try expectAll(.{}, &.{
+        .{ "add({name: 'f'}, f => { watch(f, 'f'); const a = document.createElement('a'); " ++ link, "f /x", "GET https://site.example/x" },
+        .{ "add({name: 'f'}, f => { watch(f, 'f'); const a = document.implementation.createDocument('', '').createElementNS('http://www.w3.org/1999/xhtml', 'a'); " ++ link, "", "" },
+        .{ "add({name: 'f'}, f => { watch(f, 'f'); const a = document.implementation.createHTMLDocument('').createElement('a'); " ++ link, "", "" },
+    });
+}
+
 test "a form in a frame is sent the way that it says" {
     try expectAll(.{}, &.{
         .{ "add({name: 'f'}, f => { watch(f, 'f'); form({action: '/x?old#end', target: 'f'}, '<input name=a value=\"\u{e4} &\">').submit() })", "f /x?a=%C3%A4+%26#end", "GET https://site.example/x?a=%C3%A4+%26" },

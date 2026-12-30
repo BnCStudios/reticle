@@ -123,6 +123,16 @@ test "an image tells how loading it went and how large it is" {
     try expectJs(&engine, "[a.src, e.src, d.currentSrc]", "https://site.example/dir/late.svg,,");
 }
 
+test "an SVG image without a size, or one that cannot be drawn, still has a natural size" {
+    var host: Host = .{};
+    defer host.deinit();
+    const start = "<img src=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' ";
+    var engine = try host.open("<!doctype html>" ++ start ++ "></svg>\">" ++ start ++ "viewBox='0 0 600 200'></svg>\" style='display: none'>" ++
+        start ++ "width='8' height='4'><g id='a'><use href='%23a'/></g></svg>\">");
+    defer engine.deinit();
+    try expectJs(&engine, "[...document.images].map((i) => [i.naturalWidth, i.naturalHeight, i.width, i.height].join(' ')).join()", "300 150 300 150,300 100 300 100,8 4 8 4");
+}
+
 test "an image that gets another address forgets the earlier one" {
     var host: Host = .{};
     defer host.deinit();

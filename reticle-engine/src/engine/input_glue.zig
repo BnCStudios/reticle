@@ -306,6 +306,7 @@ pub const InputHost = struct {
     }
 
     pub fn inputFollowLink(self: InputHost, link: NodeId) anyerror!bool {
+        if (self.engine.state.dom.isInert(link)) return false;
         if (self.engine.followDownload(link) catch |err| return self.refused(err)) return false;
         const href = self.engine.state.dom.getAttribute(link, "href") orelse return false;
         if (popups.followLink(self.engine, link, href) catch |err| return self.refused(err)) return false;

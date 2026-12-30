@@ -203,6 +203,22 @@ test "a gradient repeats in the size that it is given" {
     }
 }
 
+test "copies of a gradient leave the round corners of their box free" {
+    const html =
+        \\<body style="margin:0"><div style="width:40px;height:40px;border-radius:10px;background:linear-gradient(90deg,blue 50%,red 50%) 0 0/4px 4px"></div>
+        \\<div style="width:40px;height:40px;background:linear-gradient(90deg,blue 50%,red 50%) 0 0/4px 4px"></div>
+    ;
+    var page = try render.renderPage(std.testing.allocator, html, .{ .viewport_width = 40, .viewport_height = 80 });
+    defer page.deinit();
+    for ([_][2]u32{ .{ 0, 0 }, .{ 39, 0 }, .{ 0, 39 }, .{ 39, 39 } }) |corner| {
+        try std.testing.expectEqual(255, page.framebuffer.getPixel(corner[0], corner[1]).g);
+    }
+    for (0..40) |y| for (0..40) |x| {
+        if ((x < 10 or x >= 30) and (y < 10 or y >= 30)) continue;
+        try std.testing.expectEqual(page.framebuffer.getPixel(@intCast(x), @intCast(y + 40)), page.framebuffer.getPixel(@intCast(x), @intCast(y)));
+    };
+}
+
 test "CSS radial-gradient: circle, ellipse, position, repeating, rounded clip, and degenerate zero-radius" {
     const allocator = std.testing.allocator;
 

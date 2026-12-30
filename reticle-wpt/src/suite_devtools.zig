@@ -232,7 +232,7 @@ fn testCdpInputA11yAndScreenshot(allocator: std.mem.Allocator) !void {
 
     const press_cmd = try std.fmt.allocPrint(
         allocator,
-        "{{\"id\":6,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mousePressed\",\"x\":{d:.2},\"y\":{d:.2}}}}}",
+        "{{\"id\":6,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mousePressed\",\"button\":\"left\",\"clickCount\":1,\"x\":{d:.2},\"y\":{d:.2}}}}}",
         .{ cx, cy },
     );
     defer allocator.free(press_cmd);
@@ -241,7 +241,7 @@ fn testCdpInputA11yAndScreenshot(allocator: std.mem.Allocator) !void {
 
     const rel_cmd = try std.fmt.allocPrint(
         allocator,
-        "{{\"id\":7,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mouseReleased\",\"x\":{d:.2},\"y\":{d:.2}}}}}",
+        "{{\"id\":7,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mouseReleased\",\"button\":\"left\",\"clickCount\":1,\"x\":{d:.2},\"y\":{d:.2}}}}}",
         .{ cx, cy },
     );
     defer allocator.free(rel_cmd);
