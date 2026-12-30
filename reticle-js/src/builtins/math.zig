@@ -38,6 +38,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, math, "pow", 2, mathPow);
     try install_fn.method(vm, math, "random", 0, mathRandom);
     quick.install(math, "imul", quick.binary(imul));
+    math.getOwn("imul").?.native_fn.intrinsic = .math_imul;
     quick.install(math, "max", quick.binary(max));
     quick.install(math, "min", quick.binary(min));
     try install_fn.toStringTag(vm, math, "Math");

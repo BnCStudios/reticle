@@ -64,6 +64,9 @@ pub const JsNativeFn = struct {
     /// Does what `func` does for the usual arguments, and gives up, with null, for others. It
     /// calls no script, makes nothing and changes nothing before it gives up.
     quick: ?*const fn (vm: *anyopaque, this: Value, args: []const Value) ?Value = null,
+    /// Which function of the language this is, for code that does the same without calling it. It
+    /// belongs to the function, whatever name or object script finds it under.
+    intrinsic: Intrinsic = .none,
     ctx: ?*anyopaque = null,
     /// Set when `ctx` is an object of the heap, see `Heap.newClosure`.
     trace_ctx: ?*const fn (ctx: *anyopaque, tracer: *Tracer) void = null,
@@ -75,4 +78,6 @@ pub const JsNativeFn = struct {
     fields_in_props: bool = false,
     /// Whether `new` accepts it. Functions made by an embedder are constructors.
     is_constructor: bool = true,
+
+    pub const Intrinsic = enum(u8) { none, math_imul };
 };

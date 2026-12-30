@@ -84,6 +84,17 @@ test "hot method guards recheck the next receiver after a side exit" {
     });
 }
 
+test "a method is looked up again whenever a numeric loop begins again" {
+    // The property keeps its place, and what is in it is a quick function too.
+    const source =
+        \\var own = Math.imul, seen = [];
+        \\function run() { let x = 1; for (let i = 0; i < 50; i++) { x = (Math.imul(x, 5) + 1) & 1023; } return x; }
+        \\for (const other of [own, Math.max, own, Math.min, (a, b) => a + b, own]) { Math.imul = other; seen.push(run()); }
+        \\seen.join();
+    ;
+    try support.expectScripts(&.{.{ source, "175,55,175,6,301,175" }});
+}
+
 test "register loops preserve signed zero and NaN" {
     try support.expectScripts(&.{
         .{ "function f(x){for(let i=0;i<50;i++)x=x*2;return x} [1/f(-0),1/f(0),f(NaN),f(Infinity)].join()", "-Infinity,Infinity,NaN,Infinity" },

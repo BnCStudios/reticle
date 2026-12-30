@@ -16,12 +16,12 @@ const OpCode = bytecode.OpCode;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-/// Run to a logical instruction boundary, then debit and fetch the one
+/// For code that can be suspended. Run to a logical instruction boundary, then debit and fetch the one
 /// instruction that needs the general interpreter. The caller owns unwind
 /// and suspension. A partial chunk (generator parameter setup) must stop
 /// at its own end even if more fast instructions follow.
 pub inline fn nextInstruction(self: *Vm, chunk: *const bytecode.Chunk, ip: *usize, end: usize, base: usize, env: *value.Env, this_val: *const Value) error{InstructionLimitExceeded}!bytecode.Instruction {
-    if (chunk.is_closed and end == chunk.code.len) ip.* = run(self, chunk, ip.*, base, env, this_val);
+    if (chunk.is_closed and end == chunk.code.len) ip.* = run(self, chunk, ip.*, base, env, this_val, .suspendable);
     if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
     const inst = chunk.code[ip.*];
     self.noteOp(inst.op);
@@ -31,7 +31,7 @@ pub inline fn nextInstruction(self: *Vm, chunk: *const bytecode.Chunk, ip: *usiz
 
 /// Run `code` from `start` until an instruction that is not for this. Returns where that is.
 /// Each counts as one part of `budget.parts_per_instruction`; the limit is left to the caller.
-pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base: usize, env: *value.Env, this_val: *const Value) usize {
+pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base: usize, env: *value.Env, this_val: *const Value, activation: hot.Activation) usize {
     if (@import("builtin").is_test and budget.Testing.generic) return start;
     const code = chunk.code;
     const consts = chunk.consts;
@@ -248,7 +248,7 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
             ip = to;
             left -= 1;
             if (code[back].near != 0 and left != 0 and limit - sp >= 4 and !(@import("builtin").is_test and budget.Testing.scalar)) {
-                ip = hot.run(self, chunk, env, locals, &sp, back, &left);
+                ip = hot.run(self, chunk, env, locals, &sp, back, &left, activation);
             }
             if (left == 0) return ip;
             continue :next code[ip].op;
