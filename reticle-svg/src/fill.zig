@@ -117,6 +117,10 @@ pub const Filler = struct {
                 }
 
                 if (self.crossings.items.len < 2) continue;
+                // One pair needs just the comparison covered by the edge visits.
+                // Charge the extra passes of the sort for more crossings.
+                const count = self.crossings.items.len;
+                if (count > 2) try pool.work.charge(count *| std.math.log2_int(usize, count - 1));
                 std.mem.sort(Crossing, self.crossings.items, {}, struct {
                     fn lessThan(_: void, a: Crossing, b: Crossing) bool {
                         return a.x < b.x;
@@ -169,7 +173,11 @@ pub const Filler = struct {
 
                 const color = switch (source) {
                     .color => |c| c,
-                    .gradient => |*g| g.at(@as(f32, @floatFromInt(x)) + 0.5, py),
+                    .gradient => |*g| gradient: {
+                        // Mapping this pixel to the gradient and walking its stops.
+                        try pool.work.charge(1 + g.stops.len);
+                        break :gradient g.at(@as(f32, @floatFromInt(x)) + 0.5, py);
+                    },
                 };
                 layer.blendPixel(pixels[(x - target.area.x0) * 4 ..][0..4], color, cov * opacity);
             }

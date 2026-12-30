@@ -269,17 +269,9 @@ pub fn handleDomSetAttributeValue(
     return json_rpc.formatResponse(allocator, req_id, "{}");
 }
 
-/// Finds the layout box of a live element through the node id that `serializeDomForRender`
-/// stamps on it. Matching by `id` attribute would return the wrong box for duplicate ids.
+/// The first layout box stamped with this live node number.
 pub fn findLayoutNodeForDom(page: *const render_mod.PageContext, dom_id: NodeId) ?layout_mod.NodeId {
-    var buf: [16]u8 = undefined;
-    const want = std.fmt.bufPrint(&buf, "{d}", .{dom_id}) catch return null;
-    for (page.layout_to_dom.items, 0..) |render_id, li| {
-        if (render_id == html_mod.tree.none) continue;
-        const stamp = page.doc.getAttr(render_id, "data-zbe-nid") orelse continue;
-        if (std.mem.eql(u8, stamp, want)) return @intCast(li);
-    }
-    return null;
+    return page.boxes.get(dom_id);
 }
 
 fn appendEscapedText(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {

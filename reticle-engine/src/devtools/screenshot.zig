@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const devtools_mod = @import("devtools");
-const images_mod = @import("../engine/images.zig");
 const render_mod = @import("render");
 const Request = @import("request.zig").Request;
 
@@ -16,34 +15,10 @@ pub fn capture(it: Request) ![]u8 {
     const is_beyond = it.boolean("captureBeyondViewport") orelse false;
     const clip = if (it.params) |params| params.get("clip") else null;
 
-    const st = it.engine.state;
-    const page = try it.engine.ensureLayout();
-    var part: Part = .{ .x = 0, .y = 0, .width = st.options.viewport_width, .height = st.options.viewport_height };
-    if (clip) |given| {
-        part = partOf(given) orelse return it.invalid("clip: x, y, width, height and a scale of 1 are required");
-    } else if (is_beyond) {
-        part.x = @intFromFloat(st.scroll_x);
-        part.y = @intFromFloat(st.scroll_y);
-    }
-
     const allocator = it.allocator;
-    const picture = render_mod.picture;
-    if (clip != null and !is_beyond) {
-        part.x -= @intFromFloat(st.scroll_x);
-        part.y -= @intFromFloat(st.scroll_y);
-    }
-    images_mod.beginPainting(st);
-    const painted = if (is_beyond)
-        picture.paintDocument(allocator, page, part, st.options.background)
-    else
-        picture.paint(allocator, page, part, st.options.background);
-    const pixels = painted catch |err| {
-        if (is_beyond) st.layout_dirty = true;
+    const part = if (clip) |given| partOf(given) orelse return it.invalid("clip: x, y, width, height and a scale of 1 are required") else null;
+    const png = it.engine.renderPng(.{ .allocator = allocator, .clip = part, .beyond_viewport = is_beyond }) catch |err| {
         return if (err == error.InvalidDimensions) it.refuse("The picture is too large") else err;
-    };
-    const png = file: {
-        defer allocator.free(pixels);
-        break :file try render_mod.encodePng(allocator, part.width, part.height, pixels);
     };
     defer allocator.free(png);
     return devtools_mod.json_rpc.formatDataResponse(allocator, it.id, png);

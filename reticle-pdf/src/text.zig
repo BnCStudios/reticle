@@ -93,7 +93,7 @@ pub fn draw(to: *Painter, original: render.RenderCommand) Error!void {
         .{ lines.line_through, -0.3 * size },
         .{ lines.overline, -0.8 * size },
     }) |one| if (one[0]) {
-        try to.content.rect(.{ .x = x, .y = baseline + one[1], .w = cut.rendered_width, .h = thickness });
+        try to.content.rect(.{ .x = x, .y = baseline + command.decoration_drop + one[1], .w = cut.rendered_width, .h = thickness });
     };
     try to.content.op("f Q", .{});
 }
@@ -128,7 +128,8 @@ fn turnInto(command: render.RenderCommand, measurer: layout.TextMeasurer) render
 fn standing(arena: std.mem.Allocator, fonts: *const fonts_mod.Fonts, command: render.RenderCommand, measurer: layout.TextMeasurer) error{OutOfMemory}![]const Piece {
     const rect = command.rect;
     const turn = turnInto(command, measurer);
-    const ascent = measurer.measure("", command.font).ascent;
+    const metrics = measurer.measure("", command.font);
+    const ascent = metrics.ascent;
     var lying = command.font;
     lying.letters = .along;
     var out: std.ArrayList(Piece) = .empty;
@@ -153,7 +154,7 @@ fn standing(arena: std.mem.Allocator, fonts: *const fonts_mod.Fonts, command: re
             own.x = rect.x + (rect.w - letter.advance + spacing) / 2 - letter.x;
             own.baseline = rect.y + along + ascent;
             try out.append(arena, .{ .run = own });
-            along += measurer.clusterX(stretch.text, letter.end, command.font) - measurer.clusterX(stretch.text, letter.start, command.font);
+            along += ascent + metrics.descent + spacing;
             i = end;
         }
     }

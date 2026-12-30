@@ -125,22 +125,21 @@ pub fn picture(gpa: Allocator, io: Io, options: command.Picture, notes: *Io.Writ
     try opened.init(gpa, io, options, notes);
     defer opened.deinit();
     const engine = &opened.page.engine;
-    const page = try engine.ensureLayout();
     var part: render.picture.Part = .{ .x = 0, .y = 0, .width = options.width, .height = options.height };
     if (options.@"full-page") {
+        const page = try engine.ensureLayout();
         const content = page.tree.nodes.items[page.tree.root].geom.scroll_size;
         part.width = @max(part.width, whole(content.w));
         part.height = @max(part.height, whole(content.h));
     }
-    const background = engine.state.options.background;
-    const pixels = (if (options.@"full-page") render.picture.paintDocument(gpa, page, part, background) else render.picture.paint(gpa, page, part, background)) catch |err| {
+    const png = engine.renderPng(.{
+        .allocator = gpa,
+        .clip = @as(?render.picture.Part, if (options.@"full-page") part else null),
+        .beyond_viewport = options.@"full-page",
+    }) catch |err| {
         if (err != error.InvalidDimensions) return err;
         try notes.print("reticle: a picture of {d} x {d} is too large\n", .{ part.width, part.height });
         return error.Reported;
-    };
-    const png = png: {
-        defer gpa.free(pixels);
-        break :png try render.encodePng(gpa, part.width, part.height, pixels);
     };
     defer gpa.free(png);
     {

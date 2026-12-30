@@ -49,8 +49,10 @@ pub fn fill(to: *Painter, command: RenderCommand) Error!void {
     if (extra.has_solid_bg) try fillBox(to, inside, inside_radii, command.color);
 
     if (extra.gradient_index != null) {
+        var placement = extra.bg_image;
+        placement.image_id = 0;
         try clipTo(to, inside, inside_radii);
-        try to.paintPixels(box, .{ .one = .{ .command = clear, .extra = .{ .has_solid_bg = false, .gradient_index = extra.gradient_index, .border_widths = extra.border_widths } } });
+        try to.paintPixels(box, .{ .one = .{ .command = clear, .extra = .{ .has_solid_bg = false, .gradient_index = extra.gradient_index, .bg_image = placement, .border_widths = extra.border_widths } } });
         try to.content.op("Q", .{});
     }
     if (page.findImage(extra.bg_image.image_id)) |found| {
@@ -126,8 +128,11 @@ fn tiles(to: *Painter, picture: render.DecodedImage, box: Rect, extra: *const Ex
     if (!(shown.w > 0 and shown.h > 0)) return true;
     const across = steps(box.x + offset.x, tile.w, shown.x, shown.w, spec.repeat == .repeat or spec.repeat == .repeat_x);
     const down = steps(box.y + offset.y, tile.h, shown.y, shown.h, spec.repeat == .repeat or spec.repeat == .repeat_y);
-    if (across.count * down.count > max_tiles) return false;
+    if (!(across.count > 0 and down.count > 0)) return true;
+    const count = across.count * down.count;
+    if (!(count <= max_tiles and count <= @as(f32, @floatFromInt(to.tiles_left)))) return false;
     const name = try to.imageName(picture, !extra.image_rendering.isNearest()) orelse return true;
+    to.tiles_left -= @intFromFloat(count);
     var y: f32 = 0;
     while (y < down.count) : (y += 1) {
         var x: f32 = 0;

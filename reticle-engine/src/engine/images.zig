@@ -343,6 +343,11 @@ pub fn beginPainting(st: *EngineState) void {
 /// Makes room for a picture of the page or a frame that is about to be painted. Returns false when it
 /// would take more than `max_image_bytes` together with those that were painted before it.
 pub fn takeRoom(st: *EngineState, bytes: usize) error{OutOfMemory}!bool {
+    return reserve(st, bytes, 0);
+}
+
+/// Scratch already charged to the painting but not in any retained surface.
+fn reserve(st: *EngineState, bytes: usize, scratch: usize) error{OutOfMemory}!bool {
     const max = st.options.limits.max_image_bytes;
     const pictures = &st.page.files.pictures;
     if (pictures.painted_bytes +| bytes > max) {
@@ -351,7 +356,7 @@ pub fn takeRoom(st: *EngineState, bytes: usize) error{OutOfMemory}!bool {
         return false;
     }
     pictures.painted_bytes += bytes;
-    var kept: usize = 0;
+    var kept: usize = scratch;
     const windows = st.bridge.shared.bridges.items;
     for (windows) |bridge| {
         const files = &EngineState.of(bridge).files;
@@ -374,15 +379,59 @@ fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.
     if (picture.is_broken) return null;
     const painting = st.page.files.pictures.painting;
     if (picture.painting != painting) {
-        if (!try takeRoom(st, 4 *| @as(usize, picture.width) *| picture.height)) return null;
+        const jpeg = std.mem.startsWith(u8, picture.body, "\xff\xd8");
+        // A new JPEG pays at allocation time, including its temporary
+        // coefficients. Other pictures and retained surfaces pay only RGBA.
         picture.painting = painting;
-        if (picture.surface == null) try decode(st, picture);
+        if (picture.surface != null or !jpeg) {
+            if (!try takeRoom(st, 4 *| @as(usize, picture.width) *| picture.height)) {
+                picture.painting = 0;
+                return null;
+            }
+        }
+        if (picture.surface == null) try decode(st, picture, jpeg);
     }
     return picture.surface;
 }
 
-fn decode(st: *EngineState, picture: *Picture) error{OutOfMemory}!void {
-    const made = media_mod.decodeImage(st.allocator, picture.body, .{}) catch |err| {
+/// The multi-scan decoder holds the padded MCU planes and the output at
+/// once. Charge their actual allocations, returning the scratch space as
+/// soon as the decoder frees it. The output belongs to the page allocator.
+const JpegMemory = struct {
+    st: *EngineState,
+    refused: bool = false,
+    live: usize = 0,
+
+    fn allocator(self: *JpegMemory) Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .free = free, .resize = Allocator.noResize, .remap = Allocator.noRemap } };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret: usize) ?[*]u8 {
+        const self: *JpegMemory = @ptrCast(@alignCast(ctx));
+        if (!(reserve(self.st, len, self.live) catch return null)) {
+            self.refused = true;
+            return null;
+        }
+        const ptr = self.st.allocator.rawAlloc(len, alignment, ret) orelse {
+            self.st.page.files.pictures.painted_bytes -= len;
+            return null;
+        };
+        self.live += len;
+        return ptr;
+    }
+
+    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret: usize) void {
+        const self: *JpegMemory = @ptrCast(@alignCast(ctx));
+        self.live -= buf.len;
+        self.st.page.files.pictures.painted_bytes -= buf.len;
+        self.st.allocator.rawFree(buf, alignment, ret);
+    }
+};
+
+fn decode(st: *EngineState, picture: *Picture, jpeg: bool) error{OutOfMemory}!void {
+    var memory: JpegMemory = .{ .st = st };
+    const made = media_mod.decodeImage(if (jpeg) memory.allocator() else st.allocator, picture.body, .{}) catch |err| {
+        if (memory.refused) return;
         if (err == error.OutOfMemory) return error.OutOfMemory;
         picture.is_broken = true;
         return;

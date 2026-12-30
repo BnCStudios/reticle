@@ -304,15 +304,21 @@ fn drawStandingRun(target: RenderTarget, run: Run, color: layout_mod.Color, opac
             along += measurer.measure(stretch.text, part.font).width;
             continue;
         }
+        // Shape once to find cluster boundaries. Like standingCluster, a
+        // letter and all its joined marks advance by one line of type.
+        var glyphs = if (run.fonts) |fonts| text_measurer.shaper(fonts, stretch.text, part.font) else null;
         var at: usize = 0;
         while (at < stretch.text.len) {
-            // Up to where the next letter starts, with its marks.
             var end = at;
-            const advance = while (end < stretch.text.len) {
+            const advance = if (glyphs) |*shaped| advance: {
+                end = while (try shaped.next()) |glyph| {
+                    if (!glyph.joined and glyph.start > at) break glyph.start;
+                } else stretch.text.len;
+                break :advance metrics.ascent + metrics.descent + run.font.spacingAfter(stretch.text[at]);
+            } else advance: {
                 _ = nextUtf8Codepoint(stretch.text, &end);
-                const x = measurer.clusterX(stretch.text[at..], end - at, run.font);
-                if (x > 0) break x;
-            } else 0;
+                break :advance measurer.measure(stretch.text[at..end], run.font).width;
+            };
             part.text = stretch.text[at..end];
             const width = measurer.measure(part.text, part.font).width - part.font.spacingAfter(part.text[0]);
             part.x = rect.x + (rect.w - width) / 2;

@@ -4,7 +4,6 @@ const html_mod = @import("html");
 const css_mod = @import("css");
 const layout_mod = @import("layout");
 const dom_runtime_mod = @import("dom_runtime");
-const devtools_mod = @import("../devtools.zig");
 const frame_boxes = @import("frame_boxes.zig");
 const frame_pictures = @import("frame_pictures.zig");
 const engine_mod = @import("../engine.zig");
@@ -59,12 +58,35 @@ fn noticeOf(st: *EngineState, page: *render_mod.PageContext) !?render_mod.Notice
         doc.reported_control = none;
         return null;
     }
-    const control = devtools_mod.findLayoutNodeForDom(page, id) orelse return null;
+    const control = page.boxes.get(id) orelse return null;
     const message = try validation_mod.messageAlloc(st.allocator, doc, id, result.reason);
     defer st.allocator.free(message);
     const title = if (result.reason == .pattern_mismatch) doc.getAttribute(id, "title") orelse "" else "";
     const viewport = [2]f32{ @floatFromInt(st.options.viewport_width), @floatFromInt(st.options.viewport_height) };
     return try render_mod.Notice.init(page, control, viewport, message, title);
+}
+
+/// The editor scrolls, so ordinary inline layout used its bottom edge
+/// as the baseline. Single-line controls instead share the baseline of
+/// their centred text with the rest of the line.
+fn alignEditors(page: *render_mod.PageContext) void {
+    const nodes = page.tree.nodes.items;
+    for (page.fields.items) |field| {
+        const control = &nodes[field.control];
+        const geom = &control.geom;
+        if (field.multiline or geom.line_ascent == 0 or control.style.alignmentInLine() != .baseline or
+            control.style.frame.isVertical() or control.parent == layout_mod.invalid_node) continue;
+        const editor = &nodes[field.editor];
+        const line = editor.geom.content;
+        const metrics = page.textMeasurer().measure("", editor.style.textFont());
+        const baseline = line.y + @floor((line.h - metrics.ascent - metrics.descent) / 2 + 0.001) + metrics.ascent;
+        const dy = geom.margin.y + geom.line_ascent - baseline;
+        // A field which itself sets the line height stays at its edge.
+        const room = nodes[control.parent].geom.content;
+        if (geom.margin.y + dy < room.y or geom.margin.bottom() + dy > room.bottom()) continue;
+        page.tree.shiftSubtree(field.control, 0, dy, 0);
+        geom.line_ascent -= dy;
+    }
 }
 
 fn showFieldState(st: *EngineState, page: *render_mod.PageContext) !void {
@@ -169,6 +191,14 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     try st.bridge.noteStyleSheets();
     if (st.js.inner.isRunning()) st.js.inner.noteElements(page.image_bytes / 4 *| pixel_cost);
 
+    for (page.layout_to_dom.items, 0..) |render_id, i| {
+        if (render_id == html_mod.tree.none) continue;
+        const stamp = page.doc.getAttr(render_id, node_id_attribute) orelse continue;
+        const known = try page.boxes.getOrPut(st.allocator, std.fmt.parseInt(NodeId, stamp, 10) catch continue);
+        if (!known.found_existing) known.value_ptr.* = @intCast(i);
+    }
+
+    alignEditors(&page);
     try showFieldState(st, &page);
     if (page.tree.nodes.items.len > 0) {
         const root = &page.tree.nodes.items[0];
@@ -194,13 +224,6 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
         }
     }
 
-    for (page.layout_to_dom.items, 0..) |render_id, i| {
-        if (render_id == html_mod.tree.none) continue;
-        const stamp = page.doc.getAttr(render_id, node_id_attribute) orelse continue;
-        const known = try page.boxes.getOrPut(st.allocator, std.fmt.parseInt(NodeId, stamp, 10) catch continue);
-        if (!known.found_existing) known.value_ptr.* = @intCast(i);
-    }
-
     try scroll_mod.restoreElementScrolls(st, &page);
 
     // Perform fallible trace recording before transferring page ownership.
@@ -216,25 +239,51 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     return &st.cached_page.?;
 }
 
-pub fn renderRgba(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
+const Capture = struct {
+    allocator: std.mem.Allocator,
+    /// A clip in document coordinates. Without one, use the current viewport.
+    clip: ?render_mod.picture.Part = null,
+    beyond_viewport: bool = false,
+    format: enum { png, rgba } = .png,
+};
+
+/// One painting covers all tiles and all child frames. Nested paints only
+/// borrow this generation and its remaining image budget.
+pub fn capture(self: *BrowserEngine, request: Capture) ![]u8 {
     const st = self.state;
     const page = try self.ensureLayout();
-    var fb = try render_mod.Framebuffer.init(allocator, st.options.viewport_width, st.options.viewport_height);
-    errdefer fb.deinit();
+    const allocator = request.allocator;
+    var part = request.clip orelse render_mod.picture.Part{
+        .x = 0,
+        .y = 0,
+        .width = st.options.viewport_width,
+        .height = st.options.viewport_height,
+    };
+    if (request.clip != null and !request.beyond_viewport) {
+        part.x -= @intFromFloat(st.scroll_x);
+        part.y -= @intFromFloat(st.scroll_y);
+    } else if (request.clip == null and request.beyond_viewport) {
+        part.x = @intFromFloat(st.scroll_x);
+        part.y = @intFromFloat(st.scroll_y);
+    }
     images_mod.beginPainting(st);
-    try render_mod.rasterize(page, &fb, st.options.background);
-    const pixels = fb.pixels;
-    return pixels;
+    const pixels = if (request.beyond_viewport) document: {
+        errdefer st.layout_dirty = true;
+        break :document try render_mod.picture.paintDocument(allocator, page, part, st.options.background);
+    } else try render_mod.picture.paint(allocator, page, part, st.options.background);
+    if (request.format == .rgba) return pixels;
+    defer allocator.free(pixels);
+    return render_mod.encodePng(allocator, part.width, part.height, pixels);
 }
 
-pub fn renderPng(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
-    const st = self.state;
-    const page = try self.ensureLayout();
-    var fb = try render_mod.Framebuffer.init(allocator, st.options.viewport_width, st.options.viewport_height);
-    defer fb.deinit();
-    images_mod.beginPainting(st);
-    try render_mod.rasterize(page, &fb, st.options.background);
-    return render_mod.encodePng(allocator, fb.width, fb.height, fb.pixels);
+pub fn renderRgba(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
+    return capture(self, .{ .allocator = allocator, .format = .rgba });
+}
+
+/// An allocator alone requests the current viewport.
+pub fn renderPng(self: *BrowserEngine, options: anytype) ![]u8 {
+    if (@TypeOf(options) == std.mem.Allocator) return capture(self, .{ .allocator = options });
+    return capture(self, .{ .allocator = options.allocator, .clip = options.clip, .beyond_viewport = options.beyond_viewport });
 }
 
 /// Topmost live element whose box is at a viewport point.

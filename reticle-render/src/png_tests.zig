@@ -17,7 +17,7 @@ fn chunk(rest: *[]const u8, name: []const u8) ![]const u8 {
     return covered[4..];
 }
 
-fn expectPicture(width: u32, height: u32) !void {
+fn expectStored(width: u32, height: u32) !void {
     const gpa = testing.allocator;
     const pixels = try gpa.alloc(u8, @as(usize, width) * height * 4);
     defer gpa.free(pixels);
@@ -25,7 +25,7 @@ fn expectPicture(width: u32, height: u32) !void {
     random.random().bytes(pixels);
     // Checksums overflow first where every byte is large.
     if (width % 2 == 0) @memset(pixels, 0xff);
-    const file = try render.encodePng(gpa, width, height, pixels);
+    const file = try render.picture.encodeStored(gpa, width, height, pixels);
     defer gpa.free(file);
 
     var rest: []const u8 = file;
@@ -68,15 +68,15 @@ fn expectPicture(width: u32, height: u32) !void {
     try testing.expectEqual(0, rest.len);
 }
 
-test "a PNG holds every pixel, its blocks and its checksums" {
-    try expectPicture(1, 1);
-    try expectPicture(3, 5);
+test "stored PNG blocks and their checksums" {
+    try expectStored(1, 1);
+    try expectStored(3, 5);
     // One block exactly full, then one row more.
-    try expectPicture(321, 51);
-    try expectPicture(321, 52);
-    try expectPicture(320, 240);
+    try expectStored(321, 51);
+    try expectStored(321, 52);
+    try expectStored(320, 240);
     // A row that is longer than a block.
-    try expectPicture(4096, 9);
+    try expectStored(4096, 9);
 }
 
 test "a PNG that cannot be made leaves nothing behind" {
@@ -85,4 +85,51 @@ test "a PNG that cannot be made leaves nothing behind" {
     try testing.expectError(error.InvalidDimensions, render.encodePng(testing.allocator, 16385, 1, &pixels));
     try testing.expectError(error.BufferTooSmall, render.encodePng(testing.allocator, 5, 1, &pixels));
     try testing.expectError(error.OutOfMemory, render.encodePng(testing.failing_allocator, 2, 2, &pixels));
+}
+
+fn expectRoundTrip(width: u32, height: u32, pixels: []const u8) !usize {
+    const gpa = testing.allocator;
+    const png = try render.encodePng(gpa, width, height, pixels);
+    defer gpa.free(png);
+    var decoded = try @import("media").png.decode(gpa, png, .{ .max_width = 16384 }, .straight);
+    defer decoded.deinit(gpa);
+    try testing.expectEqual(width, decoded.width);
+    try testing.expectEqual(height, decoded.height);
+    try testing.expectEqualSlices(u8, pixels, decoded.pixels);
+
+    // The media decoder checks chunk CRCs but ignores the zlib checksum.
+    // Verify it over the filtered rows regardless of the DEFLATE block type.
+    var rest: []const u8 = png[8..];
+    _ = try chunk(&rest, "IHDR");
+    var input: std.Io.Reader = .fixed(try chunk(&rest, "IDAT"));
+    var inflater: std.compress.flate.Decompress = .init(&input, .zlib, &.{});
+    const raw = try gpa.alloc(u8, pixels.len + height + 1);
+    defer gpa.free(raw);
+    var rows: std.Io.Writer = .fixed(raw);
+    try testing.expectEqual(pixels.len + height, try inflater.reader.streamRemaining(&rows));
+    var sum: std.hash.Adler32 = .{};
+    sum.update(rows.buffered());
+    try testing.expectEqual(sum.adler, inflater.container_metadata.zlib.adler);
+    return png.len;
+}
+
+test "PNG round trip for flat, changing and noisy rows including alpha" {
+    const gpa = testing.allocator;
+    const pixels = try gpa.alloc(u8, 1280 * 720 * 4);
+    defer gpa.free(pixels);
+    @memset(pixels, 255);
+    try testing.expect(try expectRoundTrip(1280, 720, pixels) < pixels.len / 20);
+    var random: std.Random.DefaultPrng = .init(21);
+    for ([_]u32{ 1, 2, 3, 4, 63, 64, 65, 128, 129, 130, 257, 258, 259, 512, 16384 }) |width| {
+        const row = width * 4;
+        const part = pixels[0 .. row * 9];
+        @memset(part, 0);
+        random.random().bytes(part[row .. row * 2]);
+        @memcpy(part[row * 2 .. row * 3], part[row .. row * 2]);
+        @memset(part[row * 5 ..], 255);
+        part[part.len - 1] = 3;
+        _ = try expectRoundTrip(width, 9, part);
+    }
+    random.random().bytes(pixels[0 .. 321 * 52 * 4]);
+    try testing.expect(try expectRoundTrip(321, 52, pixels[0 .. 321 * 52 * 4]) <= 321 * 52 * 4 + 200);
 }

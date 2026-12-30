@@ -18,6 +18,13 @@ pub const Framebuffer = struct {
     pixels: []u8,
 
     pub fn init(allocator: std.mem.Allocator, width: u32, height: u32) RasterError!Framebuffer {
+        const fb = try uninitialized(allocator, width, height);
+        @memset(fb.pixels, 0);
+        return fb;
+    }
+
+    /// Only for a full paint that will clear every pixel.
+    pub fn uninitialized(allocator: std.mem.Allocator, width: u32, height: u32) RasterError!Framebuffer {
         if (width == 0 or height == 0 or
             width > page.max_viewport_dim or height > page.max_viewport_dim)
         {
@@ -26,7 +33,6 @@ pub const Framebuffer = struct {
         const count: u64 = @as(u64, width) * @as(u64, height);
         if (count > page.max_viewport_pixels) return error.InvalidDimensions;
         const pixels = try allocator.alloc(u8, @intCast(count * 4));
-        @memset(pixels, 0);
         return .{
             .allocator = allocator,
             .width = width,

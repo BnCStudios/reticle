@@ -84,7 +84,23 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
             size[0] = size[1] * r;
         };
     }
-    const image = svg_mod.raster.render(page.allocator, &doc, pixels(size[0]), pixels(size[1]), .{}) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else out;
+    const w = pixels(size[0]);
+    const h = pixels(size[1]);
+    const bytes = @as(u64, w) * h * 4;
+    if (bytes > options.max_image_bytes - page.image_bytes) return out;
+
+    // Reserve one page's work in two parts. Small icons get a share per
+    // image for paths and attributes, large drawings a share per pixel.
+    // Both counters belong to the page and include unsuccessful renders.
+    var limits: svg_mod.svg.Limits = .{};
+    const half = limits.max_raster_work / 2;
+    limits.max_raster_work = half / options.max_images + half * bytes / options.max_image_bytes;
+    const image = svg_mod.raster.render(page.allocator, &doc, w, h, limits) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        page.image_bytes += @intCast(bytes);
+        _ = try page.addImage(.{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .is_borrowed = true });
+        return out;
+    };
     if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;
     return out;
 }
