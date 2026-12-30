@@ -72,3 +72,22 @@ test "a quick call costs less than any other and keeps to the budget" {
     }
     try testing.expect(needed[0] < needed[1]);
 }
+
+test "hot method guards recheck the next receiver after a side exit" {
+    // The same slot holds a different key after replacement. Its value is
+    // also a quick binary function, so callability alone cannot guard it.
+    try support.expectScripts(&.{
+        .{ "var ops={step:Math.imul}; function run(){let x=1;for(let i=0;i<40;i++){x=ops.step(x,1)+1;if(i%20===10)ops={other:Math.min,step:Math.max};}return x;}run()", "41" },
+        .{ "var ops={step:Math.imul}; function run(){let x=1;for(let i=0;i<40;i++){x=ops.step(x,1)+1;if(i%20===10)ops.step=(x,k)=>x+2;}return x;}run()", "99" },
+        .{ "var ops={step:Math.imul}; function run(){let x=1;for(let i=0;i<40;i++){x=ops.step(x,1)+1;if(i%20===10)Object.defineProperty(ops,'step',{get(){throw 42}});}return x;}try{run()}catch(e){e}", "42" },
+        .{ "var ops={step:Math.imul}; function run(){let x=1;for(let i=0;i<35;i++){x=ops.step(x,1)+1;if(i%30===10)x={valueOf(){return 100}};}return x;}run()", "124" },
+    });
+}
+
+test "register loops preserve signed zero and NaN" {
+    try support.expectScripts(&.{
+        .{ "function f(x){for(let i=0;i<50;i++)x=x*2;return x} [1/f(-0),1/f(0),f(NaN),f(Infinity)].join()", "-Infinity,Infinity,NaN,Infinity" },
+        .{ "function f(x){for(let i=0;i<50;i++)x=x*0;return x} [1/f(-1),f(Infinity)].join()", "-Infinity,NaN" },
+        .{ "function f(x){for(let i=0;i<50;i++)x=(x*3+1)&255;return x} f('4')===f(4) && f(NaN)===f(Infinity)", "true" },
+    });
+}

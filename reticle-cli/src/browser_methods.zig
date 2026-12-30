@@ -9,7 +9,6 @@ const message_mod = @import("message.zig");
 
 const Allocator = std.mem.Allocator;
 const Browser = browser_mod.Browser;
-const Client = @import("client.zig").Client;
 const Message = message_mod.Message;
 const Session = browser_mod.Session;
 
@@ -19,17 +18,14 @@ pub const protocol_version = "1.3";
 const Call = struct {
     browser: *Browser,
     session: *Session,
-    /// For the answer, as the method can end the session.
-    client: *Client,
-    name: ?message_mod.Id,
+    route: message_mod.ReplyRoute,
     method: []const u8,
-    id: i64,
     /// Until the answer.
     arena: Allocator,
     params: std.json.ObjectMap,
 
     fn answer(it: Call, result: anytype) void {
-        it.client.sendMade(message_mod.answer(it.browser.gpa, if (it.name) |*name| name else null, it.id, result));
+        it.route.result(result);
     }
 
     fn done(it: Call) void {
@@ -80,6 +76,7 @@ const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Browser.setWindowBounds", setWindowBounds },
     .{ "Page.bringToFront", activateTarget },
     .{ "Page.close", closePage },
+    .{ "Page.crash", crashPage },
     .{ "Page.setDownloadBehavior", setDownloadBehavior },
     .{ "Runtime.runIfWaitingForDebugger", runIfWaiting },
     .{ "Target.activateTarget", activateTarget },
@@ -114,9 +111,8 @@ pub fn call(browser: *Browser, session: *Session, message: Message, text: []u8) 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     // The session may go with the answer, but the client stays until the caller lets it go.
-    const client = session.client;
-    const name = if (session.id) |id| id else null;
-    return run(browser, session, message, text, arena) catch |err| {
+    const route: message_mod.ReplyRoute = .{ .client = session.client, .session = session.id, .id = message.id };
+    return run(browser, session, route, message, text, arena) catch |err| {
         const code: message_mod.Code, const why: []const u8 = switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidParams => .{ .invalid_params, "Invalid parameters" },
@@ -133,17 +129,17 @@ pub fn call(browser: *Browser, session: *Session, message: Message, text: []u8) 
             error.TooManyTargets => .{ .server_error, "Too many targets" },
             else => .{ .server_error, @errorName(err) },
         };
-        client.sendMade(message_mod.failure(browser.gpa, if (name) |*id| id else null, message.id, code, why));
+        route.fail(code, why);
         return false;
     };
 }
 
-fn run(browser: *Browser, session: *Session, message: Message, text: []u8, arena: Allocator) !bool {
+fn run(browser: *Browser, session: *Session, route: message_mod.ReplyRoute, message: Message, text: []u8, arena: Allocator) !bool {
     const is_of_context = of_context.has(message.method);
     const method = methods.get(message.method);
     if (method == null and !is_of_context) return error.NoMethod;
     const params = std.json.parseFromSliceLeaky(std.json.Value, arena, message.params, .{}) catch |err| return if (err == error.OutOfMemory) err else error.InvalidParams;
-    const it: Call = .{ .browser = browser, .session = session, .client = session.client, .name = session.id, .method = message.method, .id = message.id, .arena = arena, .params = params.object };
+    const it: Call = .{ .browser = browser, .session = session, .route = route, .method = message.method, .arena = arena, .params = params.object };
     if (is_of_context) {
         try (try it.context()).worker.passToContext(session.id, session.client, message, text);
         return true;
@@ -154,6 +150,7 @@ fn run(browser: *Browser, session: *Session, message: Message, text: []u8, arena
 
 fn close(it: Call) !void {
     it.done();
+    it.route.client.close();
     it.browser.over.set(it.browser.io);
 }
 
@@ -214,7 +211,7 @@ fn getWindowBounds(it: Call) !void {
 /// Every page is a window of its own that nobody sees, so only the size matters.
 fn setWindowBounds(it: Call) !void {
     const tab = try windowOf(it);
-    const inner: Call = .{ .browser = it.browser, .session = it.session, .client = it.client, .name = it.name, .method = it.method, .id = it.id, .arena = it.arena, .params = try it.need(std.json.ObjectMap, "bounds") };
+    const inner: Call = .{ .browser = it.browser, .session = it.session, .route = it.route, .method = it.method, .arena = it.arena, .params = try it.need(std.json.ObjectMap, "bounds") };
     var bounds = tab.bounds;
     inline for (.{ "width", "height" }) |name| if (try inner.get(i64, name)) |value| {
         @field(bounds, name) = std.math.cast(u32, value) orelse return error.InvalidParams;
@@ -259,6 +256,13 @@ fn detachFromTarget(it: Call) !void {
     if (session == it.session) return error.InvalidParams;
     it.browser.detach(session);
     it.done();
+}
+
+/// The page is the unit of failure here. As with a renderer exit, clients
+/// waiting for a result get Inspector.targetCrashed and then detach.
+fn crashPage(it: Call) !void {
+    if (it.session.target != .page) return error.NoTarget;
+    it.browser.noteCrash(it.session.target.page, "crashed");
 }
 
 fn closeTarget(it: Call) !void {

@@ -35,7 +35,12 @@ pub const button: []const members.Member = &.{
     wordOf("formMethod", "formmethod", methods, "", "get"),
     flag("formNoValidate", "formnovalidate"),
     shown("formTarget", "formtarget"),
+    members.getter("willValidate", willValidate),
 };
+
+fn willValidate(it: *Call) !Value {
+    return members.boolean(@import("../validation.zig").willValidate(it.dom(), it.id));
+}
 
 /// Without an address it is that of the document.
 fn Destination(comptime attribute: []const u8) type {

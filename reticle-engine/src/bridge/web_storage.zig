@@ -1,4 +1,3 @@
-const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
@@ -55,14 +54,16 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
     } else {
         try ev_obj.set(ha, "url", .{ .string = try vm.heap.newString("") });
     }
-    const area_obj = if (ev.area == .local) self.local_storage_obj else self.session_storage_obj;
+    const area_obj = switch (ev.area) {
+        .local => self.local_storage_obj,
+        .session => self.session_storage_obj,
+    };
     try ev_obj.set(ha, "storageArea", if (area_obj) |ao| .{ .object = ao } else .null_val);
     try window_mod.dispatchObject(self, "storage", ev_obj);
 }
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    if (self.isWithoutData() or self.isRefusedGuest()) return refuse(self);
     const storage_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, storage_proto, "getItem", self, jsStorageGetItem);
     try addHostMethod(vm, storage_proto, "setItem", self, jsStorageSetItem);
@@ -71,6 +72,10 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, storage_proto, "key", self, jsStorageKey);
     try addHostAccessor(vm, storage_proto, "length", self, jsStorageLength, null);
 
+    try js_mod.install.toStringTag(vm, storage_proto, "Storage");
+    _ = try js_mod.install.constructorCtx(vm, "Storage", 0, host_fn_mod.guarded(illegalConstructor), self, storage_proto);
+    if (self.isWithoutData() or self.isRefusedGuest()) return refuse(self);
+
     const local_obj = (try Areas.create(vm, storage_proto, .{ .area = .local })).object;
     self.local_storage_obj = local_obj;
     try vm.realm.global_object.set(vm.heap.alloc(), "localStorage", .{ .object = local_obj });
@@ -78,6 +83,10 @@ pub fn install(self: *Bridge) !void {
     const session_obj = (try Areas.create(vm, storage_proto, .{ .area = .session })).object;
     self.session_storage_obj = session_obj;
     try vm.realm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
+}
+
+fn illegalConstructor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal constructor");
 }
 
 fn refuse(self: *Bridge) !void {
@@ -93,7 +102,8 @@ fn refuse(self: *Bridge) !void {
 
 /// `localStorage` is one for all pages of a browser context, `sessionStorage` one for each page.
 fn managerOf(bridge: *Bridge, area: storage_mod.StorageArea) *storage_mod.StorageManager {
-    return if (area == .session) &bridge.profile.storage else bridge.storage_manager;
+    const areas: storage_mod.StorageManager.StorageAreaResolver = .{ .page = &bridge.profile.storage, .context = bridge.storage_manager };
+    return areas.resolve(area);
 }
 
 fn areaOf(vm: *Vm, this_val: Value) !storage_mod.StorageArea {
@@ -115,7 +125,7 @@ fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    if (args.len == 0) return .null_val;
+    if (args.len < 1) return vm.throwJsError("TypeError", "Not enough arguments to Storage.getItem");
     const key_str = try vm.valueToString(args[0]);
     const val = try managerOf(bridge, area).getItem(area, bridge.storageOrigin(), key_str.bytes);
     if (val) |v| {
@@ -128,7 +138,7 @@ fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    if (args.len < 2) return .undefined;
+    if (args.len < 2) return vm.throwJsError("TypeError", "Not enough arguments to Storage.setItem");
     const key_str = try vm.valueToString(args[0]);
     const val_str = try vm.valueToString(args[1]);
     try store(bridge, area, key_str.bytes, val_str.bytes);
@@ -141,7 +151,10 @@ fn store(bridge: *Bridge, area: storage_mod.StorageArea, key: []const u8, text: 
         bridge.epoch_s.*,
         bridge.timers.now_ms,
         .storage,
-        if (area == .local) "localStorage.setItem" else "sessionStorage.setItem",
+        switch (area) {
+            .local => "localStorage.setItem",
+            .session => "sessionStorage.setItem",
+        },
         key,
     );
 }
@@ -150,7 +163,7 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    if (args.len == 0) return .undefined;
+    if (args.len < 1) return vm.throwJsError("TypeError", "Not enough arguments to Storage.removeItem");
     try remove(bridge, area, (try vm.valueToString(args[0])).bytes);
     return .undefined;
 }
@@ -161,7 +174,10 @@ fn remove(bridge: *Bridge, area: storage_mod.StorageArea, key: []const u8) !void
         bridge.epoch_s.*,
         bridge.timers.now_ms,
         .storage,
-        if (area == .local) "localStorage.removeItem" else "sessionStorage.removeItem",
+        switch (area) {
+            .local => "localStorage.removeItem",
+            .session => "sessionStorage.removeItem",
+        },
         key,
     );
 }
@@ -175,7 +191,10 @@ fn jsStorageClear(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []cons
         bridge.epoch_s.*,
         bridge.timers.now_ms,
         .storage,
-        if (area == .local) "localStorage.clear" else "sessionStorage.clear",
+        switch (area) {
+            .local => "localStorage.clear",
+            .session => "sessionStorage.clear",
+        },
         bridge.current_url.*,
     );
     return .undefined;
@@ -185,12 +204,8 @@ fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const area = try areaOf(vm, this_val);
-    if (args.len == 0) return .null_val;
-    const idx_f = args[0].toNumber();
-    if (!std.math.isFinite(idx_f) or idx_f < 0 or idx_f >= @as(f64, @floatFromInt(std.math.maxInt(u32)))) {
-        return .null_val;
-    }
-    const idx: usize = @intFromFloat(idx_f);
+    if (args.len < 1) return vm.throwJsError("TypeError", "Not enough arguments to Storage.key");
+    const idx: u32 = @bitCast((Value{ .number = try vm.toNumber(args[0]) }).toInt32());
     if (try managerOf(bridge, area).key(area, bridge.storageOrigin(), idx)) |k| {
         return .{ .string = try strings_mod.newCharged(vm, k) };
     }

@@ -133,7 +133,7 @@ pub fn controlsOf(allocator: std.mem.Allocator, doc: *const Dom, form: NodeId) !
             walk.name = id;
         };
     }
-    try walk.visit(root, none, false, 0);
+    try walk.visit(root, none, 0);
     return walk.found.toOwnedSlice(allocator);
 }
 
@@ -147,29 +147,21 @@ const Walk = struct {
     found: std.ArrayList(Control) = .empty,
 
     /// `around` is the nearest form around the node.
-    fn visit(self: *Walk, id: NodeId, around: NodeId, is_disabled: bool, depth: usize) !void {
+    fn visit(self: *Walk, id: NodeId, around: NodeId, depth: usize) !void {
         const doc = self.doc;
         if (depth > doc.limits.max_depth or self.found.items.len >= max_form_entries) return;
         const n = doc.get(id) orelse return;
         var inside = around;
-        var disables = false;
         if (n.kind == .element) {
             if (std.mem.eql(u8, n.tag, "form")) inside = id;
             if (std.mem.eql(u8, n.tag, "datalist")) return;
-            if (std.mem.eql(u8, n.tag, "fieldset")) disables = dom_runtime_mod.forms.isDisabled(doc, id);
             for ([_][]const u8{ "input", "textarea", "select", "button" }) |tag| if (std.mem.eql(u8, n.tag, tag)) {
-                if (self.owns(id, inside)) try self.found.append(self.allocator, .{ .node = id, .is_disabled = is_disabled or dom_runtime_mod.forms.isDisabled(doc, id) });
+                if (self.owns(id, inside)) try self.found.append(self.allocator, .{ .node = id, .is_disabled = dom_runtime_mod.forms.isDisabled(doc, id) });
                 break;
             };
         }
-        // What is in the first legend of a disabled fieldset is not disabled by it.
-        var is_legend_due = disables;
         var child = n.first_child;
-        while (doc.get(child)) |c| : (child = c.next_sibling) {
-            const is_free = is_legend_due and c.kind == .element and std.mem.eql(u8, c.tag, "legend");
-            if (is_free) is_legend_due = false;
-            try self.visit(child, inside, is_disabled or (disables and !is_free), depth + 1);
-        }
+        while (doc.get(child)) |c| : (child = c.next_sibling) try self.visit(child, inside, depth + 1);
     }
 
     fn owns(self: *const Walk, id: NodeId, inside: NodeId) bool {

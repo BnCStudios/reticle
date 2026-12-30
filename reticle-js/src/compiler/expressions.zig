@@ -3,7 +3,6 @@ const ast = @import("../ast.zig");
 const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
 const functions = @import("functions.zig");
-const optional_chain = @import("optional_chain.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
@@ -16,6 +15,9 @@ const new_target_name = bytecode.new_target_name;
 const max_reserved = 1024;
 
 pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {
+    // Eval maps compiler depth limits to RangeError. Leave room for the VM
+    // which may itself be running on a stack of nested native calls.
+    if (self.stack_base -| @frameAddress() > 1 << 20) return error.MaxDepthExceeded;
     switch (expr.*) {
         .number => |n| {
             const ci = try self.addConst(cidx, .{ .number = n });
@@ -180,63 +182,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                 else => return error.CompileError,
             }
         },
-        .binary => |b| {
-            if (b.op == .log_and) {
-                try self.compileExpr(cidx, b.left);
-                try self.emit(cidx, .dup, 0);
-                const end_jmp = try self.emitJump(cidx, .jump_if_false);
-                try self.emit(cidx, .pop, 0);
-                try self.compileExpr(cidx, b.right);
-                self.patchJump(cidx, end_jmp);
-                return;
-            }
-            if (b.op == .log_or) {
-                try self.compileExpr(cidx, b.left);
-                try self.emit(cidx, .dup, 0);
-                const end_jmp = try self.emitJump(cidx, .jump_if_true);
-                try self.emit(cidx, .pop, 0);
-                try self.compileExpr(cidx, b.right);
-                self.patchJump(cidx, end_jmp);
-                return;
-            }
-            if (b.op == .nullish) {
-                try self.compileExpr(cidx, b.left);
-                try self.emit(cidx, .dup, 0);
-                const end_jmp = try self.emitJump(cidx, .jump_if_not_nullish);
-                try self.emit(cidx, .pop, 0);
-                try self.compileExpr(cidx, b.right);
-                self.patchJump(cidx, end_jmp);
-                return;
-            }
-            try self.compileExpr(cidx, b.left);
-            try self.compileExpr(cidx, b.right);
-            const op: OpCode = switch (b.op) {
-                .add => .add,
-                .sub => .sub,
-                .mul => .mul,
-                .div => .div,
-                .mod => .mod,
-                .pow => .pow,
-                .eq => .eq,
-                .neq => .neq,
-                .strict_eq => .strict_eq,
-                .strict_neq => .strict_neq,
-                .lt => .lt,
-                .lte => .lte,
-                .gt => .gt,
-                .gte => .gte,
-                .bit_and => .bit_and,
-                .bit_or => .bit_or,
-                .bit_xor => .bit_xor,
-                .shl => .shl,
-                .shr => .shr,
-                .ushr => .ushr,
-                .in_op => .in_op,
-                .instanceof_op => .instanceof_op,
-                .log_and, .log_or, .nullish => unreachable,
-            };
-            try self.emit(cidx, op, 0);
-        },
+        .binary => try compileBinary(self, cidx, expr),
         .assign => |a| {
             try compileAssign(self, cidx, a.op, a.left, a.right, a.in_parens);
         },
@@ -255,20 +201,10 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             if (call.args.len == 1) try self.emit(cidx, .push_undef, 0);
             try self.emit(cidx, .import_call, @intFromBool(call.has_phase));
         },
-        .member => |m| {
-            if (optional_chain.hasOptionalInChain(expr)) {
-                try self.compileOptionalChainRoot(cidx, expr);
-                return;
-            }
-            try self.compileExpr(cidx, m.object);
-            try self.compileExpr(cidx, m.property);
-            try self.emitGetMember(cidx, m.object);
-        },
+        .member => try self.compileOptionalChainRoot(cidx, expr),
         .call => |c| {
-            if (!c.is_new and optional_chain.hasOptionalInChain(expr)) {
-                try self.compileOptionalChainRoot(cidx, expr);
-                return;
-            }
+            if (!c.is_new and c.eval_site == null and c.callee.* != .super_expr)
+                return self.compileOptionalChainRoot(cidx, expr);
             var has_spread = false;
             for (c.args) |arg| {
                 if (arg.is_spread) {
@@ -322,37 +258,15 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                 return;
             }
 
-            if (has_spread) {
-                if (!c.is_new and c.callee.* == .member) {
-                    try self.loadMethod(cidx, c.callee.member.object, c.callee.member.property);
-                } else {
-                    if (!c.is_new and c.callee.* == .ident and self.chunks.items[cidx].in_with) {
-                        try self.loadReceiver(cidx, c.callee.ident);
-                    } else {
-                        try self.emit(cidx, .push_undef, 0);
-                        try self.compileExpr(cidx, c.callee);
-                    }
-                }
-                try self.emit(cidx, .make_array, 0);
-                for (c.args) |arg| {
-                    try self.compileExpr(cidx, arg.expr);
-                    try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
-                }
-                try self.emit(cidx, .call_spread, if (c.is_new) 1 else 0);
-                return;
+            std.debug.assert(c.is_new);
+            if (has_spread) try self.emit(cidx, .push_undef, 0);
+            try self.compileExpr(cidx, c.callee);
+            if (has_spread) try self.emit(cidx, .make_array, 0);
+            for (c.args) |arg| {
+                try self.compileExpr(cidx, arg.expr);
+                if (has_spread) try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
             }
-
-            if (!c.is_new and c.callee.* == .member) {
-                try self.loadMethod(cidx, c.callee.member.object, c.callee.member.property);
-                for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
-                try self.emit(cidx, .call_method, @intCast(c.args.len));
-                return;
-            }
-
-            const has_receiver = !c.is_new and c.callee.* == .ident and self.chunks.items[cidx].in_with;
-            if (has_receiver) try self.loadReceiver(cidx, c.callee.ident) else try self.compileExpr(cidx, c.callee);
-            for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
-            try self.emit(cidx, if (c.is_new) .call_new else if (has_receiver) .call_method else .call, @intCast(c.args.len));
+            if (has_spread) try self.emit(cidx, .call_spread, 1) else try self.emit(cidx, .call_new, @intCast(c.args.len));
         },
         .func_expr => |func| {
             if (func.name.len == 0) return try self.compileClosure(cidx, func, "");
@@ -553,4 +467,71 @@ fn compileAssign(
         },
         else => return error.CompileError,
     }
+}
+
+/// The parser builds left-associated trees in a loop. Emit their operators
+/// inside out without using one native frame per operand.
+fn compileBinary(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {
+    var at = expr;
+    var count: usize = 0;
+    while (at.* == .binary) : (at = at.binary.left) count += 1;
+    var small: [8]*const ast.Expr = undefined;
+    const spine = if (count <= small.len) small[0..count] else try self.scratch.alloc(*const ast.Expr, count);
+    const allocated = count > small.len;
+    defer if (allocated) self.scratch.free(spine);
+    at = expr;
+    for (spine) |*link| {
+        link.* = at;
+        at = at.binary.left;
+    }
+    try self.compileExpr(cidx, at);
+    while (count > 0) {
+        count -= 1;
+        try emitBinary(self, cidx, spine[count]);
+    }
+}
+
+fn emitBinary(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {
+    const b = expr.binary;
+    const jump: ?OpCode = switch (b.op) {
+        .log_and => .jump_if_false,
+        .log_or => .jump_if_true,
+        .nullish => .jump_if_not_nullish,
+        else => null,
+    };
+    if (jump) |branch| {
+        try self.emit(cidx, .dup, 0);
+        const end = try self.emitJump(cidx, branch);
+        try self.emit(cidx, .pop, 0);
+        try self.compileExpr(cidx, b.right);
+        self.patchJump(cidx, end);
+        return;
+    }
+    try self.compileExpr(cidx, b.right);
+    const op: OpCode = switch (b.op) {
+        .add => .add,
+        .sub => .sub,
+        .mul => .mul,
+        .div => .div,
+        .mod => .mod,
+        .pow => .pow,
+        .eq => .eq,
+        .neq => .neq,
+        .strict_eq => .strict_eq,
+        .strict_neq => .strict_neq,
+        .lt => .lt,
+        .lte => .lte,
+        .gt => .gt,
+        .gte => .gte,
+        .bit_and => .bit_and,
+        .bit_or => .bit_or,
+        .bit_xor => .bit_xor,
+        .shl => .shl,
+        .shr => .shr,
+        .ushr => .ushr,
+        .in_op => .in_op,
+        .instanceof_op => .instanceof_op,
+        .log_and, .log_or, .nullish => unreachable,
+    };
+    try self.emit(cidx, op, 0);
 }

@@ -12,7 +12,8 @@ pub const StorageLimits = struct {
     max_bytes_per_origin: usize = default_quota_bytes,
     max_origins: usize = 256,
     max_keys_per_origin: usize = 10_000,
-    max_events: usize = 256,
+    /// Optional diagnostic history, independent of subscriber delivery.
+    max_events: usize = 0,
     max_subscribers: usize = 64,
     max_events_per_subscriber: usize = 128,
 };
@@ -98,6 +99,19 @@ const ContextSubscription = struct {
 };
 
 pub const StorageManager = struct {
+    /// Local storage belongs to the browser context, session storage to the page.
+    pub const StorageAreaResolver = struct {
+        page: *StorageManager,
+        context: ?*StorageManager,
+
+        pub fn resolve(self: StorageAreaResolver, area: StorageArea) *StorageManager {
+            return switch (area) {
+                .local => self.context orelse self.page,
+                .session => self.page,
+            };
+        }
+    };
+
     allocator: std.mem.Allocator,
     limits: StorageLimits,
     local_buckets: std.ArrayList(OriginBucket) = .empty,

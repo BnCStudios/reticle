@@ -140,17 +140,27 @@ pub const SubmissionRecord = struct {
     url: []u8,
     body: []u8,
     content_type: ?[]u8 = null,
+    /// Snapshot of the initiating document, independent of the destination window.
+    initiator: ?loads_mod.From = null,
     /// From where a client says that the user comes.
     referrer: ?Referrer = null,
 
     /// The policy is one of those that a `Referrer-Policy` header can name.
     pub const Referrer = struct { url: []u8, policy: []const u8 };
 
+    pub fn remember(self: *SubmissionRecord, allocator: std.mem.Allocator, source: loads_mod.From) !void {
+        const url = try allocator.dupe(u8, source.url);
+        if (self.initiator) |old| allocator.free(old.url);
+        self.initiator = source;
+        self.initiator.?.url = url;
+    }
+
     pub fn deinit(self: *SubmissionRecord, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         allocator.free(self.body);
         if (self.content_type) |ct| allocator.free(ct);
         if (self.referrer) |from| allocator.free(from.url);
+        if (self.initiator) |source| allocator.free(source.url);
     }
 };
 

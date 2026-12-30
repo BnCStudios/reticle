@@ -626,3 +626,138 @@ test "OOM sweep: FailingAllocator on SSE parser and WebSocket frame codec" {
 test "OOM sweep: FailingAllocator on storage, timers, streaming, and CDP callFunctionOn" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, oomTrackAzEngineScenario, .{});
 }
+
+test "shared local storage agrees across scripts and DevTools" {
+    const a = std.testing.allocator;
+    var shared = storage_mod.StorageManager.init(a, .{});
+    defer shared.deinit();
+    var first = try BrowserEngine.init(a, .{ .context_id = 1, .shared_storage = &shared });
+    defer first.deinit();
+    var second = try BrowserEngine.init(a, .{ .context_id = 2, .shared_storage = &shared });
+    defer second.deinit();
+    var other = try BrowserEngine.init(a, .{});
+    defer other.deinit();
+    for ([_]*BrowserEngine{ &first, &second, &other }) |page| try page.navigateHtml("https://site.example/", "");
+    const brand = try first.evalJs(
+        \\[localStorage, sessionStorage].every(s => {
+        \\  if (!(s instanceof Storage)) return false;
+        \\  return ["key","getItem","setItem","removeItem"].every(name => {
+        \\    try { Storage.prototype[name].call(s); } catch (e) { return e instanceof TypeError; }
+        \\    return false;
+        \\  });
+        \\})
+    );
+    try std.testing.expect(brand.bool_val);
+    _ = try first.evalJs("localStorage.setItem('k','v'); sessionStorage.setItem('k','one')");
+    _ = try second.evalJs("sessionStorage.setItem('k','two')");
+    _ = try other.evalJs("localStorage.setItem('k','other')");
+    try std.testing.expectEqualStrings("v", (try second.evalJs("localStorage.getItem('k')")).string.bytes);
+    const usage = try second.devtoolsDispatch(a,
+        \\{"id":1,"method":"Storage.getUsageAndQuota"}
+    );
+    defer a.free(usage);
+    try std.testing.expect(std.mem.indexOf(u8, usage, "\"localStorageLength\":1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, usage, "\"localStorageBytes\":2") != null);
+    const cleared = try second.devtoolsDispatch(a,
+        \\{"id":2,"method":"Storage.clearDataForOrigin","params":{"origin":"https://site.example","storageTypes":"local_storage"}}
+    );
+    defer a.free(cleared);
+    const both = "[localStorage.getItem('k'),sessionStorage.getItem('k')].join()";
+    try std.testing.expectEqualStrings(",one", (try first.evalJs(both)).string.bytes);
+    try std.testing.expectEqualStrings(",two", (try second.evalJs(both)).string.bytes);
+    try std.testing.expectEqualStrings("other,", (try other.evalJs(both)).string.bytes);
+}
+
+test "initial page has a complete blank HTML document" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try std.testing.expectEqualStrings("about:blank,complete,HTML,HEAD,BODY", (try engine.evalJs("[document.URL,document.readyState,document.documentElement.tagName,document.head.tagName,document.body.tagName].join()")).string.bytes);
+}
+
+test "only the first legend escapes fieldset disabling across focus, validation and submission" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/",
+        \\<form action=/sent><fieldset disabled><div></div><legend><input id=a name=a value=yes></legend>
+        \\<legend><input id=b required name=b></legend><input id=c name=c required></fieldset></form>
+    );
+    const state = try engine.evalJs(
+        \\[...document.querySelectorAll("input")].map(e => {
+        \\  e.focus();
+        \\  return [e.disabled,e.matches(":disabled"),e.willValidate,document.activeElement===e].join();
+        \\}).join("/")
+    );
+    try std.testing.expectEqualStrings("false,false,true,true/false,true,false,false/false,true,false,false", state.string.bytes);
+    try std.testing.expect(try engine.submitForm("form"));
+    try std.testing.expectEqualStrings("https://site.example/sent?a=yes", engine.lastSubmission().?.url);
+}
+
+const api = engine_mod.popups;
+const PopupHost = struct {
+    finds: usize = 0,
+    actions: usize = 0,
+    fn open(_: *anyopaque, _: *const api.Opening) anyerror!?u64 {
+        return null;
+    }
+    fn find(ctx: *anyopaque, _: []const u8) ?u64 {
+        const self: *PopupHost = @ptrCast(@alignCast(ctx));
+        self.finds += 1;
+        return 2;
+    }
+    fn isOpen(_: *anyopaque, _: u64) bool {
+        return true;
+    }
+    fn act(ctx: *anyopaque, _: u64, _: api.Act) anyerror!void {
+        const self: *PopupHost = @ptrCast(@alignCast(ctx));
+        self.actions += 1;
+    }
+    fn close(_: *anyopaque) anyerror!void {}
+};
+
+test "frames cannot borrow top-level popup access" {
+    var host: PopupHost = .{};
+    var engine = try BrowserEngine.init(std.testing.allocator, .{
+        .opener = 1,
+        .popups = .{ .ctx = &host, .open = PopupHost.open, .find = PopupHost.find, .isOpen = PopupHost.isOpen, .act = PopupHost.act, .close = PopupHost.close },
+    });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/",
+        \\<iframe sandbox="allow-scripts" srcdoc="<script>try { open('/x','named') } catch {} try { top.opener.close() } catch {} try { top.opener.location='https://site.example/' } catch {} parent.postMessage('ran','*')</script>"></iframe>
+        \\<script>var seen=''; onmessage=e=>seen=e.data</script>
+    );
+    _ = try engine.tickTimers(0);
+    try std.testing.expectEqualStrings("ran", (try engine.evalJs("seen")).string.bytes);
+    try std.testing.expectEqual(0, host.finds);
+    try std.testing.expectEqual(0, host.actions);
+    _ = try engine.evalJs("opener.close()");
+    try std.testing.expectEqual(1, host.actions);
+}
+
+test "oversized popup messages release the requested origin once" {
+    var host: PopupHost = .{};
+    var engine = try BrowserEngine.init(std.testing.allocator, .{
+        .opener = 1,
+        .popups = .{ .ctx = &host, .open = PopupHost.open, .find = PopupHost.find, .isOpen = PopupHost.isOpen, .act = PopupHost.act, .close = PopupHost.close },
+    });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "");
+    const result = try engine.evalJs(
+        \\(() => {
+        \\  const piece = "x".repeat(1024 * 1024);
+        \\  try { opener.postMessage(Array(65).fill(piece), "https://site.example"); }
+        \\  catch (e) { return e.name; }
+        \\  return "sent";
+        \\})()
+    );
+    try std.testing.expectEqualStrings("DataCloneError", result.string.bytes);
+}
+
+test "storage key uses an unsigned long and submit buttons validate outside datalists" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "<button></button><datalist><input></datalist>");
+    try std.testing.expectEqualStrings("first,true,false", (try engine.evalJs(
+        \\localStorage.setItem("first", "value");
+        \\[localStorage.key(2**32),document.querySelector("button").willValidate,document.querySelector("input").willValidate].join()
+    )).string.bytes);
+}

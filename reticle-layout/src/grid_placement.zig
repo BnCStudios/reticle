@@ -290,6 +290,9 @@ fn shifted(lines: Lines, by: usize) ?usize {
     return @intCast(start + @as(i32, @intCast(by)));
 }
 
+/// Allow large implicit grids while bounding both axes before allocating tracks.
+pub const max_tracks = 1 << 16;
+
 /// The cells in use, row by row.
 const Taken = struct {
     allocator: std.mem.Allocator,
@@ -310,6 +313,7 @@ const Taken = struct {
     }
 
     fn take(self: *Taken, it: Request, col: usize, row: usize) LayoutError!Cell {
+        if (row + it.row.span > max_tracks or col + it.col.span > max_tracks) return error.InvalidTrackSpec;
         self.rows = @max(self.rows, row + it.row.span);
         const kept = @min(row + it.row.span, self.mostRows());
         if (kept < row + it.row.span) self.bottom = @max(self.bottom, row + it.row.span);
@@ -368,6 +372,7 @@ const Taken = struct {
     }
 
     fn widen(self: *Taken, cols: usize) LayoutError!void {
+        if (cols > max_tracks) return error.InvalidTrackSpec;
         self.cols = @max(self.cols, cols);
         if (cols <= self.stride) return;
         const old = self.stride;

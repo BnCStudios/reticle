@@ -76,14 +76,10 @@ pub fn stepAsyncFrame(
     self.safePoint();
 
     while (ip < chunk.code.len) {
-        if (chunk.is_closed) ip = fast.run(self, &chunk, ip, base_stack, env, &frame.this_val);
-        if (self.instruction_count >= self.limits.max_instructions) {
+        const inst = fast.nextInstruction(self, &chunk, &ip, chunk.code.len, base_stack, env, &frame.this_val) catch |err| {
             self.stack.items.len = base_stack;
-            return error.InstructionLimitExceeded;
-        }
-        const inst = chunk.code[ip];
-        self.noteOp(inst.op);
-        ip += 1;
+            return err;
+        };
 
         const step_res: Error!?Value = step: {
             if (inst.op != .await_op) break :step self.execInstruction(&chunk, inst, &ip, &env, frame.this_val, frame.current_fn, &try_stack);

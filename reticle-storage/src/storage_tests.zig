@@ -3,7 +3,7 @@ const s = @import("storage");
 
 test "Origin-partitioned localStorage/sessionStorage quotas and event log" {
     const allocator = std.testing.allocator;
-    var mgr = s.StorageManager.init(allocator, .{ .max_bytes_per_origin = 32 });
+    var mgr = s.StorageManager.init(allocator, .{ .max_bytes_per_origin = 32, .max_events = 256 });
     defer mgr.deinit();
 
     var o1 = try s.Origin.fromUrl(allocator, "https://a.example.com");

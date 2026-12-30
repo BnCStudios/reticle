@@ -167,3 +167,52 @@ test "a page that clips its overflow can still be scrolled by scripts" {
     const root = page.tree.nodes.items[0].style;
     try std.testing.expect(root.overflow_x == .hidden and root.overflow_y == .hidden);
 }
+
+test "a vertical baseline with fractional margins and zero width" {
+    var page = try render.buildPage(std.testing.allocator,
+        \\<div style="display:grid;justify-items:baseline"><div id="x" style="writing-mode:vertical-rl;overflow:hidden;width:0;margin:0 .2px 0 .3px">x</div></div>
+    , .{});
+    defer page.deinit();
+    const id = page.findLayoutNodeById("x").?;
+    try std.testing.expectEqual(0, page.tree.nodes.items[id].geom.border.w);
+}
+
+test "inline margins surround the fragments without moving the wrapper twice" {
+    try expectBoxes(
+        \\<style>div{font-size:0;width:60px}i{display:inline-block;width:20px;height:10px}</style>
+        \\<div><span style="margin:0 5px 0 10px"><i id=a></i></span><i id=b></i></div>
+        \\<div><span style="margin-left:-5px"><i id=c></i></span></div>
+    , &.{ .{ "a", .{ 10, 0, 20, 10 } }, .{ "b", .{ 35, 0, 20, 10 } }, .{ "c", .{ -5, 10, 20, 10 } } });
+}
+
+test "negative outer widths count before wrapping inline boxes" {
+    try expectBoxes(
+        \\<style>div{font-size:0;width:40px}i{display:inline-block;width:50px;height:10px}</style>
+        \\<div><i></i><span style="margin-left:-30px"><i id=a style="width:30px"></i></span></div>
+        \\<div><i></i><i id=b style="width:10px;margin-left:-20px"></i></div>
+    , &.{ .{ "a", .{ -30, 10, 30, 10 } }, .{ "b", .{ 30, 20, 10, 10 } } });
+}
+
+test "inline padding and signed margins contribute their combined width" {
+    try expectBoxes(
+        \\<style>div{font-size:0;width:40px}i{display:inline-block;width:20px;height:10px}</style>
+        \\<div><span style="margin:-4px;padding:4px"><i id=a></i></span><i id=b></i></div>
+        \\<div><span style="padding-left:8px"><i id=c></i></span></div>
+    , &.{ .{ "a", .{ 0, 0, 20, 10 } }, .{ "b", .{ 20, 0, 20, 10 } }, .{ "c", .{ 8, 10, 20, 10 } } });
+}
+
+test "collapsible spaces before an inline edge are trimmed only at line end" {
+    var page = try render.buildPage(std.testing.allocator,
+        \\<style>span{padding-right:8px}div{white-space:nowrap}</style>
+        \\<div><span id=a>abc </span>more</div>
+        \\<div><span id=b>abc </span></div>
+        \\<div><span id=c>abc</span></div>
+    , .{});
+    defer page.deinit();
+    const nodes = page.tree.nodes.items;
+    const a = nodes[page.findLayoutNodeById("a").?].geom.border;
+    const b = nodes[page.findLayoutNodeById("b").?].geom.border;
+    const c = nodes[page.findLayoutNodeById("c").?].geom.border;
+    try std.testing.expect(a.w > b.w);
+    try std.testing.expectEqual(c.w, b.w);
+}

@@ -224,6 +224,7 @@ pub fn runDocument(self: *BrowserEngine) !void {
 /// Ends the loading of the document as soon as every file that it waits for has come or failed.
 pub fn finishWhenLoaded(self: *BrowserEngine) !void {
     const st = self.state;
+    try @import("loads.zig").retireRemovedImages(self);
     if (!st.loads.is_window_waiting or self.isWindowDelayed()) return;
     const before = st.bridge.enter();
     defer st.bridge.leave(before);
@@ -243,6 +244,7 @@ pub fn finishWhenLoaded(self: *BrowserEngine) !void {
 
 /// Tells each document, those in frames first, when all that it waited for has come or is gone.
 pub fn finishWindows(self: *BrowserEngine) !void {
+    self.state.page.loads.needs_completion = false;
     const bridges = &self.state.bridge.shared.bridges;
     var i = bridges.items.len;
     while (i > 0) {

@@ -201,21 +201,22 @@ test "OOM resilience across storage, cookies, CSP/SSRF, snapshot export, and CDP
     try std.testing.checkAllAllocationFailures(std.testing.allocator, oomWorkflowScenario, .{});
 }
 
-test "localStorage.key and sessionStorage.key reject huge finite floats without panic" {
+test "localStorage.key and sessionStorage.key convert huge finite floats to unsigned long" {
     const alloc = std.testing.allocator;
     var engine = try BrowserEngine.init(alloc, .{});
     defer engine.deinit();
 
     try engine.navigateHtml(
         "https://storage.example/page",
-        "<!doctype html><html><body><script>localStorage.setItem('a','1');</script></body></html>",
+        "<!doctype html><html><body><script>localStorage.setItem('a','1');sessionStorage.setItem('b','2');</script></body></html>",
     );
 
     const huge_l = try engine.evalJs("localStorage.key(1e30)");
-    try std.testing.expect(huge_l == .null_val);
+    // As a double, 1e30 is a multiple of 2^32. Both indices wrap to zero.
+    try std.testing.expectEqualStrings("a", huge_l.string.bytes);
 
     const huge_s = try engine.evalJs("sessionStorage.key(1e30)");
-    try std.testing.expect(huge_s == .null_val);
+    try std.testing.expectEqualStrings("b", huge_s.string.bytes);
 
     const exact_u32 = try engine.evalJs("localStorage.key(4294967295)");
     try std.testing.expect(exact_u32 == .null_val);

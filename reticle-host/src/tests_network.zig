@@ -595,3 +595,22 @@ test "with virtual time the page waits for the network and not the other way rou
     _ = try servers.visit(page, "/", .{});
     try expectJs(page, "out.join()", "200 OK body,0,timer");
 }
+
+test "an opaque frame posting to the top stays opaque through redirects" {
+    var servers: Net = undefined;
+    try servers.init(&.{
+        .{ "/bank", .{ .headers = html ++ "Set-Cookie: strict=1; SameSite=Strict\r\n", .body = start ++ "<iframe sandbox='allow-forms allow-scripts allow-top-navigation' src=/sender></iframe>" } },
+        .{ "/sender", .{ .headers = html, .body = "<form method=post target=_top action=/hop><input name=q value=1></form><script>document.forms[0].submit()</script>" } },
+        .{ "POST /hop", .{ .status = "307 Temporary Redirect", .headers = "Location: /final\r\n" } },
+        .{ "POST /final", .{ .headers = html, .body = "done" } },
+    }, .{});
+    defer servers.deinit();
+    _ = try servers.goto("/bank", .{});
+    _ = try servers.page.settle(.{});
+    for ([_][]const u8{ "POST /hop ", "POST /final " }) |line| {
+        const request = servers.first.request(line) orelse return error.TestUnexpectedResult;
+        try testing.expectEqualStrings("null", headerOf(request, "origin").?);
+        try testing.expectEqual(null, headerOf(request, "cookie"));
+        try testing.expect(std.mem.endsWith(u8, headerOf(request, "referer").?, "/sender"));
+    }
+}

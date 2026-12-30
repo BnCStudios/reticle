@@ -11,7 +11,7 @@ const state_mod = @import("state.zig");
 const submission_mod = @import("submission.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
-const PendingNavigation = state_mod.PendingNavigation;
+const NavigationRequest = state_mod.NavigationRequest;
 const SubmissionRecord = options_mod.SubmissionRecord;
 const Type = dom_runtime_mod.documents.Type;
 const isFragmentChange = fragment_mod.isFragmentChange;
@@ -153,7 +153,7 @@ pub fn openDocument(
     try self.flushPendingNavigation();
 }
 
-pub fn queueNavigation(self: *BrowserEngine, nav: PendingNavigation) void {
+pub fn queueNavigation(self: *BrowserEngine, nav: NavigationRequest) void {
     self.dropPendingNavigation();
     self.state.pending_nav = nav;
 }

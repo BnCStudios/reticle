@@ -176,3 +176,55 @@ test "deep calls with many variables and arguments end with an error and leave t
     try testing.expectEqual(0, vm.stack.items.len);
     try testing.expectEqualStrings("end", (try vm.eval("deep(3)")).string.bytes);
 }
+
+test "long expression spines compile iteratively or throw RangeError" {
+    var vm = try Vm.init(gpa, .{ .max_instructions = 50_000_000 });
+    defer vm.deinit();
+    vm.realm.code_policy = .always;
+    for ([_][]const u8{
+        "eval('0' + '+0'.repeat(400000))",
+        "eval('1' + '**1'.repeat(20000))",
+        "eval('x' + '.a'.repeat(90000) + '=1')",
+        "eval('x' + '``'.repeat(30000))",
+    }) |source| {
+        try testing.expectError(error.JsException, vm.eval(source));
+        try testing.expectEqualStrings("RangeError", vm.thrown.?.err.name);
+        vm.thrown = null;
+    }
+    try testing.expectEqual(12001, (try vm.eval("eval('1' + '+1'.repeat(12000))")).number);
+    try testing.expectEqual(1, (try vm.eval("eval('1' + '||0'.repeat(12000))")).number);
+    try testing.expectEqual(true, (try vm.eval("eval('null?' + '.a'.repeat(12000)) === undefined")).bool_val);
+    try testing.expectEqual(7, (try vm.eval("function f(){return f} f.x = 7; eval('f' + '()'.repeat(12000) + '.x')")).number);
+    try testing.expectEqual(0, vm.stack.items.len);
+}
+
+test "capture analysis can start after straight functions are finished" {
+    try support.expectScripts(&.{
+        .{ "function leaf(a){let b=a+1;return b*2} function outer(a){return ()=>a} leaf(3)+outer(5)()", "13" },
+        .{ "function f(a){let x=a+1;const y=x+1;return x*y} f(2)", "12" },
+        .{ "function f(){let x=y;let y=2;return x} try{f()}catch(e){e.name}", "ReferenceError" },
+    });
+}
+
+test "suspension and resumption agree with forced generic dispatch" {
+    const mode = @import("../vm/budget.zig").Testing;
+    defer mode.generic = false;
+    const cases_sync = [_]support.Case{
+        .{ "var seen=0;function* g(){let x=0;for(let i=0;i<30;i++)x+=i;x+=yield x;return x}var it=g();seen=it.next().value+it.next(7).value", "877" },
+        .{ "var seen=0;async function f(){let x=0;for(let i=0;i<30;i++)x+=i;seen=x+await 7}f()", "442" },
+        .{ "var seen=0;async function* g(){let x=0;for(let i=0;i<30;i++)x+=i;x+=yield await x;return x}var it=g();it.next().then(r=>{seen=r.value;return it.next(7)}).then(r=>seen+=r.value)", "877" },
+        .{ "var seen=0;async function* g(){try{yield 2}catch(x){yield x+1}}var it=g();it.next().then(()=>it.throw(11)).then(r=>seen=r.value)", "12" },
+    };
+    for (cases_sync) |case| {
+        for ([_]bool{ true, false }) |generic| {
+            mode.generic = generic;
+            var vm = try Vm.init(gpa, .{});
+            defer vm.deinit();
+            _ = try vm.eval(case[0]);
+            try vm.drainMicrotasks();
+            try testing.expectEqualStrings(case[1], try support.scriptText(&vm, "seen"));
+            try testing.expectEqual(0, vm.stack.items.len);
+            try testing.expect(vm.thrown == null and vm.frames == null);
+        }
+    }
+}

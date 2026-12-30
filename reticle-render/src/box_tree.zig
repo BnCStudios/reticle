@@ -86,10 +86,10 @@ pub const BuildCtx = struct {
         if (parent_layout == self.page.tree.root) style.holds_fixed = effects.holdsFixed(&shared.style, true);
         if (mapped.contents) return self.buildChildren(dom_id, parent_layout, style, extra, depth);
         if (style.display == .table_cell) {
-            style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "colspan"), 1000);
-            style.rowspan = spanAttr(self.page.doc.getAttr(dom_id, "rowspan"), 65534);
+            style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "colspan"), 1, 1000);
+            style.rowspan = spanAttr(self.page.doc.getAttr(dom_id, "rowspan"), 0, 65534);
         } else if (style.display.isColumn()) {
-            style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "span"), 1000);
+            style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "span"), 1, 1000);
         }
 
         // Inline <svg>: serialize subtree and rasterize via svg_mod.
@@ -450,10 +450,10 @@ pub fn appendNodeMeta(page: *PageContext, dom_id: html_mod.tree.NodeId, extra: N
     try page.node_extras.append(page.allocator, extra);
 }
 
-fn spanAttr(raw: ?[]const u8, max: u16) u16 {
+fn spanAttr(raw: ?[]const u8, min: u16, max: u16) u16 {
     const s = css_mod.parser.trimCss(raw orelse return 1);
     const v = std.fmt.parseInt(u32, s, 10) catch return 1;
-    return @intCast(std.math.clamp(v, 1, max));
+    return @intCast(std.math.clamp(v, min, max));
 }
 
 fn parseAttrFloat(raw: ?[]const u8) ?f32 {

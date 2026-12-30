@@ -1,7 +1,7 @@
 //! Finding nodes: by id, name, tag and class, and with selectors.
 
 const std = @import("std");
-const dom_runtime_mod = @import("dom_runtime");
+const NodeId = @import("dom_runtime").NodeId;
 const js_mod = @import("js");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
@@ -39,78 +39,56 @@ fn usable(it: *Call, selector: []const u8, err: anyerror) !?[]const u8 {
     if (!try unmatched.isValid(it, selector)) return it.fail("SyntaxError", "'{s}' is not a valid selector.", .{selector});
     const known = try unmatched.knownPart(it, selector) orelse return null;
     errdefer it.bridge.allocator.free(known);
-    try chargeAll(it, known);
+    try it.vm.chargeText(known.len);
     return known;
 }
 
-/// The selector, to be called before it is matched with the elements of the document.
-fn begin(it: *Call) ![]const u8 {
+fn firstMatch(it: *Call, outwards: bool) !?NodeId {
+    const allocator = it.bridge.allocator;
     const selector = try it.text(0);
-    try chargeAll(it, selector);
-    return selector;
-}
-
-fn chargeAll(it: *Call, selector: []const u8) !void {
     try it.vm.chargeText(selector.len);
-    try it.vm.chargeElements(64 * it.dom().nodes.count);
-}
-
-/// The same for a question about one element, which often takes only its ancestors.
-fn beginOne(it: *Call) ![]const u8 {
-    const selector = try it.text(0);
-    if (dom_runtime_mod.looksAround(selector)) {
-        try chargeAll(it, selector);
-        return selector;
-    }
-    try it.vm.chargeText(selector.len);
-    var cur = it.id;
-    var ancestors: usize = 0;
-    while (it.dom().get(cur)) |node| : (cur = node.parent) ancestors += 1;
-    try it.vm.chargeElements(64 * ancestors);
-    return selector;
+    var visited: usize = 0;
+    const found = it.dom().firstSelectorMatch(allocator, it.id, selector, outwards, &visited) catch |err| again: {
+        const known = try usable(it, selector, err) orelse return null;
+        defer allocator.free(known);
+        break :again try it.dom().firstSelectorMatch(allocator, it.id, known, outwards, &visited);
+    };
+    try it.vm.chargeElements(64 * visited);
+    return found;
 }
 
 fn matches(it: *Call) !Value {
-    const allocator = it.bridge.allocator;
-    const selector = try beginOne(it);
-    return boolean(it.dom().matches(allocator, it.id, selector) catch |err| again: {
-        const known = try usable(it, selector, err) orelse return boolean(false);
-        defer allocator.free(known);
-        break :again try it.dom().matches(allocator, it.id, known);
-    });
+    return boolean(try firstMatch(it, false) != null);
 }
 
 fn closest(it: *Call) !Value {
+    return try it.wrap(try firstMatch(it, true) orelse return .null_val);
+}
+
+fn find(it: *Call, limit: usize) ![]NodeId {
     const allocator = it.bridge.allocator;
-    const selector = try beginOne(it);
-    const found = it.dom().closest(allocator, it.id, selector) catch |err| again: {
-        const known = try usable(it, selector, err) orelse return .null_val;
+    const selector = try it.text(0);
+    try it.vm.chargeText(selector.len);
+    var visited: usize = 0;
+    const ids = it.dom().findBySelector(allocator, it.id, selector, limit, &visited) catch |err| again: {
+        const known = try usable(it, selector, err) orelse return &.{};
         defer allocator.free(known);
-        break :again try it.dom().closest(allocator, it.id, known);
+        break :again try it.dom().findBySelector(allocator, it.id, known, limit, &visited);
     };
-    return try it.wrap(found orelse return .null_val);
+    errdefer allocator.free(ids);
+    try it.vm.chargeElements(64 * visited);
+    return ids;
 }
 
 fn querySelector(it: *Call) !Value {
-    const allocator = it.bridge.allocator;
-    const selector = try begin(it);
-    const found = it.dom().querySelectorIn(allocator, it.id, selector) catch |err| again: {
-        const known = try usable(it, selector, err) orelse return .null_val;
-        defer allocator.free(known);
-        break :again try it.dom().querySelectorIn(allocator, it.id, known);
-    };
-    return try it.wrap(found orelse return .null_val);
+    const ids = try find(it, 1);
+    defer it.bridge.allocator.free(ids);
+    return if (ids.len == 0) .null_val else try it.wrap(ids[0]);
 }
 
 fn querySelectorAll(it: *Call) !Value {
-    const allocator = it.bridge.allocator;
-    const selector = try begin(it);
-    const ids = it.dom().querySelectorAllIn(allocator, it.id, selector) catch |err| again: {
-        const known = try usable(it, selector, err) orelse return try node_lists.fixedList(it.bridge, &.{});
-        defer allocator.free(known);
-        break :again try it.dom().querySelectorAllIn(allocator, it.id, known);
-    };
-    defer allocator.free(ids);
+    const ids = try find(it, it.dom().limits.max_selector_results);
+    defer it.bridge.allocator.free(ids);
     const found = try it.vm.heap.alloc().alloc(Value, ids.len);
     for (ids, found) |id, *place| place.* = try it.wrap(id);
     return try node_lists.fixedList(it.bridge, found);

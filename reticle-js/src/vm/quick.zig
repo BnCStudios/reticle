@@ -173,3 +173,12 @@ pub inline fn global(self: *Vm, name: []const u8, near: *u16) ?*Property {
     const p = &items[near.*];
     return if (p.getter == null and p.setter == null and p.lazy == null) p else null;
 }
+
+/// A hint is usable without a search only while it still names a plain
+/// data property. A missing or stale hint must not charge for a search.
+pub fn cachedData(obj: *JsObject, key: []const u8, near: u16) ?Value {
+    if (!isPlain(obj) or isUnindexed(obj) or key.len > budget.key_piece or near >= obj.props.items.len) return null;
+    const p = &obj.props.items[near];
+    if (!isSame(p.key, key) or p.getter != null or p.setter != null or p.lazy != null) return null;
+    return p.val;
+}

@@ -246,7 +246,7 @@ pub fn layoutTable(
         if (ts.border_collapse == .collapse) try tree.setUsedTracks(table_id, .{ .columns = col_widths, .rows = row_heights });
     }
     // Otherwise the rows have that height, or had it before some of them collapsed.
-    if (rows.len == 0) {
+    if (!has_grid or rows.len == 0) {
         added_h = @max(0, grid_start_y + least_h - cursor_y);
         cursor_y += added_h;
     }

@@ -40,15 +40,20 @@ fn hasAttr(doc: *const Dom, id: NodeId, attr_name: []const u8) bool {
 }
 
 /// Whether the rules hold for this element at all.
-fn isChecked(doc: *const Dom, id: NodeId) bool {
+pub fn willValidate(doc: *const Dom, id: NodeId) bool {
     const n = doc.get(id) orelse return false;
     if (n.kind != .element or forms.isDisabled(doc, id)) return false;
+    var parent = n.parent;
+    while (doc.get(parent)) |ancestor| : (parent = ancestor.parent) {
+        if (std.mem.eql(u8, ancestor.tag, "datalist")) return false;
+    }
+    if (std.mem.eql(u8, n.tag, "button")) return @import("forms.zig").isSubmitButton(doc, id);
     if (std.mem.eql(u8, n.tag, "select")) return true;
     if (std.mem.eql(u8, n.tag, "textarea")) return !hasAttr(doc, id, "readonly");
     const kind = InputType.of(doc, id) orelse return false;
     return switch (kind) {
-        .hidden, .submit, .image, .reset, .button => false,
-        else => !hasAttr(doc, id, "readonly"),
+        .hidden, .reset, .button => false,
+        .text, .search, .tel, .url, .email, .password, .date, .month, .week, .time, .@"datetime-local", .number, .range, .color, .checkbox, .radio, .file, .submit, .image => !hasAttr(doc, id, "readonly"),
     };
 }
 
@@ -84,8 +89,10 @@ pub fn validateControl(allocator: Allocator, doc: *const Dom, control_id: NodeId
 }
 
 fn firstBroken(allocator: Allocator, doc: *const Dom, id: NodeId, form_id: ?NodeId) !ValidationReason {
-    if (!isChecked(doc, id)) return .none;
+    if (!willValidate(doc, id)) return .none;
     const kind = InputType.of(doc, id);
+    // Submit buttons can have a custom error, but none of the value constraints.
+    if (kind == .submit or kind == .image or std.mem.eql(u8, doc.get(id).?.tag, "button")) return .none;
     const required = hasAttr(doc, id, "required");
     if (kind == .checkbox) return if (required and !forms.isChecked(doc, id)) .value_missing else .none;
     if (kind == .radio) {

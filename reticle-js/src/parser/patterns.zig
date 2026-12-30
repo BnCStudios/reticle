@@ -52,10 +52,17 @@ fn checkElement(self: *const Parser, expr: *const Expr) Error!void {
 }
 
 pub fn hasOptional(expr: *const Expr) bool {
-    return switch (expr.*) {
-        .member => |m| m.optional or hasOptional(m.object),
-        .call => |c| !c.is_new and (c.optional or hasOptional(c.callee)),
-        else => false,
+    var at = expr;
+    while (true) switch (at.*) {
+        .member => |m| if (m.optional) return true else {
+            at = m.object;
+        },
+        .call => |c| {
+            if (c.is_new) return false;
+            if (c.optional) return true;
+            at = c.callee;
+        },
+        else => return false,
     };
 }
 

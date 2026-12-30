@@ -82,7 +82,7 @@ test "a client that attaches once more has a session of its own" {
     try testing.expectEqualStrings("'Page.nothing' wasn't found", try client.refusal(page.session, "Page.nothing", "{}"));
 }
 
-test "a session ends the one that it belongs to" {
+test "a reply keeps its route through ancestor detach and context disposal" {
     var world: World = undefined;
     try world.start(&.{}, .{});
     defer world.stop();
@@ -93,7 +93,9 @@ test "a session ends the one that it belongs to" {
         const inner = try attachBelow(client, try attachBelow(client, page.session));
         client.events.clearRetainingCapacity();
         const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"sessionId\":\"{s}\",\"browserContextId\":\"{s}\"}}", .{ page.session, page.context });
-        const answer = try client.answer(try client.send(inner, method, params));
+        const request = try client.send(inner, method, params);
+        const answer = try client.answer(request);
+        try testing.expectEqual(request, answer.object.get("id").?.integer);
         try testing.expectEqualStrings(inner, answer.object.get("sessionId").?.string);
         try testing.expectEqual(0, answer.object.get("result").?.object.count());
         try testing.expectEqualStrings(page.session, (try client.event(null, "Target.detachedFromTarget")).string("sessionId"));
@@ -309,4 +311,23 @@ test "a client has no more sessions than it may, and others are not in its way" 
     try (try other.openPage()).expect("'on'", "on");
     _ = try client.call(null, "Target.detachFromTarget", try std.fmt.allocPrint(client.arena.allocator(), "{{\"sessionId\":\"{s}\"}}", .{inner}));
     _ = try attachBelow(client, outer);
+}
+
+test "an unexpected worker exit retires attached targets before releasing the worker" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    try page.expect("'ready'", "ready");
+    // Same exit notification as an order queue allocation failure. The
+    // browser has not been asked to dispose of the context.
+    world.server.browser.findContext(page.context).?.worker.stop();
+    _ = try client.event(page.session, "Inspector.targetCrashed");
+    _ = try client.event(null, "Target.detachedFromTarget");
+    const contexts = try client.call(null, "Target.getBrowserContexts", "{}");
+    try testing.expectEqual(0, contexts.object.get("browserContextIds").?.array.items.len);
+    try testing.expectEqualStrings("Session with given id not found.", try client.refusal(page.session, "Page.enable", "{}"));
+    try (try client.openPage()).expect("'alive'", "alive");
 }

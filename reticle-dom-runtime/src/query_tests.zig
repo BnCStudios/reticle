@@ -177,3 +177,39 @@ test "the text of an element is that of its text nodes at every depth" {
         try std.testing.expectEqualStrings(want, own);
     }
 }
+
+test "plain positional queries never scan predecessors" {
+    const Element = @import("css").Element;
+    const allocator = std.testing.allocator;
+    var total: usize = 0;
+    for ([_]usize{ 1000, 2000, 4000, 8000 }) |count| {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const aa = arena.allocator();
+        const html = try aa.alloc(u8, count * 9);
+        for (0..count) |i| @memcpy(html[i * 9 ..][0..9], "<li></li>");
+        var doc = try rt.Dom.loadHtml(aa, html, .{});
+        defer doc.deinit();
+        Element.predecessor_visits = 0;
+        const found = try doc.querySelectorAll(aa, "li:nth-child(2)");
+        try std.testing.expectEqual(1, found.len);
+        total += Element.predecessor_visits;
+    }
+    try std.testing.expectEqual(0, total);
+}
+
+test "nested positions, filtered ranks and scoped visits" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a, "<ul><li class=x></li>text<b></b><li id=m></li><li class=x></li></ul><p></p>", .{});
+    defer doc.deinit();
+    const m = doc.getElementById("m").?;
+    try std.testing.expect(try doc.matches(a, m, "li:is(:nth-child(3)):nth-last-child(2):nth-of-type(2)"));
+    try std.testing.expect(!try doc.matches(a, m, "li:nth-child(2 of .x)"));
+    const last = (try doc.querySelector(a, "li:nth-child(2 of .x)")).?;
+    try std.testing.expect(try doc.matches(a, last, ":nth-child(4)"));
+    var visited: usize = 0;
+    const ids = try doc.findBySelector(a, doc.root, "ul", 1, &visited);
+    defer a.free(ids);
+    try std.testing.expectEqual(1, ids.len);
+    try std.testing.expect(visited < doc.nodes.count);
+}

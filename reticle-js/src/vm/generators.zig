@@ -243,14 +243,10 @@ fn resumeGenerator(
     muting.forget(self);
 
     while (ip < chunk.code.len) {
-        if (chunk.is_closed) ip = fast.run(self, &chunk, ip, base_stack, env, &gen.this_val);
-        if (self.instruction_count >= self.limits.max_instructions) {
+        const inst = fast.nextInstruction(self, &chunk, &ip, chunk.code.len, base_stack, env, &gen.this_val) catch |err| {
             self.stack.items.len = base_stack;
-            return error.InstructionLimitExceeded;
-        }
-        const inst = chunk.code[ip];
-        self.noteOp(inst.op);
-        ip += 1;
+            return err;
+        };
 
         if (inst.op == .yield_op) {
             const yielded = try self.pop();

@@ -157,3 +157,31 @@ test "without a loader every request fails" {
     _ = try engine.tickTimers(0);
     try expectJs(&engine, "seen.join()", "a error falsetrue");
 }
+
+test "removing the last waiting image completes the window once" {
+    var host: Host = .{};
+    var engine = try host.open("<!doctype html><img src=late><script>var n=0; onload=()=>n++</script>");
+    defer engine.deinit();
+    try testing.expectEqual(1, host.count);
+    try expectJs(&engine, "[document.readyState,n].join()", "interactive,0");
+    _ = try engine.evalJs("document.images[0].remove()");
+    _ = try engine.tickTimers(0);
+    try expectJs(&engine, "[document.readyState,n].join()", "complete,1");
+    try engine.finishLoad(host.waiting[0], .{ .body = "late" });
+    _ = try engine.tickTimers(0);
+    try expectJs(&engine, "[document.readyState,n].join()", "complete,1");
+}
+
+test "cancelling a delaying load wakes the page without a reply" {
+    var host: Host = .{};
+    var engine = try host.open("<!doctype html><img src=late><script>var n=0; onload=()=>n++</script>");
+    defer engine.deinit();
+    try testing.expectEqual(1, host.count);
+    engine.cancelLoad(host.waiting[0]);
+    engine.cancelLoad(host.waiting[0]);
+    try testing.expectEqual(0, engine.nextDueMs().?);
+    _ = try engine.tickTimers(0);
+    try engine.finishLoad(host.waiting[0], null);
+    _ = try engine.tickTimers(0);
+    try expectJs(&engine, "[document.readyState,n].join()", "complete,1");
+}

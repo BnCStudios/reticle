@@ -29,6 +29,7 @@ pub const Error = error{
     CompileError,
     TooManyConstants,
     TooManyInstructions,
+    MaxDepthExceeded,
 };
 
 const ChunkBuilder = struct {
@@ -88,6 +89,7 @@ pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog:
     errdefer arena.deinit();
 
     var comp = Compiler{
+        .stack_base = @frameAddress(),
         .alloc = arena.allocator(),
         .scratch = scratch,
         .source = try arena.allocator().dupe(u8, prog.source),
@@ -122,21 +124,33 @@ pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog:
     defer temporary.deinit();
     const inputs = try temporary.allocator().alloc(locals.Input, comp.chunks.items.len);
     for (comp.chunks.items, inputs) |*cb, *input| input.* = .{ .code = cb.code.items, .consts = &cb.consts, .body_ip = cb.body_ip, .is_plain = cb.is_plain };
-    var mentions = try locals.Mentions.collect(temporary.allocator(), inputs);
+    var mentions: ?locals.Mentions = null;
     var own = std.heap.ArenaAllocator.init(scratch);
     defer own.deinit();
     const out_chunks = try comp.alloc.alloc(Chunk, comp.chunks.items.len);
     for (comp.chunks.items, 0..) |*cb, i| {
-        const made = try locals.rewrite(comp.alloc, own.allocator(), inputs, @intCast(i), &mentions);
-        _ = own.reset(.free_all);
+        const made: locals.Output = if (cb.is_script and for (cb.code.items) |inst| {
+            if (inst.op == .push_env or inst.op == .define_fname) break false;
+        } else true) .{
+            // Outermost script bindings always stay global.
+            .code = cb.code.items,
+            .body_ip = cb.body_ip,
+            .needs = .{},
+        } else try locals.straight(comp.alloc, inputs[i]) orelse blk: {
+            if (mentions == null) mentions = try locals.Mentions.collect(temporary.allocator(), inputs);
+            defer _ = own.reset(.{ .retain_with_limit = 64 * 1024 });
+            break :blk try locals.rewrite(comp.alloc, own.allocator(), inputs, @intCast(i), &mentions.?);
+        };
         const is_leaf = for (made.code) |inst| {
             if (inst.op == .make_closure or inst.op == .call_eval) break false;
         } else true;
         const is_closed = isClosed(made.code);
         if (is_closed) fuse.mark(made.code, cb.consts.items);
         out_chunks[i] = .{
+            .blocks = if (is_closed) try @import("vm/hot_blocks.zig").index(comp.alloc, made.code, cb.consts.items) else null,
             .code = made.code,
-            .consts = try cb.consts.toOwnedSlice(comp.alloc),
+            // A later chunk can still trigger capture analysis of this one.
+            .consts = cb.consts.items,
             .is_leaf = is_leaf,
             .needs = made.needs,
             .is_closed = is_closed,
@@ -154,6 +168,7 @@ const max_code_len = 8_000_000;
 const max_name_length = 64;
 
 pub const Compiler = struct {
+    stack_base: usize,
     alloc: std.mem.Allocator,
     scratch: std.mem.Allocator,
     names: std.StringHashMapUnmanaged(void) = .empty,

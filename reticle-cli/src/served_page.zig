@@ -107,7 +107,16 @@ pub const Attached = struct {
 };
 
 /// An answer that the engine still owes.
-const Owed = struct { number: i64, id: i64, client: *Client, session: ?Id };
+const Owed = struct {
+    number: i64,
+    route: message_mod.ReplyRoute,
+    bytes: usize,
+
+    fn done(self: Owed) void {
+        self.route.client.done(self.bytes);
+        self.route.client.release();
+    }
+};
 
 pub const ServedPage = struct {
     worker: *Worker,
@@ -190,6 +199,7 @@ pub const ServedPage = struct {
             attached.client.release();
         }
         self.attached.deinit(gpa);
+        for (self.owed.items) |owed| owed.done();
         self.owed.deinit(gpa);
         gpa.free(self.url);
         gpa.free(self.title);
@@ -221,7 +231,10 @@ pub const ServedPage = struct {
         defer gone.scripts.deinit(gpa);
         var left: usize = 0;
         for (self.owed.items) |owed| {
-            if (owed.client == client and std.meta.eql(owed.session, session)) continue;
+            if (owed.route.client == client and std.meta.eql(owed.route.session, session)) {
+                owed.done();
+                continue;
+            }
             self.owed.items[left] = owed;
             left += 1;
         }
@@ -282,10 +295,17 @@ pub const ServedPage = struct {
     // Messages.
 
     /// An error means that the page cannot go on.
-    pub fn receive(self: *ServedPage, passed: *const Passed) !void {
+    pub fn receive(self: *ServedPage, passed: *Passed) !void {
         const attached = self.find(passed.client, passed.session) orelse return;
         // What the page did before the message.
         try self.flush(null);
+        // The legacy Network method has no browserContextId. Use only
+        // this page's worker, even if the client supplies extra parameters.
+        if (std.mem.eql(u8, passed.message.method, "Network.getAllCookies")) {
+            var request = passed.*;
+            request.message.method = "Storage.getCookies";
+            return @import("cookies.zig").answer(self.worker, &request);
+        }
         if (own.get(passed.message.method)) |method| {
             method(self, passed) catch |err| switch (err) {
                 error.OutOfMemory, error.Canceled => return err,
@@ -315,7 +335,7 @@ pub const ServedPage = struct {
     }
 
     /// Has the engine answer. With `only`, the events that come of it are for that session alone.
-    pub fn ask(self: *ServedPage, attached: *Attached, passed: *const Passed, only: ?*const Attached) !void {
+    pub fn ask(self: *ServedPage, attached: *Attached, passed: *Passed, only: ?*const Attached) !void {
         const gpa = self.worker.gpa;
         self.asking += 1;
         defer self.asking -= 1;
@@ -340,12 +360,16 @@ pub const ServedPage = struct {
                 return self.fail(passed, .server_error, @errorName(err));
             };
         };
-        defer gpa.free(given);
-        if (given.len == 0) self.owed.appendAssumeCapacity(.{ .number = number, .id = passed.message.id, .client = passed.client, .session = passed.session });
+        errdefer gpa.free(given);
+        const route = passed.route();
+        if (given.len == 0) {
+            self.owed.appendAssumeCapacity(.{ .number = number, .route = route, .bytes = passed.text.len });
+            passed.is_deferred = true;
+        }
         if (std.mem.eql(u8, passed.message.method, "Page.addScriptToEvaluateOnNewDocument")) try noteScript(gpa, attached, given);
         // Chrome tells first what happened.
         try self.flush(only);
-        if (given.len > 0) passed.client.sendMade(message_mod.relay(gpa, attached.name(), passed.message.id, given));
+        if (given.len > 0) route.relay(given);
     }
 
     /// How long a client gives its script.
@@ -364,7 +388,7 @@ pub const ServedPage = struct {
     }
 
     /// Events for a domain are on in the engine as long as one session wants them.
-    fn turn(self: *ServedPage, attached: *Attached, change: Switch, passed: *const Passed) !void {
+    fn turn(self: *ServedPage, attached: *Attached, change: Switch, passed: *Passed) !void {
         switch (change.domain) {
             inline else => |domain| {
                 const name = @tagName(domain);
@@ -380,7 +404,7 @@ pub const ServedPage = struct {
         return self.ask(attached, passed, attached);
     }
 
-    fn setLifecycle(self: *ServedPage, attached: *Attached, passed: *const Passed) !void {
+    fn setLifecycle(self: *ServedPage, attached: *Attached, passed: *Passed) !void {
         const Params = struct { enabled: bool };
         const parsed = std.json.parseFromSlice(Params, self.worker.gpa, passed.message.params, .{ .ignore_unknown_fields = true }) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -393,7 +417,8 @@ pub const ServedPage = struct {
     }
 
     pub fn answer(self: *ServedPage, passed: *const Passed, result: anytype) void {
-        passed.client.sendMade(message_mod.answer(self.worker.gpa, if (passed.session) |*id| id else null, passed.message.id, result));
+        _ = self;
+        passed.route().result(result);
     }
 
     fn done(self: *ServedPage, passed: *const Passed) anyerror!void {
@@ -401,7 +426,8 @@ pub const ServedPage = struct {
     }
 
     pub fn fail(self: *ServedPage, passed: *const Passed, code: message_mod.Code, why: []const u8) void {
-        passed.client.sendMade(message_mod.failure(self.worker.gpa, if (passed.session) |*id| id else null, passed.message.id, code, why));
+        _ = self;
+        passed.route().fail(code, why);
     }
 
     /// Sends what the engine has for the clients.
@@ -409,18 +435,22 @@ pub const ServedPage = struct {
         const gpa = self.worker.gpa;
         while (self.page.engine.nextDevToolsEvent()) |next| {
             const text = next.text;
-            defer gpa.free(text);
             if (message_mod.numberOf(text)) |number| {
                 const i = for (self.owed.items, 0..) |owed, i| {
                     if (owed.number == number) break i;
-                } else continue;
+                } else {
+                    gpa.free(text);
+                    continue;
+                };
                 const owed = self.owed.orderedRemove(i);
-                owed.client.sendMade(message_mod.relay(gpa, if (owed.session) |*id| id else null, owed.id, text));
+                defer owed.done();
+                owed.route.relay(text);
                 continue;
             }
+            defer gpa.free(text);
             for (self.attached.items) |*attached| {
                 if (if (next.client) |number| number != attached.number else only != null and only != attached) continue;
-                if (attached.hears.event(text)) attached.client.sendMade(message_mod.relay(gpa, attached.name(), null, text));
+                if (attached.hears.event(text)) attached.client.sendMade(message_mod.relayEvent(gpa, attached.name(), text));
             }
         }
     }

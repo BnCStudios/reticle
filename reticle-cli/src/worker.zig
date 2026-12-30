@@ -28,10 +28,18 @@ pub const Passed = struct {
     client: *Client,
     message: Message,
     text: []u8,
+    /// The engine owes a reply and has taken the reference and admission.
+    is_deferred: bool = false,
+
+    pub fn route(self: *const Passed) message_mod.ReplyRoute {
+        return .{ .client = self.client, .session = self.session, .id = self.message.id };
+    }
 
     pub fn done(self: *const Passed, gpa: Allocator) void {
-        self.client.done(self.text.len);
+        const len = self.text.len;
         gpa.free(self.text);
+        if (self.is_deferred) return;
+        self.client.done(len);
         self.client.release();
     }
 };
@@ -286,6 +294,7 @@ pub const Worker = struct {
         self.pages.deinit(self.gpa);
         self.context.deinit();
         if (self.fonts) |fonts| fonts.destroy();
+        self.inbox.shut(self.io);
         self.browser.inbox.put(self.gpa, self.io, .{ .ended = self }) catch {};
     }
 
@@ -435,9 +444,12 @@ pub const Worker = struct {
             .message => |*it| {
                 const is_about_requests = interception.isAbout(it.passed.message.method);
                 if (is_about_requests or std.mem.eql(u8, it.passed.message.method, "Page.handleJavaScriptDialog")) {
-                    defer it.passed.done(self.gpa);
-                    page.receive(&it.passed) catch |err| return self.fail(page, err);
-                    if (page.wait) |waiting| if (waiting.on == .requests and is_about_requests) self.callUp(waiting);
+                    // Delivery consumes the text backing the method name.
+                    const decides = interception.decides(it.passed.message.method);
+                    self.deliver(page, it.passed) catch |err| return self.fail(page, err);
+                    if (page.wait) |waiting| {
+                        if (waiting.on == .requests and decides) self.callUp(waiting);
+                    }
                     return;
                 }
             },
@@ -462,11 +474,11 @@ pub const Worker = struct {
 
     /// The page cannot go on. A script that waits hears of it first.
     fn fail(self: *Worker, page: *ServedPage, err: anyerror) void {
-        if (err == error.Canceled) {
-            self.is_canceled = true;
-        } else if (page.wait) |waiting| {
+        if (page.wait) |waiting| {
             waiting.failure = err;
             self.callUp(waiting);
+        } else if (err == error.Canceled) {
+            self.is_canceled = true;
         } else self.crash(page);
     }
 
@@ -542,7 +554,7 @@ pub const Worker = struct {
             inline .attach, .detach, .message, .resize, .go, .begin, .leave => |it| self.find(if (@TypeOf(it) == Id) it else it.page) orelse {
                 if (order == .message) {
                     const passed = &order.message.passed;
-                    passed.client.sendMade(message_mod.failure(self.gpa, if (passed.session) |*name| name else null, passed.message.id, .server_error, "Target crashed"));
+                    passed.route().fail(.server_error, "Target crashed");
                 }
                 return order.drop(self.gpa);
             },
@@ -550,10 +562,7 @@ pub const Worker = struct {
         (switch (order) {
             .attach => |attached| page.attach(attached.client, attached.session),
             .detach => |detached| page.detach(detached.client, detached.session),
-            .message => |message| message: {
-                defer message.passed.done(self.gpa);
-                break :message page.receive(&message.passed);
-            },
+            .message => |message| self.deliver(page, message.passed),
             .resize => |size| page.page.engine.setViewport(size.width, size.height),
             .go => |go| go: {
                 defer self.gpa.free(go.url);
@@ -572,6 +581,12 @@ pub const Worker = struct {
             if (err == error.Canceled) return error.Canceled;
             self.crash(page);
         };
+    }
+
+    fn deliver(self: *Worker, page: *ServedPage, request: Passed) !void {
+        var passed = request;
+        defer passed.done(self.gpa);
+        try page.receive(&passed);
     }
 
     fn open(self: *Worker, name: Id, width: u32, height: u32) !void {

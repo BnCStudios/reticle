@@ -121,8 +121,14 @@ fn safe(arena: Allocator, text: []const u8) !?[]const u8 {
     // Hidden on some systems, and dropped at the end by others.
     const name = std.mem.trimEnd(u8, std.mem.trimStart(u8, out.items, ". "), ". ");
     if (name.len == 0) return null;
+    const short = try shorten(arena, name);
+    const extension = split(short)[1];
+    const dangerous = std.ascii.eqlIgnoreCase(short, "desktop.ini") or std.ascii.eqlIgnoreCase(extension, ".lnk") or
+        std.ascii.eqlIgnoreCase(extension, ".url") or std.ascii.eqlIgnoreCase(extension, ".scf");
     const stem = name[0 .. std.mem.indexOfScalar(u8, name, '.') orelse name.len];
-    return try std.mem.concat(arena, u8, &.{ if (isDevice(std.mem.trim(u8, stem, " "))) "_" else "", shorten(arena, name) catch return error.OutOfMemory });
+    const device = isDevice(std.mem.trim(u8, stem, " "));
+    if (!device and !dangerous) return short;
+    return try shorten(arena, try std.mem.concat(arena, u8, &.{ if (device) "_" else "", short, if (dangerous) ".download" else "" }));
 }
 
 /// Names that stand for devices on Windows, with any extension.
@@ -182,12 +188,17 @@ test "no name leaves the folder" {
         .{ "..", "https://a.b/..%2f..%5cc.txt?d/e", null, "_.._c.txt" },
         .{ "C:\\a\x00\n.txt", "", null, "C__a__.txt" },
         .{ ".bashrc", "", null, "bashrc" },
+        .{ "desktop.INI", "", null, "desktop.INI.download" },
+        .{ "readme.LnK. ", "", null, "readme.LnK.download" },
+        .{ null, "https://a.b/doc%2eurl", null, "doc.url.download" },
+        .{ "image.scf", "", null, "image.scf.download" },
         .{ "nul.txt", "", null, "_nul.txt" },
         .{ "COM1", "", null, "_COM1" },
         .{ "a. . ", "", null, "a" },
         .{ "exe\u{202e}txt.a\xff", "", null, "exetxt.a_" },
         .{ null, "https://a.b/", "text/plain; charset=x", "download.txt" },
         .{ "", "data:x", "a/b", "download" },
+        .{ many_x ++ many_x ++ ".url", "", null, many_x ++ many_x[0..41] ++ ".download" },
         .{ many_x ++ many_x ++ ".html", "", null, many_x ++ many_x[0..45] ++ ".html" },
         .{ "a" ++ many_e ++ many_e, "", null, "a" ++ many_e[0 .. 99 * 2] },
     }) |case| try std.testing.expectEqualStrings(case[3], try suggest(arena, case[0], case[1], case[2]));

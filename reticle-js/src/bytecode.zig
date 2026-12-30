@@ -235,17 +235,118 @@ pub const OpCode = enum(u8) {
     const_strict_eq,
     const_strict_neq,
 
-    /// The instruction that `self` was put in the place of.
-    pub fn first(self: OpCode) OpCode {
-        return switch (self) {
-            .local_const, .local_local, .local_named => .get_local,
-            .method_named => .dup,
-            .named, .const_add, .const_sub, .const_mul, .const_div, .const_mod => .push_const,
-            .const_bit_and, .const_bit_or, .const_bit_xor, .const_shl, .const_shr, .const_ushr => .push_const,
-            .const_lt, .const_lte, .const_gt, .const_gte, .const_strict_eq, .const_strict_neq => .push_const,
-            else => self,
-        };
+    pub inline fn first(self: OpCode) OpCode {
+        return self.metadata().fallback;
     }
+
+    pub inline fn metadata(self: OpCode) Metadata {
+        return descriptions[@backingInt(self)];
+    }
+};
+
+pub const Metadata = struct {
+    /// Net change on success. Null for a variable effect or no successor.
+    stack_effect: ?i8,
+    /// First logical instruction, also the one to execute on a guard miss.
+    fallback: OpCode,
+    /// Logical instructions covered on a hit, before any following branch
+    /// or native call surcharge.
+    cost: u8,
+};
+
+fn info(first: OpCode, effect: ?i8, cost: u8) Metadata {
+    return .{ .fallback = first, .stack_effect = effect, .cost = cost };
+}
+
+// No default: a new instruction must specify its effect and fallback.
+fn classify(op: OpCode) Metadata {
+    return switch (op) {
+        .swap, .push_env, .pop_env, .clone_env, .declare_var, .push_params_env => info(op, 0, 1),
+        .push_vars_env, .declare_lets, .set_var, .set_var_strict, .with_get, .with_get_strict => info(op, 0, 1),
+        .with_typeof, .with_typeof_strict, .with_delete, .array_hole, .array_slice_from, .require_object => info(op, 0, 1),
+        .to_prop_key, .ref_key, .super_base, .set_home, .make_private, .await_op => info(op, 0, 1),
+        .yield_op, .yield_star_op, .neg, .pos, .to_numeric, .inc => info(op, 0, 1),
+        .dec, .bit_not, .log_not, .to_string, .clear_completion, .jump => info(op, 0, 1),
+        .iter_close_at, .iter_async_closed, .push_try, .push_finally, .pop_try, .set_local => info(op, 0, 1),
+        .inc_local, .dec_local, .uninit_locals => info(op, 0, 1),
+        .push_const, .push_undef, .push_null, .push_true, .push_false, .push_this => info(op, 1, 1),
+        .get_this, .dup, .pick, .tuck3, .get_var, .with_find => info(op, 1, 1),
+        .ref_find, .make_array, .make_object, .make_regex, .get_arg, .make_closure => info(op, 1, 1),
+        .get_template, .super_ctor, .get_completion, .iter_open, .iter_step, .iter_rest => info(op, 1, 1),
+        .iter_keys, .iter_async_init, .delete_var, .import_meta, .get_caught, .get_local => info(op, 1, 1),
+        .rest_args => info(op, 1, 1),
+        .dup2, .iter_async_next, .iter_async_close => info(op, 2, 1),
+        .pop, .define_fname, .define_let, .define_const, .define_var, .define_eval_func => info(op, -1, 1),
+        .push_with_env, .ref_set, .ref_set_strict, .array_push, .array_spread, .object_proto => info(op, -1, 1),
+        .object_spread, .object_rest, .get_prop, .delete_prop, .get_super_prop, .set_method => info(op, -1, 1),
+        .set_static_method, .set_getter, .set_setter, .set_static_getter, .set_static_setter, .set_fields_init => info(op, -1, 1),
+        .run_static_init, .call_super_spread, .ret, .ret_derived, .add, .sub => info(op, -1, 1),
+        .mul, .div, .mod, .pow, .eq, .neq => info(op, -1, 1),
+        .strict_eq, .strict_neq, .lt, .lte, .gt, .gte => info(op, -1, 1),
+        .bit_and, .bit_or, .bit_xor, .shl, .shr, .ushr => info(op, -1, 1),
+        .in_op, .instanceof_op, .set_completion, .jump_if_false, .jump_if_true, .jump_if_nullish => info(op, -1, 1),
+        .jump_if_not_nullish, .jump_if_not_undef, .iter_first_error, .throw_op, .import_call, .store_local => info(op, -1, 1),
+        .init_local => info(op, -1, 1),
+        .object_set, .object_accessor, .set_prop, .get_super_ref, .set_computed_method, .set_computed_static_method => info(op, -2, 1),
+        .set_computed_getter, .set_computed_setter, .set_computed_static_getter, .set_computed_static_setter, .call_spread, .iter_close => info(op, -2, 1),
+        .iter_abort, .nip2 => info(op, -2, 1),
+        .set_super_ref, .define_field, .add_private => info(op, -3, 1),
+        .declare_script, .delete_super, .make_class, .call, .call_eval, .call_method => info(op, null, 1),
+        .call_new, .call_super, .typeof_op, .keys_next, .iter_next, .iter_async_check => info(op, null, 1),
+        .reserve_locals, .const_local => info(op, null, 1),
+        .local_const, .local_local => info(.get_local, 2, 2),
+        .local_named => info(.get_local, 1, 3),
+        .method_named => info(.dup, 1, 3),
+        .named => info(.push_const, 0, 2),
+        .const_add,
+        .const_sub,
+        .const_mul,
+        .const_div,
+        .const_mod,
+        .const_bit_and,
+        .const_bit_or,
+        .const_bit_xor,
+        .const_shl,
+        .const_shr,
+        .const_ushr,
+        .const_lt,
+        .const_lte,
+        .const_gt,
+        .const_gte,
+        .const_strict_eq,
+        .const_strict_neq,
+        => info(.push_const, 0, 2),
+    };
+}
+
+comptime {
+    if (@sizeOf(Instruction) != 8) @compileError("keep instruction metadata out of the bytecode stream");
+}
+
+const descriptions = blk: {
+    @setEvalBranchQuota(20000);
+    const ops = std.enums.values(OpCode);
+    var table: [ops.len]Metadata = undefined;
+    for (ops) |op| {
+        const m = classify(op);
+        if (m.cost == 0 or (m.fallback == op) != (m.cost == 1) or classify(m.fallback).cost != 1)
+            @compileError("invalid fallback or cost for " ++ @tagName(op));
+        if (m.cost > 1) {
+            const tail: []const OpCode = switch (op) {
+                .local_const => &.{.push_const},
+                .local_local => &.{.get_local},
+                .local_named, .method_named => &.{ .push_const, .get_prop },
+                .named => &.{.get_prop},
+                else => &.{@field(OpCode, @tagName(op)["const_".len..])},
+            };
+            var effect = classify(m.fallback).stack_effect.?;
+            for (tail) |part| effect += classify(part).stack_effect.?;
+            if (m.stack_effect != effect or m.cost != 1 + tail.len)
+                @compileError("invalid fusion for " ++ @tagName(op));
+        }
+        table[@backingInt(op)] = m;
+    }
+    break :blk table;
 };
 
 /// Operand of `uninit_locals`.
@@ -275,7 +376,8 @@ pub const for_call = 1;
 
 pub const Instruction = struct {
     op: OpCode,
-    /// Where `vm/quick.zig` found last what the instruction looks for. Only says where to look first.
+    /// A one-based block index on backward jumps. On lookups this is
+    /// only a hint for vm/quick.zig about where to look first.
     near: u16 = 0,
     operand: u32 = 0,
 };
@@ -315,6 +417,7 @@ pub const ConstVal = union(enum) {
 };
 
 pub const Chunk = struct {
+    blocks: ?[*]@import("vm/hot_blocks.zig").Block = null,
     code: []Instruction,
     consts: []ConstVal,
     /// Where the body of a function starts, after its parameters are bound.

@@ -119,7 +119,9 @@ pub fn collectInlineItem(
             .node_id = cid,
             .is_text = false,
             .can_wrap = cn.parent == box.invalid_node or tree.nodes.items[cn.parent].style.white_space.wraps(),
-            .width = bm.w,
+            // Rectangles clamp negative extents, but a negative outer width
+            // still pulls the next item back along the line.
+            .width = inner.border.w + cn.style.margin.horiz(),
             .above = ascent,
             .below = descent,
             .ascent = ascent,
@@ -135,11 +137,54 @@ pub fn collectInlineItem(
     // Inline flow wrapper element: reset geometry so multi-line bounds accumulate cleanly.
     tree.syncBoxes(cid, .{});
     tree.nodes.items[cid].geom.raised = own_raise;
-    const child_count = tree.nodes.items[cid].children.items.len;
+    // Inline margins and padding occur once, at the outer edges of the first and last
+    // fragments. The content bounds themselves still come from the children.
+    const child_count = cn.children.items.len;
+    // Empty wrappers have no painted fragment here, but their margins still advance the line.
+    const left = cn.style.margin.left + if (child_count != 0) cn.style.padding.left else 0;
+    const right = cn.style.margin.right + if (child_count != 0) cn.style.padding.right else 0;
+    const use_edges = (left != 0 or right != 0) and cn.style.display == .inline_flow and !hasBlockChild(tree, cid);
+    if (use_edges and left != 0) try appendEdge(tree, items, cid, left, null);
+    const content_at = items.items.len;
     for (0..child_count) |i| {
         const gc = tree.nodes.items[cid].children.items[i];
         try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, own_raise, out_of_flow);
     }
+    if (use_edges and left != 0 and content_at < items.items.len) items.items[content_at].glued = true;
+    if (use_edges and right != 0) try appendEdge(tree, items, cid, right, @intCast(out_of_flow.items.len));
+}
+
+/// A block child splits the wrapper into anonymous boxes. Its block margins
+/// never participate in the enclosing line.
+fn hasBlockChild(tree: *const LayoutTree, id: NodeId) bool {
+    for (tree.nodes.items[id].children.items) |child| {
+        const n = &tree.nodes.items[child];
+        if (n.kind == .text or n.kind == .image or n.style.display == .none or n.style.position == .absolute or n.style.position == .fixed) continue;
+        if (n.style.display != .inline_flow and !n.style.isInlineAtomic()) return true;
+    }
+    return false;
+}
+
+fn appendEdge(tree: *LayoutTree, items: *std.ArrayList(InlineItem), id: NodeId, width: f32, closing: ?u32) !void {
+    const s = &tree.nodes.items[id].style;
+    const at = items.items.len;
+    try inline_items.append(tree.allocator, items, .{
+        .node_id = id,
+        .is_text = false,
+        .width = width,
+        // Keep the break opportunity after an atomic box. A margin alone
+        // cannot introduce a break in the middle of a word.
+        .boxes_before = closing orelse 0,
+        .can_wrap = closing == null and at > 0 and !items.items[at - 1].is_text and items.items[at - 1].can_wrap,
+        .above = 0,
+        .below = 0,
+        .ascent = 0,
+        .descent = 0,
+        .font = s.textFont(),
+        .color = s.color,
+        .vertical_align = .baseline,
+    });
+    if (closing != null and at < items.items.len) items.items[at].glued = true;
 }
 
 /// How far a box in a line stands above the baseline of what is around it.
@@ -202,8 +247,28 @@ fn scrollerIn(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
     return null;
 }
 
-fn trimEnd(line: *std.ArrayList(InlineItem), rtl: bool) void {
-    while (line.items.len > 0 and line.items[line.items.len - 1].collapsible_ws) _ = line.pop();
+fn isEdge(tree: *const LayoutTree, it: *const InlineItem) bool {
+    if (it.is_text) return false;
+    const n = &tree.nodes.items[it.node_id];
+    return n.kind != .image and n.style.display == .inline_flow;
+}
+
+fn trimEnd(tree: *const LayoutTree, line: *std.ArrayList(InlineItem), rtl: bool) void {
+    // An inline edge does not end a line. A space inside its wrapper must
+    // stay there when more text follows, but disappears at the line end.
+    var start = line.items.len;
+    while (start != 0) {
+        const it = &line.items[start - 1];
+        if (!it.collapsible_ws and !isEdge(tree, it)) break;
+        start -= 1;
+    }
+    var kept = start;
+    for (line.items[start..]) |it| {
+        if (it.collapsible_ws) continue;
+        line.items[kept] = it;
+        kept += 1;
+    }
+    line.shrinkRetainingCapacity(kept);
     var i = line.items.len;
     while (i > 0 and line.items[i - 1].hangs) : (i -= 1) line.items[i - 1].trails = true;
     bidi_order.settleEnd(line.items, rtl);
@@ -396,7 +461,7 @@ pub fn flushInlineLine(
             idx += 1;
         }
 
-        trimEnd(&line_items, rtl);
+        trimEnd(tree, &line_items, rtl);
         if (line_items.items.len == 0 and hard_break == null) continue;
 
         var taken = line_items.items.len;
@@ -410,7 +475,7 @@ pub fn flushInlineLine(
             try line_items.appendSlice(tree.allocator, items.items[first..][0..taken]);
             hard_break = null;
             idx = first + taken;
-            trimEnd(&line_items, rtl);
+            trimEnd(tree, &line_items, rtl);
             taken = line_items.items.len;
             inline_items.joinText(&line_items, measurer);
         }
@@ -479,6 +544,9 @@ pub fn flushInlineLine(
                 });
                 expandNodeBounds(tree, it.node_id, cur_x, item_y, it.width, height);
                 propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, height);
+            } else if (isEdge(tree, &it)) {
+                // The wrapper's bounds come from its children. Only its ancestors include this margin.
+                propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, 0);
             } else {
                 const cur_m = tree.nodes.items[it.node_id].geom.margin;
                 tree.shiftSubtree(it.node_id, cur_x - cur_m.x, item_y - cur_m.y, 0);

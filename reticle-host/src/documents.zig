@@ -19,6 +19,8 @@ pub const Wanted = struct {
     url: []const u8,
     /// The address of the page that asks, or null for a person or a program that uses the page.
     from: ?[]const u8 = null,
+    is_opaque: bool = false,
+    is_cross_site: bool = false,
     /// Without `from`: how near the servers may be, null for an address that a person named.
     space: ?net.policy.AddressSpace = null,
     method: fetch.Method = .GET,
@@ -139,7 +141,7 @@ pub const Loading = struct {
         self.fragment = wanted.url[hash..];
         const buf = try arena.alloc(u8, net.url.max_url_bytes);
         self.url = try (try net.url.Url.parse(wanted.url[0..hash])).formatHref(buf);
-        if (wanted.from) |from| self.is_same_site = try headers_mod.isSameSite(arena, from, self.url);
+        if (wanted.from) |from| self.is_same_site = !wanted.is_opaque and !wanted.is_cross_site and try headers_mod.isSameSite(arena, from, self.url);
         try self.send();
         return null;
     }
@@ -205,7 +207,7 @@ pub const Loading = struct {
             const next = try page_files.resolve(arena, self.url, location);
             if (from_page) {
                 if (self.wanted.download == null and !try page.engine.allowsNavigationRedirect(next)) return error.RedirectNotAllowed;
-                self.is_same_site = try headers_mod.isSameSite(arena, self.wanted.from.?, next);
+                self.is_same_site = !self.wanted.is_opaque and !self.wanted.is_cross_site and try headers_mod.isSameSite(arena, self.wanted.from.?, next);
             }
             const becomes_get = switch (response.status) {
                 301, 302 => self.method == .POST,
@@ -281,7 +283,7 @@ fn requestHeaders(self: *Loading) ![]const fetch.Header {
         const referrer = page.origins.referrerOf(from);
         if (try page.refererOf(arena, from, url, buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
         if (self.method == .POST) {
-            const origin = if (referrer == .no_referrer) "null" else try (try headers_mod.originOf(arena, from)).serialize(arena);
+            const origin = if (wanted.is_opaque or referrer == .no_referrer) "null" else try (try headers_mod.originOf(arena, from)).serialize(arena);
             try headers.append(arena, .{ .name = "Origin", .value = origin });
         }
     }

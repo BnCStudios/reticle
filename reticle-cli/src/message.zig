@@ -139,14 +139,31 @@ pub fn numberOf(text: []const u8) ?i64 {
     return std.fmt.parseInt(i64, rest[0 .. std.mem.indexOfScalar(u8, rest, ',') orelse return null], 10) catch null;
 }
 
-/// A text of a page for a session, `id` in the place of the number that the page had.
-pub fn relay(gpa: Allocator, to: To, id: ?i64, text: []const u8) ![]u8 {
-    std.debug.assert(text.len > 2 and text[0] == '{' and text[text.len - 1] == '}');
-    var number: [32]u8 = undefined;
-    const start = if (id) |given| std.fmt.bufPrint(&number, "{{\"id\":{d}", .{given}) catch unreachable else "";
-    const middle = text[if (id != null) std.mem.indexOfScalar(u8, text, ',').? else 0 .. text.len - 1];
-    const session = if (to) |name| name else return std.mem.concat(gpa, u8, &.{ start, middle, "}" });
-    return std.mem.concat(gpa, u8, &.{ start, middle, ",\"sessionId\":\"", session, "\"}" });
+/// A snapshot, valid even after the entire session tree has gone. The caller
+/// holds a client reference until delivery (the inbox, Passed or Owed).
+pub const ReplyRoute = struct {
+    client: *@import("client.zig").Client,
+    session: ?Id,
+    id: i64,
+
+    pub fn result(route: ReplyRoute, value: anytype) void {
+        route.client.sendMade(answer(route.client.gpa, if (route.session) |*name| name else null, route.id, value));
+    }
+
+    pub fn fail(route: ReplyRoute, code: Code, why: []const u8) void {
+        route.client.sendMade(failure(route.client.gpa, if (route.session) |*name| name else null, route.id, code, why));
+    }
+
+    /// Transfer the engine's allocation. Only the prefix changes on the wire.
+    pub fn relay(route: ReplyRoute, text: []u8) void {
+        route.client.sendFrame(.{ .kind = .text, .bytes = text, .reply = .{ .id = route.id, .session = route.session } });
+    }
+};
+
+/// Events can have many recipients. Each queue gets its own copy.
+pub fn relayEvent(gpa: Allocator, to: To, text: []const u8) ![]u8 {
+    const session = to orelse return gpa.dupe(u8, text);
+    return std.mem.concat(gpa, u8, &.{ text[0 .. text.len - 1], ",\"sessionId\":\"", session, "\"}" });
 }
 
 /// Script can make texts that are not UTF-8.
@@ -182,18 +199,19 @@ test Message {
     }) |case| try std.testing.expectError(case[1], Message.parse(gpa, case[0]));
 }
 
-test relay {
+test "relay transfers the engine allocation and rewrites only the outer id" {
     const gpa = std.testing.allocator;
-    const session: Id = comptime @splat('S');
-    try std.testing.expectEqual(41, numberOf("{\"id\":41,\"result\":{}}"));
-    try std.testing.expectEqual(null, numberOf("{\"method\":\"A\",\"params\":{}}"));
-    for ([_]struct { To, ?i64, []const u8, []const u8 }{
-        .{ &session, 7, "{\"id\":41,\"result\":{\"id\":1}}", "{\"id\":7,\"result\":{\"id\":1},\"sessionId\":\"" ++ &session ++ "\"}" },
-        .{ &session, null, "{\"method\":\"A\",\"params\":{}}", "{\"method\":\"A\",\"params\":{},\"sessionId\":\"" ++ &session ++ "\"}" },
-        .{ null, -3, "{\"id\":41,\"result\":{}}", "{\"id\":-3,\"result\":{}}" },
-    }) |case| {
-        const text = try relay(gpa, case[0], case[1], case[2]);
-        defer gpa.free(text);
-        try std.testing.expectEqualStrings(case[3], text);
-    }
+    const client = try @import("client.zig").Client.create(gpa, std.testing.io, .{});
+    defer client.release();
+    const session: Id = @splat('S');
+    const text = try gpa.dupe(u8, "{\"id\":41,\"result\":{\"id\":1}}");
+    try std.testing.expectEqual(41, numberOf(text));
+    const route: ReplyRoute = .{ .id = -7, .client = client, .session = session };
+    route.relay(text);
+    const frame = client.queue.items[0];
+    try std.testing.expect(frame.bytes.ptr == text.ptr);
+    var header: [96]u8 = undefined;
+    const parts = frame.parts(&header);
+    try std.testing.expectEqualStrings("{\"id\":-7,\"sessionId\":\"" ++ &session ++ "\"", parts[0]);
+    try std.testing.expectEqualStrings(",\"result\":{\"id\":1}}", parts[1]);
 }

@@ -28,48 +28,40 @@ pub const FormSubmissionRequest = struct {
 
 /// HTML, "actually disabled".
 pub fn abilityOf(doc: *const dom.Dom, id: dom.NodeId) css_mod.Ability {
-    const n = doc.get(id) orelse return .none;
-    if (n.kind != .element or n.tag.len < 5 or n.tag.len > 8 or !names.isHtml(n)) return .none;
-    const Kind = enum { button, input, select, textarea, fieldset, option, optgroup };
-    const kind = std.meta.stringToEnum(Kind, n.tag) orelse return .none;
-    const is_disabled = hasDisabled(doc, id, n) or switch (kind) {
-        .option => if (doc.get(n.parent)) |parent| isTag(parent, "optgroup") and hasDisabled(doc, n.parent, parent) else false,
-        .optgroup => false,
-        else => isInDisabledFieldset(doc, id),
-    };
-    return if (is_disabled) .disabled else .enabled;
+    return css_mod.Ability.of(Controls{ .doc = doc }, id);
 }
 
 pub fn isDisabled(doc: *const dom.Dom, id: dom.NodeId) bool {
     return abilityOf(doc, id) == .disabled;
 }
 
-fn hasDisabled(doc: *const dom.Dom, id: dom.NodeId, n: *const dom.Node) bool {
-    return n.form_state.disabled orelse doc.hasAttribute(id, "disabled");
-}
+const Controls = struct {
+    doc: *const dom.Dom,
 
-/// What is in the first `legend` of the `fieldset` stays usable.
-fn isInDisabledFieldset(doc: *const dom.Dom, id: dom.NodeId) bool {
-    var below = id;
-    var steps: usize = 0;
-    while (steps <= doc.limits.max_depth) : (steps += 1) {
-        const above = (doc.get(below) orelse return false).parent;
-        const n = doc.get(above) orelse return false;
-        if (isTag(n, "fieldset") and hasDisabled(doc, above, n) and below != firstLegend(doc, n)) return true;
-        below = above;
+    pub fn tagOf(self: Controls, id: dom.NodeId) []const u8 {
+        const n = self.doc.get(id) orelse return "";
+        return if (n.kind == .element and names.isHtml(n)) n.tag else "";
     }
-    return false;
-}
 
-fn firstLegend(doc: *const dom.Dom, fieldset: *const dom.Node) ?dom.NodeId {
-    var child = fieldset.first_child;
-    while (doc.get(child)) |n| : (child = n.next_sibling) if (isTag(n, "legend")) return child;
-    return null;
-}
+    pub fn marked(self: Controls, id: dom.NodeId) bool {
+        return self.doc.get(id).?.form_state.disabled orelse self.doc.hasAttribute(id, "disabled");
+    }
 
-fn isTag(n: *const dom.Node, tag: []const u8) bool {
-    return n.kind == .element and std.mem.eql(u8, n.tag, tag);
-}
+    pub fn parent(self: Controls, id: dom.NodeId) ?dom.NodeId {
+        const other = self.doc.get(id).?.parent;
+        return if (other == dom.none) null else other;
+    }
+
+    pub fn first(self: Controls, id: dom.NodeId) ?dom.NodeId {
+        const other = self.doc.get(id).?.first_child;
+        return if (other == dom.none) null else other;
+    }
+
+    pub fn next(self: Controls, id: dom.NodeId) ?dom.NodeId {
+        const other = self.doc.get(id).?.next_sibling;
+        return if (other == dom.none) null else other;
+    }
+};
 
 pub fn setDisabled(doc: *dom.Dom, id: dom.NodeId, disabled: bool) void {
     const n = doc.getMut(id) orelse return;

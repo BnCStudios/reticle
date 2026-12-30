@@ -98,13 +98,21 @@ test "the program needs no more memory with every page" {
     var site: site_mod.Server = undefined;
     try site.start(testing.allocator, io, &routes);
     defer site.stop();
-    var child = try std.process.spawn(io, .{ .argv = &.{ @import("paths").program, "serve", "--port", "0" }, .stderr = .pipe });
+    var profile = testing.tmpDir(.{});
+    defer profile.cleanup();
+    const path = try profile.dir.realPathFileAlloc(io, ".", testing.allocator);
+    defer testing.allocator.free(path);
+    var child = try std.process.spawn(io, .{ .argv = &.{ @import("paths").program, "serve", "--port", "0", "--user-data-dir", path }, .stderr = .pipe });
     defer child.kill(io);
     var buffer: [1024]u8 = undefined;
     var reader = child.stderr.?.readerStreaming(io, &buffer);
     const line = try reader.interface.takeDelimiterExclusive('\n');
     const rest = std.mem.cutPrefix(u8, line, "DevTools listening on ws://127.0.0.1:").?;
     const slash = std.mem.indexOfScalar(u8, rest, '/').?;
+    const expected = try std.fmt.allocPrint(testing.allocator, "{s}\n{s}\n", .{ rest[0..slash], rest[slash..] });
+    defer testing.allocator.free(expected);
+    var active: [128]u8 = undefined;
+    try testing.expectEqualStrings(expected, try profile.dir.readFile(io, "DevToolsActivePort", &active));
     const client: *Client = try .connect(try std.fmt.parseInt(u16, rest[0..slash], 10), rest[slash..]);
     defer client.close();
     const url = try std.fmt.allocPrint(testing.allocator, "http://127.0.0.1:{d}/", .{site.port});
@@ -116,6 +124,10 @@ test "the program needs no more memory with every page" {
     }
     errdefer std.debug.print("after each round, in bytes: {any}\n", .{residents});
     try testing.expect(residents[rounds - 1] < residents[1] + allowed);
+    _ = try client.call(null, "Browser.close", "{}");
+    const termination = try child.wait(io);
+    try testing.expect(termination == .exited and termination.exited == 0);
+    try testing.expectError(error.FileNotFound, profile.dir.readFile(io, "DevToolsActivePort", &active));
 }
 
 /// What a process has in memory.

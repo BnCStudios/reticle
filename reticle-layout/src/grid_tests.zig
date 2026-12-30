@@ -360,3 +360,39 @@ test "items of a large grid do not share cells" {
         };
     }
 }
+
+test "automatic repetitions distinguish a limit from a minimum and intrinsic room" {
+    const a = std.testing.allocator;
+    const template = try layout.parseTemplate(a, "repeat(auto-fill, 100px)", .{});
+    defer template.deinit(a);
+    try std.testing.expectEqual(2, template.repeats(.{ .most = 250 }, 0));
+    try std.testing.expectEqual(3, template.repeats(.{ .least = 250 }, 0));
+    try std.testing.expectEqual(1, template.repeats(.{}, 0));
+}
+
+test "implicit tracks are bounded on both axes" {
+    for ([_]bool{ false, true }) |turned| {
+        var tree = layout.LayoutTree.init(std.testing.allocator, 300, 300);
+        defer tree.deinit();
+        const root = try tree.addNode(.document, .{ .display = .grid, .grid_flow = .{ .by_column = turned } });
+        for (0..70) |_| try tree.appendChild(root, try tree.addNode(.element, .{
+            .grid_row_span = if (turned) 1 else 1000,
+            .grid_column_span = if (turned) 1000 else 1,
+        }));
+        const fb = makeFallback();
+        try std.testing.expectError(error.InvalidTrackSpec, layout.layoutTree(&tree, fb.measurer()));
+    }
+}
+
+test "rounding a grid item's margins cannot invert its baseline limits" {
+    const baseline = @import("baseline.zig");
+    var tree = layout.LayoutTree.init(std.testing.allocator, 100, 100);
+    defer tree.deinit();
+    const item = try tree.addNode(.element, .{ .overflow_x = .hidden });
+    tree.nodes.items[item].geom.has_baseline = true;
+    tree.nodes.items[item].geom.baseline = 1;
+    const extent: f32 = @as(f32, 0.5) - 0.3 - 0.2;
+    try std.testing.expect(extent < 0);
+    const line = baseline.ofItem(&tree, item, &.{}, .y, false, extent);
+    try std.testing.expectEqual(0, line.ascent);
+}
