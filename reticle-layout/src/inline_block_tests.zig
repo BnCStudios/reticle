@@ -167,3 +167,63 @@ test "ifc: multi-line inline_flow wrapper bounding box and clean re-layout" {
     const g2 = tree.getNode(span).?.geom.content;
     try expectApprox(g2.h, 10, 0.01);
 }
+
+test "a box without lines stands on its margin, and a check box on its border" {
+    const fm: FallbackMeasurer = .{};
+    for ([_]bool{ false, true }, [_]f32{ 0, 5 }) |on_border, above| {
+        var tree: LayoutTree = .init(std.testing.allocator, 400, 300);
+        defer tree.deinit();
+        const root = try tree.addNode(.document, .{ .font_size = 0, .line_height = 0 });
+        const style: layout.LayoutStyle = .{ .display = .inline_block, .width = .{ .px = 10 }, .height = .{ .px = 10 }, .border = .all(3), .margin = .{ .bottom = 5 }, .stands_on_border = on_border };
+        var other = style;
+        other.margin = .{};
+        other.stands_on_border = false;
+        const box = try tree.addNode(.element, style);
+        const beside = try tree.addNode(.element, other);
+        try tree.appendChild(root, box);
+        try tree.appendChild(root, beside);
+        try layout.layoutTree(&tree, fm.measurer());
+        try std.testing.expectEqual(5 - above, tree.nodes.items[beside].geom.border.y);
+        try std.testing.expectEqual(0, tree.nodes.items[box].geom.border.y);
+    }
+}
+
+test "boxes and text stand above the baseline as far as they say" {
+    const fm: FallbackMeasurer = .{};
+    const small: layout.LayoutStyle = .{ .display = .inline_block, .width = .{ .px = 10 }, .height = .{ .px = 10 } };
+    for ([_]layout.Raise{ .{ .by = .{ .px = 4 } }, .{ .by = .{ .pct = -50 } }, .super, .sub }, [_]f32{ 4, -10, 4, -2.796875 }) |raise, up| {
+        var tree: LayoutTree = .init(std.testing.allocator, 400, 300);
+        defer tree.deinit();
+        const root = try tree.addNode(.document, .{ .font_size = 9, .line_height = 20 });
+        const span = try tree.addNode(.element, .{ .display = .inline_flow, .font_size = 9, .line_height = 20, .raise = raise });
+        const inner = try tree.addNode(.element, small);
+        const text = try tree.addText("a", .{ .font_size = 9, .line_height = 20 });
+        const beside = try tree.addNode(.element, small);
+        try tree.appendChild(root, span);
+        try tree.appendChild(span, inner);
+        try tree.appendChild(span, text);
+        try tree.appendChild(root, beside);
+        try layout.layoutTree(&tree, fm.measurer());
+        const line = tree.nodes.items[beside].geom.border.bottom();
+        try expectApprox(line - up, tree.nodes.items[inner].geom.border.bottom(), 0.02);
+        try expectApprox(line - up, tree.line_runs.items[0].baseline, 0.02);
+    }
+}
+
+test "a box whose last block scrolls stands on the margin of that" {
+    const fm: FallbackMeasurer = .{};
+    for ([_]layout.Overflow{ .hidden, .hidden, .visible, .visible }, [_][]const u8{ "", "a", "", "a" }, [_]f32{ 34, 34, 54, 0 }) |overflow, letters, bottom| {
+        var tree: LayoutTree = .init(std.testing.allocator, 400, 300);
+        defer tree.deinit();
+        const root = try tree.addNode(.document, .{ .font_size = 0, .line_height = 0 });
+        const beside = try tree.addNode(.element, .{ .display = .inline_block, .width = .{ .px = 10 } });
+        const outer = try tree.addNode(.element, .{ .display = .inline_block, .padding = .{ .bottom = 20 }, .border = .{ .bottom = 0 } });
+        const inner = try tree.addNode(.element, .{ .overflow_x = overflow, .overflow_y = overflow, .width = .{ .px = 30 }, .height = .{ .px = 30 }, .margin = .{ .bottom = 4 }, .font_size = 0, .line_height = 0 });
+        try tree.appendChild(root, beside);
+        try tree.appendChild(root, outer);
+        try tree.appendChild(outer, inner);
+        try tree.appendChild(inner, try tree.addText(letters, .{ .font_size = 0, .line_height = 0 }));
+        try layout.layoutTree(&tree, fm.measurer());
+        try expectApprox(bottom, tree.nodes.items[beside].geom.border.bottom() - tree.nodes.items[outer].geom.border.y, 0.01);
+    }
+}

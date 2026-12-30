@@ -43,6 +43,7 @@ pub fn mapComputedStyle(
     // Propagate inheritable text paint extras and resolve effective CSS `color-scheme`.
     extra.text_shadows = parent_extra.text_shadows;
     extra.text_decoration = parent_extra.text_decoration;
+    extra.text_decoration.is_own = false;
     extra.color_scheme = resolveEffectiveColorScheme(
         cs.get("color-scheme"),
         parent_extra.color_scheme,

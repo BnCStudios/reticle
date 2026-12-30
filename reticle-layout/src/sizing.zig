@@ -65,6 +65,19 @@ pub fn clampAxisWithIntrinsic(
     return @max(0.0, result);
 }
 
+/// The least and the largest size of the content box that two lengths allow in a containing block of
+/// this size, without looking at the content. `extra` is what padding and border take.
+pub fn limitsOf(min_len: Length, max_len: Length, basis: f32, margins: f32, box_sizing: BoxSizing, extra: f32) [2]f32 {
+    var out: [2]f32 = .{ 0, std.math.inf(f32) };
+    const available = @max(0.0, basis - margins - extra);
+    for (&out, [_]Length{ min_len, max_len }) |*limit, length| {
+        const raw = (if (length == .stretch) length.resolveIntrinsic(basis, available, 0, 0) else length.resolve(basis)) orelse continue;
+        limit.* = if (box_sizing == .border_box and length != .stretch) @max(0.0, raw - extra) else raw;
+    }
+    out[1] = @max(out[0], out[1]);
+    return out;
+}
+
 /// Derives content height from content width using `style.aspect_ratio`,
 /// honoring `box-sizing: content-box` vs `border-box`.
 pub fn resolveAspectRatioHeight(style: LayoutStyle, content_w: f32) ?f32 {

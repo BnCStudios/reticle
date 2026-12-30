@@ -52,6 +52,7 @@ pub const UsedTracks = tree.UsedTracks;
 pub const table_grid = @import("table_grid.zig");
 pub const Display = style.Display;
 pub const Position = style.Position;
+pub const Raise = style.Raise;
 pub const Overflow = style.Overflow;
 pub const FlexDirection = style.FlexDirection;
 pub const JustifyContent = style.JustifyContent;
@@ -84,6 +85,7 @@ pub const parseTemplate = grid_template.parseTemplate;
 pub const parseAreas = grid_template.parseAreas;
 pub const Grid = grid_template.Grid;
 pub const GridLengths = grid_template.Lengths;
+pub const GridTemplate = grid_template.Template;
 pub const GridLineNames = @import("grid_placement.zig").LineNames;
 
 pub const DisplayList = paint_list.DisplayList;

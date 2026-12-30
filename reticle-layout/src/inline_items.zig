@@ -30,6 +30,8 @@ pub const InlineItem = struct {
     break_all: bool = false,
     /// No line may end before it.
     glued: bool = false,
+    /// How many boxes out of flow come before it in the paragraph.
+    boxes_before: u32 = 0,
     /// Items of an odd level run from right to left.
     level: u8 = 0,
     text: []const u8 = "",
@@ -43,6 +45,17 @@ pub const InlineItem = struct {
     font: TextFont,
     color: box.Color,
     vertical_align: style_mod.VerticalAlign,
+    /// How far it stands above the baseline of the line, which the four sizes count.
+    raised: f32 = 0,
+
+    pub fn raise(self: *InlineItem, by: f32) void {
+        if (self.vertical_align != .baseline) return;
+        self.raised += by;
+        self.above += by;
+        self.below -= by;
+        self.ascent += by;
+        self.descent -= by;
+    }
 
     pub fn height(self: *const InlineItem) f32 {
         return self.above + self.below;

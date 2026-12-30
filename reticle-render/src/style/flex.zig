@@ -103,7 +103,7 @@ fn parseAlignContent(raw: []const u8) layout_mod.AlignContent {
 fn parseAlignItems(raw: []const u8) layout_mod.AlignItems {
     const s = css_mod.parser.trimCss(raw);
     return switch (parseAlignSelf(s)) {
-        .auto, .normal => .stretch,
+        .auto => .normal,
         inline else => |mode| @field(layout_mod.AlignItems, @tagName(mode)),
     };
 }

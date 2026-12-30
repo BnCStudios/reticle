@@ -16,6 +16,8 @@ pub const TextDecoration = struct {
     overline: bool = false,
     color: ?layout_mod.Color = null,
     thickness: f32 = 0.0, // 0 = auto (~max(1, font_size / 14))
+    /// Set for the box that has it, and not for those inside, which pass it on.
+    is_own: bool = false,
 
     pub fn any(self: TextDecoration) bool {
         return self.underline or self.line_through or self.overline;
@@ -93,6 +95,7 @@ pub fn parseTextDecorationWithScheme(
             };
         }
     }
+    out.is_own = saw_line and out.any();
     return out;
 }
 

@@ -180,7 +180,7 @@ pub fn layoutTurned(
         if (n.definite_width == null and s.display != .table and (is_unknown or !std.math.isFinite(basis))) {
             const own_size = s.padding.horiz() + s.border.horiz();
             const available = @max(0, w - s.margin.horiz() - own_size);
-            const widths = try content_width.contentWidths(tree, id, .{ .basis = h, .given = n.definite_height }, measurer, depth);
+            const widths = try content_width.contentWidths(tree, id, .{ .basis = h, .given = n.definite_height, .across = basis }, measurer, depth);
             const wanted = if (s.width.resolveIntrinsic(basis, available, widths.min_w, widths.max_w)) |v|
                 (if (s.width.isIntrinsic()) v else sizing.contentSizeFromSpecified(s.*, v, null).w.?)
             else

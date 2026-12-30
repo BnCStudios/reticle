@@ -52,6 +52,8 @@ pub const BoxGeom = struct {
     baseline: f32 = 0,
     /// From the top of the margin box down to the baseline of the line that it is in.
     line_ascent: f32 = 0,
+    /// How far a box of text stands above the baseline of its line.
+    raised: f32 = 0,
     /// Whether `baseline` is that of a line or an item inside, not just the lower edge.
     has_baseline: bool = false,
     /// The same for the last line, if `has_baseline`.
@@ -90,6 +92,8 @@ pub const LineRun = struct {
     height: f32,
     /// Where the baseline is: a y, or an x if the line `stands`.
     baseline: f32,
+    /// How far that is above the baseline of the line.
+    raised: f32 = 0,
     /// Whether the line runs from top to bottom or back in the frame that it is described in.
     stands: bool = false,
     mode: WritingMode = .horizontal_tb,
@@ -134,8 +138,18 @@ pub const LayoutNode = struct {
 
 /// Column and row sizes a grid container ended up with.
 pub const UsedTracks = struct {
-    columns: []f32,
-    rows: []f32,
+    columns: []const f32,
+    rows: []const f32,
+    column_lines: Lines = .{},
+    row_lines: Lines = .{},
+
+    /// What tells which lines have the names of the template.
+    pub const Lines = struct {
+        /// Implicit tracks before the explicit ones.
+        before: usize = 0,
+        /// How often the repeated tracks appear.
+        repeats: usize = 1,
+    };
 
     fn deinit(self: UsedTracks, allocator: std.mem.Allocator) void {
         allocator.free(self.columns);
@@ -217,14 +231,20 @@ pub const LayoutTree = struct {
         self.turned.clearRetainingCapacity();
     }
 
-    pub fn setUsedTracks(self: *LayoutTree, id: NodeId, columns: []const f32, rows: []const f32) LayoutError!void {
-        const c = try self.allocator.dupe(f32, columns);
+    /// Whether the lines of a box in flow run across those of its parent.
+    pub fn isTurned(self: *const LayoutTree, id: NodeId) bool {
+        return self.has_frames and frames.isTurned(&self.nodes.items[id]);
+    }
+
+    /// Keeps a copy of `tracks`.
+    pub fn setUsedTracks(self: *LayoutTree, id: NodeId, tracks: UsedTracks) LayoutError!void {
+        const c = try self.allocator.dupe(f32, tracks.columns);
         errdefer self.allocator.free(c);
-        const r = try self.allocator.dupe(f32, rows);
+        const r = try self.allocator.dupe(f32, tracks.rows);
         errdefer self.allocator.free(r);
         const entry = try self.used_tracks.getOrPut(self.allocator, id);
         if (entry.found_existing) entry.value_ptr.deinit(self.allocator);
-        entry.value_ptr.* = .{ .columns = c, .rows = r };
+        entry.value_ptr.* = .{ .columns = c, .rows = r, .column_lines = tracks.column_lines, .row_lines = tracks.row_lines };
     }
 
     /// Whether some height below `id` is a share of the height of `id`. In flex and grid containers

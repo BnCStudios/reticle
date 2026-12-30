@@ -102,6 +102,7 @@ pub const BuildCtx = struct {
         if (std.mem.eql(u8, tag, "input")) {
             const kind = self.page.doc.getAttr(dom_id, "type") orelse "";
             if (std.ascii.eqlIgnoreCase(kind, "checkbox") or std.ascii.eqlIgnoreCase(kind, "radio")) {
+                style.stands_on_border = true;
                 drawToggle(&style, &extra);
             } else drawField(&style, &extra);
         }

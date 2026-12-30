@@ -18,6 +18,12 @@ pub const Heights = struct {
     basis: f32 = style_mod.indefinite,
     /// The height of its content box if its parent gives it one, whatever its own style says.
     given: ?f32 = null,
+    /// What percentages of its width refer to.
+    across: f32 = style_mod.indefinite,
+
+    fn in(self: Heights, containing_w: f32) Heights {
+        return .{ .basis = self.basis, .given = self.given, .across = containing_w };
+    }
 
     /// The height of its content box.
     pub fn own(self: Heights, s: *const LayoutStyle) ?f32 {
@@ -77,7 +83,7 @@ pub fn resolveNodeContentWidth(
 
     const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
     const avail_inner = @max(0.0, containing_w - extra_h);
-    const iw = try contentWidths(tree, id, heights, measurer, depth);
+    const iw = try contentWidths(tree, id, heights.in(containing_w), measurer, depth);
 
     const raw_w: f32 = if (s.width.isIntrinsic())
         s.width.resolveIntrinsic(containing_w, avail_inner, iw.min_w, iw.max_w) orelse avail_inner
@@ -108,6 +114,8 @@ pub const contentWidths = intrinsic_width.measure;
 pub const OuterWidths = struct {
     /// The least that it takes without saying more: its content if it cannot be scrolled.
     automatic: f32,
+    /// What remains of that in a track with a limit: all that does not stand for the content.
+    least: f32,
     min_w: f32,
     max_w: f32,
 };
@@ -118,6 +126,8 @@ pub fn outerWidths(tree: *const LayoutTree, id: NodeId, heights: Heights, measur
     const extra = own + s.margin.horiz();
     const none = style_mod.indefinite;
     const specified = sizing.contentSizeFromSpecified(s.*, s.width.resolve(none), null).w;
+    // What fills its container has nothing to fill yet, like `auto`.
+    const by_content = s.width.isIntrinsic() and s.width != .stretch;
     // A box whose size is fixed does not need to be looked into.
     const fixed = specified != null and !s.min_width.isIntrinsic() and !s.max_width.isIntrinsic();
     const inner: Widths = if (fixed) .{ .min_w = specified.?, .max_w = specified.? } else try contentWidths(tree, id, heights, measurer, depth);
@@ -125,7 +135,7 @@ pub fn outerWidths(tree: *const LayoutTree, id: NodeId, heights: Heights, measur
     if (fixed) {
         // The content suggests less than the size that is given only to a box that does not say its own minimum.
         if (s.min_width == .auto and !s.overflow_x.isScrollContainer()) sizes[0] = specified.?;
-    } else if (s.width.isIntrinsic()) {
+    } else if (by_content) {
         const widest = s.width.resolveIntrinsic(none, inner.max_w, inner.min_w, inner.max_w) orelse inner.max_w;
         const least = if (s.width == .max_content) widest else inner.min_w;
         sizes = .{ least, least, widest };
@@ -135,7 +145,8 @@ pub fn outerWidths(tree: *const LayoutTree, id: NodeId, heights: Heights, measur
     for (&sizes) |*size| {
         size.* = extra + sizing.clampAxisWithIntrinsic(size.*, s.min_width, s.max_width, none, inner.max_w, inner.min_w, inner.max_w, s.box_sizing, own);
     }
-    return .{ .automatic = sizes[0], .min_w = sizes[1], .max_w = sizes[2] };
+    const gives_way = !fixed and specified == null and s.min_width == .auto and !by_content;
+    return .{ .automatic = sizes[0], .least = if (gives_way) @min(extra, sizes[0]) else sizes[0], .min_w = sizes[1], .max_w = sizes[2] };
 }
 
 pub fn resolveShrinkToFitWidth(
@@ -150,7 +161,7 @@ pub fn resolveShrinkToFitWidth(
     if (s.width != .auto) {
         return resolveNodeContentWidth(tree, id, containing_w, heights, measurer, depth);
     }
-    const iw = try contentWidths(tree, id, heights, measurer, depth);
+    const iw = try contentWidths(tree, id, heights.in(containing_w), measurer, depth);
     const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
     const avail_inner = @max(0.0, containing_w - extra_h);
     return sizing.clampAxisWithIntrinsic(

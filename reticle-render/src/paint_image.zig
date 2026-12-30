@@ -132,7 +132,7 @@ fn resolveBackgroundAxisLength(
     const avail = if (std.math.isFinite(box_dim) and box_dim > 0.0) box_dim else 0.0;
     const intrinsic = if (std.math.isFinite(img_dim) and img_dim > 0.0) img_dim else 0.0;
     return switch (len) {
-        .auto => null,
+        .auto, .stretch => null,
         .px => |p| if (std.math.isFinite(p) and p >= 0.0) p else 0.0,
         .pct => |pc| if (std.math.isFinite(pc) and pc >= 0.0) avail * (pc * 0.01) else 0.0,
         .calc => |c| @max(0, c.eval(c, avail) orelse 0),

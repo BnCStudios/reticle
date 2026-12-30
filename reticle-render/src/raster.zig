@@ -33,7 +33,7 @@ const drawOuterBoxShadow = paint_shadow.drawOuterBoxShadow;
 const drawOuterBoxShadowTransformed = paint_shadow.drawOuterBoxShadowTransformed;
 const drawRoundedRect = paint_fill.drawRoundedRect;
 const drawRoundedRectTransformed = paint_fill.drawRoundedRectTransformed;
-const drawGradient = paint_gradient.drawGradient;
+const drawTiledGradient = paint_gradient.drawTiledGradient;
 const drawGradientTransformed = paint_gradient.drawGradientTransformed;
 const drawBackgroundImage = paint_image.drawBackgroundImage;
 const drawInsetBoxShadow = paint_shadow.drawInsetBoxShadow;
@@ -315,7 +315,7 @@ fn paint(
                                 if (box_xf.is_identity) {
                                     var inside = clip_state;
                                     if (under != null) inside.part = .rounded(across);
-                                    drawGradient(target, fill_box, fill_radii, grad, across, cur_opacity, inside);
+                                    drawTiledGradient(target, fill_box, fill_radii, grad, across, &ex.bg_image, cur_opacity, inside);
                                 } else {
                                     drawGradientTransformed(target, fill_box, fill_radii, grad, across, cur_opacity, clip_state, box_xf);
                                 }

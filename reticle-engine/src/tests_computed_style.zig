@@ -95,6 +95,18 @@ test "an inset that gives way to the opposite one keeps its own value" {
     try expect(&engine, "read('q', 'left right top bottom')", "20px|40px|10px|20px");
 }
 
+test "the tracks of a grid come with the names of the lines between them" {
+    var engine = try open(
+        \\<body><div id="g" style="display:grid;width:100px;grid-template-columns:[a] 10px [b c] repeat(auto-fill,[d] 30px [e]) [f]"></div>
+        \\<div id="h" style="display:grid;width:100px;grid-template-columns:[a] 10px [b];grid-auto-columns:5px"><div style="grid-column:-3"></div></div>
+        \\<table id="t" style="border-collapse:collapse"><tr><td>a</td></tr></table>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('g', 'grid-template-columns')", "[a] 10px [b c d] 30px [e d] 30px [e d] 30px [e f]");
+    try expect(&engine, "read('h', 'grid-template-columns')", "5px [a] 10px [b]");
+    try expect(&engine, "read('t', 'grid-template-columns grid-template-rows')", "none|none");
+}
+
 test "used values do not depend on the case of keywords" {
     var engine = try open(
         \\<body><div id="g" style="display:GRID;width:200px;grid-template-columns:1fr 1fr"></div>

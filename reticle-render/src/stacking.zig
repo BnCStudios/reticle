@@ -51,6 +51,8 @@ pub const RenderCommand = struct {
     /// Of the line that a text is in, which `rect` is around.
     line: layout_mod.WritingMode = .horizontal_tb,
     baseline: f32 = 0,
+    /// How far below that the baseline is that lines through and beside the text go by.
+    decoration_drop: f32 = 0,
     image_id: u32 = 0,
     ellipsis_max_x: ?f32 = null,
 };
@@ -710,6 +712,7 @@ fn emitBoxForegroundContent(
     }
 
     const ellipsis_max_x = if (n.style.writing.isVertical()) null else resolveEllipsisBound(tree, node_extras, id, dx);
+    const decorated_at = raisedDecoration(tree, node_extras, id);
     var runs = tree.runsOf(id);
     while (runs.next()) |run| {
         try list.push(.{
@@ -721,9 +724,22 @@ fn emitBoxForegroundContent(
             .font = run.font,
             .line = run.mode,
             .baseline = run.baseline + if (run.stands) dx else dy,
+            .decoration_drop = if (decorated_at) |raised| run.raised - raised else 0,
             .ellipsis_max_x = ellipsis_max_x,
         });
     }
+}
+
+/// How far the box that a text has its decoration from stands above the baseline of the line. Null without decoration.
+fn raisedDecoration(tree: *const layout_mod.LayoutTree, node_extras: []const page.NodePaintExtra, text: NodeId) ?f32 {
+    if (text >= node_extras.len or !node_extras[text].text_decoration.any()) return null;
+    var cur = tree.nodes.items[text].parent;
+    while (cur < node_extras.len and cur < tree.nodes.items.len) : (cur = tree.nodes.items[cur].parent) {
+        const n = &tree.nodes.items[cur];
+        if (n.style.display != .inline_flow) break;
+        if (node_extras[cur].text_decoration.is_own) return n.geom.raised;
+    }
+    return 0;
 }
 
 /// Checks if `node_id` or an immediate clipping block ancestor has `text-overflow: ellipsis`

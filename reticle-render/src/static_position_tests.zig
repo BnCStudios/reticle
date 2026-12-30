@@ -42,6 +42,16 @@ test "an absolute child of a flex container stands where a lone item would" {
     });
 }
 
+test "a box out of flow starts in its line if it would be in one otherwise" {
+    try expectBoxes(
+        \\<div style="width:200px;font-size:0"><div style="display:inline-block;width:30px;height:20px"></div><span id="a" style="position:absolute;width:5px;height:5px"></span><div id="b" style="position:absolute;width:5px;height:5px"></div><div id="c" style="display:inline-grid;position:absolute;width:5px;height:5px"></div></div>
+    , &.{
+        .{ "a", .{ 30, 0, 5, 5 } },
+        .{ "b", .{ 0, 20, 5, 5 } },
+        .{ "c", .{ 30, 0, 5, 5 } },
+    });
+}
+
 test "an absolute child stays in sight where its alignment is safe" {
     try expectBoxes(
         \\<div id="a" style="display:flex;position:relative;width:100px;height:40px;justify-content:safe center;align-items:safe center"><div id="b" style="position:absolute;width:120px;height:50px"></div></div>

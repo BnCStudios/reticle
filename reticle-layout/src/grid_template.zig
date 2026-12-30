@@ -29,19 +29,30 @@ pub const Template = struct {
         allocator.free(self.names);
     }
 
-    /// How often the repeated tracks fit into `space`, and at least once.
-    pub fn repeats(self: *const Template, space: f32, gap: f32) usize {
+    /// How large a grid is or may be, which tells how often its tracks repeat (CSS Grid 7.2.3.2).
+    pub const Room = struct {
+        /// The size, or the largest one if that is all that is known.
+        most: f32 = style.indefinite,
+        /// What to fill if there is no such limit.
+        least: f32 = 0,
+    };
+
+    /// How often the repeated tracks fit into `room`, or fill the least of it, and at least once.
+    pub fn repeats(self: *const Template, room: Room, gap: f32) usize {
         if (self.repeat_len == 0) return 1;
         const most = @max(1, (box.max_grid_tracks -| (self.tracks.len - self.repeat_len)) / self.repeat_len);
+        const has_limit = std.math.isFinite(room.most);
+        const space = if (has_limit) room.most else room.least;
         if (!std.math.isFinite(space)) return 1;
         var others: f32 = 0;
         var repeated: f32 = 0;
         for (self.tracks, 0..) |track, i| {
-            const size = trackMinContribution(track, space) + gap;
+            const size = knownSize(track, space) + gap;
             if (i >= self.repeat_at and i < self.repeat_at + self.repeat_len) repeated += size else others += size;
         }
         // Chrome treats a repeated track as at least one pixel wide.
-        const count = @floor((space + gap - others + 0.001) / @max(repeated, 1));
+        const wanted = (space + gap - others) / @max(repeated, 1);
+        const count = if (has_limit) @floor(wanted + 0.001) else @ceil(wanted - 0.001);
         return if (count < 1) 1 else @intFromFloat(@min(count, @as(f32, @floatFromInt(most))));
     }
 
@@ -271,21 +282,22 @@ fn rowHas(row: []const u8, area: Area) bool {
     return true;
 }
 
-fn trackMinContribution(tr: TrackSize, avail: f32) f32 {
-    return switch (tr) {
+/// The largest size that a track says, or else the least one.
+fn knownSize(track: TrackSize, space: f32) f32 {
+    return switch (track) {
         .px => |v| sizing.sanitizeNonNeg(v),
-        .pct => |p| sizing.sanitizeNonNeg(avail * p * 0.01),
-        .calc => |c| sizing.sanitizeNonNeg(c.eval(c, avail) orelse 0),
-        .minmax => |mm| switch (mm.min) {
-            .px => |v| sizing.sanitizeNonNeg(v),
-            .pct => |p| sizing.sanitizeNonNeg(avail * p * 0.01),
-            .calc => |c| sizing.sanitizeNonNeg(c.eval(c, avail) orelse 0),
-            else => switch (mm.max) {
-                .px => |v| sizing.sanitizeNonNeg(v),
-                .pct => |p| sizing.sanitizeNonNeg(avail * p * 0.01),
-                else => 0,
-            },
-        },
+        .pct => |p| sizing.sanitizeNonNeg(space * p * 0.01),
+        .calc => |c| sizing.sanitizeNonNeg(c.eval(c, space) orelse 0),
+        .minmax => |mm| @max(knownBreadth(mm.min, space), knownBreadth(mm.max, space)),
+        else => 0,
+    };
+}
+
+fn knownBreadth(breadth: TrackBreadth, space: f32) f32 {
+    return switch (breadth) {
+        .px => |v| sizing.sanitizeNonNeg(v),
+        .pct => |p| sizing.sanitizeNonNeg(space * p * 0.01),
+        .calc => |c| sizing.sanitizeNonNeg(c.eval(c, space) orelse 0),
         else => 0,
     };
 }

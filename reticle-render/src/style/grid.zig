@@ -19,13 +19,18 @@ pub fn map(m: *StyleMap) RenderError!void {
     out.grid_column_span = column.span;
     names.column_start = column.start.name;
     names.column_end = column.end.name;
+    names.column_span = column.span_name;
     const row = placement(m.cs, "grid-row-start", "grid-row-end");
     out.grid_row_start = row.start.number;
     out.grid_row_end = row.end.number;
     out.grid_row_span = row.span;
     names.row_start = row.start.name;
     names.row_end = row.end.name;
-    if (names.column_start.len + names.column_end.len + names.row_start.len + names.row_end.len == 0) return;
+    names.row_span = row.span_name;
+    const has_names = inline for (comptime std.meta.fieldNames(layout_mod.GridLineNames)) |name| {
+        if (@field(names, name).len > 0) break true;
+    } else false;
+    if (!has_names) return;
 
     const a = m.page.text_arena.allocator();
     const kept = try a.create(layout_mod.GridLineNames);
@@ -82,11 +87,11 @@ fn orInvalid(T: type, result: layout_mod.LayoutError!T, invalid: T) RenderError!
 }
 
 const Line = struct { number: i16 = 0, name: []const u8 = "" };
-const Placement = struct { start: Line = .{}, end: Line = .{}, span: u16 = 0 };
+const Placement = struct { start: Line = .{}, end: Line = .{}, span: u16 = 0, span_name: []const u8 = "" };
 
 fn placement(cs: *const css_mod.ComputedStyle, start: []const u8, end: []const u8) Placement {
     var out: Placement = .{};
-    // The span at the start only counts when the end is not one as well.
+    // Of two spans only that at the start counts.
     for ([_][]const u8{ start, end }, [_]*Line{ &out.start, &out.end }) |property, line| {
         var words = std.mem.tokenizeAny(u8, cs.get(property) orelse continue, " \t\r\n\x0c");
         var number: ?i32 = null;
@@ -104,7 +109,9 @@ fn placement(cs: *const css_mod.ComputedStyle, start: []const u8, end: []const u
             }
         }
         if (spans) {
+            if (out.span != 0) continue;
             out.span = @intCast(std.math.clamp(number orelse 1, 1, std.math.maxInt(u16)));
+            out.span_name = name;
         } else {
             line.* = .{ .number = std.math.lossyCast(i16, number orelse 0), .name = name };
         }

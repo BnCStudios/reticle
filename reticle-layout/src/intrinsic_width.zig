@@ -53,7 +53,7 @@ pub fn ofContent(tree: *const LayoutTree, id: NodeId, heights: Heights, measurer
     }
     if (s.display == .table) return table_columns.measureTable(tree, id, measurer, depth);
     const own_h = heights.own(s);
-    if (s.display == .grid) return grid_columns.contentWidths(tree, id, own_h, measurer, depth);
+    if (s.display == .grid) return grid_columns.contentWidths(tree, id, heights, measurer, depth);
 
     const indent = s.text_indent.resolveSigned(style_mod.indefinite) orelse 0;
     var lines: Lines = .{ .measurer = measurer, .block_font = s.textFont(), .height = own_h, .done = indent, .word = indent };

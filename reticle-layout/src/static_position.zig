@@ -19,7 +19,7 @@ pub const Edge = enum {
 
     fn of(mode: style.AlignItems) Edge {
         return switch (mode) {
-            .stretch, .start, .flex_start, .baseline, .self_start, .left => .start,
+            .normal, .stretch, .start, .flex_start, .baseline, .self_start, .left => .start,
             .center => .center,
             .end, .flex_end, .last_baseline, .self_end, .right => .end,
         };
@@ -123,7 +123,7 @@ fn mainEdge(cs: *const style.LayoutStyle) Edge {
 fn crossEdge(cs: *const style.LayoutStyle, mode: style.AlignItems) Edge {
     const edge: Edge = .of(mode);
     return switch (mode) {
-        .stretch, .flex_start, .flex_end => if (cs.flex_wrap == .wrap_reverse) edge.opposite() else edge,
+        .normal, .stretch, .flex_start, .flex_end => if (cs.flex_wrap == .wrap_reverse) edge.opposite() else edge,
         else => edge,
     };
 }

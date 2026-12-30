@@ -243,7 +243,7 @@ pub fn layoutTable(
             tree.syncBoxes(columns.node_id, .{ .x = x, .y = first_row_y, .w = col_xs[last] + col_widths[last] - x, .h = ry_acc - first_row_y });
         }
         cursor_y = (ry_acc - content_y) + around_y;
-        if (ts.border_collapse == .collapse) try tree.setUsedTracks(table_id, col_widths, row_heights);
+        if (ts.border_collapse == .collapse) try tree.setUsedTracks(table_id, .{ .columns = col_widths, .rows = row_heights });
     }
     // Otherwise the rows have that height, or had it before some of them collapsed.
     if (rows.len == 0) {

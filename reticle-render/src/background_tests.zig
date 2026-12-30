@@ -176,6 +176,33 @@ test "CSS linear-gradient rasterization: angles, keywords, multi-stop, repeating
     try std.testing.expect(render.gradient.parseLinearGradient("linear-gradient(unclosed", layout_mod.Color.black, ctx) == null);
 }
 
+test "a gradient repeats in the size that it is given" {
+    const html =
+        \\<body style="margin:0"><div style="width:40px;height:20px;background:linear-gradient(blue,blue) no-repeat 10px 5px/10px 10px"></div>
+        \\<div style="width:40px;height:20px;background:linear-gradient(90deg,blue 50%,red 50%) repeat-x 0 0/20px 50%"></div>
+    ;
+    var page = try render.renderPage(std.testing.allocator, html, .{ .viewport_width = 40, .viewport_height = 40 });
+    defer page.deinit();
+    const blue: [3]u8 = .{ 0, 0, 255 };
+    const red: [3]u8 = .{ 255, 0, 0 };
+    const none: [3]u8 = .{ 255, 255, 255 };
+    for ([_]struct { u32, u32, [3]u8 }{
+        .{ 9, 6, none },
+        .{ 10, 5, blue },
+        .{ 19, 14, blue },
+        .{ 20, 14, none },
+        .{ 15, 15, none },
+        .{ 5, 21, blue },
+        .{ 15, 21, red },
+        .{ 25, 29, blue },
+        .{ 35, 29, red },
+        .{ 5, 31, none },
+    }) |case| {
+        const pixel = page.framebuffer.getPixel(case[0], case[1]);
+        try std.testing.expectEqual(case[2], [3]u8{ pixel.r, pixel.g, pixel.b });
+    }
+}
+
 test "CSS radial-gradient: circle, ellipse, position, repeating, rounded clip, and degenerate zero-radius" {
     const allocator = std.testing.allocator;
 

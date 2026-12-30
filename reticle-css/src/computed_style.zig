@@ -16,6 +16,8 @@ pub const ComputedStyle = struct {
     fixed_font_size: bool = false,
     monospace: bool = false,
     flex_or_grid_item: bool = false,
+    /// Whether the box would be part of a line if it were not floating, out of flow or an item.
+    inline_by_itself: bool = false,
     arena: std.heap.ArenaAllocator,
 
     pub fn init(allocator: std.mem.Allocator) ComputedStyle {

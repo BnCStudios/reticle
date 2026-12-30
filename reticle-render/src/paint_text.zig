@@ -182,7 +182,7 @@ pub fn drawTextEnhanced(
     if (extra) |ex| {
         if (ex.text_decoration.any() and plan.rendered_width > 0.0) {
             const at: layout_mod.Rect = if (stands) .{} else cmd.rect;
-            const baseline = if (stands) 0 else cmd.baseline;
+            const baseline = cmd.decoration_drop + if (stands) 0 else cmd.baseline;
             const line_xf = if (stands) turnInto(cmd.rect, cmd.line, ascentOf(measurer, font), xf) else xf;
             const td = ex.text_decoration;
             const dec_color = td.color orelse cmd.color;

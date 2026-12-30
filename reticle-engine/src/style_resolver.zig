@@ -331,7 +331,7 @@ pub const StyleResolver = struct {
     }
 };
 
-/// The elements of the document as selectors see them.
+/// The document for `text_direction.of`.
 const DirectionView = struct {
     dom: *const Dom,
 
@@ -353,6 +353,7 @@ const DirectionView = struct {
     }
 };
 
+/// The elements of the document as selectors see them.
 fn collectElements(now: anytype, dom: *const Dom) !void {
     const a = now.arena.allocator();
     const element_of = try dom.nodes.perNode(?usize, a, null);

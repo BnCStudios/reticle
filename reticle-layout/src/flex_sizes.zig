@@ -164,7 +164,8 @@ pub fn filledHeight(tree: *const LayoutTree, id: NodeId, container: *const Layou
     const s = &tree.nodes.items[id].style;
     const auto = edges.autoMargins(s);
     if (!container.flex_direction.isRow() or container.flex_wrap != .nowrap) return null;
-    if (s.effectiveAlign(container.align_items, s.frame, .y) != .stretch or s.height != .auto or auto[0] or auto[2]) return null;
+    const placement: Placement = .of(s.effectiveAlign(container.align_items, s.frame, .y), false);
+    if (placement != .stretch or s.height != .auto or auto[0] or auto[2]) return null;
     const extra = s.padding.vert() + s.border.vert();
     return sizing.clampAxis(h - s.margin.vert() - extra, s.min_height, s.max_height, h, s.box_sizing, extra);
 }

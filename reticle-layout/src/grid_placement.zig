@@ -17,7 +17,12 @@ pub const LineNames = struct {
     column_end: []const u8 = "",
     row_start: []const u8 = "",
     row_end: []const u8 = "",
+    /// Those of the lines that a span counts.
+    column_span: []const u8 = "",
+    row_span: []const u8 = "",
 };
+
+const LineSet = std.StaticBitSet(box.max_grid_tracks + 1);
 
 /// The explicit tracks of one axis, and what names their lines have.
 pub const Axis = struct {
@@ -27,6 +32,25 @@ pub const Axis = struct {
     repeats: usize,
     areas: []const grid_template.Area,
     of_rows: bool,
+
+    /// The explicit lines with a name.
+    fn linesNamed(self: *const Axis, name: []const u8) LineSet {
+        var out: LineSet = .empty;
+        for (self.areas) |area| {
+            const start, const end = if (self.of_rows) .{ area.row, area.row_end } else .{ area.col, area.col_end };
+            if (isEdgeOf(name, area.name, "-start")) out.set(start);
+            if (isEdgeOf(name, area.name, "-end")) out.set(end);
+        }
+        for (self.template.nameGroups(self.repeats)) |group| {
+            var buf: [box.max_grid_tracks + 1]u32 = undefined;
+            for (linesWith(group.names, name, null, &buf)) |line| for (0..group.times) |i| {
+                const at = group.shift + group.step * i + line;
+                if (at >= out.capacity()) break;
+                out.set(at);
+            };
+        }
+        return out;
+    }
 
     /// Line `number` with a name, counted from 1, or from -1 at the end.
     fn named(self: *const Axis, name: []const u8, number: i32, at_end: bool) i32 {
@@ -65,6 +89,20 @@ pub const Axis = struct {
         return if (backwards) -missing else @as(i32, @intCast(self.count)) + missing;
     }
 };
+
+/// How far it is from line `from` to the line where a span ends that counts those with a name.
+fn spanTo(axis: *const Axis, from: i32, name: []const u8, count: i32, backwards: bool) i32 {
+    if (name.len == 0) return count;
+    const lines = axis.linesNamed(name);
+    var left = count;
+    var line = from;
+    while (left > 0 and @abs(line - from) < max_line) {
+        line += if (backwards) -1 else 1;
+        // All implicit lines have every name.
+        if (line < 0 or line > axis.count or lines.isSet(@intCast(line))) left -= 1;
+    }
+    return @intCast(@abs(line - from));
+}
 
 /// The lines with a name, or with it and `edge` after it.
 fn linesWith(names: []const grid_template.NamedLine, name: []const u8, edge: ?[]const u8, buf: []u32) []const u32 {
@@ -105,29 +143,34 @@ pub const Cell = struct {
 
 /// Turns grid lines into tracks. Numbers count from 1, or from -1 back from the end of the
 /// explicit tracks, and 0 without a name is `auto`.
-pub fn resolveLines(start: i16, end: i16, span: u16, start_name: []const u8, end_name: []const u8, axis: *const Axis) Lines {
-    const width: i32 = @max(1, @min(span, max_line));
+pub fn resolveLines(start: i16, end: i16, span: u16, start_name: []const u8, end_name: []const u8, span_name: []const u8, axis: *const Axis) Lines {
+    const count: i32 = @max(1, @min(span, max_line));
     const first = lineIndex(start, start_name, axis, false);
     const last = lineIndex(end, end_name, axis, true);
     if (first) |a| if (last) |b| {
         if (a == b) return .{ .start = a, .span = 1 };
         return .{ .start = @min(a, b), .span = @abs(a - b) };
     };
-    if (last) |b| return .{ .start = b - width, .span = @intCast(width) };
+    if (last) |b| {
+        const width = spanTo(axis, b, span_name, count, true);
+        return .{ .start = b - width, .span = @intCast(width) };
+    }
+    // A box that may be anywhere has no line to count names from.
+    const width = if (first) |a| spanTo(axis, a, span_name, count, false) else if (span_name.len > 0) 1 else count;
     return .{ .start = first, .span = @intCast(width) };
 }
 
 /// The lines between which an absolutely positioned child lies, counted from the first of `count`
 /// tracks, of which `before` are implicit ones ahead of the explicit ones. Null where it says
 /// nothing or names a line that the grid does not have.
-pub fn resolveOuterLines(start: i16, end: i16, span: u16, start_name: []const u8, end_name: []const u8, axis: *const Axis, before: usize, count: usize) [2]?usize {
+pub fn resolveOuterLines(start: i16, end: i16, span: u16, start_name: []const u8, end_name: []const u8, span_name: []const u8, axis: *const Axis, before: usize, count: usize) [2]?usize {
     var first = lineIndex(start, start_name, axis, false);
     var last = lineIndex(end, end_name, axis, true);
     if (span > 0) {
-        const width: i32 = @min(span, max_line);
+        const count_wanted: i32 = @min(span, max_line);
         if (first == null) {
-            if (last) |b| first = b - width;
-        } else if (last == null) last = first.? + width;
+            if (last) |b| first = b - spanTo(axis, b, span_name, count_wanted, true);
+        } else if (last == null) last = first.? + spanTo(axis, first.?, span_name, count_wanted, false);
     }
     if (first) |a| if (last) |b| {
         if (a == b) last = a + 1 else {

@@ -17,6 +17,7 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
     out.inline_level = for ([_][]const u8{ "inline-flex", "inline-grid", "inline-table" }) |name| {
         if (std.ascii.eqlIgnoreCase(display, name)) break true;
     } else false;
+    out.starts_in_line = cs.inline_by_itself;
     out.flow_root = std.ascii.eqlIgnoreCase(display, "flow-root");
     out.writing = .{ .mode = parseWritingMode(cs.getOrInitial("writing-mode")), .rtl = std.ascii.eqlIgnoreCase(cs.getOrInitial("direction"), "rtl") };
     if (cs.get("position")) |p| {
@@ -30,9 +31,6 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
     }
     if (cs.get("overflow-x")) |ov| out.overflow_x = parseOverflow(ov);
     if (cs.get("overflow-y")) |ov| out.overflow_y = parseOverflow(ov);
-    // A box scrolls in both directions or in none.
-    if (out.overflow_x == .clip and out.overflow_y.isScrollContainer()) out.overflow_x = .hidden;
-    if (out.overflow_y == .clip and out.overflow_x.isScrollContainer()) out.overflow_y = .hidden;
     if (cs.get("z-index")) |z| {
         if (std.fmt.parseInt(i32, css_mod.parser.trimCss(z), 10)) |zi| {
             out.z_index = zi;

@@ -22,19 +22,21 @@ pub const Baseline = struct {
 };
 
 /// What the item `id` shares along an axis of its container: `y` if the items stand beside each other,
-/// `x` if they are below each other.
-pub fn ofItem(tree: *const LayoutTree, id: box.NodeId, container: *const LayoutStyle, axis: writing_mode.Axis, last: bool) Baseline {
+/// `x` if they are below each other. `extent` is the size of its border box along it.
+pub fn ofItem(tree: *const LayoutTree, id: box.NodeId, container: *const LayoutStyle, axis: writing_mode.Axis, last: bool, extent: f32) Baseline {
     const n = &tree.nodes.items[id];
-    const g = &n.geom;
     const around = n.style.frame;
     const own = frames.ownFrame(n, around);
-    const extent = if (axis == .x) g.border.w else g.border.h;
     const first: Baseline = if (own.isTurnedFrom(around) == (axis == .x)) blk: {
         // The lines of the box go along with those of the others.
         const from_end = !around.agrees(own, axis);
-        if (inItself(tree, id, last)) |ascent| return .{ .ascent = std.math.clamp(ascent, 0, extent), .from_end = from_end != last };
-        const lines = if (own.isVertical() == container.writing.isVertical()) container else &n.style;
-        break :blk .{ .ascent = lines.baselineWithout(extent), .from_end = from_end };
+        if (inItself(tree, id, last)) |ascent| {
+            const scrolls = n.style.overflow_x.isScrollContainer() or n.style.overflow_y.isScrollContainer();
+            return .{ .ascent = if (scrolls) std.math.clamp(ascent, 0, extent) else ascent, .from_end = from_end != last };
+        }
+        // Without lines the container says which baseline is meant, and the box which side is above it.
+        const middle = container.hasMiddleBaseline();
+        break :blk .{ .ascent = if (middle) style_mod.snap(extent / 2) else if (n.style.flipsLines()) 0 else extent, .from_end = from_end };
     } else if (axis == .y)
         .{ .ascent = container.baselineWithout(extent) }
     else if (container.writing.isVertical())
@@ -61,6 +63,13 @@ pub fn between(g: *const tree_mod.BoxGeom, last: bool) ?f32 {
         g.border.y + g.border.h - g.content.y - g.last_baseline
     else
         g.content.y - g.border.y + g.baseline;
+}
+
+/// Where a container has the first or the last baseline of its item `id`, on the y axis.
+pub fn throughItem(tree: *const LayoutTree, id: box.NodeId, container: *const LayoutStyle, last: bool) f32 {
+    const outer = tree.nodes.items[id].geom.border;
+    const shared = ofItem(tree, id, container, .y, last, outer.h);
+    return if (shared.from_end) outer.bottom() - shared.ascent else outer.y + shared.ascent;
 }
 
 /// Where the baseline of the last line of a box is on the y axis.
@@ -114,8 +123,9 @@ fn ofRow(tree: *const LayoutTree, id: box.NodeId) ?f32 {
 
 /// The most room that boxes in a line or track need on either side of the baselines that they share.
 pub const Room = struct {
-    before: [2]f32 = .{ 0, 0 },
-    after: [2]f32 = .{ 0, 0 },
+    /// Less than nothing where a baseline is outside of its box.
+    before: [2]f32 = @splat(-std.math.inf(f32)),
+    after: [2]f32 = @splat(-std.math.inf(f32)),
 
     /// `margins` are those at the start and the end.
     pub fn add(self: *Room, b: Baseline, extent: f32, margins: [2]f32) void {
@@ -125,7 +135,7 @@ pub const Room = struct {
     }
 
     pub fn total(self: *const Room) f32 {
-        return @max(self.before[0] + self.after[0], self.before[1] + self.after[1]);
+        return @max(0, self.before[0] + self.after[0], self.before[1] + self.after[1]);
     }
 
     /// How far the margin box is from the side that its baseline is counted from.

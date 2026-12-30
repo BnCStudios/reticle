@@ -4,6 +4,7 @@ const std = @import("std");
 const style = @import("style.zig");
 const sizing = @import("sizing.zig");
 
+const Spread = @import("alignment.zig").Spread;
 const TrackBreadth = style.TrackBreadth;
 const TrackSize = style.TrackSize;
 const inf = std.math.inf(f32);
@@ -82,8 +83,10 @@ pub const Track = struct {
 pub const Contribution = struct {
     start: usize,
     span: usize,
-    /// The least that an `auto` track gives it.
+    /// The least that an `auto` track gives it, and what remains of that if all its tracks have limits
+    /// which are smaller.
     automatic: f32,
+    least: f32,
     min: f32,
     max: f32,
 };
@@ -123,11 +126,11 @@ fn sizeByItems(tracks: []Track, items: []Contribution, gap: f32) void {
             return a.span < b.span;
         }
     }.shorter);
-    // Items over flexible tracks come after all others.
+    // Items over flexible tracks come after all others, and all at once.
     for ([_]bool{ false, true }) |flexible| {
         var rest = items;
         while (rest.len > 0) {
-            const count = for (rest, 0..) |it, i| {
+            const count = if (flexible) rest.len else for (rest, 0..) |it, i| {
                 if (it.span != rest[0].span) break i;
             } else rest.len;
             for ([_]Step{ .automatic, .min, .max }) |step| growSizes(tracks, rest[0..count], gap, flexible, step);
@@ -166,6 +169,12 @@ fn handOut(tracks: []Track, items: []const Contribution, space: Space) void {
     }
 }
 
+/// The least that some neighbouring tracks give an item if they are `auto`. More than one track, some
+/// of them flexible, do not look at its content.
+pub fn automaticIn(tracks: []const Track, automatic: f32, least: f32) f32 {
+    return if (tracks.len > 1 and anyFlexible(tracks)) least else automatic;
+}
+
 /// The size of some neighbouring tracks with the gaps between them.
 pub fn extent(tracks: []const Track, gap: f32) f32 {
     var total = gaps(tracks, gap);
@@ -190,7 +199,7 @@ fn wanted(it: Contribution, step: Step) f32 {
     };
 }
 
-fn crossesFlexible(tracks: []const Track) bool {
+pub fn anyFlexible(tracks: []const Track) bool {
     for (tracks) |*t| if (t.isFlexible()) return true;
     return false;
 }
@@ -199,22 +208,21 @@ fn growSizes(tracks: []Track, items: []const Contribution, gap: f32, flexible: b
     for (tracks) |*t| t.planned = 0;
     for (items) |it| {
         const covered = tracks[it.start..][0..it.span];
-        if (crossesFlexible(covered) != flexible) continue;
+        if (anyFlexible(covered) != flexible) continue;
         var extra = wanted(it, step) - gaps(covered, gap);
-        // The automatic minimum is no reason to pass the fixed limits of all tracks.
         var most: f32 = 0;
         var any = false;
         for (covered) |*t| {
             most += if (t.max == .px) t.limit else inf;
             t.chosen = !t.collapsed and (!flexible or t.isFlexible()) and switch (step) {
-                .automatic => t.min == .auto,
-                .min => t.min == .min_content,
+                .automatic => t.min != .px,
+                .min => t.min == .min_content or t.min == .max_content,
                 .max => t.min == .max_content,
             };
             any = any or t.chosen;
         }
         if (!any) continue;
-        if (step == .automatic) extra = @min(extra, most);
+        if (step == .automatic) extra = @max(it.least - gaps(covered, gap), @min(extra, most));
         for (covered) |*t| extra -= t.size;
         if (extra <= 0) continue;
 
@@ -243,7 +251,7 @@ fn growLimits(tracks: []Track, items: []const Contribution, gap: f32, step: Step
     }
     for (items) |it| {
         const covered = tracks[it.start..][0..it.span];
-        if (crossesFlexible(covered)) continue;
+        if (anyFlexible(covered)) continue;
         var extra = wanted(it, step) - gaps(covered, gap);
         var growing: usize = 0;
         var all: usize = 0;
@@ -353,7 +361,7 @@ fn shareEqually(tracks: []Track, amount: f32) void {
 }
 
 fn growFlexible(tracks: []Track, items: []const Contribution, space: Space) void {
-    if (!crossesFlexible(tracks)) return;
+    if (!anyFlexible(tracks)) return;
     var unit: f32 = 0;
     if (space.available) |a| {
         unit = flexUnit(tracks, a - gaps(tracks, space.gap));
@@ -363,7 +371,7 @@ fn growFlexible(tracks: []Track, items: []const Contribution, space: Space) void
         };
         for (items) |it| {
             const covered = tracks[it.start..][0..it.span];
-            if (crossesFlexible(covered)) unit = @max(unit, flexUnit(covered, it.max - gaps(covered, space.gap)));
+            if (anyFlexible(covered)) unit = @max(unit, flexUnit(covered, it.max - gaps(covered, space.gap)));
         }
     }
     var carry: f32 = 0;
@@ -402,4 +410,23 @@ fn snapShare(share: f32, carry: *f32) f32 {
     const snapped = style.snap(exact);
     carry.* = exact - snapped;
     return snapped;
+}
+
+/// Moves tracks apart, given how much space they leave free.
+pub fn spreadTracks(tracks: []Track, mode: style.JustifyContent, free: f32, safe: bool) void {
+    if (safe and free < 0) return;
+    var count: usize = 0;
+    for (tracks) |*t| count += @intFromBool(!t.collapsed);
+    const spread: Spread = .of(mode, free, count);
+    var before = spread.before;
+    for (tracks) |*t| {
+        t.start += before;
+        if (!t.collapsed) before += style.snap(spread.gap);
+    }
+}
+
+/// The size of the area of some tracks, with the gaps in it.
+pub fn areaOf(tracks: []const Track) f32 {
+    const last = &tracks[tracks.len - 1];
+    return last.start + last.size - tracks[0].start;
 }

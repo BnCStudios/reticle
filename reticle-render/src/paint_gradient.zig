@@ -4,6 +4,7 @@ const std = @import("std");
 const layout_mod = @import("layout");
 const layers = @import("layers.zig");
 const corner_radii = @import("corner_radii.zig");
+const background_image = @import("background_image.zig");
 const gradient = @import("gradient.zig");
 const gradient_stops = @import("gradient_stops.zig");
 const gradient_shader = @import("gradient_shader.zig");
@@ -79,6 +80,53 @@ pub fn drawGradient(
         .shader => |*s| .{ .gradient = s },
         .color => |c| .{ .solid = pixel_ops.premultiplyScaled(c, opacity) },
     }, clip_state);
+}
+
+/// More copies of a picture than this are painted as a single large one.
+const max_tiles = 1 << 16;
+
+/// Fills `rect` with copies of a gradient that `spec` lays out in `area`.
+pub fn drawTiledGradient(
+    target: RenderTarget,
+    rect: layout_mod.Rect,
+    radii: corner_radii.ResolvedCornerRadii,
+    grad: *const gradient.BackgroundGradient,
+    area: layout_mod.Rect,
+    spec: *const background_image.BackgroundImageSpec,
+    opacity: f32,
+    clip_state: ClipState,
+) void {
+    const size = if (spec.size == .explicit) spec.size.explicit else return drawGradient(target, rect, radii, grad, area, opacity, clip_state);
+    const w = sideOf(size.w, area.w) orelse return;
+    const h = sideOf(size.h, area.h) orelse return;
+    const offset = spec.position.resolve(area.w, area.h, w, h);
+    const seen = IntClip.fromRect(rect).intersect(clip_state.bounds());
+    if (seen.isEmpty()) return;
+    const across = range(area.x + offset.x, w, seen.x0, seen.x1, spec.repeat == .repeat or spec.repeat == .repeat_x);
+    const down = range(area.y + offset.y, h, seen.y0, seen.y1, spec.repeat == .repeat or spec.repeat == .repeat_y);
+    if (across.count * down.count > max_tiles) return drawGradient(target, rect, radii, grad, area, opacity, clip_state);
+    for (0..down.count) |i| for (0..across.count) |j| {
+        const tile: layout_mod.Rect = .{ .x = across.start + w * @as(f32, @floatFromInt(j)), .y = down.start + h * @as(f32, @floatFromInt(i)), .w = w, .h = h };
+        var inside = clip_state;
+        inside.part = clip_state.part.intersect(.rounded(tile));
+        drawGradient(target, rect, radii, grad, tile, opacity, inside);
+    };
+}
+
+/// One side of a gradient, which has no size of its own. Null if nothing can be seen.
+fn sideOf(length: layout_mod.Length, area: f32) ?f32 {
+    const side = length.resolve(area) orelse area;
+    return if (std.math.isFinite(side) and side > 1e-4) side else null;
+}
+
+/// The copies along an axis that can be seen between two pixels.
+fn range(first: f32, side: f32, from: i32, to: i32, repeats: bool) struct { start: f32, count: usize } {
+    if (!std.math.isFinite(first)) return .{ .start = 0, .count = 0 };
+    if (!repeats) return .{ .start = first, .count = 1 };
+    const start = first + side * @floor((@as(f32, @floatFromInt(from)) - first) / side);
+    if (!std.math.isFinite(start)) return .{ .start = 0, .count = 0 };
+    const count = @ceil((@as(f32, @floatFromInt(to)) - start) / side);
+    return .{ .start = start, .count = @intFromFloat(std.math.clamp(count, 0, max_tiles + 1)) };
 }
 
 pub fn drawGradientTransformed(

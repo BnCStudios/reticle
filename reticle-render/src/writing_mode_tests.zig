@@ -114,6 +114,15 @@ test "lines below and over vertical text run beside it" {
     try testing.expectEqual(plain.right, lined.right);
 }
 
+test "a line below text belongs to the box that has it" {
+    const lined = "color:#fff;text-decoration:underline #000";
+    const plain: Ink = try .of("<div style='" ++ lined ++ "'>A</div>");
+    const around: Ink = try .of("<div style='" ++ lined ++ "'><span style='vertical-align:10px'>A</span></div>");
+    const inside: Ink = try .of("<div><span style='vertical-align:10px;" ++ lined ++ "'>A</span></div>");
+    try testing.expectEqual(plain.top + 10, around.top);
+    try testing.expectEqual(plain.top, inside.top);
+}
+
 test "the rectangles of vertical lines" {
     var page = try render.buildPage(testing.allocator, "<body style='margin:0'><div style='writing-mode:vertical-rl;width:200px;height:200px;line-height:50px'><span id=a>ab<br>c</span></div>", .{ .viewport_width = 320, .viewport_height = 240 });
     defer page.deinit();

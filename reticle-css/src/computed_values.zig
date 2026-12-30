@@ -204,6 +204,7 @@ fn finishBox(a: Allocator, style: *ComputedStyle, from: Inheritance) Allocator.E
     style.flex_or_grid_item = in_flex_or_grid;
     if (out_of_flow or floats or in_flex_or_grid or from.role == .root) {
         const display = style.properties.get("display") orelse "inline";
+        style.inline_by_itself = std.ascii.startsWithIgnoreCase(display, "inline");
         if (blockDisplay(display)) |block| try style.properties.put(a, "display", block);
     }
 

@@ -40,6 +40,8 @@ pub const Length = union(enum) {
     max_content,
     /// `fit-content(<limit-px>)`; a non-positive limit uses available space directly.
     fit_content: f32,
+    /// Fills the containing block, margins included. Only widths know this one.
+    stretch,
     /// Depends on the containing block, like `pct`.
     calc: *const Calc,
 
@@ -60,14 +62,14 @@ pub const Length = union(enum) {
 
     pub fn isIntrinsic(self: Length) bool {
         return switch (self) {
-            .min_content, .max_content, .fit_content => true,
+            .min_content, .max_content, .fit_content, .stretch => true,
             else => false,
         };
     }
 
     pub fn resolve(self: Length, basis: f32) ?f32 {
         return switch (self) {
-            .auto, .min_content, .max_content, .fit_content => null,
+            .auto, .min_content, .max_content, .fit_content, .stretch => null,
             .px => |v| snap(sanitizeNonNeg(v)),
             .pct, .calc => sanitizeNonNeg(self.relative(basis) orelse return null),
         };
@@ -79,6 +81,7 @@ pub const Length = union(enum) {
             .px, .pct, .calc => self.resolve(basis),
             .min_content => sanitizeNonNeg(min_c),
             .max_content => sanitizeNonNeg(max_c),
+            .stretch => if (std.math.isFinite(basis)) sanitizeNonNeg(avail) else null,
             .fit_content => |limit| blk: {
                 const eff_avail = if (std.math.isFinite(limit) and limit > 0.0)
                     @min(sanitizeNonNeg(avail), limit)
@@ -97,7 +100,7 @@ pub const Length = union(enum) {
 
     pub fn resolveSigned(self: Length, basis: f32) ?f32 {
         return switch (self) {
-            .auto, .min_content, .max_content, .fit_content => null,
+            .auto, .min_content, .max_content, .fit_content, .stretch => null,
             .px => |v| snap(sanitizeFinite(v)),
             .pct, .calc => self.relative(basis),
         };
@@ -249,6 +252,14 @@ pub const VerticalAlign = enum {
     bottom,
 };
 
+/// How far a box or text on the baseline stands above it.
+pub const Raise = union(enum) {
+    /// A percentage is a share of the line height.
+    by: Length,
+    sub,
+    super,
+};
+
 pub const FlexDirection = enum {
     row,
     column,
@@ -307,6 +318,8 @@ pub const AlignContent = enum {
 /// `flex_start` and `flex_end` turn around with the lines of a flex container, `start` and `end` do
 /// not.
 pub const AlignItems = enum {
+    /// Like `stretch`, but for boxes in a grid with a ratio of their own.
+    normal,
     stretch,
     start,
     end,
@@ -338,7 +351,6 @@ pub const AlignItems = enum {
 pub const AlignSelf = enum {
     /// What the container says.
     auto,
-    /// Like `stretch`, but for boxes with a ratio of their own.
     normal,
     stretch,
     start,
@@ -356,7 +368,6 @@ pub const AlignSelf = enum {
     fn orElse(self: AlignSelf, parent: AlignItems) AlignItems {
         return switch (self) {
             .auto => parent,
-            .normal => .stretch,
             inline else => |mode| @field(AlignItems, @tagName(mode)),
         };
     }
@@ -421,6 +432,10 @@ pub const LayoutStyle = struct {
     display: Display = .block,
     /// Stands in a line, as `inline-flex`, `inline-grid` and `inline-table` do.
     inline_level: bool = false,
+    /// In a line, the box stands on its lower border if there is no text in it, and not on its margin.
+    stands_on_border: bool = false,
+    /// Out of flow, the box starts in the line that it stands in, not below it.
+    starts_in_line: bool = false,
     /// Lays out its content on its own, as `display: flow-root` and the root element do.
     flow_root: bool = false,
     box_sizing: BoxSizing = .content_box,
@@ -467,6 +482,8 @@ pub const LayoutStyle = struct {
     /// Whether spaces grow until a line is full, but for the last one.
     justify: bool = false,
     vertical_align: VerticalAlign = .baseline,
+    /// Counts if `vertical_align` is `baseline`.
+    raise: Raise = .{ .by = .{ .px = 0 } },
 
     white_space: WhiteSpace = .normal,
     word_break: WordBreak = .normal,
@@ -487,7 +504,7 @@ pub const LayoutStyle = struct {
     flex_direction: FlexDirection = .row,
     flex_wrap: FlexWrap = .nowrap,
     justify_content: JustifyContent = .normal,
-    align_items: AlignItems = .stretch,
+    align_items: AlignItems = .normal,
     align_content: AlignContent = .stretch,
     align_self: AlignSelf = .auto,
     safe: SafeAlignment = .{},
@@ -510,7 +527,7 @@ pub const LayoutStyle = struct {
     colspan: u16 = 1,
     rowspan: u16 = 1,
 
-    justify_items: AlignItems = .stretch,
+    justify_items: AlignItems = .normal,
     justify_self: AlignSelf = .auto,
 
     grid_template_columns: []const TrackSize = &.{},
@@ -561,6 +578,10 @@ pub const LayoutStyle = struct {
         };
     }
 
+    pub fn isScrollContainer(self: *const LayoutStyle) bool {
+        return self.overflow_x.isScrollContainer() or self.overflow_y.isScrollContainer();
+    }
+
     /// Whether lines have their baseline in the middle, as those of upright letters.
     pub fn hasMiddleBaseline(self: *const LayoutStyle) bool {
         return self.letters() != .along;
@@ -587,13 +608,13 @@ pub const LayoutStyle = struct {
         return if (self.flipsLines()) 0 else height;
     }
 
-    /// The gap between rows in a content box of this height, which may be `indefinite`.
+    /// The gap between rows in a content box of this height, which may be `indefinite`. What a share of that adds is zero then.
     pub fn usedRowGap(self: LayoutStyle, content_h: f32) f32 {
-        return sanitizeNonNeg(self.relative_row_gap.resolve(content_h) orelse self.row_gap);
+        return sanitizeNonNeg(self.relative_row_gap.resolve(content_h) orelse self.relative_row_gap.resolve(0) orelse self.row_gap);
     }
 
     pub fn usedColumnGap(self: LayoutStyle, content_w: f32) f32 {
-        return sanitizeNonNeg(self.relative_column_gap.resolve(content_w) orelse self.column_gap);
+        return sanitizeNonNeg(self.relative_column_gap.resolve(content_w) orelse self.relative_column_gap.resolve(0) orelse self.column_gap);
     }
 
     pub fn effectiveAspectRatio(self: LayoutStyle) ?f32 {

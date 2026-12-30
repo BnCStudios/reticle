@@ -89,6 +89,7 @@ test "a page may give functions and lists numbers without sense" {
         .{ "background", "repeating-linear-gradient(red #px, blue #px)" },
         .{ "background", "radial-gradient(circle at #px #px, red, blue #px)" },
         .{ "background", "linear-gradient(red, blue) #px #px / #px #px" },
+        .{ "background", "linear-gradient(red, blue) #px #% / 1px .001px" },
         .{ "clip-path", "inset(#px round #px)" },
         .{ "clip-path", "circle(#px at #px #px)" },
         .{ "grid-template-columns", "repeat(auto-fill, #px) minmax(#px, #fr)" },

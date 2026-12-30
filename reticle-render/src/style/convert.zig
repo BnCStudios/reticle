@@ -38,6 +38,7 @@ pub fn parsedLength(m: *StyleMap, text: []const u8) Allocator.Error!layout_mod.L
     const units = m.len_ctx;
     if (std.ascii.eqlIgnoreCase(s, "min-content")) return .min_content;
     if (std.ascii.eqlIgnoreCase(s, "max-content")) return .max_content;
+    if (std.ascii.eqlIgnoreCase(s, "stretch") or std.ascii.eqlIgnoreCase(s, "-webkit-fill-available")) return .stretch;
     if (std.ascii.eqlIgnoreCase(s, "fit-content")) return .{ .fit_content = 0.0 };
     if (s.len >= 13 and std.ascii.startsWithIgnoreCase(s, "fit-content(") and s[s.len - 1] == ')') {
         if (css_mod.values.parseLength(s[12 .. s.len - 1])) |lim| {

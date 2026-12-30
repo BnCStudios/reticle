@@ -142,6 +142,7 @@ pub fn layoutFlex(
         // The line that is seen first.
         const top = if (cs.flex_wrap == .wrap_reverse) lines.items.len - 1 else 0;
         const g = &tree.nodes.items[container_id].geom;
+        g.has_baseline = true;
         if (i == top) g.baseline = self.baselineOf(line, false);
         if (i == lines.items.len - 1 - top) g.last_baseline = self.baselineOf(line, true);
     }
@@ -251,7 +252,7 @@ const Flex = struct {
         }
         const g = &n.geom;
         it.cross = if (self.is_row) g.border.h else g.border.w;
-        it.baseline = baseline.ofItem(self.tree, it.id, self.cs, if (self.is_row) .y else .x, it.alignment == .last_baseline);
+        it.baseline = baseline.ofItem(self.tree, it.id, self.cs, if (self.is_row) .y else .x, it.alignment == .last_baseline, it.cross);
         if (self.cs.flex_wrap == .wrap_reverse) it.baseline.ascent = it.cross - it.baseline.ascent;
     }
 
@@ -366,7 +367,6 @@ const Flex = struct {
             it = seen;
             break;
         }
-        const g = &self.tree.nodes.items[it.?.id].geom;
-        return (if (last) baseline.lastOf(g) else g.content.y + g.baseline) - self.y;
+        return baseline.throughItem(self.tree, it.?.id, self.cs, last) - self.y;
     }
 };

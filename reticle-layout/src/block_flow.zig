@@ -56,6 +56,7 @@ pub fn layoutBlockChildren(
         .top_adjoins = !isolated and s.padding.top == 0 and s.border.top == 0,
     };
     defer run.inline_items.deinit(tree.allocator);
+    defer run.out_of_flow.deinit(tree.allocator);
 
     var i: usize = 0;
     while (i < tree.nodes.items[parent_id].children.items.len) : (i += 1) {
@@ -105,6 +106,8 @@ const BlockRun = struct {
     /// Whether a line is the first of the parent, which starts after the indent.
     first_line: bool = true,
     inline_items: std.ArrayList(InlineItem) = .empty,
+    /// The boxes out of flow among `inline_items`.
+    out_of_flow: std.ArrayList(NodeId) = .empty,
 
     /// Where a box goes whose top margins, joined with those pending, are `margins`.
     fn place(self: *const BlockRun, margins: MarginStrut) f32 {
@@ -118,7 +121,8 @@ const BlockRun = struct {
     }
 
     fn flushInline(self: *BlockRun) LayoutError!void {
-        if (self.inline_items.items.len == 0) return;
+        if (self.inline_items.items.len == 0 and self.out_of_flow.items.len == 0) return;
+        defer self.out_of_flow.clearRetainingCapacity();
         const top = self.place(self.pending);
         const parent_style = &self.tree.nodes.items[self.parent_id].style;
         const height = try inline_flow.flushInlineLine(
@@ -132,6 +136,7 @@ const BlockRun = struct {
             self.measurer,
             self.floats,
             &self.inline_items,
+            self.out_of_flow.items,
         );
         if (height <= 0) return;
         self.first_line = false;
@@ -148,11 +153,8 @@ const BlockRun = struct {
             return;
         }
         edges.resolveEdges(tree, id, self.w);
-        if (position == .absolute or position == .fixed) {
-            // Laid out in the positioning pass.
-            tree.setStaticPosition(id, self.x, self.y + self.place(self.pending));
-            return;
-        }
+        // Laid out in the positioning pass.
+        if (position == .absolute or position == .fixed) return self.out_of_flow.append(tree.allocator, id);
 
         const s = &tree.nodes.items[id].style;
         if (s.float != .none) {
@@ -161,7 +163,6 @@ const BlockRun = struct {
         }
         const is_inline = tree.nodes.items[id].kind == .text or s.display == .inline_flow or s.isInlineAtomic();
         if (is_inline) {
-            self.setStaticPositions(id, 0);
             return inline_flow.collectInlineItem(
                 tree,
                 id,
@@ -170,22 +171,13 @@ const BlockRun = struct {
                 self.measurer,
                 self.depth,
                 &self.inline_items,
+                0,
+                &self.out_of_flow,
             );
         }
         try self.flushInline();
         self.first_line = false;
         try self.placeBlock(id);
-    }
-
-    /// Positioned boxes inside inline content start at its first line.
-    fn setStaticPositions(self: *BlockRun, id: NodeId, depth: usize) void {
-        if (depth > box.max_depth or self.tree.nodes.items[id].style.display != .inline_flow) return;
-        for (self.tree.nodes.items[id].children.items) |cid| {
-            switch (self.tree.nodes.items[cid].style.position) {
-                .absolute, .fixed => self.tree.setStaticPosition(cid, self.x, self.y + self.place(self.pending)),
-                else => self.setStaticPositions(cid, depth + 1),
-            }
-        }
     }
 
     fn placeBlock(self: *BlockRun, id: NodeId) LayoutError!void {
@@ -250,6 +242,8 @@ const BlockRun = struct {
             outer.has_baseline = true;
             outer.last_baseline = baseline.lastOf(inner) - self.y;
         }
+        // The last baseline of what scrolls is its margin, whatever is in there.
+        if (outer.has_baseline and tree.nodes.items[id].style.isScrollContainer()) outer.last_baseline = inner.margin.bottom() - self.y;
 
         if (through) {
             self.pending = self.pending.join(tree.nodes.items[id].margin_bottom);

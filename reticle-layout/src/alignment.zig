@@ -43,7 +43,7 @@ pub const Placement = enum {
     /// `reversed` tells whether the lines follow each other backwards.
     pub fn of(mode: style.AlignItems, reversed: bool) Placement {
         return switch (mode) {
-            .stretch => .stretch,
+            .normal, .stretch => .stretch,
             .center => .center,
             .baseline => .baseline,
             .last_baseline => .last_baseline,

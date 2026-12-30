@@ -80,18 +80,39 @@ pub fn valueOf(a: Allocator, style: *const css_mod.ComputedStyle, name: []const 
         .margin => |side| if (is_inline) return null else edge(s.margin, side),
         .padding => |side| if (is_inline) return null else edge(s.padding, side),
         .inset => |side| insetOf(tree, box.id, side) orelse return null,
-        .columns => return try tracksText(a, (tree.used_tracks.get(box.id) orelse return null).columns),
-        .rows => return try tracksText(a, (tree.used_tracks.get(box.id) orelse return null).rows),
+        .columns => {
+            if (s.display != .grid) return null;
+            const used = tree.used_tracks.get(box.id) orelse return null;
+            return try tracksText(a, used.columns, used.column_lines, if (s.grid) |grid| &grid.columns else null);
+        },
+        .rows => {
+            if (s.display != .grid) return null;
+            const used = tree.used_tracks.get(box.id) orelse return null;
+            return try tracksText(a, used.rows, used.row_lines, if (s.grid) |grid| &grid.rows else null);
+        },
     };
     return try pxText(a, px);
 }
 
-fn tracksText(a: Allocator, tracks: []const f32) Allocator.Error![]const u8 {
+/// The sizes of tracks, with the names of the lines between them.
+fn tracksText(a: Allocator, tracks: []const f32, lines: layout_mod.UsedTracks.Lines, template: ?*const layout_mod.GridTemplate) Allocator.Error![]const u8 {
     if (tracks.len == 0) return "none";
+    const names = try a.alloc(std.ArrayList(u8), tracks.len + 1);
+    @memset(names, .empty);
+    if (template) |t| for (t.nameGroups(lines.repeats)) |group| {
+        for (0..group.times) |i| for (group.names) |named| {
+            const line = lines.before + group.shift + group.step * i + named.line;
+            if (line >= names.len) continue;
+            if (names[line].items.len > 0) try names[line].append(a, ' ');
+            try names[line].appendSlice(a, named.name);
+        };
+    };
     var out: std.ArrayList(u8) = .empty;
-    for (tracks, 0..) |track, i| {
-        if (i > 0) try out.append(a, ' ');
-        try out.appendSlice(a, try pxText(a, track));
+    for (names, 0..) |at_line, i| {
+        if (at_line.items.len > 0) try out.print(a, "{s}[{s}]", .{ if (i > 0) " " else "", at_line.items });
+        if (i == tracks.len) break;
+        if (out.items.len > 0) try out.append(a, ' ');
+        try out.appendSlice(a, try pxText(a, tracks[i]));
     }
     return out.items;
 }

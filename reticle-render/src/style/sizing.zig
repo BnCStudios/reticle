@@ -18,11 +18,11 @@ pub fn map(m: *StyleMap) Allocator.Error!void {
         if (std.ascii.eqlIgnoreCase(bs, "border-box")) out.box_sizing = .border_box;
     }
     out.width = try lengthOf(m, "width");
-    out.height = try lengthOf(m, "height");
+    out.height = try heightOf(m, "height");
     out.min_width = try lengthOf(m, "min-width");
     out.max_width = try lengthOf(m, "max-width");
-    out.min_height = try lengthOf(m, "min-height");
-    out.max_height = try lengthOf(m, "max-height");
+    out.min_height = try heightOf(m, "min-height");
+    out.max_height = try heightOf(m, "max-height");
     if (cs.get("aspect-ratio")) |raw| parseRatio(raw, out);
 
     var edges: layout_mod.RelativeEdges = .{};
@@ -39,6 +39,11 @@ pub fn map(m: *StyleMap) Allocator.Error!void {
         kept.* = edges;
         out.relative_edges = kept;
     }
+}
+
+fn heightOf(m: *StyleMap, property: []const u8) Allocator.Error!layout_mod.Length {
+    const length = try lengthOf(m, property);
+    return if (length == .stretch) .auto else length;
 }
 
 fn parseRatio(raw: []const u8, out: *layout_mod.LayoutStyle) void {

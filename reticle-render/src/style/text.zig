@@ -60,7 +60,13 @@ pub fn map(m: *StyleMap) RenderError!void {
         }
     }
     if (cs.get("vertical-align")) |va| {
-        if (std.ascii.eqlIgnoreCase(va, "middle")) out.vertical_align = .middle else if (std.ascii.eqlIgnoreCase(va, "top")) out.vertical_align = .top else if (std.ascii.eqlIgnoreCase(va, "bottom")) out.vertical_align = .bottom else out.vertical_align = .baseline;
+        if (std.ascii.eqlIgnoreCase(va, "middle")) out.vertical_align = .middle else if (std.ascii.eqlIgnoreCase(va, "top")) out.vertical_align = .top else if (std.ascii.eqlIgnoreCase(va, "bottom")) out.vertical_align = .bottom else {
+            out.vertical_align = .baseline;
+            if (std.ascii.eqlIgnoreCase(va, "sub")) out.raise = .sub else if (std.ascii.eqlIgnoreCase(va, "super")) out.raise = .super else {
+                const by = try convert.parsedLength(m, va);
+                if (by != .auto) out.raise = .{ .by = by };
+            }
+        }
     }
     if (cs.get("word-break")) |wb| {
         if (std.ascii.eqlIgnoreCase(wb, "break-all")) out.word_break = .break_all;

@@ -525,6 +525,7 @@ fn buildFingerprints(
                 hashU32(&h, @backingInt(cmd.line));
                 hashU32(&h, page.font_serial);
                 hashF32(&h, cmd.baseline);
+                hashF32(&h, cmd.decoration_drop);
                 hashBytes(&h, cmd.text);
                 if (cmd.ellipsis_max_x) |ex| {
                     hashU8(&h, 1);
@@ -604,6 +605,7 @@ fn computeCommandBounds(
             // Text ascenders/descenders and text-shadows can extend slightly beyond line box.
             var pad_x: f32 = @max(2.0, cmd.font.size * 0.5);
             var pad_y: f32 = @max(2.0, cmd.font.size * 0.5);
+            if (std.math.isFinite(cmd.decoration_drop)) pad_y += @abs(cmd.decoration_drop);
             if (extra) |ex| {
                 const tshadows = page.getTextShadows(ex.text_shadows);
                 for (tshadows) |ts| {
@@ -864,7 +866,7 @@ fn hashNodeExtra(
                 hashColor(h, sh.color);
                 hashU8(h, if (sh.inset) 1 else 0);
             }
-            if (ex.bg_image.image_id > 0) {
+            if (ex.bg_image.image_id > 0 or ex.gradient_index != null) {
                 hashU8(h, 1);
                 hashU8(h, @backingInt(ex.bg_image.repeat));
                 hashBackgroundSize(h, ex.bg_image.size);
@@ -953,6 +955,7 @@ fn hashLayoutLength(h: *u64, len: layout_mod.Length) void {
         },
         .min_content => hashU8(h, 3),
         .max_content => hashU8(h, 4),
+        .stretch => hashU8(h, 7),
         .fit_content => |v| {
             hashU8(h, 5);
             hashF32(h, v);

@@ -127,6 +127,24 @@ test "percentages of rows and gaps refer to the height that the rows made" {
     });
 }
 
+test "a baseline outside of a box makes its line no larger" {
+    try expectBoxes(
+        \\<div id="a" style="display:flex;width:100px;align-items:baseline"><div id="b" style="height:50px;width:20px"><div style="margin-top:80px">a</div></div></div>
+        \\<div id="c" style="display:grid;width:100px;align-items:baseline"><div id="d" style="height:50px;width:20px"><div style="margin-top:80px">a</div></div></div>
+    , &.{
+        .{ "a", .{ 0, 0, 100, 50 } },
+        .{ "b", .{ 0, 0, 20, 50 } },
+        .{ "c", .{ 0, 50, 100, 50 } },
+        .{ "d", .{ 0, 50, 20, 50 } },
+    });
+}
+
+test "of two spans the first one counts" {
+    try expectBoxes(
+        \\<div style="display:grid;width:100px;grid-template-columns:10px 20px 30px;grid-auto-rows:5px"><div id="a" style="grid-column:span 2/span 3;grid-row:span 3/span 1"></div></div>
+    , &.{.{ "a", .{ 0, 0, 30, 15 } }});
+}
+
 test "a clipped box keeps the size of its content where a scrolling one gives it up" {
     try expectBoxes(
         \\<div style="display:flex;width:50px"><div id="a" style="overflow:clip"><div style="width:80px;height:5px"></div></div></div>
@@ -137,7 +155,7 @@ test "a clipped box keeps the size of its content where a scrolling one gives it
         \\<div style="display:grid;grid-template-rows:fit-content(0px);width:50px"><div id="f" style="overflow:clip"><div style="height:30px"></div></div></div>
         \\<div style="display:grid;grid-template-rows:fit-content(0px);width:50px"><div id="h" style="overflow:hidden"><div style="height:30px"></div></div></div>
     , &.{
-        .{ "a", .{ 0, 0, 80, 5 } },  .{ "b", .{ 0, 5, 50, 5 } },    .{ "c", .{ 0, 10, 50, 5 } },
+        .{ "a", .{ 0, 0, 80, 5 } },  .{ "b", .{ 0, 5, 50, 5 } },    .{ "c", .{ 0, 10, 80, 5 } },
         .{ "d", .{ 0, 15, 80, 5 } }, .{ "e", .{ 0, 20, 320, 30 } }, .{ "f", .{ 0, 30, 50, 30 } },
         .{ "h", .{ 0, 60, 50, 0 } },
     });
