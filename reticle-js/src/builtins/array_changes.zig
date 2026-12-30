@@ -275,8 +275,6 @@ pub fn reverse(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
 const Sorting = struct {
     vm: *Vm,
     compare: ?Value,
-    /// Set when `compare` only returns the difference of two numbers.
-    difference: ?*Difference = null,
     /// What the caller puts the result in.
     out: Value,
     /// Both parts of the merge. Together they always have every element.
@@ -286,17 +284,7 @@ const Sorting = struct {
     /// An element and, when there is no comparison function, its text.
     const Item = struct { val: Value, text: []const u8 = "" };
 
-    pub inline fn outOfOrder(self: Sorting, a: Item, b: Item) Error!bool {
-        const difference = self.difference orelse return try self.compareSlowly(a, b);
-        if (a.val != .number or b.val != .number) return try self.compareSlowly(a, b);
-        if (difference.take(self.vm, a.val.number, b.val.number)) |res| return res > 0;
-        const before = Difference.start(self.vm);
-        const res = try self.compareSlowly(a, b);
-        difference.learn(self.vm, before);
-        return res;
-    }
-
-    noinline fn compareSlowly(self: Sorting, a: Item, b: Item) Error!bool {
+    pub fn outOfOrder(self: Sorting, a: Item, b: Item) Error!bool {
         try self.vm.chargeElements(16);
         const compare = self.compare orelse return try self.vm.orderText(a.text, b.text) == .gt;
         return try self.vm.toNumber(try self.vm.callHolding(.{ self.out, self.list, self.scratch }, compare, .undefined, &.{ a.val, b.val })) > 0;
@@ -316,15 +304,32 @@ const Sorting = struct {
         const scratch = try vm.backing.alloc(Item, defined);
         defer vm.backing.free(scratch);
         @memcpy(scratch, list[0..defined]);
-        var difference = if (self.compare) |compare| Difference.of(vm, compare) else null;
         var sorting = self;
-        if (difference) |*known| sorting.difference = known;
         sorting.list = list[0..defined];
         sorting.scratch = scratch;
-        try common.mergeSort(Item, list[0..defined], scratch, sorting);
+        var difference = if (self.compare) |compare| Difference.of(vm, compare) else null;
+        if (difference) |*known| {
+            try common.mergeSort(Item, list[0..defined], scratch, ByDifference{ .sorting = sorting, .difference = known });
+        } else try common.mergeSort(Item, list[0..defined], scratch, sorting);
         for (list[0..defined], items[0..defined]) |item, *out| out.* = item.val;
         @memset(items[defined..], .undefined);
     }
+
+    /// For a comparison function that only returns the difference of two numbers.
+    const ByDifference = struct {
+        sorting: Sorting,
+        difference: *Difference,
+
+        pub inline fn outOfOrder(self: ByDifference, a: Item, b: Item) Error!bool {
+            const vm = self.sorting.vm;
+            if (a.val != .number or b.val != .number) return try self.sorting.outOfOrder(a, b);
+            if (self.difference.take(vm, a.val.number, b.val.number)) |res| return res > 0;
+            const before = Difference.start(vm);
+            const res = try self.sorting.outOfOrder(a, b);
+            self.difference.learn(vm, before);
+            return res;
+        }
+    };
 };
 
 pub fn sort(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
