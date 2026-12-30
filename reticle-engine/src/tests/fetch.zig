@@ -786,3 +786,18 @@ test "a null response body remains undisturbed while an empty string is consumed
         \\})();
     , &.{"true false 0"});
 }
+
+test "response clone keeps the original status and body after a shadowing write" {
+    try expectLines(
+        \\(async function() {
+        \\  const r = new Response("kept", {status:201});
+        \\  Object.defineProperty(r, "status", {value:204});
+        \\  const copy = r.clone();
+        \\  console.log(copy.status, await copy.text(), r.bodyUsed);
+        \\  const blank = new Response(null, {status:204});
+        \\  Object.defineProperty(blank, "status", {value:200});
+        \\  const other = blank.clone();
+        \\  console.log(other.status, other.body === null);
+        \\})();
+    , &.{ "201 kept false", "204 true" });
+}

@@ -253,6 +253,33 @@ fn isEdge(tree: *const LayoutTree, it: *const InlineItem) bool {
     return n.kind != .image and n.style.display == .inline_flow;
 }
 
+/// Collapse across inline edges without removing the edges themselves.
+fn collapseSpaces(tree: *const LayoutTree, items: *std.ArrayList(InlineItem)) void {
+    var space = false;
+    var kept: usize = 0;
+    for (items.items, 0..) |*it, i| {
+        if (it.collapsible_ws and space) continue;
+        if (!isEdge(tree, it)) space = it.collapsible_ws;
+        if (kept != i) items.items[kept] = it.*;
+        kept += 1;
+    }
+    items.shrinkRetainingCapacity(kept);
+}
+
+/// After collapsing, at most one space can occur among a line's leading
+/// edges. Move only those edges so the rest of the line stays contiguous.
+fn trimStart(tree: *const LayoutTree, items: []InlineItem) usize {
+    for (items, 0..) |*it, i| {
+        if (it.collapsible_ws) {
+            if (it.glued and i + 1 < items.len) items[i + 1].glued = true;
+            std.mem.copyBackwards(InlineItem, items[1..][0..i], items[0..i]);
+            return 1;
+        }
+        if (!isEdge(tree, it)) break;
+    }
+    return 0;
+}
+
 fn trimEnd(tree: *const LayoutTree, line: *std.ArrayList(InlineItem), rtl: bool) void {
     // An inline edge does not end a line. A space inside its wrapper must
     // stay there when more text follows, but disappears at the line end.
@@ -355,6 +382,7 @@ pub fn flushInlineLine(
     defer items.clearRetainingCapacity();
     // Then x runs from the right end of the lines to the left.
     const rtl = parent_style.frame.rtl;
+    collapseSpaces(tree, items);
     try bidi_order.split(tree.allocator, items, measurer, rtl);
 
     var cur_y: f32 = start_y;
@@ -371,8 +399,7 @@ pub fn flushInlineLine(
     defer line_items.deinit(tree.allocator);
 
     while (idx < items.items.len) {
-        // Trim leading collapsible spaces at the start of a line.
-        while (idx < items.items.len and items.items[idx].collapsible_ws) : (idx += 1) {}
+        idx += trimStart(tree, items.items[idx..]);
         if (idx >= items.items.len) break;
 
         // Handle explicit hard newline (`\n` in `pre` / `pre_wrap`).

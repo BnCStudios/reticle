@@ -244,24 +244,22 @@ pub const Traffic = struct {
         const limit = options.max_requests_per_server_in_all;
         if (limit) |most| try host.gate.enter(host.io, &place, most);
         defer if (limit != null) host.gate.leave(host.io, &place);
-        const saves = job.downloads != null;
         var asked: Asked = .{ .traffic = self, .job = job };
-        return fetch.fetch(host.gpa, host.io, job.request.url, .{
-            .policy = job.policy,
-            .network = &host.network,
-            .method = job.request.method,
-            .headers = job.request.headers,
-            .body = job.request.body,
-            .keep_redirects = true,
-            .max_response_bytes = options.max_response_bytes,
-            // Merely being eligible for download does not extend a document's deadline.
-            .timeout_ms = if (saves and job.request.purpose == .download) downloads_mod.max_ms else options.request_timeout_ms,
-            .connect_timeout_ms = if (saves) options.request_timeout_ms else 0,
-            .idle_timeout_ms = if (saves) options.request_timeout_ms else 0,
-            .body_target = if (saves) .{ .ctx = &asked, .choose = Asked.choose, .max_bytes = downloads_mod.max_bytes } else null,
-            .user_agent = options.user_agent,
-            .accept_language = options.accept_language,
-        });
+        if (job.downloads == null or job.request.purpose == .download) return asked.receive();
+
+        // The transport fixes its total deadline before the headers arrive. Enforce
+        // the shorter document deadline until the answer ends or becomes a file.
+        const io = host.io;
+        const deadline: std.Io.Timeout = .{ .deadline = .{ .raw = std.Io.Clock.awake.now(io).addDuration(.fromMilliseconds(options.request_timeout_ms)), .clock = .awake } };
+        var task = try io.concurrent(Asked.receive, .{&asked});
+        asked.finished_or_file.waitTimeout(io, deadline) catch |err| {
+            if (task.cancel(io)) |response| {
+                var late = response;
+                late.deinit();
+            } else |_| {}
+            return err;
+        };
+        return task.await(io);
     }
 
     /// Says for a request, on its thread, whether its answer is a file for the disk.
@@ -269,10 +267,36 @@ pub const Traffic = struct {
         traffic: *Traffic,
         job: *Job,
 
+        finished_or_file: std.Io.Event = .unset,
+
+        fn receive(asked: *Asked) !fetch.Response {
+            const job = asked.job;
+            const host = job.host;
+            const options = &host.options;
+            const saves = job.downloads != null;
+            defer asked.finished_or_file.set(host.io);
+            return fetch.fetch(host.gpa, host.io, job.request.url, .{
+                .policy = job.policy,
+                .network = &host.network,
+                .method = job.request.method,
+                .headers = job.request.headers,
+                .body = job.request.body,
+                .keep_redirects = true,
+                .max_response_bytes = options.max_response_bytes,
+                .timeout_ms = if (saves) downloads_mod.max_ms else options.request_timeout_ms,
+                .connect_timeout_ms = if (saves) options.request_timeout_ms else 0,
+                .idle_timeout_ms = if (saves) options.request_timeout_ms else 0,
+                .body_target = if (saves) .{ .ctx = asked, .choose = Asked.choose, .max_bytes = downloads_mod.max_bytes } else null,
+                .user_agent = options.user_agent,
+                .accept_language = options.accept_language,
+            });
+        }
+
         fn choose(ctx: *anyopaque, status: u16, headers: *const fetch.HeaderBlock) anyerror!?*std.Io.Writer {
             const asked: *Asked = @ptrCast(@alignCast(ctx));
             const job = asked.job;
             const found = try fileOf(job, status, headers) orelse return null;
+            asked.finished_or_file.set(job.host.io);
             const arena = job.arena.allocator();
             job.head = try .copy(arena, headers.text, headers.items);
             const download = try job.downloads.?.prepare(found);

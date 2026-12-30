@@ -614,3 +614,44 @@ test "an opaque frame posting to the top stays opaque through redirects" {
         try testing.expect(std.mem.endsWith(u8, headerOf(request, "referer").?, "/sender"));
     }
 }
+
+test "a slow navigation keeps the document deadline until the answer is an attachment" {
+    const Observer = struct {
+        done: std.Io.Event = .unset,
+        received: u64 = 0,
+
+        fn note(ctx: *anyopaque, event: host_mod.DownloadEvent) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            switch (event) {
+                .begun => {},
+                .progress => |p| {
+                    if (p.state == .in_progress) return;
+                    if (p.state == .completed) self.received = p.received;
+                    self.done.set(testing.io);
+                },
+            }
+        }
+    };
+    var observer: Observer = .{};
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
+    defer testing.allocator.free(path);
+    var downloads: host_mod.Downloads = .{ .gpa = testing.allocator, .io = testing.io, .listener = .{ .ctx = &observer, .call = Observer.note } };
+    var servers: Net = undefined;
+    const body = "abcdefgh";
+    try servers.init(&.{
+        .{ "/page", .{ .headers = html, .body = body, .byte_delay_ms = 100 } },
+        .{ "/save", .{ .headers = html ++ "Content-Disposition: attachment; filename=test.txt\r\n", .body = body, .byte_delay_ms = 100 } },
+    }, .{ .request_timeout_ms = 400 });
+    defer servers.deinit();
+    // Adopted jobs still use the host when the download list is drained.
+    defer downloads.deinit();
+    try downloads.set(.allow, path);
+    servers.page.downloads = &downloads;
+    defer servers.page.downloads = null;
+    try testing.expectError(error.Timeout, servers.goto("/page", .{ .timeout_ms = 5000 }));
+    try testing.expectError(error.IsDownload, servers.goto("/save", .{ .timeout_ms = 5000 }));
+    try observer.done.waitTimeout(testing.io, .{ .duration = .{ .raw = .fromSeconds(5), .clock = .awake } });
+    try testing.expectEqual(body.len, observer.received);
+}

@@ -60,6 +60,7 @@ pub fn makeResponseObj(
     const obj = (try body_mod.create(vm, host.response_proto.?, .{
         .of = .response,
         .is_null = is_null,
+        .response_status = status,
         .bytes = if (is_null) try body_mod.makeBody(vm, "") else body,
     })).object;
     if (is_null) try obj.set(ha, "body", .null_val);
@@ -147,10 +148,9 @@ fn jsResponseClone(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []con
     const body = state.bytes;
     const obj = this_val.object;
     const url_s = if (obj.getOwn("url")) |v| (try vm.valueToString(v)).bytes else "";
-    const status_n: u16 = if (obj.getOwn("status")) |v| @intFromFloat(@max(0.0, @min(v.toNumber(), 599.0))) else 200;
     const st_s = if (obj.getOwn("statusText")) |v| (try vm.valueToString(v)).bytes else "";
     const type_s = if (obj.getOwn("type")) |v| (try vm.valueToString(v)).bytes else "default";
-    const clone_obj = try makeResponseObj(vm, host, url_s, status_n, st_s, type_s, if (state.is_null) .null_val else try body_mod.extractBody(vm, body), &.{});
+    const clone_obj = try makeResponseObj(vm, host, url_s, state.response_status, st_s, type_s, if (state.is_null) .null_val else try body_mod.extractBody(vm, body), &.{});
     if (obj.getOwn("headers")) |src_hdrs| {
         if (clone_obj.getOwn("headers")) |dst_hdrs| {
             if (dst_hdrs == .object) {
