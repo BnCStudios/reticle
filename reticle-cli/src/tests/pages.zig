@@ -330,3 +330,113 @@ test "a deferred engine reply keeps its admission until delivery" {
     const result = (try client.answer(pending)).object.get("result").?.object.get("result").?;
     try testing.expectEqual(42, result.object.get("value").?.integer);
 }
+
+fn invalid(page: Page, method: []const u8, params: []const u8) !void {
+    const reply = try page.client.answer(try page.client.send(page.session, method, params));
+    errdefer std.debug.print("{s} {s}: {f}\n", .{ method, params, std.json.fmt(reply, .{}) });
+    const failure = reply.object.get("error") orelse return error.ExpectedRefusal;
+    try testing.expectEqual(-32602, failure.object.get("code").?.integer);
+}
+
+test "CDP permissions and emulation validate values without changing the previous zone" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const params = try std.fmt.allocPrint(client.arena.allocator(), "{{\"browserContextId\":\"{s}\",\"permissions\":[]}}", .{page.context});
+    _ = try client.call(null, "Browser.grantPermissions", params);
+    _ = try client.refusal(null, "Browser.grantPermissions", "{\"browserContextId\":\"absent\",\"permissions\":[]}");
+    try invalid(page, "Browser.grantPermissions", "{}");
+    try invalid(page, "Browser.grantPermissions", "{\"permissions\":[3]}");
+    try invalid(page, "Browser.grantPermissions", "{\"origin\":\"bad\",\"permissions\":[]}");
+    try invalid(page, "Browser.grantPermissions", "{\"permissions\":[\"unknown\"]}");
+    _ = try page.call("Emulation.setLocaleOverride", "{\"locale\":\"en_US\"}");
+    _ = try page.call("Emulation.setLocaleOverride", "{}");
+    try invalid(page, "Emulation.setLocaleOverride", "{\"locale\":true}");
+    _ = try page.call("Emulation.setGeolocationOverride", "{\"latitude\":1,\"longitude\":-2.5,\"accuracy\":0}");
+    try invalid(page, "Emulation.setGeolocationOverride", "{\"latitude\":-91,\"longitude\":0,\"accuracy\":0}");
+    _ = try page.call("Emulation.setGeolocationOverride", "{}");
+    _ = try page.call("Emulation.setTimezoneOverride", "{\"timezoneId\":\"Asia/Tokyo\"}");
+    try invalid(page, "Emulation.setTimezoneOverride", "{\"timezoneId\":\"Not/AZone\"}");
+    try invalid(page, "Emulation.setTimezoneOverride", "{}");
+    try page.expect("String(new Date().getTimezoneOffset())", "-540");
+    _ = try page.call("Emulation.setTimezoneOverride", "{\"timezoneId\":\"\"}");
+    try page.expect("String(new Date().getTimezoneOffset())", "0");
+}
+
+test "CDP prints the current page to a PDF without resizing it" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try page.value("document.title = 'Two'; document.body.textContent = 'Printed'; window.before = innerWidth");
+    const result = try page.call("Page.printToPDF", "{\"landscape\":true,\"printBackground\":true}");
+    const encoded = result.object.get("data").?.string;
+    const decoder = std.base64.standard.Decoder;
+    const bytes = try client.arena.allocator().alloc(u8, try decoder.calcSizeForSlice(encoded));
+    try decoder.decode(bytes, encoded);
+    try testing.expectStringStartsWith(bytes, "%PDF-1.7\n");
+    try testing.expectStringEndsWith(bytes, "%%EOF\n");
+    try testing.expect(std.mem.find(u8, bytes, "/MediaBox[0 0 792 612 ]") != null);
+    try testing.expect(std.mem.find(u8, bytes, "/Title<FEFF00540077006F>") != null);
+    try page.expect("String(innerWidth === before && !matchMedia('print').matches)", "true");
+    for ([_][]const u8{ "{\"scale\":0}", "{\"marginLeft\":9}", "{\"paperHeight\":-1}", "{\"landscape\":3}", "{\"transferMode\":\"ReturnAsStream\"}" }) |bad|
+        try invalid(page, "Page.printToPDF", bad);
+}
+
+fn clickFile(page: Page) !void {
+    for ([_][]const u8{ "mousePressed", "mouseReleased" }) |kind| {
+        const params = try std.fmt.allocPrint(page.client.arena.allocator(), "{{\"type\":\"{s}\",\"x\":20,\"y\":20,\"button\":\"left\",\"clickCount\":1}}", .{kind});
+        _ = try page.call("Input.dispatchMouseEvent", params);
+    }
+}
+
+test "CDP intercepts a file chooser after an uncancelled click" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    try invalid(page, "Page.setInterceptFileChooserDialog", "{\"enabled\":1}");
+    _ = try page.call("Page.setInterceptFileChooserDialog", "{\"enabled\":true}");
+    _ = try page.value("document.body.innerHTML = '<input type=file multiple style=\"position:absolute;left:0;top:0;width:200px;height:50px\">'");
+    _ = try page.value("document.addEventListener('click', e => e.preventDefault(), {once:true}); 0");
+    try clickFile(page);
+    try testing.expect(client.seen(page.session, "Page.fileChooserOpened") == null);
+    try clickFile(page);
+    const opened = try client.event(page.session, "Page.fileChooserOpened");
+    try testing.expectEqualStrings("selectMultiple", opened.string("mode"));
+    try testing.expectEqualStrings(page.target, opened.string("frameId"));
+    try testing.expect(opened.params.object.get("backendNodeId").?.integer > 0);
+    _ = try page.call("Page.setInterceptFileChooserDialog", "{\"enabled\":false}");
+    try clickFile(page);
+    try testing.expect(client.seen(page.session, "Page.fileChooserOpened") == null);
+}
+
+test "CDP reports a console source and HTTP errors without subscribing to Network" {
+    var world: World = undefined;
+    try world.start(&.{
+        .{ "/", .{ .headers = html, .body = "<script>console.error('bad')</script><script src=/missing.js></script>" } },
+        .{ "/missing.js", .{ .status = "404 Not Found" } },
+    }, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try page.call("Runtime.enable", "{}");
+    _ = try page.call("Log.enable", "{}");
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    _ = try page.go(url);
+    const console = try client.event(page.session, "Runtime.consoleAPICalled");
+    const frames = console.params.object.get("stackTrace").?.object.get("callFrames").?.array.items;
+    try testing.expectEqualStrings(url, frames[0].object.get("url").?.string);
+    const entry = (try client.event(page.session, "Log.entryAdded")).params.object.get("entry").?.object;
+    try testing.expectStringEndsWith(entry.get("url").?.string, "/missing.js");
+    try testing.expect(client.seen(page.session, "Network.responseReceived") == null);
+}

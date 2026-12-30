@@ -7,6 +7,7 @@ const history = @import("history.zig");
 const interception = @import("interception.zig");
 const message_mod = @import("message.zig");
 const dialogs = @import("dialogs.zig");
+const emulation = @import("server_emulation.zig");
 const popups = @import("popups.zig");
 const Client = @import("client.zig").Client;
 const worker_mod = @import("worker.zig");
@@ -24,6 +25,7 @@ const Hears = struct {
     page: bool = false,
     runtime: bool = false,
     network: bool = false,
+    log: bool = false,
     security: bool = false,
     dom: bool = false,
     lifecycle: bool = false,
@@ -51,6 +53,8 @@ const switches: std.StaticStringMap(Switch) = .initComptime(.{
     .{ "Runtime.disable", Switch{ .domain = .runtime, .is_on = false } },
     .{ "Network.enable", Switch{ .domain = .network, .is_on = true } },
     .{ "Network.disable", Switch{ .domain = .network, .is_on = false } },
+    .{ "Log.enable", Switch{ .domain = .log, .is_on = true } },
+    .{ "Log.disable", Switch{ .domain = .log, .is_on = false } },
     .{ "Security.enable", Switch{ .domain = .security, .is_on = true } },
     .{ "DOM.enable", Switch{ .domain = .dom, .is_on = true } },
     .{ "DOM.disable", Switch{ .domain = .dom, .is_on = false } },
@@ -58,10 +62,15 @@ const switches: std.StaticStringMap(Switch) = .initComptime(.{
 
 /// The methods for which the engine needs its host. The others are in the engine.
 const own = std.StaticStringMap(*const fn (*ServedPage, *const Passed) anyerror!void).initComptime(.{
+    .{ "Emulation.setGeolocationOverride", emulation.geolocation },
+    .{ "Emulation.setLocaleOverride", emulation.locale },
+    .{ "Emulation.setTimezoneOverride", emulation.timezone },
     .{ "Page.getNavigationHistory", history.get },
     .{ "Page.handleJavaScriptDialog", dialogs.handle },
     .{ "Page.navigateToHistoryEntry", history.goTo },
+    .{ "Page.printToPDF", @import("server_pdf.zig").print },
     .{ "Page.reload", reload },
+    .{ "Page.setInterceptFileChooserDialog", emulation.chooser },
     .{ "Page.stopLoading", stopLoading },
     .{ "Runtime.terminateExecution", ServedPage.done },
     // There is no cache.
@@ -92,6 +101,9 @@ pub const Attached = struct {
     /// What the engine knows it by.
     number: u64,
     hears: Hears = .{},
+    intercept_chooser: bool = false,
+    position: ?emulation.Position = null,
+    original_zone: ?@import("engine").engine.TimeZone = null,
     /// Whether it goes as soon as the script that waits has ended.
     is_going: bool = false,
     /// What it has the engine run in new documents.
@@ -227,6 +239,7 @@ pub const ServedPage = struct {
             if (attached.is(client, session)) break i;
         } else return;
         var gone = self.attached.orderedRemove(i);
+        emulation.restoreZone(self, &gone);
         defer gone.client.release();
         defer gone.scripts.deinit(gpa);
         var left: usize = 0;
@@ -245,7 +258,8 @@ pub const ServedPage = struct {
             var params: [48]u8 = undefined;
             try self.command("Page.removeScriptToEvaluateOnNewDocument", std.fmt.bufPrint(&params, "{{\"identifier\":\"{d}\"}}", .{number}) catch unreachable);
         }
-        inline for (.{ .{ "page", "Page.disable" }, .{ "runtime", "Runtime.disable" }, .{ "network", "Network.disable" } }) |domain| {
+        if (gone.hears.log or gone.hears.network) self.watchNetwork();
+        inline for (.{ .{ "page", "Page.disable" }, .{ "runtime", "Runtime.disable" } }) |domain| {
             if (@field(gone.hears, domain[0]) and !self.isHeard(domain[0])) try self.command(domain[1], "{}");
         }
         if (gone.hears.lifecycle and !self.isHeard("lifecycle")) try self.command("Page.setLifecycleEventsEnabled", "{\"enabled\":false}");
@@ -309,6 +323,7 @@ pub const ServedPage = struct {
         if (own.get(passed.message.method)) |method| {
             method(self, passed) catch |err| switch (err) {
                 error.OutOfMemory, error.Canceled => return err,
+                error.InvalidParams, error.InvalidPaper => self.fail(passed, .invalid_params, "Invalid parameters"),
                 else => self.fail(passed, .server_error, @errorName(err)),
             };
             return self.flush(null);
@@ -387,6 +402,11 @@ pub const ServedPage = struct {
         try attached.scripts.append(gpa, std.fmt.parseInt(u64, given[start..end], 10) catch return);
     }
 
+    // Log subscribers need response statuses, but do not get the Network events.
+    fn watchNetwork(self: *ServedPage) void {
+        self.page.engine.state.devtools.network_enabled = self.isHeard("network") or self.isHeard("log");
+    }
+
     /// Events for a domain are on in the engine as long as one session wants them.
     fn turn(self: *ServedPage, attached: *Attached, change: Switch, passed: *Passed) !void {
         switch (change.domain) {
@@ -395,6 +415,10 @@ pub const ServedPage = struct {
                 @field(attached.hears, name) = false;
                 const others = self.isHeard(name);
                 @field(attached.hears, name) = change.is_on;
+                if (domain == .network or domain == .log) {
+                    self.watchNetwork();
+                    return self.done(passed);
+                }
                 if (domain == .dom and !change.is_on) self.forgetNodes(attached);
                 if (domain == .dom or (others and !change.is_on)) return self.done(passed);
                 // So that the engine tells once more what there is.
@@ -433,6 +457,18 @@ pub const ServedPage = struct {
     /// Sends what the engine has for the clients.
     pub fn flush(self: *ServedPage, only: ?*const Attached) !void {
         const gpa = self.worker.gpa;
+        const state = self.page.engine.state;
+        if (state.input_states.file_chooser) |node| {
+            state.input_states.file_chooser = null;
+            for (self.attached.items) |*attached| {
+                if (!attached.intercept_chooser) continue;
+                attached.client.sendMade(message_mod.event(gpa, attached.name(), "Page.fileChooserOpened", .{
+                    .frameId = @as([]const u8, &self.name),
+                    .backendNodeId = node,
+                    .mode = if (state.dom.hasAttribute(node, "multiple")) @as([]const u8, "selectMultiple") else "selectSingle",
+                }));
+            }
+        }
         while (self.page.engine.nextDevToolsEvent()) |next| {
             const text = next.text;
             if (message_mod.numberOf(text)) |number| {
@@ -448,10 +484,54 @@ pub const ServedPage = struct {
                 continue;
             }
             defer gpa.free(text);
+            if (std.mem.startsWith(u8, text, "{\"method\":\"Network.responseReceived\"") and self.isHeard("log"))
+                try self.logResponse(text);
+            const console = if (std.mem.startsWith(u8, text, "{\"method\":\"Runtime.consoleAPICalled\""))
+                try self.withSource(text)
+            else
+                null;
+            defer if (console) |event| gpa.free(event);
             for (self.attached.items) |*attached| {
                 if (if (next.client) |number| number != attached.number else only != null and only != attached) continue;
-                if (attached.hears.event(text)) attached.client.sendMade(message_mod.relayEvent(gpa, attached.name(), text));
+                if (attached.hears.event(text)) attached.client.sendMade(message_mod.relayEvent(gpa, attached.name(), console orelse text));
             }
+        }
+    }
+
+    /// The engine gives the context but no stack. Use its document as the
+    /// source when no more specific location is known.
+    fn withSource(self: *ServedPage, text: []const u8) !?[]u8 {
+        const gpa = self.worker.gpa;
+        const Params = struct { executionContextId: u64, stackTrace: ?std.json.Value = null };
+        const parsed = std.json.parseFromSlice(struct { params: Params }, gpa, text, .{ .ignore_unknown_fields = true }) catch |err|
+            return if (err == error.OutOfMemory) err else null;
+        defer parsed.deinit();
+        if (parsed.value.params.stackTrace != null) return null;
+        var worlds = self.page.engine.state.bridge.shared.everyWorld();
+        while (worlds.next()) |bridge| {
+            if (bridge.context.number != parsed.value.params.executionContextId) continue;
+            const frame = .{ .functionName = "", .scriptId = "0", .url = bridge.current_url.*, .lineNumber = 0, .columnNumber = 0 };
+            const stack = .{ .callFrames = &.{frame} };
+            const body = std.mem.cutSuffix(u8, text, "}}") orelse return null;
+            return try std.fmt.allocPrint(gpa, "{s},\"stackTrace\":{f}}}}}", .{ body, std.json.fmt(stack, .{}) });
+        }
+        return null;
+    }
+
+    fn logResponse(self: *ServedPage, text: []const u8) !void {
+        const gpa = self.worker.gpa;
+        const Response = struct { url: []const u8, status: u16 };
+        const Event = struct { params: struct { response: Response } };
+        const parsed = std.json.parseFromSlice(Event, gpa, text, .{ .ignore_unknown_fields = true }) catch |err|
+            return if (err == error.OutOfMemory) err else {};
+        defer parsed.deinit();
+        const response = parsed.value.params.response;
+        if (response.status < 400) return;
+        var buf: [96]u8 = undefined;
+        const why = std.fmt.bufPrint(&buf, "Failed to load resource: HTTP {d}", .{response.status}) catch unreachable;
+        const entry = .{ .source = "network", .level = "error", .text = why, .url = response.url, .timestamp = self.page.engine.epochMs() };
+        for (self.attached.items) |*attached| {
+            if (attached.hears.log) attached.client.sendMade(message_mod.event(gpa, attached.name(), "Log.entryAdded", .{ .entry = entry }));
         }
     }
 

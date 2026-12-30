@@ -117,6 +117,8 @@ const Goal = struct {
 /// other way round) cannot disturb the gesture in progress. They share the selection as they
 /// share the focus, and with it how it moves on.
 pub const InputStates = struct {
+    /// A file input activated by the user, until the host takes it.
+    file_chooser: ?NodeId = null,
     states: std.EnumArray(Origin, InputState) = .initFill(.{}),
     goal: Goal = .{},
 
@@ -134,6 +136,7 @@ pub const InputStates = struct {
 };
 
 pub const Outcome = struct {
+    file_chooser: ?NodeId = null,
     hit: bool = false,
     target: NodeId = none,
     clicked: bool = false,

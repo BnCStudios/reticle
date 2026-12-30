@@ -202,7 +202,8 @@ test "nothing is timed while a browser before it still runs" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const helper = "sleep 3 3<&- 4>&- & ";
-    var setting: Setting = try .init(arena, arena, "#!/bin/sh\n" ++ helper ++ other_version ++ "sleep 20 3<&- 4>&-\n", "#!/bin/sh\nexit 1\n", one_page);
+    // Keep the browser PID so killing it leaves only the three-second helper.
+    var setting: Setting = try .init(arena, arena, "#!/bin/sh\n" ++ helper ++ other_version ++ "exec sleep 20 3<&- 4>&-\n", "#!/bin/sh\nexit 1\n", one_page);
     defer setting.deinit();
     const bench = &setting.bench;
     bench.end_limit = .fromMilliseconds(200);
