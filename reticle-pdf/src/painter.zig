@@ -344,11 +344,13 @@ pub const Painter = struct {
             .commands => |commands| filterPad(commands),
             .one => 0,
         };
+        // A blur needs four scratch bytes per expanded pixel (16 MiB max).
+        const step: f32 = @floatFromInt(tile_size - 2 * pad);
         var y = top;
-        while (y < bottom) : (y += tile_size) {
+        while (y < bottom) : (y += step) {
             var x = left;
-            while (x < right) : (x += tile_size) {
-                const area: Rect = .{ .x = x, .y = y, .w = @min(tile_size, right - x), .h = @min(tile_size, bottom - y) };
+            while (x < right) : (x += step) {
+                const area: Rect = .{ .x = x, .y = y, .w = @min(step, right - x), .h = @min(step, bottom - y) };
                 const expanded = plan.grown(area, @floatFromInt(pad));
                 self.painted += @intFromFloat(expanded.w * expanded.h);
                 if (self.painted > max_painted) {
@@ -434,14 +436,34 @@ pub fn common(a: Rect, b: Rect) Rect {
     return .{ .x = x, .y = y, .w = @min(a.x + a.w, b.x + b.w) - x, .h = @min(a.y + a.h, b.y + b.h) - y };
 }
 
-/// Nested filters need the sum of their reaches. Keep the expanded tile
-/// within the rasterizer's 4096 pixel viewport.
+/// Add the reach of nested filters. Siblings share the same overlap.
+/// Reserve at least half the tile for output even for long filter chains.
 fn filterPad(commands: []const RenderCommand) u32 {
+    const limit = tile_size / 4;
+    var reach: [128]u32 = undefined;
+    var depth: usize = 0;
     var pad: u32 = 0;
-    for (commands) |*command| {
-        if (command.kind != .push_layer) continue;
-        pad += @intCast(command.filters.extraPadPx());
-        if (pad >= 1024) return 1024;
-    }
+    for (commands) |*command| switch (command.kind) {
+        .push_layer => {
+            if (depth == reach.len) return limit;
+            var radius: f32 = 0;
+            for (command.filters.ops[0..command.filters.len]) |op| switch (op) {
+                // The colour blur makes three box passes per axis.
+                .blur => |r| if (r > 0) {
+                    radius += 3 * @max(1, @round(r * 0.75));
+                },
+                .drop_shadow => |ds| radius += @max(@abs(ds.offset_x), @abs(ds.offset_y)) + 2 * ds.blur_radius + 2,
+                else => {},
+            };
+            if (!(radius < limit)) return limit;
+            const total = (if (depth == 0) 0 else reach[depth - 1]) + @as(u32, @intFromFloat(@ceil(radius)));
+            if (total >= limit) return limit;
+            reach[depth] = total;
+            depth += 1;
+            pad = @max(pad, total);
+        },
+        .pop_layer => depth -|= 1,
+        else => {},
+    };
     return pad;
 }
