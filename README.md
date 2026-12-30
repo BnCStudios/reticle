@@ -6,7 +6,7 @@ One web browser, version one, written in Zig 0.17.1: its own HTML, CSS, JavaScri
 
 ### Install the program
 
-**The repository is private and has no release yet, so these commands end with a 404 until the first public release.** Until then, build the program as shown [below](#build-it).
+**There is no release yet, so these commands end with a 404 until the first binary release is published.** Until then, build the program as shown [below](#build-it).
 
 ```sh
 # Linux and macOS, into ~/.local/bin
