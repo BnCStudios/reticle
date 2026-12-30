@@ -133,3 +133,15 @@ test "PNG round trip for flat, changing and noisy rows including alpha" {
     random.random().bytes(pixels[0 .. 321 * 52 * 4]);
     try testing.expect(try expectRoundTrip(321, 52, pixels[0 .. 321 * 52 * 4]) <= 321 * 52 * 4 + 200);
 }
+
+test "a page can spend spare image budget on a large gradient" {
+    const red = "<stop offset='0%' stop-color='red'/>";
+    const html = "<body style='margin:0'><svg width='1024' height='1024'><defs><linearGradient id='g'>" ++
+        red ++ red ++ red ++ red ++ red ++ red ++ red ++ red ++ red ++
+        "<stop offset='100%' stop-color='blue'/></linearGradient></defs><rect width='1024' height='1024' fill='url(#g)'/></svg>";
+    var shown = try render.renderPage(testing.allocator, html, .{ .viewport_width = 1024, .viewport_height = 1024 });
+    defer shown.deinit();
+    const center = (512 * 1024 + 512) * 4;
+    const color = shown.framebuffer.pixels[center..][0..4];
+    try testing.expect(color[0] > 90 and color[2] > 90 and color[1] == 0 and color[3] == 255);
+}

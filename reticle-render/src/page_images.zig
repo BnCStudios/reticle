@@ -95,11 +95,25 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
     var limits: svg_mod.svg.Limits = .{};
     const half = limits.max_raster_work / 2;
     limits.max_raster_work = half / options.max_images + half * bytes / options.max_image_bytes;
-    const image = svg_mod.raster.render(page.allocator, &doc, w, h, limits) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        page.image_bytes += @intCast(bytes);
-        _ = try page.addImage(.{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .is_borrowed = true });
-        return out;
+    // When the first share runs out, borrow from the unused byte budget.
+    // Charge every attempt, including the one that just ran out of work.
+    // Doubling the next reservation keeps the number of retries bounded.
+    const image = while (true) {
+        break svg_mod.raster.render(page.allocator, &doc, w, h, limits) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            if (err == error.RenderWorkLimitExceeded) {
+                const next = @max(1, limits.max_raster_work * 2);
+                const cost = (@as(u128, next) * options.max_image_bytes + half - 1) / half;
+                if (cost <= options.max_image_bytes - page.image_bytes - bytes) {
+                    page.image_bytes += @intCast(cost);
+                    limits.max_raster_work = next;
+                    continue;
+                }
+            }
+            page.image_bytes += @intCast(bytes);
+            _ = try page.addImage(.{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .is_borrowed = true });
+            return out;
+        };
     };
     if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;
     return out;

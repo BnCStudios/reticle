@@ -115,6 +115,21 @@ test "a page as PDF" {
     try testing.expect(std.mem.startsWith(u8, try tmp.dir.readFileAlloc(io, "a.pdf", arena, .unlimited), "%PDF-"));
 }
 
+test "a downscaled filtered group leaves room for later PDF pictures" {
+    const html = "<!doctype html><body style='margin:0'><div style='transform-origin:0 0;transform:scale(0.01)'>" ++
+        "<div style='width:100px;height:100px;filter:grayscale(1);background:red'></div></div>" ++
+        "<div style='width:50px;height:50px;filter:grayscale(1);background:blue'></div>";
+    var site: site_mod.Server = undefined;
+    try site.start(testing.allocator, io, &.{.{ "/", .{ .headers = "Content-Type: text/html\r\n", .body = html } }});
+    defer site.stop();
+    const url = try std.fmt.allocPrint(testing.allocator, "http://127.0.0.1:{d}/", .{site.port});
+    defer testing.allocator.free(url);
+    const run: Run = try .of(&.{ "pdf", url });
+    defer run.deinit();
+    try testing.expectEqualStrings("", run.result.stderr);
+    try testing.expectEqual(2, std.mem.count(u8, run.result.stdout, "/ColorSpace/DeviceRGB"));
+}
+
 test "first paint of a raster image agrees in CLI, full page and CDP" {
     const html = "<body style='margin:0'><img width=16 height=16 src='data:image/png;base64," ++
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='>";

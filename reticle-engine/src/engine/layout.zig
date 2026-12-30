@@ -69,8 +69,34 @@ fn noticeOf(st: *EngineState, page: *render_mod.PageContext) !?render_mod.Notice
 /// The editor scrolls, so ordinary inline layout used its bottom edge
 /// as the baseline. Single-line controls instead share the baseline of
 /// their centred text with the rest of the line.
-fn alignEditors(page: *render_mod.PageContext) void {
+fn alignEditors(page: *render_mod.PageContext, allocator: std.mem.Allocator) !void {
     const nodes = page.tree.nodes.items;
+    const Line = struct {
+        parent: layout_mod.NodeId,
+        baseline: u32,
+
+        fn of(node: *const layout_mod.LayoutNode) @This() {
+            return .{ .parent = node.parent, .baseline = @bitCast(node.geom.margin.y + node.geom.line_ascent) };
+        }
+    };
+    // Only boxes placed on the same line can provide room to move.
+    // Index the lines with editors once, even in forms with many fields.
+    const Span = struct { top: f32, bottom: f32 };
+    var lines: std.AutoHashMapUnmanaged(Line, Span) = .empty;
+    defer lines.deinit(allocator);
+    for (page.fields.items) |field| {
+        const node = &nodes[field.control];
+        if (field.multiline or node.geom.line_ascent == 0) continue;
+        const margin = node.geom.margin;
+        try lines.put(allocator, .of(node), .{ .top = margin.y, .bottom = margin.bottom() });
+    }
+    if (lines.count() == 0) return;
+    for (nodes) |*node| {
+        if (node.geom.line_ascent == 0) continue;
+        const span = lines.getPtr(.of(node)) orelse continue;
+        span.top = @min(span.top, node.geom.margin.y);
+        span.bottom = @max(span.bottom, node.geom.margin.bottom());
+    }
     for (page.fields.items) |field| {
         const control = &nodes[field.control];
         const geom = &control.geom;
@@ -81,9 +107,8 @@ fn alignEditors(page: *render_mod.PageContext) void {
         const metrics = page.textMeasurer().measure("", editor.style.textFont());
         const baseline = line.y + @floor((line.h - metrics.ascent - metrics.descent) / 2 + 0.001) + metrics.ascent;
         const dy = geom.margin.y + geom.line_ascent - baseline;
-        // A field which itself sets the line height stays at its edge.
-        const room = nodes[control.parent].geom.content;
-        if (geom.margin.y + dy < room.y or geom.margin.bottom() + dy > room.bottom()) continue;
+        const room = lines.get(.of(control)) orelse continue;
+        if (geom.margin.y + dy < room.top or geom.margin.bottom() + dy > room.bottom) continue;
         page.tree.shiftSubtree(field.control, 0, dy, 0);
         geom.line_ascent -= dy;
     }
@@ -198,7 +223,7 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
         if (!known.found_existing) known.value_ptr.* = @intCast(i);
     }
 
-    alignEditors(&page);
+    try alignEditors(&page, arena.allocator());
     try showFieldState(st, &page);
     if (page.tree.nodes.items.len > 0) {
         const root = &page.tree.nodes.items[0];

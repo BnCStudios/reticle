@@ -146,3 +146,13 @@ test "the centred editor shares its inline neighbour's baseline" {
     try picture.expect(5, 77, blue);
     try picture.expect(5, 78, white);
 }
+
+test "the centred editor does not borrow height from the next line" {
+    var c: Client = try .init(.{ .viewport_width = 200, .viewport_height = 150 });
+    defer c.deinit();
+    try c.engine.navigateHtml("https://site.example/", "<!doctype html><style>body{margin:0}input{margin:0;padding:0;box-sizing:border-box;width:50px;height:24px;font-size:20px;border:1px solid blue}span{display:inline-block;width:5px;height:60px}b{display:inline-block;width:100%;height:30px;background:red}</style><input type=number value=1><span></span><br><b></b>");
+    const picture: Picture = try .take(&c, "{}");
+    try picture.expect(1, 57, blue);
+    try picture.expect(1, 58, white);
+    try picture.expect(1, 65, .{ 255, 0, 0 });
+}

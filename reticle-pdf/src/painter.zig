@@ -182,7 +182,10 @@ pub const Painter = struct {
                     // The bounding box in local coordinates can extend below
                     // the break after rotation. Clip in page coordinates too.
                     try self.cutAt(page_end);
-                    try self.paintPixels(inverse.transformRectBounds(open.visible), .{ .commands = group });
+                    if (try self.groupBounds(group)) |bounds| {
+                        const local = inverse.transformRectBounds(open.visible);
+                        try self.paintPixels(common(local, bounds), .{ .commands = group });
+                    }
                     try self.content.op("Q", .{});
                     open.links_only = true;
                 }
@@ -191,6 +194,55 @@ pub const Painter = struct {
         if ((Area{ .rect = open.visible }).isEmptyArea()) return false;
         try self.open.append(self.gpa, open);
         return true;
+    }
+
+    /// In the group's coordinates the visible page may span millions of
+    /// pixels. Bound the tiles by the marks inside the group before clipping.
+    fn groupBounds(self: *Painter, commands: []const RenderCommand) Error!?Rect {
+        var stack: std.ArrayList(Affine2D) = .empty;
+        defer stack.deinit(self.gpa);
+        var matrix_now: Affine2D = .identity;
+        var bounds: ?Rect = null;
+        for (commands) |*cmd| {
+            var reach: f32 = 0;
+            const extra = self.page.nodeExtra(cmd.node_id);
+            switch (cmd.kind) {
+                .push_transform => {
+                    try stack.append(self.gpa, matrix_now);
+                    matrix_now = matrix_now.multiply(cmd.matrix);
+                    continue;
+                },
+                .pop_transform => {
+                    matrix_now = stack.pop() orelse .identity;
+                    continue;
+                },
+                .push_clip, .pop_clip, .push_layer, .pop_layer, .hit_box => continue,
+                .fill_rect, .rounded_rect => if (extra) |ex| {
+                    for (self.page.getShadows(ex.shadows)) |shadow| {
+                        if (!shadow.inset) reach = @max(reach, plan.shadowReach(shadow) + @max(@abs(shadow.offset_x), @abs(shadow.offset_y)));
+                    }
+                },
+                .stroke_outline => reach = if (extra) |ex| ex.outline.outerExtent() else cmd.stroke_width,
+                .draw_text => {
+                    reach = cmd.font.size + @abs(cmd.decoration_drop);
+                    if (extra) |ex| {
+                        for (self.page.getTextShadows(ex.text_shadows)) |shadow| {
+                            reach = @max(reach, cmd.font.size + 2 * shadow.blur_radius + @max(@abs(shadow.offset_x), @abs(shadow.offset_y)));
+                        }
+                    }
+                },
+                .stroke_rect, .draw_image => {},
+            }
+            const mark = matrix_now.transformRectBounds(plan.grown(cmd.rect, reach));
+            if (bounds) |old| {
+                const x = @min(old.x, mark.x);
+                const y = @min(old.y, mark.y);
+                bounds = .{ .x = x, .y = y, .w = @max(old.x + old.w, mark.x + mark.w) - x, .h = @max(old.bottom(), mark.bottom()) - y };
+            } else bounds = mark;
+        }
+        var rect = bounds orelse return null;
+        rect.y -= self.top;
+        return plan.grown(rect, @floatFromInt(filterPad(commands) + 2));
     }
 
     fn linksOnly(self: *const Painter) bool {
