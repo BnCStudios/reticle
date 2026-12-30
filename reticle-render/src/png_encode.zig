@@ -14,14 +14,17 @@ pub const EncodeError = error{
 
 const png_signature = [8]u8{ 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
 
-/// Encodes an RGBA8888 pixel buffer into a valid, spec-compliant PNG byte slice
-/// using zlib stored (uncompressed) DEFLATE blocks.
-pub fn encodeRgba(
-    allocator: std.mem.Allocator,
-    width: u32,
-    height: u32,
-    pixels: []const u8,
-) EncodeError![]u8 {
+/// Try a fixed-code stream of filtered rows. The stored representation
+/// bounds both the output allocation and the cost of incompressible input.
+pub fn encodeRgba(allocator: std.mem.Allocator, width: u32, height: u32, pixels: []const u8) EncodeError![]u8 {
+    return encode(allocator, width, height, pixels, true);
+}
+
+pub fn encodeStored(allocator: std.mem.Allocator, width: u32, height: u32, pixels: []const u8) EncodeError![]u8 {
+    return encode(allocator, width, height, pixels, false);
+}
+
+fn encode(allocator: std.mem.Allocator, width: u32, height: u32, pixels: []const u8, compress: bool) EncodeError![]u8 {
     if (width == 0 or height == 0 or width > max_png_dim or height > max_png_dim) {
         return error.InvalidDimensions;
     }
@@ -55,21 +58,135 @@ pub fn encodeRgba(
     const data = out.beginChunk("IDAT", zlib_len);
     // CMF=0x78 (DEFLATE, 32K window), FLG=0x01 (FCHECK makes 0x7801 % 31 == 0).
     out.put(&.{ 0x78, 0x01 });
-    var stored: Stored = .{ .out = &out, .left = raw_len };
-    for (0..height) |y| {
-        stored.put(&.{0}); // filter: none
-        stored.put(pixels[y * row_bytes ..][0..row_bytes]);
+    const start = out.len;
+    const compressed = if (compress and raw_len >= 64)
+        deflate(out.bytes[start..][0 .. zlib_len - 6], pixels[0..expected_bytes], row_bytes) catch null
+    else
+        null;
+    if (compressed) |stream| {
+        out.len += stream.len;
+        out.putInt(u32, stream.adler, .big);
+        std.mem.writeInt(u32, out.bytes[data - 4 ..][0..4], @intCast(stream.len + 6), .big);
+    } else {
+        var stored: Stored = .{ .out = &out, .left = raw_len };
+        for (0..height) |y| {
+            stored.put(&.{0});
+            stored.put(pixels[y * row_bytes ..][0..row_bytes]);
+        }
+        std.debug.assert(stored.left == 0 and stored.room == 0);
+        out.putInt(u32, stored.adler.adler, .big);
     }
-    std.debug.assert(stored.left == 0 and stored.room == 0);
-    out.putInt(u32, stored.adler.adler, .big);
     out.endChunk(data);
 
     out.endChunk(out.beginChunk("IEND", 0));
-    std.debug.assert(out.len == out.bytes.len);
-    return out.bytes;
+    errdefer allocator.free(out.bytes);
+    return allocator.realloc(out.bytes, out.len);
 }
 
-/// The finished file, whose length is known before its first byte.
+const Stream = struct { len: usize, adler: u32 };
+const NoGain = error{NoGain};
+
+/// RFC 1951, fixed Huffman codes. The only back-reference needed for
+/// filtered runs is distance one (five zero bits).
+const Bits = struct {
+    bytes: []u8,
+    len: usize = 0,
+    pending: u32 = 0,
+    count: u5 = 0,
+    a: u64 = 1,
+    b: u64 = 0,
+
+    fn put(self: *Bits, value: u32, n: u5) NoGain!void {
+        self.pending |= value << self.count;
+        self.count += n;
+        while (self.count >= 8) {
+            if (self.len == self.bytes.len) return error.NoGain;
+            self.bytes[self.len] = @truncate(self.pending);
+            self.len += 1;
+            self.pending >>= 8;
+            self.count -= 8;
+        }
+    }
+
+    fn literal(self: *Bits, byte: u8) NoGain!void {
+        if (byte < 144) {
+            try self.put(@bitReverse(byte + 48), 8);
+        } else {
+            try self.put(@bitReverse(@as(u9, byte) + 256), 9);
+        }
+        self.a += byte;
+        self.b += self.a;
+    }
+
+    fn zeros(self: *Bits, count: usize) NoGain!void {
+        if (count == 0) return;
+        try self.literal(0);
+        var left = count - 1;
+        self.b += self.a * left;
+        while (left >= 258) : (left -= 258) try self.put(@bitReverse(@as(u8, 0xc5)), 13);
+        if (left < 3) {
+            for (0..left) |_| try self.put(@bitReverse(@as(u8, 48)), 8);
+        } else {
+            const code = lengths[left];
+            try self.put(code.value, code.bits);
+        }
+    }
+};
+
+/// Length symbol, extra bits and distance, in transmission order.
+const lengths = table: {
+    @setEvalBranchQuota(5000);
+    var codes: [258]struct { value: u32, bits: u5 } = undefined;
+    var length = 3;
+    for (257..285) |symbol| {
+        const extra = if (symbol < 265) 0 else (symbol - 261) / 4;
+        const bits = if (symbol < 280) 7 else 8;
+        const code: u32 = if (symbol < 280) @bitReverse(@as(u7, symbol - 256)) else @bitReverse(@as(u8, symbol - 280 + 0xc0));
+        for (0..1 << extra) |offset| {
+            if (length == codes.len) break;
+            codes[length] = .{ .value = @as(u32, code) | (offset << bits), .bits = bits + extra + 5 };
+            length += 1;
+        }
+    }
+    break :table codes;
+};
+
+fn deflate(out: []u8, pixels: []const u8, stride: usize) NoGain!Stream {
+    var bits: Bits = .{ .bytes = out };
+    try bits.put(3, 3); // final block, fixed Huffman
+    var at: usize = 0;
+    while (at < pixels.len) : (at += stride) {
+        const row = pixels[at..][0..stride];
+        if (at != 0 and std.mem.eql(u8, row, pixels[at - stride .. at])) {
+            try bits.literal(2); // Up
+            try bits.zeros(stride);
+        } else {
+            try bits.literal(1); // Sub
+            var previous: [4]u8 = @splat(0);
+            var zeros: usize = 0;
+            const colors: []const [4]u8 = @ptrCast(row);
+            for (colors) |color| {
+                if (@as(u32, @bitCast(color)) == @as(u32, @bitCast(previous))) {
+                    zeros += 4;
+                    continue;
+                }
+                try bits.zeros(zeros);
+                zeros = 0;
+                for (color, previous) |now, old| try bits.literal(now -% old);
+                previous = color;
+            }
+            try bits.zeros(zeros);
+        }
+        // At most 65537 bytes per row, so both sums fit comfortably in u64.
+        bits.a %= 65521;
+        bits.b %= 65521;
+        if (at + stride >= 32768 and bits.len >= at + stride) return error.NoGain;
+    }
+    try bits.put(0, 7); // end of block
+    if (bits.count != 0) try bits.put(0, 8 - bits.count);
+    return .{ .len = bits.len, .adler = @intCast(bits.b << 16 | bits.a) };
+}
+
 const Output = struct {
     bytes: []u8,
     len: usize = 0,

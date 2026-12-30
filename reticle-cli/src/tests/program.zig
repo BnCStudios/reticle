@@ -115,6 +115,57 @@ test "a page as PDF" {
     try testing.expect(std.mem.startsWith(u8, try tmp.dir.readFileAlloc(io, "a.pdf", arena, .unlimited), "%PDF-"));
 }
 
+test "a downscaled filtered group leaves room for later PDF pictures" {
+    const html = "<!doctype html><body style='margin:0'><div style='transform-origin:0 0;transform:scale(0.01)'>" ++
+        "<div style='width:100px;height:100px;filter:grayscale(1);background:red'></div></div>" ++
+        "<div style='width:50px;height:50px;filter:grayscale(1);background:blue'></div>";
+    var site: site_mod.Server = undefined;
+    try site.start(testing.allocator, io, &.{.{ "/", .{ .headers = "Content-Type: text/html\r\n", .body = html } }});
+    defer site.stop();
+    const url = try std.fmt.allocPrint(testing.allocator, "http://127.0.0.1:{d}/", .{site.port});
+    defer testing.allocator.free(url);
+    const run: Run = try .of(&.{ "pdf", url });
+    defer run.deinit();
+    try testing.expectEqualStrings("", run.result.stderr);
+    try testing.expectEqual(2, std.mem.count(u8, run.result.stdout, "/ColorSpace/DeviceRGB"));
+}
+
+test "first paint of a raster image agrees in CLI, full page and CDP" {
+    const html = "<body style='margin:0'><img width=16 height=16 src='data:image/png;base64," ++
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='>";
+    var world: @import("client.zig").World = undefined;
+    try world.start(&.{.{ "/", .{ .headers = "Content-Type: text/html\r\n", .body = html } }}, .{});
+    defer world.stop();
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    const client = try world.client();
+    defer client.close();
+    const arena = client.arena.allocator();
+    const page = try client.openPage();
+    _ = try page.call("Emulation.setDeviceMetricsOverride", "{\"width\":64,\"height\":48,\"deviceScaleFactor\":1,\"mobile\":false}");
+    _ = try page.call("Page.enable", "{}");
+    _ = try page.call("Runtime.runIfWaitingForDebugger", "{}");
+    _ = try page.go(url);
+    _ = try client.event(page.session, "Page.loadEventFired");
+    const data = (try page.call("Page.captureScreenshot", "{}")).object.get("data").?.string;
+    const decoder = std.base64.standard.Decoder;
+    const bytes = try arena.alloc(u8, try decoder.calcSizeForSlice(data));
+    try decoder.decode(bytes, data);
+    const reference = try media.png.decode(arena, bytes, .{}, .straight);
+    const at = (8 * 64 + 8) * 4;
+    try testing.expect(reference.pixels[at + 1] > reference.pixels[at]);
+    for ([_]bool{ false, true }) |full| {
+        const args = [_][]const u8{ "screenshot", url, "--width=64", "--height=48", "--full-page" };
+        const run: Run = try .of(args[0..if (full) args.len else args.len - 1]);
+        defer run.deinit();
+        try testing.expectEqualStrings("", run.result.stderr);
+        const picture = try media.png.decode(arena, run.result.stdout, .{}, .straight);
+        try testing.expectEqual(reference.width, picture.width);
+        try testing.expectEqual(reference.height, picture.height);
+        try testing.expectEqualSlices(u8, reference.pixels, picture.pixels);
+    }
+}
+
 test "a page as HTML, as Markdown and as a picture" {
     const html = "Content-Type: text/html\r\n";
     var site: site_mod.Server = undefined;

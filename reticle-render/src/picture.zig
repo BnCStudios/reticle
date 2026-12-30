@@ -15,6 +15,7 @@ const tile_size = page_mod.max_viewport_dim;
 
 pub const Part = struct { x: i32, y: i32, width: u32, height: u32 };
 
+pub const encodeStored = png_encode.encodeStored;
 pub const max_dim = png_encode.max_png_dim;
 pub const max_pixels = png_encode.max_png_pixels;
 
@@ -26,11 +27,18 @@ pub fn paint(allocator: std.mem.Allocator, page: *const PageContext, part: Part,
     const out = try allocator.alloc(u8, row_bytes * part.height);
     errdefer allocator.free(out);
 
+    // A complete raster pass clears every pixel before reading it.
+    if (part.width <= tile_size and part.height <= tile_size) {
+        var fb: Framebuffer = .{ .allocator = allocator, .width = part.width, .height = part.height, .pixels = out };
+        try raster.rasterizeFrom(page, &fb, background, .{ @floatFromInt(part.x), @floatFromInt(part.y) });
+        return out;
+    }
+
     var top: u32 = 0;
     while (top < part.height) : (top += tile_size) {
         var left: u32 = 0;
         while (left < part.width) : (left += tile_size) {
-            var tile: Framebuffer = try .init(allocator, @min(tile_size, part.width - left), @min(tile_size, part.height - top));
+            var tile: Framebuffer = try .uninitialized(allocator, @min(tile_size, part.width - left), @min(tile_size, part.height - top));
             defer tile.deinit();
             try raster.rasterizeFrom(page, &tile, background, .{
                 @floatFromInt(@as(i64, part.x) + left),

@@ -63,7 +63,6 @@ test "Puppeteer: type and press keys" {
 const Picture = struct {
     width: u32,
     height: u32,
-    /// Of a stored PNG, whose pixels lie in it as they are.
     bytes: []const u8,
 
     fn take(c: *Client, params: []const u8) !Picture {
@@ -74,24 +73,13 @@ const Picture = struct {
         const text = answer[start.len .. answer.len - 2];
         const png = try a.alloc(u8, try std.base64.standard.Decoder.calcSizeForSlice(text));
         try std.base64.standard.Decoder.decode(png, text);
-        const width = std.mem.readInt(u32, png[16..20], .big);
-        const height = std.mem.readInt(u32, png[20..24], .big);
-        // The data without the heads of the stored blocks.
-        var bytes: std.ArrayList(u8) = .empty;
-        var at: usize = 33 + 8 + 2;
-        while (true) {
-            const is_last = png[at] == 1;
-            const len = std.mem.readInt(u16, png[at + 1 ..][0..2], .little);
-            try bytes.appendSlice(a, png[at + 5 ..][0..len]);
-            at += 5 + @as(usize, len);
-            if (is_last) break;
-        }
-        return .{ .width = width, .height = height, .bytes = bytes.items };
+        const image = try @import("media").png.decode(a, png, .{ .max_height = 16384 }, .straight);
+        return .{ .width = image.width, .height = image.height, .bytes = image.pixels };
     }
 
     fn expect(p: Picture, x: usize, y: usize, color: [3]u8) !void {
-        const row = @as(usize, p.width) * 4 + 1;
-        try testing.expectEqualSlices(u8, &color, p.bytes[y * row + 1 + x * 4 ..][0..3]);
+        const at = (y * p.width + x) * 4;
+        try testing.expectEqualSlices(u8, &(color ++ [1]u8{255}), p.bytes[at..][0..4]);
     }
 };
 
@@ -144,4 +132,27 @@ test "pictures of the window, of an element and of the whole page" {
     try c.expect("Page.captureScreenshot {\"clip\":{\"x\":0,\"y\":0,\"width\":0,\"height\":10}}", invalid);
     try c.expect("Page.captureScreenshot {\"clip\":{\"x\":0,\"y\":0,\"width\":1e6,\"height\":1e6},\"captureBeyondViewport\":true}", "\"error\":{\"code\":-32000,\"message\":\"The picture is too large\"}");
     try c.expect("Page.captureScreenshot {\"format\":\"jpeg\",\"quality\":80}", "\"error\":{\"code\":-32000,\"message\":\"Only pictures in the format png can be made\"}");
+}
+
+test "the centred editor shares its inline neighbour's baseline" {
+    var c: Client = try .init(.{ .viewport_width = 200, .viewport_height = 150 });
+    defer c.deinit();
+    try c.engine.navigateHtml("https://site.example/", "<!doctype html><style>body{margin:0}input{margin:0;padding:0;box-sizing:border-box;width:50px;height:48px;font-size:20px;border:1px solid blue}span{display:inline-block;width:5px;height:60px}</style><input type=number value=1><span></span>");
+    // The empty inline block sets the baseline at 60. The 25px line of
+    // the fallback font starts 12px down and has its baseline at 18.
+    const picture: Picture = try .take(&c, "{}");
+    try picture.expect(5, 29, white);
+    try picture.expect(5, 30, blue);
+    try picture.expect(5, 77, blue);
+    try picture.expect(5, 78, white);
+}
+
+test "the centred editor does not borrow height from the next line" {
+    var c: Client = try .init(.{ .viewport_width = 200, .viewport_height = 150 });
+    defer c.deinit();
+    try c.engine.navigateHtml("https://site.example/", "<!doctype html><style>body{margin:0}input{margin:0;padding:0;box-sizing:border-box;width:50px;height:24px;font-size:20px;border:1px solid blue}span{display:inline-block;width:5px;height:60px}b{display:inline-block;width:100%;height:30px;background:red}</style><input type=number value=1><span></span><br><b></b>");
+    const picture: Picture = try .take(&c, "{}");
+    try picture.expect(1, 57, blue);
+    try picture.expect(1, 58, white);
+    try picture.expect(1, 65, .{ 255, 0, 0 });
 }

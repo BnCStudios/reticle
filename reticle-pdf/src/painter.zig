@@ -47,6 +47,8 @@ pub const Painter = struct {
     pixels: std.AutoHashMapUnmanaged([32]u8, usize) = .empty,
     opacities: std.bit_set.Array(usize, 256) = .empty,
     painted: u64 = 0,
+    /// Across the document. When spent, backgrounds use the pixel budget.
+    tiles_left: u32 = 100_000,
     /// Whether something is missing because there was too much.
     truncated: bool = false,
 
@@ -67,6 +69,8 @@ pub const Painter = struct {
         visible: Rect,
         /// Whether the page has it yet. It does once something is painted in it.
         is_begun: bool = false,
+        /// The group's pixels are already in the PDF. Walk it for links only.
+        links_only: bool = false,
         /// What came before a group.
         before: std.ArrayList(u8) = .empty,
         used_before: Names = .empty,
@@ -106,12 +110,16 @@ pub const Painter = struct {
             switch (commands[i].kind) {
                 .pop_transform, .pop_clip, .pop_layer => try self.close(),
                 .push_transform, .push_clip, .push_layer => {
-                    if (!is_shown or !try self.begin(i, place.end)) i = place.end;
+                    if (!is_shown or !try self.begin(i, place.end, bottom - top)) i = place.end;
                 },
                 else => if (is_shown and !self.visible().isEmptyArea()) {
                     const command = pictures.moved(commands[i], 0, -top);
                     // Where a page ends early, what goes on for a whole page may fill the rest of it. What
                     // ends in that rest does so on the next page.
+                    if (self.linksOnly()) {
+                        try self.noteLink(command);
+                        continue;
+                    }
                     const is_cut = place.bottom > bottom and place.bottom < top + height;
                     if (is_cut) try self.cutAt(bottom - top);
                     try self.paint(command);
@@ -152,10 +160,10 @@ pub const Painter = struct {
     };
 
     /// False when there is nothing to do for the commands until `end`.
-    fn begin(self: *Painter, index: usize, end: usize) Error!bool {
+    fn begin(self: *Painter, index: usize, end: usize, page_end: f32) Error!bool {
         const commands = self.page.render_list.commands.items;
         const command = pictures.moved(commands[index], 0, -self.top);
-        var open: Open = .{ .command = command, .matrix = self.matrix(), .visible = self.visible().rect };
+        var open: Open = .{ .command = command, .matrix = self.matrix(), .visible = self.visible().rect, .links_only = self.linksOnly() };
         switch (command.kind) {
             .push_transform => {
                 open.matrix = open.matrix.multiply(command.matrix);
@@ -166,16 +174,79 @@ pub const Painter = struct {
             },
             else => {
                 if (!(command.opacity > 0)) return false;
-                if (!command.filters.isEmpty()) {
+                if (!open.links_only and !command.filters.isEmpty()) {
+                    open.visible = common(open.visible, .{ .w = self.window.w, .h = page_end });
+                    if ((Area{ .rect = open.visible }).isEmptyArea()) return false;
+                    const inverse = open.matrix.invert() orelse return false;
                     const group = commands[index..@min(commands.len, end + 1)];
-                    try self.paintPixels(self.window, .{ .commands = group });
-                    return false;
+                    // The bounding box in local coordinates can extend below
+                    // the break after rotation. Clip in page coordinates too.
+                    try self.cutAt(page_end);
+                    if (try self.groupBounds(group)) |bounds| {
+                        const local = inverse.transformRectBounds(open.visible);
+                        try self.paintPixels(common(local, bounds), .{ .commands = group });
+                    }
+                    try self.content.op("Q", .{});
+                    open.links_only = true;
                 }
             },
         }
         if ((Area{ .rect = open.visible }).isEmptyArea()) return false;
         try self.open.append(self.gpa, open);
         return true;
+    }
+
+    /// In the group's coordinates the visible page may span millions of
+    /// pixels. Bound the tiles by the marks inside the group before clipping.
+    fn groupBounds(self: *Painter, commands: []const RenderCommand) Error!?Rect {
+        var stack: std.ArrayList(Affine2D) = .empty;
+        defer stack.deinit(self.gpa);
+        var matrix_now: Affine2D = .identity;
+        var bounds: ?Rect = null;
+        for (commands) |*cmd| {
+            var reach: f32 = 0;
+            const extra = self.page.nodeExtra(cmd.node_id);
+            switch (cmd.kind) {
+                .push_transform => {
+                    try stack.append(self.gpa, matrix_now);
+                    matrix_now = matrix_now.multiply(cmd.matrix);
+                    continue;
+                },
+                .pop_transform => {
+                    matrix_now = stack.pop() orelse .identity;
+                    continue;
+                },
+                .push_clip, .pop_clip, .push_layer, .pop_layer, .hit_box => continue,
+                .fill_rect, .rounded_rect => if (extra) |ex| {
+                    for (self.page.getShadows(ex.shadows)) |shadow| {
+                        if (!shadow.inset) reach = @max(reach, plan.shadowReach(shadow) + @max(@abs(shadow.offset_x), @abs(shadow.offset_y)));
+                    }
+                },
+                .stroke_outline => reach = if (extra) |ex| ex.outline.outerExtent() else cmd.stroke_width,
+                .draw_text => {
+                    reach = cmd.font.size + @abs(cmd.decoration_drop);
+                    if (extra) |ex| {
+                        for (self.page.getTextShadows(ex.text_shadows)) |shadow| {
+                            reach = @max(reach, cmd.font.size + 2 * shadow.blur_radius + @max(@abs(shadow.offset_x), @abs(shadow.offset_y)));
+                        }
+                    }
+                },
+                .stroke_rect, .draw_image => {},
+            }
+            const mark = matrix_now.transformRectBounds(plan.grown(cmd.rect, reach));
+            if (bounds) |old| {
+                const x = @min(old.x, mark.x);
+                const y = @min(old.y, mark.y);
+                bounds = .{ .x = x, .y = y, .w = @max(old.x + old.w, mark.x + mark.w) - x, .h = @max(old.bottom(), mark.bottom()) - y };
+            } else bounds = mark;
+        }
+        var rect = bounds orelse return null;
+        rect.y -= self.top;
+        return plan.grown(rect, @floatFromInt(filterPad(commands) + 2));
+    }
+
+    fn linksOnly(self: *const Painter) bool {
+        return if (self.open.getLastOrNull()) |open| open.links_only else false;
     }
 
     /// Before something is painted: the transforms, clips and groups that it is in.
@@ -319,22 +390,39 @@ pub const Painter = struct {
         const top = @floor(shown.y);
         const right = @ceil(shown.x + shown.w);
         const bottom = @ceil(shown.y + shown.h);
+        // Filters sample their neighbours. Paint the overlap, then keep
+        // just the centre of each tile. Shadow masks grow their own buffers.
+        const pad: u32 = switch (what) {
+            .commands => |commands| filterPad(commands),
+            .one => 0,
+        };
+        // A blur needs four scratch bytes per expanded pixel (16 MiB max).
+        const step: f32 = @floatFromInt(tile_size - 2 * pad);
         var y = top;
-        while (y < bottom) : (y += tile_size) {
+        while (y < bottom) : (y += step) {
             var x = left;
-            while (x < right) : (x += tile_size) {
-                const area: Rect = .{ .x = x, .y = y, .w = @min(tile_size, right - x), .h = @min(tile_size, bottom - y) };
-                self.painted += @intFromFloat(area.w * area.h);
+            while (x < right) : (x += step) {
+                const area: Rect = .{ .x = x, .y = y, .w = @min(step, right - x), .h = @min(step, bottom - y) };
+                const expanded = plan.grown(area, @floatFromInt(pad));
+                self.painted += @intFromFloat(expanded.w * expanded.h);
                 if (self.painted > max_painted) {
                     self.truncated = true;
                     return;
                 }
                 var pixels = switch (what) {
-                    .commands => |commands| try pictures.paint(self.gpa, self.page, commands, .{ .x = area.x, .y = area.y + self.top, .w = area.w, .h = area.h }),
+                    .commands => |commands| try pictures.paint(self.gpa, self.page, commands, .{ .x = expanded.x, .y = expanded.y + self.top, .w = expanded.w, .h = expanded.h }),
                     .one => |one| try pictures.paintWith(self.gpa, self.page, one.command, one.extra, one.shadows, area),
                 };
                 defer pixels.deinit();
-                const ref = try pictures.write(self.doc, pixels.width, pixels.height, pixels.pixels, true) orelse continue;
+                const width: u32 = @intFromFloat(area.w);
+                const height: u32 = @intFromFloat(area.h);
+                if (pad != 0) {
+                    for (0..height) |row| {
+                        const from = ((row + pad) * pixels.width + pad) * 4;
+                        std.mem.copyForwards(u8, pixels.pixels[row * width * 4 ..][0 .. width * 4], pixels.pixels[from..][0 .. width * 4]);
+                    }
+                }
+                const ref = try pictures.write(self.doc, width, height, pixels.pixels[0 .. width * height * 4], true) orelse continue;
                 try self.enter();
                 try self.putImage(try self.nameOf(ref), area);
             }
@@ -398,4 +486,36 @@ pub fn common(a: Rect, b: Rect) Rect {
     const x = @max(a.x, b.x);
     const y = @max(a.y, b.y);
     return .{ .x = x, .y = y, .w = @min(a.x + a.w, b.x + b.w) - x, .h = @min(a.y + a.h, b.y + b.h) - y };
+}
+
+/// Add the reach of nested filters. Siblings share the same overlap.
+/// Reserve at least half the tile for output even for long filter chains.
+fn filterPad(commands: []const RenderCommand) u32 {
+    const limit = tile_size / 4;
+    var reach: [128]u32 = undefined;
+    var depth: usize = 0;
+    var pad: u32 = 0;
+    for (commands) |*command| switch (command.kind) {
+        .push_layer => {
+            if (depth == reach.len) return limit;
+            var radius: f32 = 0;
+            for (command.filters.ops[0..command.filters.len]) |op| switch (op) {
+                // The colour blur makes three box passes per axis.
+                .blur => |r| if (r > 0) {
+                    radius += 3 * @max(1, @round(r * 0.75));
+                },
+                .drop_shadow => |ds| radius += @max(@abs(ds.offset_x), @abs(ds.offset_y)) + 2 * ds.blur_radius + 2,
+                else => {},
+            };
+            if (!(radius < limit)) return limit;
+            const total = (if (depth == 0) 0 else reach[depth - 1]) + @as(u32, @intFromFloat(@ceil(radius)));
+            if (total >= limit) return limit;
+            reach[depth] = total;
+            depth += 1;
+            pad = @max(pad, total);
+        },
+        .pop_layer => depth -|= 1,
+        else => {},
+    };
+    return pad;
 }
