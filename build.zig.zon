@@ -12,6 +12,7 @@
         "build.zig",
         "build.zig.zon",
         "non_zig_allow.zon",
+        "packaging",
         "reticle-build",
         "reticle-cli",
         "reticle-css",

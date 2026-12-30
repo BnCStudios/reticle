@@ -9,7 +9,7 @@ How the program `reticle` gets onto a computer.
 | `npm/` | `npx`, with Node 18 or later and no other package |
 | `Dockerfile` | an image with the program, fonts and certificates, without a shell and not as root |
 
-**There is no release yet and the repository is private.** Until both change, GitHub answers 404 and the
+**There is no binary release yet.** Until one is published, GitHub answers 404 and the
 installers say so. [`reticle-cli`](../reticle-cli/README.md) says how to build the program.
 
 ## The installers
