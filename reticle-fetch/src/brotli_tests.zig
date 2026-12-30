@@ -48,8 +48,7 @@ test "a brotli page arrives decoded over TLS, and one that grows too much or is 
         try std.testing.expectEqual(.br, response.content_encoding);
         try std.testing.expectEqualStrings(page, response.body);
     }
-    // The end of a decoded body is the end of the response, so the connection serves again.
-    try origin.expectCounts(2, 1);
+    try origin.expectCounts(2, 2);
 
     const url = origin.url(&buf, "localhost", "/bomb");
     var whole = try fetch(gpa, io, url, .{ .network = &network, .max_response_bytes = bomb_bytes });

@@ -105,7 +105,10 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
             .not_loopback, .any => .{ .allow_loopback = true, .allow_rfc1918 = true },
         },
         .address_check = .{ .ctx = @constCast(&opts.policy), .check = checkAddress },
-        .framing = .browser,
+        .head_repair = .{ .ctx = &receiver, .repair = Receiver.repair },
+        // Sluice bypasses the connection pool for every request in discard mode.
+        .surplus = .discard,
+        .early_success = .finish_upload,
         .connections = &network.connections,
         .connect_timeout_ms = opts.connect_timeout_ms,
         .read_timeout_ms = opts.idle_timeout_ms,
@@ -210,6 +213,18 @@ const Receiver = struct {
     is_elsewhere: bool = false,
     head: ?sluice.ParsedResponse = null,
     decodes: bool = false,
+    repair_error: ?anyerror = null,
+
+    /// Sluice offers only a complete, refused head. It reparses the shorter
+    /// head itself and spends the connection, even for an interim response.
+    fn repair(ctx: ?*anyopaque, refused: sluice.ResponseParseError, head: []u8) ?usize {
+        if (refused != error.DuplicateContentLength and refused != error.AmbiguousFraming) return null;
+        const self: *Receiver = @ptrCast(@alignCast(ctx.?));
+        return shortenHead(head, self.opts) catch |err| {
+            self.repair_error = err;
+            return null;
+        };
+    }
 
     fn begin(ctx: *anyopaque, head: *const sluice.ResponseHead) anyerror!*std.Io.Writer {
         const self: *Receiver = @ptrCast(@alignCast(ctx));
@@ -223,7 +238,6 @@ const Receiver = struct {
         self.head = parsed.*;
         self.decodes = head.decodes != null;
         if (head.isBodyless()) return &self.body.writer;
-        if (self.opts.strict_framing and parsed.ignored_content_length) return error.ConflictingFraming;
         // Part of an encoded body cannot be decoded, so it is passed on as it is.
         if (!self.decodes and head.status != 206) for (parsed.headers[0..parsed.header_count]) |header| {
             if (!std.ascii.eqlIgnoreCase(header.name, "content-encoding")) continue;
@@ -241,6 +255,50 @@ const Receiver = struct {
         return &self.limited.writer;
     }
 };
+
+/// Check the original field count and lengths before deleting anything.
+/// The first Content-Length has already passed the strict decimal parser.
+fn shortenHead(head: []u8, opts: *const RequestOptions) !?usize {
+    if (head.len > opts.max_header_bytes) return error.ResponseHeadersTooLarge;
+    var lines = std.mem.splitSequence(u8, head, "\r\n");
+    const status = lines.first();
+    var count: usize = 0;
+    var length: ?[]const u8 = null;
+    var chunked = false;
+    while (lines.next()) |line| {
+        if (line.len == 0) break;
+        count += 1;
+        if (count > @min(opts.max_header_count, sluice.response_headers_max)) return error.TooManyHeaders;
+        const name, const raw = std.mem.cutScalar(u8, line, ':') orelse return null;
+        const value = std.mem.trim(u8, raw, " \t");
+        if (std.ascii.eqlIgnoreCase(name, "Content-Length")) {
+            if (length) |first| if (!std.mem.eql(u8, first, value)) return null;
+            length = value;
+        } else if (std.ascii.eqlIgnoreCase(name, "Transfer-Encoding")) {
+            if (chunked or !std.ascii.eqlIgnoreCase(value, "chunked")) return null;
+            chunked = true;
+        }
+    }
+    if (length == null) return null;
+    if (chunked and opts.strict_framing) return error.ConflictingFraming;
+
+    // Keep only the first length, or none when chunked. Copy whole lines
+    // including their CRLF, leaving the final empty line in place.
+    var keep_length = !chunked;
+    var written = status.len + 2;
+    var rest = head[written..];
+    while (std.mem.indexOf(u8, rest, "\r\n")) |end| {
+        const line = rest[0 .. end + 2];
+        rest = rest[line.len..];
+        if (std.ascii.startsWithIgnoreCase(line, "Content-Length:")) {
+            if (!keep_length) continue;
+            keep_length = false;
+        }
+        std.mem.copyForwards(u8, head[written..][0..line.len], line);
+        written += line.len;
+    }
+    return if (written < head.len) written else null;
+}
 
 /// Passes on so many bytes and fails when more come.
 const Limited = struct {
@@ -279,8 +337,8 @@ fn translate(err: anyerror, receiver: *const Receiver) anyerror {
         => error.DecompressionFailed,
         error.TooManyContentEncodings => error.UnsupportedContentEncoding,
         error.Incomplete, error.TlsConnectionTruncated => if (receiver.head != null) error.IncompleteResponse else error.UnexpectedEof,
-        error.DuplicateContentLength => error.InvalidContentLength,
-        error.AmbiguousFraming => error.InvalidTransferEncoding,
+        error.DuplicateContentLength => receiver.repair_error orelse error.InvalidContentLength,
+        error.AmbiguousFraming => receiver.repair_error orelse error.InvalidTransferEncoding,
         error.InvalidHeader, error.ObsoleteLineFolding => error.InvalidHeaderName,
         error.InvalidStatusLine, error.InvalidStatusCode => error.InvalidHttpResponse,
         error.MalformedChunked, error.ChunkLineTooLong, error.LineTooLong, error.TrailersTooLarge => error.InvalidChunkedEncoding,

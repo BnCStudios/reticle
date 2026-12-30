@@ -9,11 +9,13 @@ var response = try fetch.fetch(gpa, io, "https://example.com/", .{ .policy = .pu
 defer response.deinit();
 ```
 
-A `Network` holds what requests share: the trusted roots, read once, and up to 32 open connections. Only `GET`, `HEAD` and `OPTIONS` use a connection again.
+A `Network` shares trusted roots across requests and reads them once. Each hop uses its own connection because Sluice disables reuse when the client discards surplus bytes.
+
+If Sluice refuses a response head, the client can remove repeated identical `Content-Length` fields or drop the length when `Transfer-Encoding` is `chunked`. The original head must fit the caller's limits. Sluice parses the result again and closes the connection. Set `strict_framing` to refuse a length alongside chunked encoding.
 
 What is decided here and not by the transport:
 
-- Every address of a name is checked on every hop, before anything is dialed, and so is the peer of a kept connection. One forbidden address refuses the name.
+- Every address of a name is checked on every hop before anything is dialed. One forbidden address refuses the name.
 - Redirects are followed under `max_redirects`, loops are found, credentials and cookies stay with their origin, and `approve_redirect` lets the caller refuse any hop before it is looked up.
 - Cookies out of the jar of [`reticle-storage`](../reticle-storage/README.md), cache, `Referer`, and limits on time, headers, body and decompression.
 
