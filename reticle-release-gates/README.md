@@ -22,3 +22,18 @@ zig build test-layout test-render test-engine -j2 -Dpackage-jobs=1
 ```
 
 Each package's build.zig calls [`reticle-build`](../reticle-build/build.zig), which adds the module, its tests and these steps. Its build.zig.zon names the packages it builds on.
+
+The planner publishes each complete Git snapshot once under `.zig-cache/affected-v2`. A plan is reusable for the same base, changed paths and bytes, planner, compiler and options. A hit still launches the selected gates. Delete this cache between invocations to reclaim space.
+
+## Regression reports
+
+Build the runner with `zig build runner -Doptimize=ReleaseSafe` in `reticle-web-tests`. These commands read saved reports without launching either browser.
+
+```sh
+zig-out/bin/reticle-web-tests evaluate wpt old.ndjson old-chrome.ndjson new.ndjson new-chrome.ndjson
+zig-out/bin/reticle-web-tests evaluate paired old-paired.json new-paired.json benchmark.json
+```
+
+The optional last argument for WPT is a JSON array of dispositions, for example `[{"url":"/dom/a.html","subtest":"order","occurrence":0,"reason":"upstream expectation corrected"}]`. Omit `subtest` for a file pass. Occurrences start at zero. A disposition cannot waive missing evidence, newly blank results or new passes with uncaught errors.
+
+Omit the benchmark to check paired results alone. With a benchmark, the correctness hashes must also match across runs, and its executables, viewport, fixtures and timed pages must agree with the new comparison.

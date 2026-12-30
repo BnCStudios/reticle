@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  schedule:
+    - cron: '17 5 * * *'
   push:
     branches: [main]
   pull_request:
@@ -39,7 +41,7 @@ jobs:
   # What guards the machine and the data of the person: addresses, cookies, policies and the server for clients.
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -58,3 +60,53 @@ jobs:
           for package in $PACKAGES; do
             (cd "reticle-$package" && zig build test -j2 -Doptimize=ReleaseSafe --summary all)
           done
+
+  allocator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        optimize: [ReleaseSafe, ReleaseFast]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+      - name: Exercise both the allocator and the packaged program
+        working-directory: reticle-cli
+        run: zig build test -j1 -Doptimize=${{ matrix.optimize }} -Dtest-filter=memory. --summary all
+
+  product:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+      - name: Fetch pinned build dependencies into one offline directory
+        run: |
+          export ZIG_LOCAL_PKG_DIR="$PWD/zig-pkg"
+          # Configure each consumer so Zig also resolves lazy pins.
+          for package in release-gates cli window; do
+            (cd "reticle-$package" && zig build --help > /dev/null)
+          done
+      - name: Test the release gates
+        if: github.event_name == 'pull_request'
+        run: zig build test-release-gates
+      - name: Run affected product tests
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=$(git merge-base "$BASE_SHA" HEAD)
+          zig build affected -Dbase="$base" -Dvendor-dir=zig-pkg
+      - name: Run every registered gate
+        if: github.event_name != 'pull_request'
+        run: zig build audit-each -j1

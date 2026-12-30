@@ -23,7 +23,10 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(a);
     const packages = try findPackages(a, init.io, root, if (args.len > 1) args[1] else null);
     var problems: std.Io.Writer.Allocating = .init(a);
-    const count = try check(packages, .{ .native = &registry.native, .excluded = &registry.excluded }, &problems.writer) +
+    const ci = try root.readFileAlloc(init.io, ".github/workflows/ci.yml", a, .limited(1 << 20));
+    const release = try root.readFileAlloc(init.io, ".github/workflows/release.yml", a, .limited(1 << 20));
+    if (!allocatorCoversRelease(ci, release)) std.process.fatal("allocator tests must cover ReleaseSafe as packaged and ReleaseFast", .{});
+    const count = try checkFiles(a, init.io, root, &problems.writer) + try check(packages, .{ .native = &registry.native, .excluded = &registry.excluded }, &problems.writer) +
         try checkPins(a, packages, &problems.writer) +
         try checkTable(a, packages, try root.readFileAlloc(init.io, "README.md", a, .limited(1024 * 1024)), &problems.writer);
     if (count != 0) {
@@ -337,35 +340,7 @@ fn appendPins(a: std.mem.Allocator, package: Package, pins: *std.ArrayList(Pin))
     }
 }
 
-const Dependency = struct { url: ?[]const u8 = null, path: ?[]const u8 = null };
-
-fn dependenciesOf(a: std.mem.Allocator, source: [:0]const u8) ![]const Dependency {
-    const zon = std.zon.parse;
-    const Node = std.zig.Zoir.Node;
-    const tree = try std.zig.Ast.parse(a, source, .{ .mode = .zon });
-    const zoir = try std.zig.ZonGen.generate(a, tree, .{});
-    if (zoir.hasCompileErrors()) return error.ParseZon;
-    var diagnostics: zon.Diagnostics = undefined;
-    var options: zon.FromZoirOptions = .{
-        .arena = a,
-        .ast = &tree,
-        .zoir = &zoir,
-        .diagnostics = &diagnostics,
-        .ignore_unknown_fields = true,
-    };
-    const manifest = try zon.fromZoir(struct { dependencies: ?Node.Index = null }, options);
-    const nodes = switch ((manifest.dependencies orelse return &.{}).get(&zoir)) {
-        .struct_literal => |literal| literal.vals,
-        .empty_literal => return &.{},
-        else => return error.ParseZon,
-    };
-    const dependencies = try a.alloc(Dependency, nodes.len);
-    for (dependencies, 0..) |*dependency, index| {
-        options.node = nodes.at(@intCast(index));
-        dependency.* = try zon.fromZoir(Dependency, options);
-    }
-    return dependencies;
-}
+const dependenciesOf = registry.dependenciesOf;
 
 /// Splits `git+URL#COMMIT`, a forge's `URL/archive/COMMIT.tar.gz` or GitHub's
 /// `codeload.github.com/OWNER/NAME/tar.gz/COMMIT`. Any other URL is a repository
@@ -679,4 +654,186 @@ test "every directory with a build.zig is a package, at any depth" {
 fn expectNames(expected: []const []const u8, packages: []const Package) !void {
     try std.testing.expectEqual(expected.len, packages.len);
     for (expected, packages) |name, package| try std.testing.expectEqualStrings(name, package.name);
+}
+
+const Inventory = struct {
+    max_legacy_remove: u32,
+    entries: []const struct {
+        path: []const u8,
+        category: enum { platform_shim, fixture },
+        reason: []const u8,
+    },
+};
+
+fn checkFiles(a: std.mem.Allocator, io: std.Io, root: std.Io.Dir, out: *std.Io.Writer) !usize {
+    const tracked = try std.process.run(a, io, .{
+        .argv = &.{ "git", "ls-files", "--cached", "-z" },
+        .cwd = .{ .dir = root },
+        .stdout_limit = .limited(32 << 20),
+    });
+    if (!tracked.term.success()) {
+        std.debug.print("git ls-files: {s}\n", .{tracked.stderr});
+        return error.NoInventory;
+    }
+    const source = try root.readFileAllocOptions(io, "non_zig_allow.zon", a, .limited(4 << 20), .of(u8), 0);
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    const inventory = std.zon.parse.fromSlice(Inventory, .{ .gpa = a, .arena = a, .source = source, .diagnostics = &diagnostics }) catch |err| {
+        if (err == error.ParseZon) diagnostics.log("non_zig_allow.zon");
+        return err;
+    };
+    return checkInventory(a, tracked.stdout, inventory, out);
+}
+
+fn checkInventory(a: std.mem.Allocator, tracked: []const u8, inventory: Inventory, out: *std.Io.Writer) !usize {
+    var paths: std.StringHashMapUnmanaged(void) = .empty;
+    var tracked_names = std.mem.tokenizeScalar(u8, tracked, 0);
+    while (tracked_names.next()) |path| {
+        if (std.mem.endsWith(u8, path, ".zig") or std.mem.endsWith(u8, path, ".zon")) continue;
+        try paths.put(a, path, {});
+    }
+    var problems: usize = 0;
+    for (inventory.entries) |entry| {
+        if (!paths.remove(entry.path)) {
+            try out.print("{s}: duplicate or untracked non_zig_allow.zon entry\n", .{entry.path});
+            problems += 1;
+        }
+        if (std.mem.trim(u8, entry.reason, &std.ascii.whitespace).len == 0) {
+            try out.print("{s}: no reason in non_zig_allow.zon\n", .{entry.path});
+            problems += 1;
+        }
+    }
+    var missing = paths.keyIterator();
+    while (missing.next()) |path| try out.print("{s}: missing from non_zig_allow.zon\n", .{path.*});
+    return problems + paths.count();
+}
+
+test "tracked files and non-Zig entries correspond exactly and have reasons" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var out: std.Io.Writer.Allocating = .init(a);
+    const inventory: Inventory = .{ .max_legacy_remove = 0, .entries = &.{.{ .path = "a", .category = .fixture, .reason = "input" }} };
+    try std.testing.expectEqual(0, try checkInventory(a, "a\x00b.zig\x00c.zon\x00", inventory, &out.writer));
+    try std.testing.expectEqual(1, try checkInventory(a, "a\x00new\x00", inventory, &out.writer));
+    try std.testing.expectEqual(1, try checkInventory(a, "", inventory, &out.writer));
+    try std.testing.expectEqual(1, try checkInventory(a, "a\x00", .{ .max_legacy_remove = 0, .entries = &.{.{ .path = "a", .category = .platform_shim, .reason = " \t" }} }, &out.writer));
+}
+
+/// Match the workflow's block layout. A step's keys can be in either order,
+/// but directory and command must belong to the same step.
+fn allocatorCoversRelease(ci: []const u8, release: []const u8) bool {
+    var build = std.mem.splitScalar(u8, release, '\n');
+    while (build.next()) |line| {
+        const args = std.mem.cutPrefix(u8, std.mem.trim(u8, line, " \r"), "run: zig build ") orelse continue;
+        var words = std.mem.tokenizeScalar(u8, args, ' ');
+        while (words.next()) |word| {
+            if (std.mem.eql(u8, word, "-Doptimize=ReleaseSafe")) break;
+        } else continue;
+        break;
+    } else return false;
+
+    const job = "\n  allocator:\n";
+    const start = std.mem.indexOf(u8, ci, job) orelse return false;
+    var lines = std.mem.splitScalar(u8, ci[start + job.len ..], '\n');
+    var section: enum { other, strategy, matrix, steps } = .other;
+    var safe = false;
+    var fast = false;
+    var runs = false;
+    var step: ?AllocatorStep = null;
+    while (lines.next()) |line| {
+        const text = std.mem.trim(u8, line, " \r");
+        if (text.len == 0 or text[0] == '#') continue;
+        if (!std.mem.startsWith(u8, line, "    ")) break;
+        if (!std.mem.startsWith(u8, line, "      ")) {
+            if (step) |s| runs = runs or s.valid();
+            step = null;
+            section = if (std.mem.eql(u8, text, "strategy:")) .strategy else if (std.mem.eql(u8, text, "steps:")) .steps else .other;
+            continue;
+        }
+        if (section == .strategy or section == .matrix) {
+            if (!std.mem.startsWith(u8, line, "        ")) {
+                section = if (std.mem.eql(u8, text, "matrix:")) .matrix else .strategy;
+                continue;
+            }
+            if (section != .matrix) continue;
+            const list = std.mem.cutPrefix(u8, line, "        optimize: [") orelse continue;
+            const end = std.mem.indexOfScalar(u8, list, ']') orelse return false;
+            var modes = std.mem.tokenizeAny(u8, list[0..end], ", ");
+            while (modes.next()) |mode| {
+                safe = safe or std.mem.eql(u8, mode, "ReleaseSafe");
+                fast = fast or std.mem.eql(u8, mode, "ReleaseFast");
+            }
+        } else if (section == .steps) {
+            if (std.mem.cutPrefix(u8, line, "      -")) |first| {
+                if (first.len != 0 and !std.ascii.isWhitespace(first[0])) return false;
+                if (step) |s| runs = runs or s.valid();
+                step = .{};
+                step.?.field(std.mem.trimStart(u8, first, " \t"));
+            } else {
+                const key = std.mem.cutPrefix(u8, line, "        ") orelse return false;
+                if (step) |*s| s.field(key) else return false;
+            }
+        }
+    }
+    if (step) |s| runs = runs or s.valid();
+    return safe and fast and runs;
+}
+
+const AllocatorStep = struct {
+    cli: bool = false,
+    tests: bool = false,
+    conditional: bool = false,
+
+    fn valid(self: AllocatorStep) bool {
+        return self.cli and self.tests and !self.conditional;
+    }
+
+    fn field(self: *AllocatorStep, key: []const u8) void {
+        const text = std.mem.trimEnd(u8, key, " \r");
+        if (std.mem.startsWith(u8, text, "if:") or std.mem.startsWith(u8, text, "continue-on-error:")) self.conditional = true;
+        if (std.mem.cutPrefix(u8, text, "working-directory: ")) |dir| self.cli = std.mem.eql(u8, dir, "reticle-cli");
+        const args = std.mem.cutPrefix(u8, text, "run: zig build test ") orelse return;
+        var words = std.mem.tokenizeScalar(u8, args, ' ');
+        var mode = false;
+        var filter = false;
+        while (words.next()) |word| {
+            if (std.mem.eql(u8, word, "-Doptimize=${{")) {
+                if (!std.mem.eql(u8, words.next() orelse return, "matrix.optimize") or
+                    !std.mem.eql(u8, words.next() orelse return, "}}")) return;
+                mode = true;
+            } else if (std.mem.eql(u8, word, "-Dtest-filter=memory.")) {
+                filter = true;
+            } else if (std.mem.eql(u8, word, "--summary")) {
+                if (!std.mem.eql(u8, words.next() orelse return, "all")) return;
+            } else if (!std.mem.eql(u8, word, "-j1")) return;
+        }
+        self.tests = mode and filter;
+    }
+};
+
+test "the allocator job exercises the packaged mode even when measuring ReleaseFast" {
+    const job = "\n  allocator:\n    strategy:\n      matrix:\n        optimize: [";
+    const command = "]\n    steps:\n      - working-directory: reticle-cli\n        run: zig build test -Doptimize=${{ matrix.optimize }} -Dtest-filter=memory.";
+    const run = command ++ "\n";
+    const release = "        run: zig build -Doptimize=ReleaseSafe\n";
+    try std.testing.expect(!allocatorCoversRelease(job ++ "ReleaseSafe, ReleaseFast" ++ command ++ "nonexistent\n", release));
+    try std.testing.expect(allocatorCoversRelease(job ++ "ReleaseSafe, ReleaseFast" ++ run, release));
+    try std.testing.expect(!allocatorCoversRelease(job ++ "ReleaseFast" ++ run, release));
+    try std.testing.expect(!allocatorCoversRelease(job ++ "ReleaseSafe, ReleaseFast" ++ run, "# " ++ release));
+}
+
+test "the CLI directory and allocator command belong to one workflow step" {
+    const modes = "\n  allocator:\n    strategy:\n      matrix:\n        optimize: [ReleaseSafe, ReleaseFast]\n    steps:\n";
+    const dir = "working-directory: reticle-cli\n";
+    const run = "run: zig build test -j1 -Doptimize=${{ matrix.optimize }} -Dtest-filter=memory. --summary all\n";
+    const release = "        run: zig build -Doptimize=ReleaseSafe -Dtarget=linux\n";
+    try std.testing.expect(!allocatorCoversRelease(modes ++ "      - name: prepare\n        " ++ dir ++ "        run: pwd\n      - name: tests\n        " ++ run, release));
+    try std.testing.expect(allocatorCoversRelease(modes ++ "      - " ++ run ++ "        " ++ dir, release));
+    try std.testing.expect(allocatorCoversRelease(modes ++ "      - " ++ dir ++ "        " ++ run, release));
+    const prepare = modes ++ "      - name: prepare\n        " ++ dir ++ "        run: pwd\n";
+    inline for (.{ "      -\n", "      -   \n", "      - # tests\n" }) |boundary| {
+        const next = prepare ++ boundary ++ "        " ++ run;
+        try std.testing.expect(!allocatorCoversRelease(next, release));
+        try std.testing.expect(allocatorCoversRelease(next ++ "        " ++ dir, release));
+    }
 }

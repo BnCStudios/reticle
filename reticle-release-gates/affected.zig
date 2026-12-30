@@ -5,7 +5,8 @@
 //! whole gate of its package, and a change to the build runs all gates.
 const std = @import("std");
 const affected_tests = @import("jig").affected_tests;
-const Gate = @import("audit_registry.zig").Gate;
+const registry = @import("audit_registry.zig");
+const Gate = registry.Gate;
 const Allocator = std.mem.Allocator;
 const Dir = std.Io.Dir;
 
@@ -40,16 +41,10 @@ pub const Choice = struct {
     }
 };
 
-/// Imports whose name is not that of a package.
-const other_modules = [_][2][]const u8{
-    .{ "scoreboard", "reticle-scorecard/src/root.zig" },
-    .{ "launch", "reticle-paired/src/launch.zig" },
-    .{ "site", "reticle-host/src/test_server.zig" },
-};
 /// Imports from pinned packages, which use no package of ours, and names that a
 /// package gives to files of its own, any of which runs its whole gate.
 const outside = [_][]const u8{
-    "browser_build", "burin", "jig", "paths", "punch", "realtime", "sluice", "turret", "tls_engine", // pinned
+    "browser_build", "paths", "realtime", "tls_engine", // build helper, generated options and renamed pins
     "clipboard_text", "desktop",      "session",   "win32", // reticle-window
     "start.html",     "results.html", "help.html", "later.html",
     "held.html",
@@ -60,6 +55,7 @@ pub fn choose(arena: Allocator, gpa: Allocator, io: std.Io, gates: []const Gate,
     const choices = try arena.alloc(Choice, gates.len);
     var planner: Planner = .{ .arena = arena, .gpa = gpa, .io = io, .tree = tree, .choices = choices };
     for (choices, gates) |*choice, gate| choice.* = .{ .gate = gate };
+    try planner.indexBuilds();
     try planner.collect();
     for (tree.changed) |path| try planner.placeChange(path);
     planner.compareAll() catch |err| switch (err) {
@@ -107,6 +103,9 @@ const Planner = struct {
     io: std.Io,
     tree: Tree,
     choices: []Choice,
+    users: []u64 = &.{},
+    pins: std.StringHashMapUnmanaged(void) = .empty,
+    modules: std.ArrayList(Gate.Adapter) = .empty,
     by_declaration: std.ArrayList(Target) = .empty,
     by_file: std.ArrayList(Target) = .empty,
     /// Changed files that some target of their own package uses.
@@ -158,7 +157,9 @@ const Planner = struct {
                     self.by_file.items[self.by_file.items.len - 1].kind = .part;
                     continue;
                 }
-                if (tests != 0) try self.by_declaration.append(self.arena, target);
+                if (tests != 0) {
+                    if (!std.mem.startsWith(u8, path[choice.gate.package.len..], "/src/")) choice.widen("test outside src") else try self.by_declaration.append(self.arena, target);
+                }
                 if (std.mem.endsWith(u8, path, "/src/freestanding.zig")) {
                     try self.by_file.append(self.arena, target);
                     self.by_file.items[self.by_file.items.len - 1].kind = .freestanding;
@@ -194,64 +195,118 @@ const Planner = struct {
         }
     }
 
-    /// `choice` and all packages that build on it, however indirectly.
-    fn widenWithUsers(self: *Planner, choice: *Choice, reason: []const u8) !void {
-        for (self.choices, try self.usersOf(choice)) |*user, is_user| if (is_user) user.widen(reason);
-    }
-
-    /// For each choice, whether it is `choice` or builds on it.
-    fn usersOf(self: *Planner, choice: *const Choice) ![]const bool {
-        const seen = try self.arena.alloc(bool, self.choices.len);
-        @memset(seen, false);
-        var pending: std.ArrayList(*const Choice) = .empty;
-        try pending.append(self.arena, choice);
-        while (pending.pop()) |used| {
-            for (self.choices, seen) |*user, *is_seen| {
-                if (is_seen.* or (user != used and !try self.names(user, used.gate.package))) continue;
-                is_seen.* = true;
-                try pending.append(self.arena, user);
+    /// The manifest supplies local dependency names, including aliases. Some
+    /// adapters (notably test262) point to a checkout in build.zig itself.
+    /// Read each once, then close the reverse graph once for all changes.
+    fn indexBuilds(self: *Planner) !void {
+        if (self.choices.len > 64) return error.TooManyPackages;
+        self.users = try self.arena.alloc(u64, self.choices.len);
+        for (self.choices, 0..) |choice, i| {
+            self.users[i] = bit(i);
+            const root = try std.fmt.allocPrint(self.arena, "{s}/src/root.zig", .{choice.gate.package});
+            for (choice.gate.adapters) |adapter| {
+                try self.modules.append(self.arena, .{ .name = adapter.name, .path = try std.fmt.allocPrint(self.arena, "{s}/{s}", .{ choice.gate.package, adapter.path }) });
+            }
+            const name = try self.arena.dupe(u8, choice.gate.lane());
+            std.mem.replaceScalar(u8, name, '-', '_');
+            try self.modules.append(self.arena, .{ .name = name, .path = root });
+        }
+        for (self.choices, 0..) |choice, i| {
+            for ([_][]const u8{ "build.zig", "build.zig.zon" }) |file| {
+                const path = try std.fmt.allocPrint(self.arena, "{s}/{s}", .{ choice.gate.package, file });
+                const source = self.tree.after.readFileAllocOptions(self.io, path, self.arena, .limited(1 << 20), .of(u8), 0) catch |err| switch (err) {
+                    error.FileNotFound => continue,
+                    else => |e| return e,
+                };
+                if (std.mem.endsWith(u8, file, ".zon")) {
+                    for (try registry.dependenciesOf(self.arena, source)) |dependency| {
+                        if (dependency.url != null) try self.pins.put(self.arena, dependency.name, {});
+                        const relative = dependency.path orelse continue;
+                        const package = std.mem.cutPrefix(u8, relative, "../") orelse continue;
+                        for (self.choices, 0..) |used, j| {
+                            if (!std.mem.eql(u8, package, used.gate.package)) continue;
+                            self.users[j] |= bit(i);
+                            try self.modules.append(self.arena, .{ .name = dependency.name, .path = try std.fmt.allocPrint(self.arena, "{s}/src/root.zig", .{package}) });
+                        }
+                    }
+                } else try self.indexBuild(i, source);
             }
         }
-        return seen;
+        for (0..self.users.len) |k| {
+            for (self.users) |*row| if (row.* & bit(k) != 0) {
+                row.* |= self.users[k];
+            };
+        }
     }
 
-    /// Whether a changed file is in the package of `choice` or in one that it builds on.
+    fn indexBuild(self: *Planner, user: usize, source: [:0]const u8) !void {
+        var tree = try std.zig.Ast.parse(self.gpa, source, .{ .mode = .zig });
+        defer tree.deinit(self.gpa);
+        if (tree.errors.len != 0) {
+            self.widenAll("cannot read build.zig");
+            return;
+        }
+        for (0..tree.nodes.len) |n| {
+            const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(n));
+            if (tree.nodeTag(node) == .string_literal) {
+                // Build adapters may take a source from a separate checkout.
+                const text = tree.getNodeSource(node);
+                var parts = std.mem.tokenizeScalar(u8, text[1 .. text.len - 1], '/');
+                while (parts.next()) |part| for (self.choices, 0..) |used, j| {
+                    if (std.mem.eql(u8, part, used.gate.package)) self.users[j] |= bit(user);
+                };
+            }
+            var args: [1]std.zig.Ast.Node.Index = undefined;
+            const call = tree.fullCall(&args, node) orelse continue;
+            if (call.ast.params.len != 2 or !std.mem.endsWith(u8, tree.getNodeSource(call.ast.fn_expr), ".library")) continue;
+            var fields: [2]std.zig.Ast.Node.Index = undefined;
+            const options = tree.fullStructInit(&fields, call.ast.params[1]) orelse continue;
+            for (options.ast.fields) |value| {
+                if (tree.nodeTag(value) != .string_literal or !std.mem.eql(u8, tree.tokenSlice(tree.firstToken(value) - 2), "name")) continue;
+                const text = tree.getNodeSource(value);
+                try self.modules.append(self.arena, .{ .name = text[1 .. text.len - 1], .path = try std.fmt.allocPrint(self.arena, "{s}/src/root.zig", .{self.choices[user].gate.package}) });
+            }
+        }
+    }
+
+    fn bit(position: usize) u64 {
+        return @as(u64, 1) << @intCast(position);
+    }
+
+    fn index(self: *Planner, choice: *const Choice) usize {
+        for (self.choices, 0..) |*candidate, i| if (candidate == choice) return i;
+        unreachable;
+    }
+
+    fn widenWithUsers(self: *Planner, choice: *Choice, reason: []const u8) !void {
+        const users = self.users[self.index(choice)];
+        for (self.choices, 0..) |*user, i| if (users & bit(i) != 0) user.widen(reason);
+    }
+
     fn buildsOnChange(self: *Planner, choice: *const Choice) !bool {
+        const mask = bit(self.index(choice));
         for (self.tree.changed) |path| {
             const changed = self.find(path) orelse continue;
-            for (self.choices, try self.usersOf(changed)) |*user, is_user| if (is_user and user == choice) return true;
+            if (self.users[self.index(changed)] & mask != 0) return true;
         }
-        return false;
-    }
-
-    /// Whether the build of `user` names `package`, for whatever reason.
-    fn names(self: *Planner, user: *const Choice, package: []const u8) !bool {
-        for ([_][]const u8{ "build.zig", "build.zig.zon" }) |file| {
-            const path = try std.fmt.allocPrint(self.arena, "{s}/{s}", .{ user.gate.package, file });
-            const text = self.tree.after.readFileAlloc(self.io, path, self.arena, .limited(1 << 20)) catch |err| switch (err) {
-                error.FileNotFound => continue,
-                else => |e| return e,
-            };
-            for ([_][]const u8{ "\"", "/" }) |end| {
-                const wanted = try std.fmt.allocPrint(self.arena, "{s}{s}", .{ package, end });
-                if (std.mem.indexOf(u8, text, wanted) != null) return true;
-            }
-        }
-        return false;
-    }
-
-    fn hasChange(self: *Planner, choice: *const Choice) bool {
-        for (self.tree.changed) |path| if (self.find(path) == choice) return true;
         return false;
     }
 
     fn compareAll(self: *Planner) !void {
         if (self.tree.changed.len == 0) return;
+        for (self.choices) |choice| {
+            if (choice.whole == null) break;
+        } else return;
+        // A Zig source can only be imported through a dependency or an
+        // explicit build adapter. Keep all candidates for embeds and data.
+        const only_sources = for (self.tree.changed) |path| {
+            if (self.find(path) == null or !std.mem.endsWith(u8, path, ".zig")) break false;
+        } else true;
         for ([_]*std.ArrayList(Target){ &self.by_declaration, &self.by_file }) |targets| {
             var kept: usize = 0;
             for (targets.items) |target| {
-                // It runs anyway, and no file in question is its own.
-                if (target.choice.whole != null and !self.hasChange(target.choice)) continue;
+                if (target.choice.whole != null) continue;
+                if (only_sources and !try self.buildsOnChange(target.choice)) continue;
                 targets.items[kept] = target;
                 kept += 1;
             }
@@ -280,13 +335,10 @@ const Planner = struct {
             error.EntryNotFound => {},
             else => |e| return e,
         };
-        for (self.choices) |*choice| {
-            const name = try self.arena.dupe(u8, choice.gate.lane());
-            std.mem.replaceScalar(u8, name, '-', '_');
-            try addModule(&graph, name, try std.fmt.allocPrint(self.arena, "{s}/src/root.zig", .{choice.gate.package}));
-        }
-        for (other_modules) |module| try addModule(&graph, module[0], module[1]);
+        for (self.modules.items) |module| try addModule(&graph, module.name, module.path);
         for (outside) |name| try graph.addLeafExternal(name);
+        var pins = self.pins.keyIterator();
+        while (pins.next()) |name| try graph.addLeafExternal(name.*);
         try graph.load();
 
         const plan = graph.makePlan(.{ .compiler = "", .platform = "" }, &self.no_passes(), true);

@@ -2,6 +2,10 @@
 // exact: it goes down with the code, and a new use needs a reason here.
 .{
     .allow = .{
+        .{ .rule = "system", .path = "reticle-release-gates/audit_coverage.zig", .count = 1, .reason = "reads the tracked file inventory from git" },
+        .{ .rule = "capture", .path = "reticle-cli/src/reading.zig", .count = 2, .reason = "existing full-page and viewport paths until the CLI routes through Engine.capture" },
+        .{ .rule = "capture", .path = "reticle-engine/src/devtools/screenshot.zig", .count = 3, .reason = "existing CDP paths until the handler routes through Engine.capture" },
+        .{ .rule = "storage.owner", .path = "reticle-engine/src/bridge.zig", .count = 1, .reason = "initializes the storage manager" },
         .{ .rule = "language", .path = "packaging/install.ps1", .count = 1, .reason = "a Windows without the program can run nothing else of ours" },
         .{ .rule = "language", .path = "packaging/install.sh", .count = 1, .reason = "a Linux or macOS without the program can run nothing else of ours" },
         .{ .rule = "language", .path = "packaging/npm/reticle.js", .count = 1, .reason = "npx starts a script of Node" },
@@ -34,7 +38,7 @@
         .{ .rule = "files", .path = "reticle-mcp/tests/stdio.zig", .count = 1, .reason = "talks to that server through its pipes" },
         .{ .rule = "network", .path = "reticle-mcp/tests/site.zig", .count = 3, .reason = "the site that the tests browse, on this machine" },
         .{ .rule = "network.open", .path = "reticle-mcp/tests/site.zig", .count = 3, .reason = "the site that the tests browse, on this machine" },
-        .{ .rule = "system", .path = "reticle-release-gates/affected_main.zig", .count = 2, .reason = "asks git what changed, and starts zig" },
+        .{ .rule = "system", .path = "reticle-release-gates/affected_main.zig", .count = 3, .reason = "asks git what changed, and starts zig" },
         .{ .rule = "language", .path = "reticle-engine/src/tests/box_metrics.js", .count = 1, .reason = "page script whose answers in Chrome are recorded" },
         .{ .rule = "language", .path = "reticle-engine/src/tests/dom_api.js", .count = 1, .reason = "page script whose answers in Chrome are recorded" },
         .{ .rule = "language", .path = "reticle-web-tests/src/harness_report.js", .count = 1, .reason = "runs in the page of a web platform test" },

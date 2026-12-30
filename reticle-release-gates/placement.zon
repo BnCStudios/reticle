@@ -7,6 +7,35 @@
 .{
     .rules = .{
         .{
+            .id = "capture",
+            .need = "A picture of an engine page",
+            .use = .{.{ .module = "engine", .path = "Engine.capture" }},
+            .bans = .{
+                .{ .call = .{ .language = .zig, .name = "picture.paint" } },
+                .{ .call = .{ .language = .zig, .name = "picture.paintDocument" } },
+                .{ .call = .{ .language = .zig, .name = "beginPainting" } },
+            },
+            .exempt_dirs = .{ "reticle-render", "engine" },
+            .planted = .{
+                .{ .path = "reticle-cli/src/a.zig", .text = "const out = render.picture.paint(a, p, part, bg);" },
+                .{ .path = "reticle-engine/src/devtools/a.zig", .text = "const out = picture.paintDocument(a, p, part, bg);" },
+                .{ .path = "reticle-host/src/a.zig", .text = "fn f() void { images.beginPainting(st); }" },
+            },
+            .lookalike = .{
+                .{ .path = "reticle-cli/src/a.zig", .text = "const out = engine.capture(part);" },
+                .{ .path = "reticle-render/src/a.zig", .text = "const out = picture.paint(a, p, part, bg);" },
+            },
+        },
+        .{
+            .id = "storage.owner",
+            .need = "Storage for the requested area",
+            .use = .{.{ .module = "engine", .path = "profile.storageOf" }},
+            .bans = .{.{ .call = .{ .language = .zig, .name = "profile.storage" } }},
+            .exempt_dirs = .{ "engine", "bridge", "reticle-storage" },
+            .planted = .{.{ .path = "reticle-engine/src/devtools/a.zig", .text = "const n = st.profile.storage.length(.local, origin);" }},
+            .lookalike = .{.{ .path = "reticle-engine/src/devtools/a.zig", .text = "const n = storageOf(st, .local).length(.local, origin);" }},
+        },
+        .{
             .id = "network",
             .need = "A request to the network",
             .use = .{.{ .module = "fetch", .path = "Network" }},
