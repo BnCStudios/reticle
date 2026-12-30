@@ -346,6 +346,52 @@ const Paired = struct {
     zig_problem: ?[]const u8 = null,
     machine: paired.report.Machine,
     slices: []const Slice,
+    human_agent: ?Actors = null,
+
+    // The producer keeps this comparison outside the main correctness hash.
+    const Actors = struct {
+        failure: ?[]const u8,
+        correctness_sha256: ?[64]u8,
+        sides: paired.judge.Names,
+        rows: []const struct {
+            page: []const u8,
+            slice: paired.judge.Slice,
+            status: paired.judge.Status,
+            detail: []const u8 = "",
+            human_evidence_sha256: ?[64]u8,
+            agent_evidence_sha256: ?[64]u8,
+            human_control_sha256: ?[64]u8 = null,
+            agent_control_sha256: ?[64]u8 = null,
+        },
+
+        fn verified(self: Actors, a: std.mem.Allocator) ![]const Slice {
+            if (self.failure != null or self.correctness_sha256 == null or
+                !std.mem.eql(u8, self.sides[0], "human") or !std.mem.eql(u8, self.sides[1], "agent")) return error.InvalidActors;
+            const rows = try a.alloc(paired.report.Comparison.Row, self.rows.len);
+            const slices = try a.alloc(Slice, self.rows.len);
+            for (self.rows, rows, slices) |r, *row, *slice| {
+                row.* = .{
+                    .page = r.page,
+                    .slice = r.slice,
+                    .status = r.status,
+                    .detail = r.detail,
+                    .evidence = .{ r.human_evidence_sha256, r.agent_evidence_sha256 },
+                    .control = .{ r.human_control_sha256, r.agent_control_sha256 },
+                };
+                slice.* = .{
+                    .page = r.page,
+                    .slice = r.slice,
+                    .status = r.status,
+                    .chrome_evidence_sha256 = r.human_evidence_sha256,
+                    .zig_evidence_sha256 = r.agent_evidence_sha256,
+                };
+            }
+            const comparison: paired.report.Comparison = .{ .member = "human_agent", .what = "", .sides = self.sides, .rows = rows };
+            const actual = comparison.hash() orelse return error.InvalidActors;
+            if (!std.mem.eql(u8, &actual, &self.correctness_sha256.?)) return error.Damaged;
+            return slices;
+        }
+    };
 
     const Slice = struct {
         page: []const u8,
@@ -397,14 +443,22 @@ const Paired = struct {
 
     fn check(after: Paired, a: std.mem.Allocator, before: Paired) !void {
         if (!std.meta.eql(after.viewport, before.viewport)) return error.DifferentViewport;
+        try checkSlices(a, before.slices, after.slices);
+        const previous = if (before.human_agent) |actors| try actors.verified(a) else &.{};
+        if (after.human_agent) |actors| {
+            try checkSlices(a, previous, try actors.verified(a));
+        } else if (before.human_agent != null) return error.MissingActors;
+    }
+
+    fn checkSlices(a: std.mem.Allocator, baseline: []const Slice, candidate: []const Slice) !void {
         var old: std.StringHashMapUnmanaged(Slice) = .empty;
-        for (before.slices) |row| {
+        for (baseline) |row| {
             const entry = try old.getOrPut(a, try row.key(a));
             if (entry.found_existing) return error.DuplicateSlice;
             entry.value_ptr.* = row;
         }
         var seen: std.StringHashMapUnmanaged(void) = .empty;
-        for (after.slices) |row| {
+        for (candidate) |row| {
             const key = try row.key(a);
             errdefer std.debug.print("paired regression at {s}\n", .{key});
             if ((try seen.getOrPut(a, key)).found_existing) return error.DuplicateSlice;

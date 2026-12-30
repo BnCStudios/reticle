@@ -726,6 +726,7 @@ fn allocatorCoversRelease(ci: []const u8, release: []const u8) bool {
     var lines = std.mem.splitScalar(u8, ci[start + "\n  allocator:\n".len ..], '\n');
     var safe = false;
     var fast = false;
+    var cli = false;
     var runs = false;
     while (lines.next()) |line| {
         if (line.len != 0 and !std.mem.startsWith(u8, line, "    ")) break;
@@ -738,16 +739,38 @@ fn allocatorCoversRelease(ci: []const u8, release: []const u8) bool {
                 fast = fast or std.mem.eql(u8, mode, "ReleaseFast");
             }
         }
-        if (std.mem.startsWith(u8, text, "run: zig build test ") and
-            std.mem.indexOf(u8, text, "-Doptimize=${{ matrix.optimize }}") != null and
-            std.mem.indexOf(u8, text, "-Dtest-filter=memory.") != null) runs = true;
+        if (std.mem.cutPrefix(u8, text, "working-directory: ")) |dir| cli = std.mem.eql(u8, dir, "reticle-cli");
+        if (std.mem.cutPrefix(u8, text, "run: zig build test ")) |args| {
+            var filter = false;
+            var mode = false;
+            var rest = args;
+            while (rest.len != 0) {
+                rest = std.mem.trimStart(u8, rest, " ");
+                if (std.mem.cutPrefix(u8, rest, "-Doptimize=${{ matrix.optimize }}")) |tail| {
+                    if (tail.len != 0 and tail[0] != ' ') return false;
+                    mode = true;
+                    rest = tail;
+                    continue;
+                }
+                const end = std.mem.indexOfScalar(u8, rest, ' ') orelse rest.len;
+                const arg = rest[0..end];
+                if (std.mem.startsWith(u8, arg, "-Dtest-filter=")) {
+                    if (!std.mem.eql(u8, arg, "-Dtest-filter=memory.")) return false;
+                    filter = true;
+                }
+                rest = rest[end..];
+            }
+            runs = cli and filter and mode;
+        }
     }
     return safe and fast and runs;
 }
 
 test "the allocator job exercises the packaged mode even when measuring ReleaseFast" {
     const job = "\n  allocator:\n        optimize: [";
-    const run = "]\n        run: zig build test -Doptimize=${{ matrix.optimize }} -Dtest-filter=memory.\n";
+    const command = "]\n        working-directory: reticle-cli\n        run: zig build test -Doptimize=${{ matrix.optimize }} -Dtest-filter=memory.";
+    const run = command ++ "\n";
+    try std.testing.expect(!allocatorCoversRelease(job ++ "ReleaseSafe, ReleaseFast" ++ command ++ "nonexistent\n", "-Doptimize=ReleaseSafe"));
     try std.testing.expect(allocatorCoversRelease(job ++ "ReleaseSafe, ReleaseFast" ++ run, "-Doptimize=ReleaseSafe"));
     try std.testing.expect(!allocatorCoversRelease(job ++ "ReleaseFast" ++ run, "-Doptimize=ReleaseSafe"));
 }

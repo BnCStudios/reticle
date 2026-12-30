@@ -238,7 +238,8 @@ fn evaluateCase(a: std.mem.Allocator, records: [4]Record, allowed: []const Dispo
         return;
     }
     if ((now.hasNoResult() and !old.hasNoResult()) or (chrome.hasNoResult() and !reference.hasNoResult())) return error.MissingResult;
-    if (now.blank and !chrome.blank and !(old.blank and !reference.blank)) return error.NewBlank;
+    if ((now.isBroken() and !old.isBroken()) or (chrome.isBroken() and !reference.isBroken())) return error.BrokenBrowser;
+    if (now.blank and (!old.blank or (reference.blank and !chrome.blank))) return error.NewBlank;
     if (now.outcome == .pass and now.uncaught != null and !(old.outcome == .pass and old.uncaught != null)) return error.UncaughtPass;
     if (old.outcome == .pass and now.outcome != .pass) try lost(allowed, old.url, null);
     const left = try cases(a, old);
@@ -287,6 +288,8 @@ test "a new blank, uncaught pass, unsupported or missing result fails independen
     var now = ok;
     now.blank = true;
     try std.testing.expectError(error.NewBlank, evaluateCase(a, .{ ok, ok, now, ok }, &.{}));
+    try std.testing.expectError(error.NewBlank, evaluateCase(a, .{ ok, ok, now, now }, &.{}));
+    try std.testing.expectError(error.NewBlank, evaluateCase(a, .{ now, now, now, ok }, &.{}));
     try evaluateCase(a, .{ now, ok, now, ok }, &.{});
     now = ok;
     now.uncaught = "exception";
@@ -299,6 +302,21 @@ test "a new blank, uncaught pass, unsupported or missing result fails independen
     try evaluateCase(a, .{ ok, ok, now, ok }, &.{.{ .url = ok.url, .reason = "upstream correction" }});
     now.reason = results.no_result ++ "closed";
     try std.testing.expectError(error.MissingResult, evaluateCase(a, .{ ok, ok, now, ok }, &.{}));
+}
+
+test "a failing page must not turn into a broken process on either side" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const old: Record = .{ .url = "/dom/a", .kind = .reftest, .outcome = .fail };
+    var broken = old;
+    broken.outcome = .crash;
+    try std.testing.expectError(error.BrokenBrowser, evaluateCase(a, .{ old, old, broken, old }, &.{}));
+    broken.outcome = .timeout;
+    broken.reason = results.never_ended;
+    try std.testing.expectError(error.BrokenBrowser, evaluateCase(a, .{ old, old, old, broken }, &.{}));
+    broken.reason = results.computed_too_long;
+    try std.testing.expectError(error.BrokenBrowser, evaluateCase(a, .{ old, old, broken, old }, &.{}));
 }
 
 test "a disposition for one occurrence cannot hide a lost sibling or missing evidence" {
