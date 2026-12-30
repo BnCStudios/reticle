@@ -198,6 +198,30 @@ test "the same script uses as many instructions every time" {
     try testing.expectEqual(counts[0], counts[1]);
 }
 
+test "numeric kernels use up as much of the budget as their loops did" {
+    // What a round costs is part of what a page can do. It stands here once in numbers.
+    for ([_]struct { usize, []const u8 }{
+        .{ 10, "(function () { let x = 1; for (let i = 0; i < 50000; i++) x += i; return x; })" },
+        .{ 12, "(function () { let x = 1; for (let i = 0; i < 50000; i++) x = x * 3 + 7; return x; })" },
+        .{ 14, "(function () { let x = 1; for (let i = 0; i < 50000; i++) x = (x * 3 + 7) & 255; return x; })" },
+        .{ 23, "(function () { let x = 1; for (let i = 0; i < 50000; i++) x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff; return x; })" },
+    }) |case| {
+        const parts, const source = case;
+        errdefer std.debug.print("{s}\n", .{source});
+        var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = false } });
+        defer vm.deinit();
+        const f = try vm.eval(source);
+        _ = try vm.callValue(f, .undefined, &.{});
+        evaluate.Testing.segments = 0;
+        vm.resetInstructionCount();
+        _ = try vm.callValue(f, .undefined, &.{});
+        try testing.expectEqual(13, evaluate.Testing.segments);
+        const used = vm.instruction_count * meter.parts_per_instruction + vm.parts_debt;
+        // Around the loop there are a few instructions.
+        try testing.expect(used > parts * 50_000 and used < parts * 50_000 + 100);
+    }
+}
+
 test "a page that is stopped again and again gets less each time" {
     var vm = try Vm.init(testing.allocator, .{ .max_instructions = 64_000, .min_instructions = 3_000 });
     defer vm.deinit();
@@ -229,6 +253,7 @@ const meter = @import("../vm/budget.zig");
 const bytecode = @import("../bytecode.zig");
 const Value = vm_mod.Value;
 const Testing = meter.Testing;
+const evaluate = @import("../jit/evaluate.zig");
 
 threadlocal var paired_constant = false;
 
@@ -302,6 +327,10 @@ test "hot blocks match forced generic execution at every fuel part" {
             const expected = try outcome(&vm, f, fuel);
             Testing.generic = false;
             Testing.price = null;
+            evaluate.Testing.off = true;
+            defer evaluate.Testing.off = false;
+            try testing.expectEqualDeep(expected, try outcome(&vm, f, fuel));
+            evaluate.Testing.off = false;
             const got = try outcome(&vm, f, fuel);
             try testing.expectEqualDeep(expected, got);
             if (got.failure == null or got.failure.? != error.InstructionLimitExceeded) {
@@ -328,7 +357,11 @@ test "method block charges native calls and side exits like scalar dispatch" {
         Testing.scalar = true;
         const expected = try outcome(&vm, f, fuel);
         Testing.scalar = false;
-        try testing.expectEqualDeep(expected, try outcome(&vm, f, fuel));
+        for ([_]bool{ true, false }) |off| {
+            evaluate.Testing.off = off;
+            defer evaluate.Testing.off = false;
+            try testing.expectEqualDeep(expected, try outcome(&vm, f, fuel));
+        }
         if (expected.number != null) return;
     }
     return error.TestUnexpectedResult;

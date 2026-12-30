@@ -14,6 +14,8 @@ comptime {
     _ = @import("tests/eval.zig");
     _ = @import("tests/globals.zig");
     _ = @import("tests/function_prototype.zig");
+    _ = @import("tests/jit_contract.zig");
+    _ = @import("tests/jit_differential.zig");
     _ = @import("tests/json.zig");
     _ = @import("tests/keyed_collections.zig");
     _ = @import("tests/language.zig");

@@ -21,6 +21,7 @@ const generators = @import("vm/generators.zig");
 const globals = @import("vm/globals.zig");
 const interpreter = @import("vm/interpreter.zig");
 const iteration = @import("vm/iteration.zig");
+const jit = @import("jit/contract.zig");
 const muting = @import("vm/muting.zig");
 const native_stack = @import("vm/native_stack.zig");
 const operators = @import("vm/operators.zig");
@@ -75,6 +76,8 @@ pub const Limits = struct {
     random_seed: u64 = 0,
     entropy: ?random.Entropy = null,
     text_codec: ?@import("text_codec.zig").TextCodec = null,
+    /// Machine code for numeric loops. Without it they run in compiled Zig and give the same.
+    code_memory: ?jit.CodeMemory = null,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
 };

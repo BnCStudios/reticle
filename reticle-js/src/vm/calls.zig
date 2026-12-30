@@ -2,6 +2,7 @@ const std = @import("std");
 const budget_mod = @import("budget.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
+const evaluate = @import("../jit/evaluate.zig");
 const instances = @import("instances.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
@@ -97,6 +98,90 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
     defer if (is_leaf and env != f.env) keepEnv(self, env);
     return try self.runChunk(f.chunk_index, env, bound_this, f, kept.args);
 }
+
+/// A function that only returns the difference of its two arguments, as `(a, b) => a - b` does. When
+/// both are numbers nobody can tell whether it was called, but for what that took of the budget.
+pub const Difference = struct {
+    is_reversed: bool,
+    /// What a call takes with all around it, in parts of an instruction. The first one shows it.
+    price: ?usize = null,
+
+    /// Null for a function that does anything else, or that may do so.
+    pub fn of(self: *const Vm, callee: Value) ?Difference {
+        if (@import("builtin").is_test and (evaluate.Testing.off or budget_mod.Testing.generic or budget_mod.Testing.scalar)) return null;
+        if (callee != .function) return null;
+        const f = callee.function;
+        if (f.is_generator or f.is_async or f.is_class or f.is_derived or f.uses_new_target or f.uses_arguments) return null;
+        const code = &self.chunks.items[f.chunk_index];
+        if (code.needs.env) return null;
+
+        const Term = enum { unknown, a, b, a_minus_b, b_minus_a };
+        var slots: [4]Term = @splat(.unknown);
+        var stack: [4]Term = undefined;
+        var len: usize = 0;
+        for (code.code) |inst| switch (inst.op.first()) {
+            .reserve_locals => if (inst.operand > slots.len) return null,
+            .uninit_locals => {
+                const undefined_slots: bytecode.Slots = @bitCast(inst.operand);
+                @memset(slots[undefined_slots.first..][0..undefined_slots.count], .unknown);
+            },
+            .get_arg, .get_local => |op| {
+                if (len == stack.len) return null;
+                stack[len] = if (op == .get_local) slots[inst.operand] else switch (inst.operand) {
+                    0 => .a,
+                    1 => .b,
+                    else => return null,
+                };
+                len += 1;
+            },
+            .init_local => {
+                len -= 1;
+                slots[inst.operand] = stack[len];
+            },
+            .sub => {
+                len -= 1;
+                stack[len - 1] = if (stack[len - 1] == .a and stack[len] == .b) .a_minus_b else if (stack[len - 1] == .b and stack[len] == .a) .b_minus_a else return null;
+            },
+            .ret => return switch (stack[len - 1]) {
+                .a_minus_b => .{ .is_reversed = false },
+                .b_minus_a => .{ .is_reversed = true },
+                else => null,
+            },
+            else => return null,
+        };
+        return null;
+    }
+
+    /// Pay for a call and give what it returns, or null when it has to be made: to learn the price, or as
+    /// the budget could end, `Limits.stop` be asked or memory be collected in it.
+    pub inline fn take(self: *const Difference, vm: *Vm, a: f64, b: f64) ?f64 {
+        const price = self.price orelse return null;
+        if (!isQuiet(vm, price)) return null;
+        vm.noteParts(price);
+        // As every call does when it begins.
+        vm.leaving = null;
+        return if (self.is_reversed) b - a else a - b;
+    }
+
+    /// Where the budget is before a call that shows the price.
+    pub const Meter = struct { count: usize, debt: usize, next_look: usize, collections: usize };
+
+    pub fn start(vm: *const Vm) Meter {
+        return .{ .count = vm.instruction_count, .debt = vm.parts_debt, .next_look = vm.next_look, .collections = vm.heap.collections };
+    }
+
+    /// To be called after a call with two numbers. One that did more than usual shows nothing.
+    pub fn learn(self: *Difference, vm: *const Vm, before: Meter) void {
+        if (vm.next_look != before.next_look or vm.heap.collections != before.collections or !isQuiet(vm, 0)) return;
+        self.price = (vm.instruction_count - before.count) * budget_mod.parts_per_instruction + vm.parts_debt - before.debt;
+    }
+
+    inline fn isQuiet(vm: *const Vm, parts: usize) bool {
+        const after = vm.instruction_count +| (vm.parts_debt + parts) / budget_mod.parts_per_instruction;
+        return after < @min(vm.limits.max_instructions, vm.next_look) and vm.raised_by == 0 and
+            vm.call_depth < vm.limits.max_call_depth and !vm.heap.isDue();
+    }
+};
 
 /// The environment that a call of `f` starts in: that of `f` itself if the call needs none.
 /// Of a leaf nothing but the call can hold on to it.

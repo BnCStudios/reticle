@@ -1,11 +1,13 @@
 const std = @import("std");
 const arrays = @import("arrays.zig");
 const budget = @import("../vm/budget.zig");
+const calls = @import("../vm/calls.zig");
 const common = @import("common.zig");
 const objects = @import("../vm/objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
+const Difference = calls.Difference;
 const Error = vm_mod.Error;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -305,10 +307,29 @@ const Sorting = struct {
         var sorting = self;
         sorting.list = list[0..defined];
         sorting.scratch = scratch;
-        try common.mergeSort(Item, list[0..defined], scratch, sorting);
+        var difference = if (self.compare) |compare| Difference.of(vm, compare) else null;
+        if (difference) |*known| {
+            try common.mergeSort(Item, list[0..defined], scratch, ByDifference{ .sorting = sorting, .difference = known });
+        } else try common.mergeSort(Item, list[0..defined], scratch, sorting);
         for (list[0..defined], items[0..defined]) |item, *out| out.* = item.val;
         @memset(items[defined..], .undefined);
     }
+
+    /// For a comparison function that only returns the difference of two numbers.
+    const ByDifference = struct {
+        sorting: Sorting,
+        difference: *Difference,
+
+        pub inline fn outOfOrder(self: ByDifference, a: Item, b: Item) Error!bool {
+            const vm = self.sorting.vm;
+            if (a.val != .number or b.val != .number) return try self.sorting.outOfOrder(a, b);
+            if (self.difference.take(vm, a.val.number, b.val.number)) |res| return res > 0;
+            const before = Difference.start(vm);
+            const res = try self.sorting.outOfOrder(a, b);
+            self.difference.learn(vm, before);
+            return res;
+        }
+    };
 };
 
 pub fn sort(vm: *Vm, this_val: Value, args: []const Value) Error!Value {

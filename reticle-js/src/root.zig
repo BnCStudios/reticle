@@ -4,6 +4,7 @@
 //! - bytecode.zig, compiler.zig, compiler/: syntax tree to bytecode
 //! - vm.zig, vm/, realm.zig, modules.zig: running it with a budget, calls, collection, modules
 //! - value.zig, value/, heap.zig, heap/: values and the memory of script
+//! - jit/: numeric loops without a `Vm`; what an embedder with memory for machine code has to provide
 //! - builtins/: the standard library, one file per built-in; builtins/lazy.zig makes them when needed
 //! - bigint, dates/, numbers, regexp, unicode, random, url: libraries without a `Vm`
 //! - tests.zig: list of the test files in tests/; freestanding.zig: root of the freestanding check
@@ -45,6 +46,9 @@ pub const Stop = vm.Stop;
 pub const Since = @import("dates/clock.zig").Since;
 pub const Entropy = @import("random.zig").Entropy;
 pub const TextCodec = @import("text_codec.zig").TextCodec;
+/// For an embedder that brings machine code for numeric loops.
+pub const jit = @import("jit/contract.zig");
+pub const CodeMemory = jit.CodeMemory;
 pub const Slot = internal.Slot;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;

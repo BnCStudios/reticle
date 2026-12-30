@@ -42,6 +42,11 @@ pub const Call = struct {
     };
 };
 
+/// Test-only view of a call that an error leaves, while its variables are still there.
+pub const Testing = if (@import("builtin").is_test) struct {
+    pub threadlocal var failed: ?*const fn (vm: *const Vm, call: *const Call) void = null;
+} else struct {};
+
 /// Room for calls, taken again for the next ones.
 pub const Room = struct {
     free: std.ArrayListUnmanaged(*Call) = .empty,
@@ -96,6 +101,7 @@ pub fn run(self: *Vm, first: *Call) Error!Value {
                 at.ip = handler.catch_ip;
                 break;
             }
+            if (@import("builtin").is_test) if (Testing.failed) |note| note(self, at);
             if (err == error.JsException) muting.noteLeaving(self, at.frame.chunk_index);
             if (at == first) {
                 self.stack.items.len = first.frame.base;
@@ -118,7 +124,7 @@ fn begin(self: *Vm, call: *Call) void {
 inline fn step(self: *Vm, at: **Call) Error!?Value {
     const call = at.*;
     if (call.ip >= call.end) return @as(Value, .undefined);
-    if (call.chunk.is_closed and call.end == call.chunk.code.len) call.ip = fast.run(self, &call.chunk, call.ip, call.frame.base, call.env.*, &call.frame.this_val);
+    if (call.chunk.is_closed and call.end == call.chunk.code.len) call.ip = fast.run(self, &call.chunk, call.ip, call.frame.base, call.env.*, &call.frame.this_val, .plain);
     if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
     const inst = call.chunk.code[call.ip];
     self.noteOp(inst.op);

@@ -209,6 +209,8 @@ test "capture analysis can start after straight functions are finished" {
 test "suspension and resumption agree with forced generic dispatch" {
     const mode = @import("../vm/budget.zig").Testing;
     defer mode.generic = false;
+    const evaluate = @import("../jit/evaluate.zig");
+    evaluate.Testing.segments = 0;
     const cases_sync = [_]support.Case{
         .{ "var seen=0;function* g(){let x=0;for(let i=0;i<30;i++)x+=i;x+=yield x;return x}var it=g();seen=it.next().value+it.next(7).value", "877" },
         .{ "var seen=0;async function f(){let x=0;for(let i=0;i<30;i++)x+=i;seen=x+await 7}f()", "442" },
@@ -227,4 +229,6 @@ test "suspension and resumption agree with forced generic dispatch" {
             try testing.expect(vm.thrown == null and vm.frames == null);
         }
     }
+    // Such loops stay where they can be left at every instruction.
+    try testing.expectEqual(0, evaluate.Testing.segments);
 }

@@ -4,6 +4,9 @@
 const std = @import("std");
 const bc = @import("../bytecode.zig");
 const budget = @import("budget.zig");
+const contract = @import("../jit/contract.zig");
+const evaluate = @import("../jit/evaluate.zig");
+const planning = @import("../jit/plan.zig");
 const quick = @import("quick.zig");
 const value = @import("../value.zig");
 const Vm = @import("../vm.zig").Vm;
@@ -14,7 +17,7 @@ pub const Block = struct {
     counter: u32,
     accumulator: u32,
     end: f64,
-    update: enum { add_index, multiply, method },
+    update: planning.Update,
     operand: f64 = 0,
     method_ip: usize = 0,
     after_call: usize = 0,
@@ -22,7 +25,13 @@ pub const Block = struct {
     mask: ?i32 = null,
     periodic: ?struct { divisor: u32, residue: u32, exit: usize } = null,
     cost: usize = 0,
+    /// How whole segments of it run on plain numbers, if they can.
+    plan: ?planning.Plan = null,
 };
+
+/// What the running code is part of. A generator or an async function can be left in the middle and
+/// go on later, so its loops stay out of the numeric kernels.
+pub const Activation = enum { plain, suspendable };
 
 /// Index zero means ordinary dispatch. A backward jump has no name hint.
 pub fn index(alloc: std.mem.Allocator, code: []bc.Instruction, constants: []const bc.ConstVal) error{OutOfMemory}!?[*]Block {
@@ -115,12 +124,14 @@ fn recognize(code: []const bc.Instruction, constants: []const bc.ConstVal, head:
     if (c.take(.inc_local) != counter or c.ip != back) return null;
     const prefix = if (b.periodic) |p| p.exit else back - 1;
     b.cost = prefix - head + 2 + @as(usize, if (b.update == .method) budget.quick_call_cost else 0);
+    b.plan = planning.of(.{ .update = b.update, .operand = b.operand, .addend = b.addend, .mask = b.mask });
     return b;
 }
 
 const Method = struct {
     receiver: Value,
     func: *const fn (*anyopaque, Value, []const Value) ?Value,
+    intrinsic: value.JsNativeFn.Intrinsic,
 };
 
 fn resolve(vm: *Vm, env: *value.Env, chunk: *const bc.Chunk, ip: usize) ?Method {
@@ -136,7 +147,7 @@ fn resolve(vm: *Vm, env: *value.Env, chunk: *const bc.Chunk, ip: usize) ?Method 
     if (key != .made_string) return null;
     const method = quick.cachedData(obj.object, key.made_string.made.bytes, code[3].near) orelse return null;
     if (method != .native_fn) return null;
-    return .{ .receiver = obj, .func = method.native_fn.quick orelse return null };
+    return .{ .receiver = obj, .func = method.native_fn.quick orelse return null, .intrinsic = method.native_fn.intrinsic };
 }
 
 pub inline fn int32(n: f64) ?i32 {
@@ -144,15 +155,24 @@ pub inline fn int32(n: f64) ?i32 {
     return @truncate(@as(i64, @intFromFloat(n)));
 }
 
-pub noinline fn run(vm: *Vm, chunk: *const bc.Chunk, env: *value.Env, locals: [*]Value, sp: *[*]Value, back: usize, remaining: *usize) usize {
+/// Whether nothing can come between the rounds of a segment. No kernel makes anything, so a collection
+/// that is not due before it is not due in it. `method` was looked up for this entry.
+fn runsSegments(vm: *const Vm, b: *const Block, activation: Activation, method: Method) bool {
+    if (@import("builtin").is_test and evaluate.Testing.off) return false;
+    const plan = b.plan orelse return false;
+    if (activation != .plain or vm.heap.limits.stress or vm.heap.isDue()) return false;
+    return !plan.needs_imul or method.intrinsic == .math_imul;
+}
+
+pub noinline fn run(vm: *Vm, chunk: *const bc.Chunk, env: *value.Env, locals: [*]Value, sp: *[*]Value, back: usize, remaining: *usize, activation: Activation) usize {
     const jump = chunk.code[back];
     const head = jump.operand;
-    const plan = &chunk.blocks.?[jump.near - 1];
-    if (plan.visits < 8) {
-        plan.visits += 1;
+    const block = &chunk.blocks.?[jump.near - 1];
+    if (block.visits < 8) {
+        block.visits += 1;
         return head;
     }
-    const b = plan.*;
+    const b = block.*;
     var left = remaining.*;
     const index_slot = &locals[b.counter];
     const acc = &locals[b.accumulator];
@@ -171,6 +191,7 @@ pub noinline fn run(vm: *Vm, chunk: *const bc.Chunk, env: *value.Env, locals: [*
     // No script, allocation or safepoint between this lookup and spilling
     // both locals. Reacquire the method even after a single side exit.
     const method = if (b.update == .method) resolve(vm, env, chunk, b.method_ip) orelse return head else undefined;
+    const plan = if (runsSegments(vm, &b, activation, method)) b.plan else null;
     var args = [_]Value{ undefined, .{ .number = b.operand } };
     defer {
         remaining.* = left;
@@ -178,6 +199,15 @@ pub noinline fn run(vm: *Vm, chunk: *const bc.Chunk, env: *value.Env, locals: [*
         acc.number = x;
     }
     while (i < b.end and left >= b.cost) {
+        if (plan) |*p| if (p.admits(x)) {
+            const segment = planning.segment(i, b.end, if (b.periodic != null) side_at else null, left, b.cost);
+            if (segment.trips > 0) {
+                x = evaluate.run(vm.limits.code_memory, p, x, @intFromFloat(i), segment.trips);
+                i += @floatFromInt(segment.trips);
+                left -= contract.debit(segment.trips, b.cost);
+                continue;
+            }
+        };
         var called: Value = undefined;
         var next = switch (b.update) {
             .add_index => x + i,
