@@ -130,6 +130,12 @@ pub const Serving = struct {
     host: []const u8 = "127.0.0.1",
     /// 0 for any free one. The address is in the first line on standard error
     port: u16 = 9222,
+    /// Read CDP from descriptor 3 and write to 4 instead of listening on a port
+    @"remote-debugging-pipe": bool = false,
+    /// Inherited input and output handles on Windows
+    @"remote-debugging-io-pipes": ?[]const u8 = null,
+    /// Write DevToolsActivePort in this directory while listening
+    @"user-data-dir": ?[]const u8 = null,
     /// Let pages of this origin use the server, * for all pages
     @"allow-origin": []const []const u8 = &.{},
     /// privacy: other sites inside a page get no cookies, no storage and no Referer, and requests say Sec-GPC. compat: these as in Chrome
@@ -185,10 +191,21 @@ pub const Agents = struct {
 
 /// What `mcp` and `serve --mcp` have in common. punch has no way to share the fields themselves.
 pub fn limitsOf(options: anytype) mcp.Limits {
-    comptime for (.{ "allow-tool", "deny-tool", "max-page-loads", "calls-per-minute", "max-json-depth" }) |name| {
-        const usual = @field(@as(Agents, .{}), name);
-        if (!std.meta.eql(@field(@as(@TypeOf(options), .{}), name), usual)) @compileError("--" ++ name ++ " differs between the commands");
-    };
+    comptime {
+        // Classify every server option. Shared options must start with the
+        // same value in the two commands, including the renamed permissions.
+        const Field = std.meta.FieldEnum(Serving);
+        for (@typeInfo(Serving).@"struct".field_names) |name| {
+            const agent_name = switch (@field(Field, name)) {
+                .host, .port, .@"allow-origin", .mcp, .@"remote-debugging-pipe", .@"remote-debugging-io-pipes", .@"user-data-dir" => continue,
+                .@"mcp-private" => "private",
+                .@"mcp-files" => "files",
+                .width, .height, .profile, .@"allow-tool", .@"deny-tool", .@"max-page-loads", .@"calls-per-minute", .@"max-json-depth" => name,
+            };
+            if (!std.meta.eql(@field(@as(Serving, .{}), name), @field(@as(Agents, .{}), agent_name)))
+                @compileError("--" ++ name ++ " differs between the commands");
+        }
+    }
     var limits: mcp.Limits = .{
         .deny = options.@"deny-tool",
         .page_loads = options.@"max-page-loads",
@@ -206,6 +223,10 @@ pub const Client = enum { cursor, vscode, @"claude-code" };
 pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
     if (args.len == 0) return args;
     if (std.mem.eql(u8, args[0], "--version")) return std.mem.concat(arena, [:0]const u8, &.{ &.{"version"}, args[1..] });
+    if (std.mem.startsWith(u8, args[0], "--")) {
+        for (args) |arg| if (std.mem.eql(u8, arg, "--remote-debugging-pipe") or std.mem.startsWith(u8, arg, "--remote-debugging-port="))
+            return browserArgs(arena, args);
+    }
     const switches = inline for (@typeInfo(Command).@"union".field_names, @typeInfo(Command).@"union".field_types) |name, Payload| {
         if (std.mem.eql(u8, name, args[0])) break if (Payload != void and @hasField(Payload, "url")) comptime switchesOf(Payload) else return args;
     } else return args;
@@ -243,6 +264,21 @@ pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]
     return out.items;
 }
 
+/// A Chromium launcher supplies switches for its own browser. Only translate
+/// the transport and profile, never arbitrary switches into server permissions.
+fn browserArgs(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
+    var result: std.ArrayList([:0]const u8) = .empty;
+    try result.append(arena, "serve");
+    for (args) |arg| {
+        if (std.mem.cutPrefix(u8, arg, "--remote-debugging-port=")) |port| {
+            try result.append(arena, try std.mem.concatWithSentinel(arena, u8, &.{ "--port=", port }, 0));
+        } else if (std.mem.eql(u8, arg, "--remote-debugging-pipe") or
+            std.mem.startsWith(u8, arg, "--remote-debugging-io-pipes=") or
+            std.mem.startsWith(u8, arg, "--user-data-dir=")) try result.append(arena, arg);
+    }
+    return result.items;
+}
+
 /// The flags without a value.
 fn switchesOf(comptime T: type) []const []const u8 {
     comptime {
@@ -267,6 +303,8 @@ test plain {
         .{ &.{ "crawl", "-j", "8", "x", "-", "-j4", "-j" }, &.{ "crawl", "--jobs", "8", "--url=x", "--url=-", "--jobs", "4", "--jobs" } },
         .{ &.{ "html", "-o" }, &.{ "html", "--out" } },
         .{ &.{ "html", "-h" }, &.{ "html", "-h" } },
+        .{ &.{ "--headless", "--remote-debugging-port=0", "--user-data-dir=dir", "--mcp", "about:blank" }, &.{ "serve", "--port=0", "--user-data-dir=dir" } },
+        .{ &.{ "--remote-debugging-pipe", "--no-sandbox" }, &.{ "serve", "--remote-debugging-pipe" } },
         .{ &.{ "serve", "x" }, &.{ "serve", "x" } },
         .{ &.{"--version"}, &.{"version"} },
         .{ &.{ "mcp", "--files" }, &.{ "mcp", "--files" } },

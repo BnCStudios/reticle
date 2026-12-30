@@ -49,7 +49,9 @@ const Slab = struct {
         const block = self.takeAny();
         if (checks) {
             const index = self.indexOf(block);
-            self.taken()[index / Word.bit_length].set(index % Word.bit_length);
+            const word = &self.taken()[index / Word.bit_length];
+            std.debug.assert(!word.isSet(index % Word.bit_length));
+            word.set(index % Word.bit_length);
         }
         return block;
     }

@@ -32,14 +32,41 @@ download() {
         status=$(curl -sSL --proto "$protocols" --proto-redir "$protocols" --connect-timeout 30 \
             --speed-limit 1 --speed-time 60 -o "$2" -w '%{http_code}' "$1" 2>"$temp/notes") || status=000
     elif has wget; then
-        code=0
-        LC_ALL=C wget -S -T 60 -O "$2" "$1" 2>"$temp/notes" </dev/null || code=$?
-        status=$(sed -n 's/.*HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$temp/notes" | tail -n 1)
-        # An answer that broke off is none.
-        case $code:$status in
-            0:* | *:[45]??) ;;
-            *) status=000 ;;
-        esac
+        # wget's --https-only applies to recursive retrieval. Inspect each
+        # redirect before following it, including redirects from a local mirror.
+        url=$1
+        redirects=0
+        while :; do
+            code=0
+            LC_ALL=C wget --max-redirect=0 -S -T 60 -O "$2" "$url" 2>"$temp/notes" </dev/null || code=$?
+            status=$(sed -n 's/.*HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$temp/notes" | tail -n 1)
+            case $status in
+                301|302|303|307|308)
+                    [ "$redirects" -lt 10 ] || fail "too many redirects for $1"
+                    redirects=$((redirects + 1))
+                    location=$(awk 'tolower($1) == "location:" { print $2 }' "$temp/notes" | tail -n 1)
+                    case $location in
+                        https://*) url=$location ;;
+                        //*) url=${url%%:*}:$location ;;
+                        /*) host=${url#*://}; url=${url%%:*}://${host%%/*}$location ;;
+                        ''|*:*) fail "refusing redirect without an https address for $1" ;;
+                        *) url=${url%/*}/$location ;;
+                    esac
+                    case $url in
+                        https://*) ;;
+                        *) fail "refusing redirect without an https address for $1" ;;
+                    esac
+                    ;;
+                *)
+                    # An answer that broke off is none.
+                    case $code:$status in
+                        0:* | *:[45]??) ;;
+                        *) status=000 ;;
+                    esac
+                    break
+                    ;;
+            esac
+        done
     else
         fail "this needs curl or wget, and neither is installed"
     fi

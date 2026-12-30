@@ -8,6 +8,7 @@ const http = @import("http.zig");
 const browser_mod = @import("browser.zig");
 const client_mod = @import("client.zig");
 const websocket = @import("websocket.zig");
+const pipe = @import("cdp_pipe.zig");
 
 const Browser = browser_mod.Browser;
 const Client = client_mod.Client;
@@ -213,75 +214,103 @@ pub const Server = struct {
             defer self.lock.unlock(self.io);
             connection.is_client = true;
         }
-        try self.serveClient(connection, target, &reader.interface, &writer.interface);
-    }
-
-    fn serveClient(self: *Server, connection: *Connection, page: http.Target, in: *Io.Reader, out: *Io.Writer) !void {
-        const client: *Client = try .create(self.gpa, self.io, self.options.browser.limits);
-        defer client.release();
-        client.setConnection(connection.stream);
-        defer client.setConnection(null);
-        const events = &self.browser.inbox;
-        events.put(self.gpa, self.io, .{ .connected = .{ .client = client.retain(), .page = page } }) catch return client.release();
-        defer events.put(self.gpa, self.io, .{ .gone = client.retain() }) catch client.release();
-
-        var writing = try self.io.concurrent(write, .{ self, client, connection, out });
-        // What is still in the queue is for somebody who has gone.
-        defer writing.cancel(self.io);
-        defer connection.end(self.io);
-        defer client.close();
-
-        var incoming: websocket.Incoming = .{ .gpa = self.gpa, .in = in, .max_bytes = client.limits.max_message_bytes };
-        defer incoming.deinit();
-        while (true) switch (try incoming.next()) {
-            .ping => |bytes| client.sendFrame(.{ .kind = .pong, .bytes = bytes }),
-            .close => |why| {
-                client.sendClose(why);
-                var late = self.io.concurrent(endLater, .{ self, connection }) catch return;
-                defer late.cancel(self.io);
-                // Until the other thread has said it and has ended the connection.
-                _ = in.discardRemaining() catch {};
-                return;
-            },
-            .text => |text| {
-                errdefer self.gpa.free(text);
-                if (!try client.admit(text.len)) return self.gpa.free(text);
-                errdefer client.release();
-                try events.put(self.gpa, self.io, .{ .message = .{ .client = client.retain(), .text = text } });
-            },
-        };
-    }
-
-    fn endLater(self: *Server, connection: *Connection) void {
-        Io.sleep(self.io, .fromMilliseconds(self.options.close_ms), .awake) catch return;
-        connection.end(self.io);
-    }
-
-    /// Ends the connection as well, once the client is to go.
-    fn write(self: *Server, client: *Client, connection: *Connection, out: *Io.Writer) void {
-        writeAll(self.gpa, client, out) catch {};
-        connection.end(self.io);
-    }
-
-    fn writeAll(gpa: std.mem.Allocator, client: *Client, out: *Io.Writer) !void {
-        var frames: std.ArrayList(client_mod.Frame) = .empty;
-        defer frames.deinit(gpa);
-        while (try client.take(&frames)) {
-            var failed: ?anyerror = null;
-            for (frames.items) |frame| {
-                defer gpa.free(frame.bytes);
-                if (failed == null) websocket.write(out, if (frame.kind == .text) .text else .pong, frame.bytes) catch |err| {
-                    failed = err;
-                };
-            }
-            frames.clearRetainingCapacity();
-            if (failed) |err| return err;
-            try out.flush();
-        }
-        try websocket.writeClose(out, client.why);
-        try out.flush();
+        try serveClient(self.browser, connection, target, &reader.interface, &writer.interface, self.options.close_ms);
     }
 };
+
+pub fn servePipe(host: *host_mod.Host, options: browser_mod.Options, in: *Io.Reader, out: *Io.Writer) !void {
+    const browser: *Browser = try .create(host, options);
+    defer browser.destroy();
+    try serveClient(browser, null, null, in, out, (Options{}).close_ms);
+}
+
+/// The supervisor can interrupt either half, including a reader waiting on
+/// admission and a writer blocked in the kernel after a server-initiated close.
+fn serveClient(browser: *Browser, connection: ?*Connection, page: http.Target, in: *Io.Reader, out: *Io.Writer, close_ms: u32) !void {
+    const io = browser.io;
+    const gpa = browser.gpa;
+    const client: *Client = try .create(gpa, io, browser.options.limits);
+    defer client.release();
+    if (connection) |socket| client.setConnection(socket.stream);
+    defer client.setConnection(null);
+    const events = &browser.inbox;
+    events.put(gpa, io, .{ .connected = .{ .client = client.retain(), .page = page } }) catch return client.release();
+    defer events.put(gpa, io, .{ .gone = client.retain() }) catch client.release();
+
+    var drained: Io.Event = .unset;
+    var writing = try io.concurrent(write, .{ client, connection == null, in, out, &drained });
+    defer writing.cancel(io) catch {};
+    var reading = try io.concurrent(read, .{ browser, client, connection == null, in });
+    defer reading.cancel(io) catch {};
+    defer if (connection) |socket| socket.end(io);
+    defer client.close();
+    try client.closing.wait(io);
+    try waitForDrain(io, &drained, close_ms);
+    try writing.await(io);
+    try reading.cancel(io);
+}
+
+fn waitForDrain(io: Io, drained: *Io.Event, close_ms: u32) !void {
+    try drained.waitTimeout(io, .{ .duration = .{ .raw = .fromMilliseconds(close_ms), .clock = .awake } });
+}
+
+fn read(browser: *Browser, client: *Client, is_pipe: bool, in: *Io.Reader) anyerror!void {
+    readAll(browser, client, is_pipe, in) catch |err| {
+        if (client.closing.isSet()) return;
+        if (is_pipe and err == error.EndOfStream) return client.endInput();
+        client.close();
+        return err;
+    };
+    client.close();
+}
+
+fn readAll(browser: *Browser, client: *Client, is_pipe: bool, in: *Io.Reader) !void {
+    const gpa = client.gpa;
+    var incoming: websocket.Incoming = .{ .gpa = gpa, .in = in, .max_bytes = client.limits.max_message_bytes };
+    defer incoming.deinit();
+    while (true) switch (if (is_pipe) try pipe.next(gpa, in, incoming.max_bytes) else try incoming.next()) {
+        .ping => |bytes| client.sendFrame(.{ .kind = .pong, .bytes = bytes }),
+        .close => |why| {
+            if (is_pipe) return error.InvalidPipeFrame;
+            return client.sendClose(why);
+        },
+        .text => |text| {
+            errdefer gpa.free(text);
+            if (!try client.admit(text.len)) return gpa.free(text);
+            errdefer client.done(text.len);
+            errdefer client.release();
+            try browser.inbox.put(gpa, client.io, .{ .message = .{ .client = client.retain(), .text = text } });
+        },
+    };
+}
+
+fn write(client: *Client, is_pipe: bool, in: *Io.Reader, out: *Io.Writer, drained: *Io.Event) anyerror!void {
+    defer drained.set(client.io);
+    defer client.close();
+    var ws: std.http.Server.WebSocket = .{ .input = in, .output = out, .key = "" };
+    try writeAll(client, if (is_pipe) null else &ws, out);
+}
+
+fn writeAll(client: *Client, ws: ?*std.http.Server.WebSocket, out: *Io.Writer) !void {
+    var frames: std.ArrayList(client_mod.Frame) = .empty;
+    defer frames.deinit(client.gpa);
+    while (try client.take(&frames)) {
+        defer client.written(&frames);
+        for (frames.items) |frame| {
+            var header: [96]u8 = undefined;
+            var parts = frame.parts(&header);
+            if (ws) |socket| {
+                try socket.writeMessageVecUnflushed(&parts, if (frame.kind == .text) .text else .pong);
+            } else {
+                try out.writeVecAll(&parts);
+                try out.writeByte(0);
+            }
+        }
+        try out.flush();
+    }
+    if (ws != null) try websocket.writeClose(out, client.why);
+    try out.flush();
+}
 
 /// Small answers must not wait until the client has confirmed the one before.
 fn sendAtOnce(stream: Io.net.Stream) void {

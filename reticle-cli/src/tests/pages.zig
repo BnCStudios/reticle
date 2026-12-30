@@ -285,3 +285,48 @@ test "cookies of a context" {
     _ = try client.call(null, "Storage.clearCookies", get);
     try testing.expectEqual(0, (try client.call(null, "Storage.getCookies", get)).object.get("cookies").?.array.items.len);
 }
+
+test "a sandboxed frame cannot navigate or close its parent's named popup" {
+    var world: World = undefined;
+    try world.start(&.{
+        .{ "/", .{ .headers = html, .body = "<iframe sandbox='allow-scripts' src='/inner'></iframe>" } },
+        .{ "/inner", .{ .headers = html, .body = "<script>onmessage=()=>{try{open('/other','side')?.close()}catch{}parent.postMessage('done','*')}</script>" } },
+        .{ "/child", .{ .headers = html, .body = "<title>child</title>" } },
+        .{ "/other", .{ .headers = html, .body = "<title>other</title>" } },
+    }, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try page.call("Page.enable", "{}");
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    _ = try page.go(url);
+    _ = try client.event(page.session, "Page.loadEventFired");
+    _ = try page.call("Runtime.evaluate", "{\"expression\":\"w=open('/child','side');0\",\"userGesture\":true}");
+    const popup = (try client.event(null, "Target.attachedToTarget")).string("sessionId");
+    _ = try client.call(popup, "Page.enable", "{}");
+    _ = try client.call(popup, "Runtime.runIfWaitingForDebugger", "{}");
+    _ = try client.event(popup, "Page.loadEventFired");
+    try page.expect("new Promise(done => { onmessage = e => done(e.data); frames[0].postMessage('go','*') })", "done");
+    try page.expect("String(w.closed)", "false");
+    const reply = try client.call(popup, "Runtime.evaluate", "{\"expression\":\"document.title\"}");
+    try testing.expectEqualStrings("child", reply.object.get("result").?.object.get("value").?.string);
+    try testing.expect(world.site.request("GET /other ") == null);
+}
+
+test "a deferred engine reply keeps its admission until delivery" {
+    var world: World = undefined;
+    try world.start(&.{}, .{ .browser = .{ .limits = .{ .max_waiting_items = 1 } } });
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const pending = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"new Promise(resolve => setTimeout(resolve, 100, 42))\",\"awaitPromise\":true,\"returnByValue\":true}");
+    // A browser method needs no page turn. Only admission keeps it behind
+    // the promise, even after the engine has returned to the event loop.
+    _ = try client.call(null, "Browser.getVersion", "{}");
+    try testing.expect(client.answers.contains(pending));
+    const result = (try client.answer(pending)).object.get("result").?.object.get("result").?;
+    try testing.expectEqual(42, result.object.get("value").?.integer);
+}

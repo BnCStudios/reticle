@@ -175,3 +175,32 @@ test "a page whose script waits can be left and closed" {
     // The whole browser ends as well while a script waits.
     _ = try hold(&world, try client.openPage());
 }
+
+test "two paused tabs in one context decide independently" {
+    var world: World = undefined;
+    try world.start(&routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const a = try client.openPage();
+    const params = try client.arena.allocator().print("{{\"url\":\"about:blank\",\"browserContextId\":\"{s}\"}}", .{a.context});
+    const target = (try client.call(null, "Target.createTarget", params)).object.get("targetId").?.string;
+    const attached = try client.event(null, "Target.attachedToTarget");
+    try testing.expectEqualStrings(target, attached.params.object.get("targetInfo").?.object.get("targetId").?.string);
+    const b: Page = .{ .client = client, .context = a.context, .target = target, .session = attached.string("sessionId") };
+    const first = try hold(&world, a);
+    const pending = try client.send(a.session, "Runtime.evaluate", "{\"expression\":\"out\",\"returnByValue\":true}");
+    const second = try hold(&world, b);
+    // IDs have meaning only on their own page.
+    try testing.expectEqualStrings(first.string("requestId"), second.string("requestId"));
+    const invalid = try about(client, second, ",\"headers\":[{\"name\":\"hOsT\",\"value\":\"example.org\"}]");
+    try testing.expectEqualStrings("Unsafe header: Host", try client.refusal(b.session, "Fetch.continueRequest", invalid));
+    _ = try b.call("Fetch.disable", "{}");
+    try b.expect("out + document.title", "abfirst");
+    try testing.expect(!client.answers.contains(pending));
+    _ = try a.call("Fetch.fulfillRequest", try about(client, first, ",\"responseCode\":200,\"body\":\"b3V0ICs9ICdtaW5lJw==\""));
+    _ = try a.call("Fetch.disable", "{}");
+    const reply = (try client.answer(pending)).object;
+    try testing.expectEqualStrings(a.session, reply.get("sessionId").?.string);
+    try testing.expectEqualStrings("mineb", reply.get("result").?.object.get("result").?.object.get("value").?.string);
+}

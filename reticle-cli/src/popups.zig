@@ -158,13 +158,19 @@ pub fn begin(page: *ServedPage) !void {
     page.start = null;
     defer start.deinit();
     const journey = &start.journey;
-    return page.page.startFrom(.{
+    const Wanted = @typeInfo(@TypeOf(@import("host").Page.startFrom)).@"fn".param_types[1].?;
+    var wanted: Wanted = .{
         .url = journey.url,
         .from = journey.from,
         .method = if (journey.method == .POST) .POST else .GET,
         .body = journey.body,
         .content_type = journey.content_type,
-    });
+    };
+    if (@hasField(api.Journey, "is_opaque")) {
+        wanted.is_opaque = journey.is_opaque;
+        wanted.is_cross_site = journey.is_cross_site;
+    }
+    return page.page.startFrom(wanted);
 }
 
 fn find(ctx: *anyopaque, name: []const u8) ?u64 {
@@ -187,14 +193,34 @@ fn isOpen(ctx: *anyopaque, window: u64) bool {
     return numbered(pageOf(ctx).worker, window) != null;
 }
 
+/// The page owns the window handle, but the calling frame supplies the
+/// authority. Use the incumbent script's realm, even for a borrowed method.
+fn mayAct(asker: *ServedPage, target: *ServedPage) bool {
+    const top = &asker.page.engine.state.bridge;
+    const vm = &top.js.inner;
+    const caller: @TypeOf(top) = if (vm.frames) |frame|
+        @ptrCast(@alignCast(vm.realmAt(vm.chunks.items[frame.chunk_index].realm).host.?.ctx))
+    else
+        top;
+    if (caller.sandbox.popups or caller.dom.is_closed) return false;
+    if (caller.main() == top and isOpenerOf(target, asker)) return true;
+    if (caller.current_origin.isSameOrigin(target.page.engine.state.bridge.current_origin)) return true;
+    const origin = target.origin orelse return false;
+    if (!origin.has_opener) return false;
+    const opener = numbered(asker.worker, origin.by) orelse return false;
+    const parent = &opener.page.engine.state.bridge;
+    return caller.main() == parent or caller.current_origin.isSameOrigin(parent.current_origin);
+}
+
 fn act(ctx: *anyopaque, window: u64, wanted: api.Act) anyerror!void {
     const asker = pageOf(ctx);
     const worker = asker.worker;
     const page = numbered(worker, window) orelse return;
     switch (wanted) {
         // Scripts close only what scripts have opened.
-        .close => if (page.origin != null) try close(page),
+        .close => if (page.origin != null and mayAct(asker, page)) try close(page),
         .go => |go| {
+            if (!mayAct(asker, page)) return error.SecurityError;
             if (!go.may_go and !isOpenerOf(asker, page)) return error.SecurityError;
             try prepare(page, asker, &go.journey);
         },

@@ -222,8 +222,12 @@ pub const Browser = struct {
     /// For events that nobody deals with any more.
     fn forget(self: *Browser, event: Event) void {
         switch (event) {
-            .connected => |new| new.client.release(),
+            .connected => |new| {
+                new.client.close();
+                new.client.release();
+            },
             .message => |message| {
+                message.client.done(message.text.len);
                 self.gpa.free(message.text);
                 message.client.release();
             },
@@ -272,7 +276,7 @@ pub const Browser = struct {
                 self.disconnect(client);
             },
             .moved => |moved| self.noteMove(moved.page, moved.url, moved.title),
-            .crashed => |page| if (self.findTab(page)) |tab| self.noteCrash(tab),
+            .crashed => |page| if (self.findTab(page)) |tab| self.noteCrash(tab, "oom"),
             .left => |page| if (self.findTab(page)) |tab| self.closeTab(tab),
             .download => |news| {
                 defer news.destroy();
@@ -284,17 +288,53 @@ pub const Browser = struct {
                 defer news.destroy();
                 self.adoptTab(news) catch if (self.findTab(news.page)) |tab| self.closeTab(tab) else news.worker.closePage(news.page);
             },
-            .ended => |worker| {
-                const i = std.mem.indexOfScalar(*Worker, self.workers.items, worker).?;
-                _ = self.workers.swapRemove(i);
-                worker.destroy();
-            },
+            .ended => |worker| self.retire(worker),
             .request => |request| {
                 request.result = self.reply(request);
                 request.done.set(self.io);
             },
             .stop => self.is_stopping = true,
         }
+    }
+
+    /// Normally the context is already gone. A worker can also run out of
+    /// memory while its context and all its targets are still visible.
+    fn retire(self: *Browser, worker: *Worker) void {
+        const index = std.mem.indexOfScalar(*Worker, self.workers.items, worker).?;
+        for (self.contexts.items, 0..) |context, i| {
+            if (context.worker != worker) continue;
+            var n = self.tabs.items.len;
+            while (n > 0) {
+                n -= 1;
+                const tab = self.tabs.items[n];
+                if (tab.context == context) self.noteCrash(tab, "oom");
+            }
+            if (i == 0) {
+                // Never promote somebody's private context to the default.
+                const replacement = Worker.create(self) catch {
+                    // No default context remains. Stop accepting work before
+                    // another event can interpret a private one as the default.
+                    self.is_stopping = true;
+                    var left: std.ArrayList(Event) = .empty;
+                    self.inbox.close(self.io, &left);
+                    for (left.items) |event| self.forget(event);
+                    left.deinit(self.gpa);
+                    for (self.sessions.items) |session| session.client.close();
+                    self.over.set(self.io);
+                    _ = self.contexts.orderedRemove(i);
+                    context.destroy(self.gpa);
+                    break;
+                };
+                context.worker = replacement;
+                self.workers.items[index] = replacement;
+                return worker.destroy();
+            }
+            _ = self.contexts.orderedRemove(i);
+            context.destroy(self.gpa);
+            break;
+        }
+        _ = self.workers.swapRemove(index);
+        worker.destroy();
     }
 
     // Clients and sessions.
@@ -687,10 +727,10 @@ pub const Browser = struct {
         self.tellDiscoverers(.{ .tab = tab }, "Target.targetInfoChanged");
     }
 
-    fn noteCrash(self: *Browser, tab: *Tab) void {
+    pub fn noteCrash(self: *Browser, tab: *Tab, status: []const u8) void {
         for (self.sessions.items) |session| {
             if (session.target == .page and session.target.page == tab) self.tell(session, "Inspector.targetCrashed", struct {}{});
-            if (session.discovers.contains(.page)) self.tell(session, "Target.targetCrashed", .{ .targetId = @as([]const u8, &tab.page), .status = "oom", .errorCode = 0 });
+            if (session.discovers.contains(.page)) self.tell(session, "Target.targetCrashed", .{ .targetId = @as([]const u8, &tab.page), .status = status, .errorCode = 0 });
         }
         self.closeTab(tab);
     }

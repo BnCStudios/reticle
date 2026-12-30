@@ -242,3 +242,42 @@ test "the thread of a connection ends without its cancelation" {
     is_running = false;
     running.stop();
 }
+
+test "a server initiated close has a deadline even with a blocked writer" {
+    var world: World = undefined;
+    try world.start(&.{}, .{ .close_ms = 50 });
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try client.send(page.session, "Runtime.evaluate", "{\"expression\":\"'x'.repeat(15e6)\"}");
+    _ = try client.reader.interface.peek(2);
+    // Leave the large frame unread. The client never sends a close frame.
+    _ = try client.send(null, "Browser.close", "{}");
+    try world.server.browser.over.waitTimeout(io, .{ .duration = .{ .raw = .fromSeconds(5), .clock = .awake } });
+    const began = Io.Clock.awake.now(io);
+    while (began.untilNow(io, .awake).toMilliseconds() < 2000) {
+        world.server.lock.lockUncancelable(io);
+        const count = world.server.connections.items.len;
+        world.server.lock.unlock(io);
+        if (count == 0) return;
+        try Io.sleep(io, .fromMilliseconds(5), .awake);
+    }
+    return error.WriterDidNotStop;
+}
+
+test "pipe EOF after a command still gets its reply and writer failures propagate" {
+    var host: host_mod.Host = try .init(testing.allocator, io, .{});
+    defer host.deinit();
+    const serve = @import("../server.zig").servePipe;
+    const input = "{\"id\":37,\"method\":\"Browser.getVersion\"}\x00";
+    var reader: Io.Reader = .fixed(input);
+    var out: Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try serve(&host, .{ .has_fonts = false }, &reader, &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "{\"id\":37,\"result\":"));
+    try testing.expectEqual(0, out.written()[out.written().len - 1]);
+    reader = .fixed(input);
+    var full: Io.Writer = .fixed(&.{});
+    try testing.expectError(error.WriteFailed, serve(&host, .{ .has_fonts = false }, &reader, &full));
+}

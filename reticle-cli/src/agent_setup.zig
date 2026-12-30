@@ -27,21 +27,30 @@ pub fn write(arena: Allocator, client: command.Client, program: []const u8, opti
     }
 }
 
+fn forwarding(field: std.meta.FieldEnum(command.Agents)) enum { local, flag, list, number, choice } {
+    return switch (field) {
+        .@"print-config" => .local,
+        .private, .files => .flag,
+        .@"allow-tool", .@"deny-tool" => .list,
+        .@"max-page-loads", .@"calls-per-minute", .@"max-json-depth", .width, .height => .number,
+        .profile => .choice,
+    };
+}
+
 fn argsOf(arena: Allocator, options: command.Agents) ![]const []const u8 {
     const usual: command.Agents = .{};
     var args: std.ArrayList([]const u8) = .empty;
     try args.append(arena, "mcp");
-    if (options.private) try args.append(arena, "--private");
-    if (options.files) try args.append(arena, "--files");
-    for (options.@"allow-tool") |tool| try args.append(arena, try std.fmt.allocPrint(arena, "--allow-tool={s}", .{tool}));
-    for (options.@"deny-tool") |tool| try args.append(arena, try std.fmt.allocPrint(arena, "--deny-tool={s}", .{tool}));
-    inline for (.{ "max-page-loads", "calls-per-minute", "max-json-depth" }) |name| {
+    inline for (@typeInfo(command.Agents).@"struct".field_names) |name| {
         const value = @field(options, name);
-        if (value != @field(usual, name)) try args.append(arena, try std.fmt.allocPrint(arena, "--" ++ name ++ "={d}", .{value}));
+        switch (comptime forwarding(@field(std.meta.FieldEnum(command.Agents), name))) {
+            .local => {},
+            .flag => if (value) try args.append(arena, "--" ++ name),
+            .list => for (value) |tool| try args.append(arena, try std.fmt.allocPrint(arena, "--" ++ name ++ "={s}", .{tool})),
+            .number => if (value != @field(usual, name)) try args.append(arena, try std.fmt.allocPrint(arena, "--" ++ name ++ "={d}", .{value})),
+            .choice => if (value != @field(usual, name)) try args.append(arena, try std.fmt.allocPrint(arena, "--" ++ name ++ "={t}", .{value})),
+        }
     }
-    if (options.profile != usual.profile) try args.append(arena, try std.fmt.allocPrint(arena, "--profile={t}", .{options.profile}));
-    if (options.width != usual.width) try args.append(arena, try std.fmt.allocPrint(arena, "--width={d}", .{options.width}));
-    if (options.height != usual.height) try args.append(arena, try std.fmt.allocPrint(arena, "--height={d}", .{options.height}));
     return args.items;
 }
 
