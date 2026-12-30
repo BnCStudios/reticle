@@ -210,6 +210,41 @@ test "a reviver sees the source of primitives that nobody replaced" {
     });
 }
 
+test "JSON record prefixes, escaped keys and live values" {
+    try expectAll(&.{
+        \\const rows = JSON.parse('[{"a":1,"b":2},{"a":-0,"a":3,"\\u0062":"\\ud800"},{"a":-0,"b":"\\ud83d\\ude00","10":0,"2":1}]');
+        \\Object.is(rows[2].a, -0) && JSON.stringify(rows) === '[{"a":1,"b":2},{"a":3,"b":"\\ud800"},{"2":1,"10":0,"a":0,"b":"\u{1f600}"}]'
+        ,
+        \\const obj = { first: { toJSON() {
+        \\  delete obj.second; obj.extra = 9;
+        \\  Object.defineProperty(obj, 'third', {get(){return 7}, enumerable:false});
+        \\  return 1;
+        \\}}, second: 2, third: 3 };
+        \\JSON.stringify(obj) === '{"first":1,"third":7}'
+        ,
+        \\const data = [{x:[1]}, {x:{toJSON(){Array.prototype.toJSON = () => 9; return 2}}}, {x:[3]}];
+        \\JSON.stringify(data) === '[{"x":[1]},{"x":2},{"x":9}]'
+        ,
+        \\const ns = [-0, 1e-7, 1e-6, -0.0000012345678901234567, 1.25, 1.0000000000000002, 1e20, 1e21];
+        \\JSON.stringify(ns) === '[' + ns.map(String).join(',') + ']'
+        ,
+        \\const rows = JSON.parse('[{"x":1,"y":2},{"x":-0,"y":3.00}]', (k,v,c) => k==='y' ? c.source : v);
+        \\Object.is(rows[1].x, -0) && rows[1].y === '3.00'
+        ,
+    });
+}
+
+test "large JSON arrays retain short strings after collection" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 5_000_000 });
+    defer eng.deinit();
+    _ = try eng.eval(
+        \\const input = Array.from({length: 32000}, (_,i) => "label-" + (i % 3000));
+        \\const parsed = JSON.parse(JSON.stringify(input));
+    );
+    eng.inner.collect();
+    try testing.expect((try eng.eval("parsed.length === input.length && parsed.every((s,i) => s === input[i])")).bool_val);
+}
+
 test "raw JSON" {
     try expectAll(&.{
         "JSON.stringify({ n: JSON.rawJSON('12345678901234567890'), s: JSON.rawJSON('\"a\"') }) === '{\"n\":12345678901234567890,\"s\":\"a\"}'",

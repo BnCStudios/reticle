@@ -56,10 +56,15 @@ fn Parser(comptime recorded: bool) type {
         depth: usize = 0,
         /// The elements so far of the arrays that are not at their end.
         elements: std.ArrayListUnmanaged(Value) = .empty,
-        /// How many members the last object had, by depth. The next is probably like it.
-        members: [16]u8 = @splat(0),
+        /// The preceding object's distinct keys at this depth. No script runs
+        /// during parsing. A reviver only sees the finished tree.
+        previous: [16][]const value.Property = @splat(&.{}),
+        /// Large arrays often repeat labels. This direct-mapped cache belongs
+        /// to one parse and only points to strings allocated by the heap.
+        labels: []?*value.JsString = &.{},
 
         fn deinit(self: *Self) void {
+            self.vm.backing.free(self.labels);
             self.elements.deinit(self.vm.backing);
         }
 
@@ -116,7 +121,12 @@ fn Parser(comptime recorded: bool) type {
             const start = self.pos;
             if (self.src[self.pos] == '-') self.pos += 1;
             const whole = self.pos;
-            const whole_len = self.skipDigits();
+            var integer: u64 = 0;
+            while (self.pos < self.src.len and std.ascii.isDigit(self.src[self.pos])) : (self.pos += 1) {
+                // Long numbers go to parseFloat with their original spelling.
+                integer = integer *% 10 +% (self.src[self.pos] - '0');
+            }
+            const whole_len = self.pos - whole;
             if (whole_len == 0) return self.fail("Invalid JSON number");
             if (whole_len > 1 and self.src[whole] == '0') return self.fail("Leading zero in JSON number");
             var fraction: []const u8 = "";
@@ -134,10 +144,9 @@ fn Parser(comptime recorded: bool) type {
             }
             if (!has_exponent and whole_len + fraction.len <= exact_digits) {
                 // Both numbers are exact, so their quotient is the nearest one.
-                var n: u64 = 0;
-                for (self.src[whole..][0..whole_len]) |c| n = n * 10 + (c - '0');
-                for (fraction) |c| n = n * 10 + (c - '0');
-                const size = @as(f64, @floatFromInt(n)) / powers_of_ten[fraction.len];
+                for (fraction) |c| integer = integer * 10 + (c - '0');
+                const digits: f64 = @floatFromInt(integer);
+                const size = if (fraction.len == 0) digits else digits / powers_of_ten[fraction.len];
                 return .{ .number = if (whole > start) -size else size };
             }
             return .{ .number = std.fmt.parseFloat(f64, self.src[start..self.pos]) catch return self.fail("Invalid JSON number") };
@@ -164,7 +173,17 @@ fn Parser(comptime recorded: bool) type {
 
         fn parseString(self: *Self) vm_mod.Error!*value.JsString {
             if (self.parsePlain()) |text| {
-                return if (self.ascii and text.len > 1) try self.vm.heap.newAscii(text) else try self.vm.heap.newString(text);
+                if (!self.ascii or text.len <= 1) return try self.vm.heap.newString(text);
+                if (text.len > 32 or self.src.len < 256 * 1024) return try self.vm.heap.newAscii(text);
+                if (self.labels.len == 0) {
+                    self.labels = try self.vm.backing.alloc(?*value.JsString, 2048);
+                    @memset(self.labels, null);
+                }
+                const slot = &self.labels[std.hash.Wyhash.hash(0, text) & (self.labels.len - 1)];
+                if (slot.*) |s| if (value.sameKey(text, s.bytes)) return s;
+                const s = try self.vm.heap.newAscii(text);
+                slot.* = s;
+                return s;
             }
             const gpa = self.vm.backing;
             self.pos += 1;
@@ -203,9 +222,10 @@ fn Parser(comptime recorded: bool) type {
         }
 
         /// A key, which lives as long as an object has it.
-        fn parseKey(self: *Self) vm_mod.Error![]const u8 {
+        fn parseKey(self: *Self, expected: ?[]const u8) vm_mod.Error![]const u8 {
             if (self.peek() != '"') return self.fail("Expected JSON string");
             const text = self.parsePlain() orelse return (try self.parseString()).bytes;
+            if (expected) |key| if (value.sameKey(text, key)) return key;
             return (try self.vm.heap.newName(text)).bytes;
         }
 
@@ -253,21 +273,30 @@ fn Parser(comptime recorded: bool) type {
             if (self.isEmpty('}')) return .{ .object = obj };
             var places: Places = .empty;
             defer places.deinit(self.vm.backing);
-            const usual = &self.members[self.depth % self.members.len];
-            try obj.props.ensureTotalCapacityPrecise(self.vm.heap.alloc(), usual.*);
+            const usual = &self.previous[self.depth % self.previous.len];
+            var prefix = usual.*;
+            try obj.props.ensureTotalCapacityPrecise(self.vm.heap.alloc(), prefix.len);
             while (true) {
                 self.skipWs();
-                const key = try self.parseKey();
+                const key = try self.parseKey(if (prefix.len == 0) null else prefix[0].key);
                 self.skipWs();
                 if (self.peek() != ':') return self.fail("Expected ':' in JSON object");
                 self.pos += 1;
                 var entry: if (recorded) Record else void = if (recorded) .{} else {};
                 const val = try self.parseValue(if (recorded) &entry else {});
                 if (recorded) try out.entries.put(self.arena, key, entry);
-                try putMember(self.vm, obj, &places, key, val);
+                try self.vm.chargeElements(budget.property_cost + key.len / 16);
+                // As long as the entire prefix matches, this key cannot be a duplicate.
+                if (prefix.len != 0 and key.ptr == prefix[0].key.ptr and key.len == prefix[0].key.len) {
+                    try obj.append(self.vm.heap.alloc(), .{ .key = key, .val = val });
+                    prefix = prefix[1..];
+                } else {
+                    prefix = &.{};
+                    try putMember(self.vm, obj, &places, key, val);
+                }
                 if (!try self.goesOn('}', "Expected ',' or '}' in JSON object")) break;
             }
-            usual.* = @intCast(@min(obj.props.items.len, few_members));
+            usual.* = obj.props.items[0..@min(obj.props.items.len, few_members)];
             return .{ .object = obj };
         }
     };
@@ -289,10 +318,9 @@ const few_members = 16;
 /// Set a member of an object that so far only the parser knows, which has only values.
 /// The object keeps the key.
 fn putMember(vm: *Vm, obj: *value.JsObject, places: *Places, key: []const u8, val: Value) vm_mod.Error!void {
-    try vm.chargeElements(budget.property_cost + key.len / 16);
     const props = obj.props.items;
     if (props.len < few_members) {
-        for (props) |*p| if (std.mem.eql(u8, p.key, key)) {
+        for (props) |*p| if (value.sameKey(p.key, key)) {
             p.val = val;
             return;
         };
@@ -478,9 +506,9 @@ const Stringifier = struct {
     vm: *Vm,
     out: std.ArrayListUnmanaged(u8) = .empty,
     ancestors: std.ArrayListUnmanaged(Value) = .empty,
-    /// The last prototype without a `toJSON`, also none inherited. Forgotten when script
-    /// may have run.
-    plain_proto: ?*const value.JsObject = null,
+    /// Records and their array members alternate. Remember both prototypes
+    /// without an inherited toJSON, only until script might have run.
+    plain: [2]?*const value.JsObject = @splat(null),
     replacer: Replacer = .none,
     indent: []const u8 = "",
 
@@ -516,10 +544,19 @@ const Stringifier = struct {
 
     fn appendJsonString(self: *Stringifier, bytes: []const u8) vm_mod.Error!void {
         try self.vm.chargeElements(bytes.len);
+        const initial = plainLen(bytes);
+        if (initial == bytes.len) {
+            try self.checkBudget(bytes.len + 2);
+            const dest = try self.out.addManyAsSlice(self.vm.backing, bytes.len + 2);
+            dest[0] = '"';
+            @memcpy(dest[1..][0..bytes.len], bytes);
+            dest[dest.len - 1] = '"';
+            return;
+        }
         try self.appendByte('"');
         var rest = bytes;
+        var len = initial;
         while (true) {
-            const len = plainLen(rest);
             try self.appendSlice(rest[0..len]);
             rest = rest[len..];
             if (rest.len == 0) break;
@@ -542,6 +579,7 @@ const Stringifier = struct {
                 else => |c| std.fmt.bufPrint(&buf, "\\u{x:0>4}", .{c}) catch unreachable,
             });
             rest = rest[taken..];
+            len = plainLen(rest);
         }
         try self.appendByte('"');
     }
@@ -562,16 +600,16 @@ const Stringifier = struct {
         try self.vm.chargeElements(budget.text_cost);
         var val = raw_val;
         if ((val.isObjectLike() or val == .bigint) and !try self.lacksToJson(val)) {
-            self.plain_proto = null;
+            self.plain = @splat(null);
             const to_json = try self.vm.getNamed(val, "toJSON");
             if (to_json.isCallable()) val = try self.vm.callValue(to_json, val, &.{try key.text(self.vm)});
         }
         if (self.replacer == .func) {
-            self.plain_proto = null;
+            self.plain = @splat(null);
             val = try self.vm.callValue(self.replacer.func, holder, &.{ try key.text(self.vm), val });
         }
         if (val == .object) if (val.object.primitive()) |p| {
-            self.plain_proto = null;
+            self.plain = @splat(null);
             switch (p) {
                 .bigint, .bool_val => return p,
                 .number => return .{ .number = try self.vm.toNumber(val) },
@@ -594,11 +632,15 @@ const Stringifier = struct {
             if (try self.vm.findOwn(o, "toJSON") != null) return false;
         }
         const first = proto orelse return true;
-        if (first == self.plain_proto) return true;
+        const cached = &self.plain[@intFromBool(val == .array)];
+        if (first == cached.*) return true;
         var cur: ?*const value.JsObject = first;
-        while (cur) |o| : (cur = o.proto) if (o.owner()) |owner| if (owner != .array) return false;
+        while (cur) |o| : (cur = o.proto) {
+            if (internal.namesOf(o) != null) return false;
+            if (o.owner()) |owner| if (owner != .array) return false;
+        }
         if (try self.vm.find(first, "toJSON") != null) return false;
-        self.plain_proto = first;
+        cached.* = first;
         return true;
     }
 
@@ -616,9 +658,16 @@ const Stringifier = struct {
             .number => |n| {
                 if (std.math.isNan(n) or std.math.isInf(n)) {
                     try self.appendSlice("null");
+                } else if (n >= 0 and n < 10 and @trunc(n) == n) {
+                    try self.appendByte('0' + @as(u8, @intFromFloat(n)));
                 } else if (@trunc(n) == n and @abs(n) < 1e15) {
                     var buf: [20]u8 = undefined;
                     try self.appendSlice(std.fmt.bufPrint(&buf, "{d}", .{@as(i64, @intFromFloat(n))}) catch unreachable);
+                } else if (@abs(n) >= 1e-6 and @abs(n) < 1e21) {
+                    // Number::toString uses fixed notation here. The same shortest
+                    // digits as formatNumberAlloc, without an allocated copy.
+                    var buf: [64]u8 = undefined;
+                    try self.appendSlice(std.fmt.float.render(&buf, n, .{ .mode = .decimal }) catch unreachable);
                 } else {
                     const s = try value.formatNumberAlloc(self.vm.backing, n);
                     defer self.vm.backing.free(s);
@@ -643,11 +692,16 @@ const Stringifier = struct {
         for (0..len) |i| {
             // `toJSON` and the replacer can change the array.
             const item = (if (val == .array) val.array.at(i) else null) orelse blk: {
-                self.plain_proto = null;
+                self.plain = @splat(null);
                 break :blk try arrays.get(self.vm, val, i);
             };
             if (i > 0) try self.appendByte(',');
             try self.appendIndent(depth + 1);
+            if (self.replacer == .none and item == .number) {
+                try self.vm.chargeElements(budget.text_cost);
+                try self.serializeVal(item, depth + 1);
+                continue;
+            }
             const prepared = try self.prepareValue(val, .{ .index = i }, item);
             if (isOmitted(prepared)) try self.appendSlice("null") else try self.serializeVal(prepared, depth + 1);
         }
@@ -663,6 +717,24 @@ const Stringifier = struct {
             for (self.replacer.allow_list) |key| try self.serializeMember(val, key, null, depth, &first);
         } else if (val == .object) {
             const obj = val.object;
+            if (self.replacer == .none) if (obj.dataProperties()) |props| {
+                try self.vm.chargeElements(budget.property_cost * props.len);
+                // A child can run script. Snapshot only the enumerable keys,
+                // then read each current value, even if its descriptor changed.
+                var keys: [value.JsObject.max_data_properties][]const u8 = undefined;
+                var count: usize = 0;
+                for (props) |*p| {
+                    if (!p.enumerable) continue;
+                    keys[count] = p.key;
+                    count += 1;
+                }
+                for (keys[0..count], 0..) |key, i| {
+                    const own = if (try self.vm.findOwnNear(obj, i, key)) |p| if (p.isAccessor()) null else p.val else null;
+                    try self.serializeMember(val, key, own, depth, &first);
+                }
+                if (!first) try self.appendIndent(depth);
+                return self.appendByte('}');
+            };
             const keys = try objects.orderedKeys(self.vm, obj);
             defer self.vm.backing.free(keys);
             var hidden: std.DynamicBitSetUnmanaged = .{};
@@ -678,6 +750,7 @@ const Stringifier = struct {
                 try self.serializeMember(val, key, own, depth, &first);
             }
         } else {
+            self.plain = @splat(null);
             const keys = try self.vm.heap.newArray();
             try objects.enumerableKeys(self.vm, val, keys);
             for (keys.items.items) |key| try self.serializeMember(val, key.string.bytes, null, depth, &first);
@@ -689,7 +762,7 @@ const Stringifier = struct {
     /// `known` is the value, when it is known without running script.
     fn serializeMember(self: *Stringifier, holder: Value, key: []const u8, known: ?Value, depth: usize, first: *bool) vm_mod.Error!void {
         const val = known orelse blk: {
-            self.plain_proto = null;
+            self.plain = @splat(null);
             break :blk try self.vm.getProperty(holder, .{ .string = try self.vm.heap.newString(key) });
         };
         const prepared = try self.prepareValue(holder, .{ .name = key }, val);
@@ -763,10 +836,14 @@ pub fn stringify(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     };
     defer st.deinit();
 
-    const wrapper = try vm.heap.newObject(vm.realm.object_proto);
     const root = common.arg(args, 0);
-    try wrapper.set(vm.heap.alloc(), "", root);
-    const root_val = try st.prepareValue(.{ .object = wrapper }, .{ .name = "" }, root);
+    // Only a replacer function receives the wrapper as its this value.
+    const holder: Value = if (replacer == .func) blk: {
+        const wrapper = try vm.heap.newObject(vm.realm.object_proto);
+        try wrapper.set(vm.heap.alloc(), "", root);
+        break :blk .{ .object = wrapper };
+    } else .undefined;
+    const root_val = try st.prepareValue(holder, .{ .name = "" }, root);
     if (Stringifier.isOmitted(root_val)) return .undefined;
 
     try st.serializeVal(root_val, 0);

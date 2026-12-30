@@ -23,6 +23,17 @@ fn expectAll(lines: []const []const u8) !void {
     }
 }
 
+test "short string parts and Latin-1 boundaries" {
+    try expectAll(&.{
+        "'a-a-'.split('-').join(':') === 'a:a:' && 'xx::yy::xx'.split('::', 2).join() === 'xx,yy'",
+        "'abc'.concat('def', '', 'ghi') === 'abcdefghi' && 'abcdef'.startsWith('cd', 2) && 'abcabc'.indexOf('bc', 2) === 4",
+        "'x\\u0080\\u00ffy'.slice(1,-1) === '\\u0080\\u00ff' && 'x\\u00ff'.indexOf('\\u00ff') === 1",
+        "'\\ud83d'.concat('\\ude00') === '\\u{1f600}' && 'a\\u{1f600}b'.split('\\ude00').join() === 'a\\ud83d,b'",
+        "var log = ''; 'a'.concat({toString(){log+='1';return 'b'}}, {toString(){log+='2';return 'c'}}) === 'abc' && log === '12'",
+        "var sep = {[Symbol.split](s,n){return [s,n]}}; 'abc'.split(sep, 2).join() === 'abc,2'",
+    });
+}
+
 test "length and indices count units" {
     try expectAll(&.{
         "'a\u{1F600}\u{e9}'.length === 4",

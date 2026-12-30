@@ -136,8 +136,17 @@ pub fn asciiLen(bytes: []const u8) usize {
             const chunk: Chunk = bytes[i..][0..width].*;
             if (@reduce(.Or, chunk) >= 0x80) break;
         }
-        while (i + 8 <= bytes.len) : (i += 8) {
-            if (std.mem.readInt(u64, bytes[i..][0..8], .little) & 0x8080808080808080 != 0) break;
+        // Short results of join and case conversion often fit in two loads.
+        // Read little-endian so each low bit belongs to the earlier byte.
+        if (i + 8 <= bytes.len) {
+            const high = std.mem.readInt(u64, bytes[i..][0..8], .little) & 0x8080808080808080;
+            if (high != 0) return i + @ctz(high) / 8;
+            i += 8;
+        }
+        if (i + 4 <= bytes.len) {
+            const high = std.mem.readInt(u32, bytes[i..][0..4], .little) & 0x80808080;
+            if (high != 0) return i + @ctz(high) / 8;
+            i += 4;
         }
     }
     while (i < bytes.len and bytes[i] < 0x80) i += 1;
@@ -318,10 +327,16 @@ pub fn nextHalf(bytes: []const u8, start: usize) ?usize {
     return null;
 }
 
+/// Small substrings often repeat, especially the tokens of a split or global
+/// match. Use the heap's bounded name cache, which is cleared on collection.
+pub fn asciiPart(heap: *Heap, bytes: []const u8) HeapError!*JsString {
+    return if (bytes.len <= 16) try heap.newName(bytes) else try heap.newAscii(bytes);
+}
+
 /// A string of these units.
 pub fn fromUnits(heap: *Heap, part: Units) HeapError!*JsString {
     switch (part) {
-        .ascii => |bytes| return if (bytes.len > 1) try heap.newAscii(bytes) else try heap.newString(bytes),
+        .ascii => |bytes| return try asciiPart(heap, bytes),
         .wide => |wide| {
             if (wide.len == 0 or (wide.len == 1 and wide[0] < 0x80)) {
                 const byte = [1]u8{if (wide.len == 0) 0 else @intCast(wide[0])};
@@ -330,13 +345,28 @@ pub fn fromUnits(heap: *Heap, part: Units) HeapError!*JsString {
             const units: Units = .{ .wide = wide };
             // A pair takes four bytes, two less than its halves do.
             var len = wide.len;
+            var largest: u16 = 0;
             for (wide, 0..) |unit, i| {
+                largest = @max(largest, unit);
                 len += @as(usize, @intFromBool(unit >= 0x80)) + @intFromBool(unit >= 0x800);
                 if (isLow(unit) and i > 0 and isHigh(wide[i - 1])) len -= 2;
             }
             const bytes = try heap.newText(len);
             var i: usize = 0;
             var at: usize = 0;
+            if (largest <= 0xff) {
+                for (wide) |unit| {
+                    if (unit < 0x80) {
+                        bytes[at] = @intCast(unit);
+                        at += 1;
+                    } else {
+                        bytes[at] = @intCast(0xc0 | (unit >> 6));
+                        bytes[at + 1] = @intCast(0x80 | (unit & 63));
+                        at += 2;
+                    }
+                }
+                i = wide.len;
+            }
             while (i < wide.len) {
                 if (wide[i] < 0x80) {
                     bytes[at] = @intCast(wide[i]);
@@ -378,6 +408,12 @@ pub fn fromUnit(heap: *Heap, unit: u16) HeapError!*JsString {
 pub fn concat(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
     if (a.bytes.len == 0) return b;
     if (b.bytes.len == 0) return a;
+    if (a.bytes.len + b.bytes.len <= 16 and a.isAscii() and b.isAscii()) {
+        var small: [16]u8 = undefined;
+        @memcpy(small[0..a.len], a.bytes);
+        @memcpy(small[a.len..][0..b.len], b.bytes);
+        return try asciiPart(heap, small[0 .. a.len + b.len]);
+    }
     const high = if (b.bytes[0] == 0xED) lastHigh(a.bytes) else null;
     const second = if (high != null) decode(b.bytes).cp.? else 0;
     if (!isLow(second)) {
@@ -450,7 +486,10 @@ pub fn indexOf(text: Units, start: usize, needle: Units, steps: *usize) ?usize {
             var i = start;
             while (std.mem.indexOfScalarPos(Unit, places, i, wanted)) |at| : (i = at + 1) {
                 steps.* += at - i + 16;
-                const same = commonLen(text.slice(at, at + needle.len()), needle);
+                const same = if (text == .ascii and needle == .ascii)
+                    std.mem.indexOfDiff(u8, text.ascii[at..][0..needle.ascii.len], needle.ascii) orelse needle.ascii.len
+                else
+                    commonLen(text.slice(at, at + needle.len()), needle);
                 steps.* += same;
                 if (same == needle.len()) return at;
             }
