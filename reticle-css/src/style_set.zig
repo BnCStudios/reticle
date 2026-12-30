@@ -83,11 +83,31 @@ pub const StyleSet = struct {
         parent: ?*const Shared,
     ) Allocator.Error!*const Shared {
         const a = self.allocator;
-        try self.cascade.match(a, &self.matches, elements, index, ancestors, &.{});
+        try self.cascade.match(a, &self.matches, elements, index, null, ancestors, &.{});
         self.hints.clearRetainingCapacity();
         try attribute_hints.write(a, &self.hints, elements, index);
-        const role: cascade_mod.Role = .of(elements, index);
+        return self.sharedStyle(inline_style, parent, .of(elements, index));
+    }
 
+    /// The style of a pseudo-element of an element with the style `owner`, or null without a rule for it.
+    pub fn pseudoStyleOf(
+        self: *StyleSet,
+        elements: []const selector.Element,
+        index: usize,
+        which: selector.PseudoElement,
+        ancestors: ?*const selector.AncestorFilter,
+        owner: *const Shared,
+    ) Allocator.Error!?*const Shared {
+        if (!self.cascade.pseudo_elements.contains(which)) return null;
+        try self.cascade.match(self.allocator, &self.matches, elements, index, which, ancestors, &.{});
+        if (self.matches.items.len == 0) return null;
+        self.hints.clearRetainingCapacity();
+        return try self.sharedStyle(null, owner, .ordinary);
+    }
+
+    /// The style that follows from `matches` and `hints`.
+    fn sharedStyle(self: *StyleSet, inline_style: ?[]const u8, parent: ?*const Shared, role: cascade_mod.Role) Allocator.Error!*const Shared {
+        const a = self.allocator;
         self.key.clearRetainingCapacity();
         try self.key.append(a, @backingInt(role));
         const parent_id: u64 = if (parent) |p| p.id else std.math.maxInt(u64);

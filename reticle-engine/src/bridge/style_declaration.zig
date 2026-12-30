@@ -47,9 +47,27 @@ pub const declaration: []const members.Member = &.{
     method("setProperty", 2, setProperty),
 };
 
+/// What the second argument of `getComputedStyle` asks for.
+pub const Pseudo = union(enum) {
+    none,
+    element: css_mod.PseudoElement,
+    /// Has no style.
+    unknown,
+
+    pub fn of(name: []const u8) Pseudo {
+        // Anything else means the element.
+        if (name.len == 0 or name[0] != ':') return .none;
+        const bare = if (std.mem.startsWith(u8, name, "::")) name[2..] else name[1..];
+        for (std.enums.values(css_mod.PseudoElement)) |which| {
+            if (std.ascii.eqlIgnoreCase(bare, @tagName(which))) return .{ .element = which };
+        }
+        return .unknown;
+    }
+};
+
 /// Whose style it is. It has the object of an element, not only its number, so that this stays.
 pub const Of = union(enum) {
-    computed: *JsObject,
+    computed: struct { element: *JsObject, pseudo: Pseudo = .none },
     own: *JsObject,
     rule: *css_rules.Rule,
 };
@@ -71,7 +89,8 @@ pub fn create(bridge: *Bridge, of: Of) !*JsObject {
 /// The element that has the style, or that its rule came from.
 pub fn ownerNode(val: Value) ?NodeId {
     return switch ((Declarations.of(val) orelse return null).of) {
-        .computed, .own => |obj| nodeOf(obj),
+        .computed => |of| nodeOf(of.element),
+        .own => |obj| nodeOf(obj),
         .rule => |rule| css_rules.ownerIn(rule),
     };
 }
@@ -156,7 +175,7 @@ fn changeable(it: *Call, comptime what: []const u8, args: anytype) !*Declaration
 /// computed style.
 fn count(bridge: *Bridge, self: *Declaration) !usize {
     return switch (self.of) {
-        .computed => |obj| if (bridge.dom.isConnected(nodeOf(obj))) css_mod.properties.longhands.len else 0,
+        .computed => |of| if (of.pseudo != .unknown and bridge.dom.isConnected(nodeOf(of.element))) css_mod.properties.longhands.len else 0,
         else => (try itemsOf(bridge, self)).len,
     };
 }
@@ -178,10 +197,11 @@ fn valueOf(it: *Call, self: *Declaration, name: []const u8) !Value {
     defer arena.deinit();
     const a = arena.allocator();
     switch (self.of) {
-        .computed => |obj| {
-            const id = nodeOf(obj);
-            if (!it.dom().isConnected(id)) return it.shared("");
-            const text = style_api.resolvedValue(a, it.bridge, id, name) catch |err| return it.bridge.refused(err, try it.shared(""));
+        .computed => |of| {
+            const id = nodeOf(of.element);
+            if (of.pseudo == .unknown or !it.dom().isConnected(id)) return it.shared("");
+            const subject: style_api.Subject = .{ .node = id, .pseudo = if (of.pseudo == .element) of.pseudo.element else null };
+            const text = style_api.resolvedValueOf(a, it.bridge, subject, name) catch |err| return it.bridge.refused(err, try it.shared(""));
             return it.string(text);
         },
         else => {

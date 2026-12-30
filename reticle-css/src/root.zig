@@ -29,6 +29,9 @@ const computed_style = @import("computed_style.zig");
 
 pub const cascade = @import("cascade.zig");
 pub const attribute_hints = @import("attribute_hints.zig");
+pub const generated_content = @import("generated_content.zig");
+pub const counter_text = @import("counter_text.zig");
+pub const PseudoElement = selector_mod.PseudoElement;
 pub const animation = @import("animation.zig");
 pub const StyleSet = cascade.StyleSet;
 pub const StyleCache = @import("style_cache.zig").StyleCache;

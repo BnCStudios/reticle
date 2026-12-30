@@ -19,7 +19,7 @@ const max_selector_parts: usize = 64;
 
 /// One that stands outside of a style sheet, where no prefix is declared and elements have no `direction`.
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
-    return parseSelectorAtDepth(allocator, raw, 0, .{ .max_not_depth = max_not_depth, .namespaces = &.{}, .has_directions = false });
+    return parseSelectorAtDepth(allocator, raw, 0, .{ .max_not_depth = max_not_depth, .namespaces = &.{}, .has_directions = false, .has_pseudo_elements = false });
 }
 
 pub fn parseSelectorWith(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8, namespaces: *const Namespaces) SelectorError!ComplexSelector {
@@ -31,6 +31,7 @@ const Context = struct {
     max_not_depth: u8,
     namespaces: *const Namespaces,
     has_directions: bool = true,
+    has_pseudo_elements: bool = true,
     in_has: bool = false,
 
     fn inHas(self: Context) Context {
@@ -108,6 +109,7 @@ fn parseCompound(
     var pseudos: std.ArrayList(PseudoClass) = .empty;
     errdefer pseudos.deinit(allocator);
     var consumed_any = false;
+    var pseudo_element: ?selector.PseudoElement = null;
 
     while (i.* < s.len) {
         const c = s[i.*];
@@ -142,6 +144,12 @@ fn parseCompound(
             try attrs.append(allocator, matcher);
             consumed_any = true;
         } else if (c == ':') {
+            if (depth == 0 and context.has_pseudo_elements) pseudo_element = readPseudoElement(s, i);
+            if (pseudo_element != null) {
+                if (i.* != s.len) return error.InvalidSelector;
+                consumed_any = true;
+                break;
+            }
             const pseudo = try parsePseudoClass(allocator, s, i, depth, context);
             try pseudos.append(allocator, pseudo);
             consumed_any = true;
@@ -159,7 +167,21 @@ fn parseCompound(
         .classes = try classes.toOwnedSlice(allocator),
         .attrs = try attrs.toOwnedSlice(allocator),
         .pseudos = try pseudos.toOwnedSlice(allocator),
+        .pseudo_element = pseudo_element,
     };
+}
+
+/// These may have a single colon.
+fn readPseudoElement(s: []const u8, i: *usize) ?selector.PseudoElement {
+    var end = i.* + 1;
+    if (end < s.len and s[end] == ':') end += 1;
+    const name = readIdent(s, &end);
+    for (std.enums.values(selector.PseudoElement)) |which| {
+        if (!std.ascii.eqlIgnoreCase(name, @tagName(which))) continue;
+        i.* = end;
+        return which;
+    }
+    return null;
 }
 
 /// The prefix before the name of an element or an attribute, `*` for any namespace. Null when

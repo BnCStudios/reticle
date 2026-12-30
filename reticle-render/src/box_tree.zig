@@ -9,6 +9,7 @@ const page_images = @import("page_images.zig");
 const replaced_elements = @import("replaced_elements.zig");
 const text_field = @import("text_field.zig");
 const effects = @import("style/effects.zig");
+const counters_mod = @import("counters.zig");
 
 const PageContext = page_mod.PageContext;
 const RenderOptions = page_mod.RenderOptions;
@@ -22,10 +23,25 @@ const serializeDomToXml = page_images.serializeDomToXml;
 /// What a password field shows for each character.
 pub const password_bullet: u21 = 0x2022;
 
+/// The styles of the pseudo-elements of an element.
+pub const PseudoStyles = std.EnumArray(css_mod.PseudoElement, ?*const css_mod.StyleSet.Shared);
+
+/// What the style of a pseudo-element puts into it. Without items there is none.
+const Content = struct {
+    items: ?[]const css_mod.generated_content.Item,
+    quotes: []const [2][]const u8,
+};
+
 pub const BuildCtx = struct {
     page: *PageContext,
     dom_to_elem: []const ?usize,
     computed: []const ?*const css_mod.StyleSet.Shared,
+    /// By element. Empty when none has any.
+    pseudos: []const PseudoStyles,
+    counters: counters_mod.Counters,
+    /// The changes of a style that has some.
+    changes: std.AutoHashMapUnmanaged(*const css_mod.StyleSet.Shared, counters_mod.Changes) = .empty,
+    contents: std.AutoHashMapUnmanaged(*const css_mod.StyleSet.Shared, Content) = .empty,
     /// What a shared style means for boxes. The page keeps its parts, so they are shared too.
     mapped: std.AutoHashMapUnmanaged(*const css_mod.StyleSet.Shared, MappedStyle) = .empty,
     arena: std.mem.Allocator,
@@ -61,16 +77,12 @@ pub const BuildCtx = struct {
         const ei = self.dom_to_elem[dom_id] orelse return;
         const shared = self.computed[ei] orelse return;
         // The same style has the same parent style, so what it inherits is the same.
-        const known = try self.mapped.getOrPut(self.arena, shared);
-        if (!known.found_existing) {
-            errdefer self.mapped.removeByPtr(known.key_ptr);
-            known.value_ptr.* = try mapComputedStyle(self.page, self.options, &shared.style, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra);
-        }
-        const mapped = known.value_ptr.*;
+        const mapped = try self.mappedOf(shared, parent_style, parent_extra);
         var style = mapped.style;
         var extra = mapped.extra;
 
         if (style.display == .none) return;
+        try self.countWith(shared, depth);
         if (parent_layout == self.page.tree.root) style.holds_fixed = effects.holdsFixed(&shared.style, true);
         if (mapped.contents) return self.buildChildren(dom_id, parent_layout, style, extra, depth);
         if (style.display == .table_cell) {
@@ -143,6 +155,80 @@ pub const BuildCtx = struct {
         try table_boxes.complete(self.page, self.arena, dom_id, lid, style, extra);
     }
 
+    fn mappedOf(self: *BuildCtx, shared: *const css_mod.StyleSet.Shared, parent_style: layout_mod.LayoutStyle, parent_extra: NodePaintExtra) RenderError!MappedStyle {
+        const known = try self.mapped.getOrPut(self.arena, shared);
+        if (!known.found_existing) {
+            errdefer self.mapped.removeByPtr(known.key_ptr);
+            known.value_ptr.* = try mapComputedStyle(self.page, self.options, &shared.style, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra);
+            const changes: counters_mod.Changes = try .of(self.arena, &shared.style, &self.counters.room);
+            if (changes.cost > 0) try self.changes.put(self.arena, shared, changes);
+        }
+        return known.value_ptr.*;
+    }
+
+    fn countWith(self: *BuildCtx, shared: *const css_mod.StyleSet.Shared, depth: usize) RenderError!void {
+        if (self.changes.count() > 0) if (self.changes.getPtr(shared)) |changes| try self.counters.apply(changes, depth);
+    }
+
+    /// Adds the box of a pseudo-element, which belongs to its element. `style` is that of the element.
+    fn buildPseudo(self: *BuildCtx, dom_id: html_mod.tree.NodeId, which: css_mod.PseudoElement, parent: layout_mod.NodeId, parent_style: layout_mod.LayoutStyle, parent_extra: NodePaintExtra, depth: usize) RenderError!void {
+        const shared = self.pseudos[self.dom_to_elem[dom_id] orelse return].get(which) orelse return;
+        const content = try self.contentOf(shared);
+        if (content.items == null) return;
+        const mapped = try self.mappedOf(shared, parent_style, parent_extra);
+        if (mapped.style.display == .none or self.page.tree.isFull()) return;
+
+        try self.countWith(shared, depth);
+        const text = try self.generatedText(dom_id, content);
+        if (mapped.contents) return if (text.len > 0) self.addText(dom_id, parent, text, textStyle(mapped.style), mapped.extra);
+        const id = try self.page.tree.addNode(.element, mapped.style);
+        try appendNodeMeta(self.page, dom_id, mapped.extra);
+        self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
+        try self.page.tree.appendChild(parent, id);
+        if (text.len > 0) try self.addText(dom_id, id, text, textStyle(mapped.style), mapped.extra);
+        try table_boxes.complete(self.page, self.arena, dom_id, id, mapped.style, mapped.extra);
+    }
+
+    fn contentOf(self: *BuildCtx, shared: *const css_mod.StyleSet.Shared) RenderError!Content {
+        const known = try self.contents.getOrPut(self.arena, shared);
+        if (!known.found_existing) {
+            errdefer self.contents.removeByPtr(known.key_ptr);
+            const content = shared.style.getOrInitial("content");
+            const quotes = shared.style.getOrInitial("quotes");
+            const fits = self.counters.room.take(content.len + quotes.len);
+            known.value_ptr.* = .{
+                .items = if (fits) try css_mod.generated_content.itemsOf(self.arena, content) else null,
+                .quotes = if (fits) try css_mod.generated_content.marksOf(self.arena, quotes) else &.{},
+            };
+        }
+        return known.value_ptr.*;
+    }
+
+    fn generatedText(self: *BuildCtx, dom_id: html_mod.tree.NodeId, content: Content) RenderError![]const u8 {
+        const a = self.page.text_arena.allocator();
+        var out: std.ArrayList(u8) = .empty;
+        for (content.items.?) |item| {
+            const before = out.items.len;
+            const fits = switch (item) {
+                .text => |text| try self.counters.add(a, &out, text),
+                .attribute => |attribute| blk: {
+                    const doc = &self.page.doc;
+                    // Letter case counts only in XML.
+                    const is_html = doc.get(dom_id).namespace == .html and !doc.has_exact_names;
+                    const value = doc.getAttr(dom_id, if (is_html) attribute.lower_name else attribute.name);
+                    break :blk try self.counters.add(a, &out, value orelse attribute.fallback);
+                },
+                .counter => |counter| try self.counters.write(a, &out, counter),
+                .quote => |quote| try self.counters.quote(a, &out, quote, content.quotes),
+            };
+            if (!fits) {
+                out.shrinkRetainingCapacity(before);
+                break;
+            }
+        }
+        return out.items;
+    }
+
     fn addText(
         self: *BuildCtx,
         dom_id: html_mod.tree.NodeId,
@@ -172,15 +258,19 @@ pub const BuildCtx = struct {
             const n = doc.get(counted);
             count += @intFromBool(n.kind == .element or n.kind == .text and !isAllWhitespace(n.text));
         }
-        try self.page.tree.reserveChildren(layout, count);
+        const has_pseudos = self.pseudos.len > 0;
+        try self.page.tree.reserveChildren(layout, count + 2 * @as(usize, @intFromBool(has_pseudos)));
+        defer self.counters.leave(depth);
+        if (has_pseudos) try self.buildPseudo(dom_id, .before, layout, style, extra, depth + 1);
         // A closed <details> only shows its first <summary>.
         const closed = std.mem.eql(u8, doc.get(dom_id).htmlTag(), "details") and !doc.hasAttr(dom_id, "open");
         var child = doc.get(dom_id).first_child;
         while (child != html_mod.tree.none) : (child = self.page.doc.get(child).next_sibling) {
             if (closed and !std.mem.eql(u8, self.page.doc.get(child).htmlTag(), "summary")) continue;
             try self.buildSubtree(child, layout, style, extra, depth + 1);
-            if (closed) return;
+            if (closed) break;
         }
+        if (has_pseudos) try self.buildPseudo(dom_id, .after, layout, style, extra, depth + 1);
     }
 
     fn addReplaced(self: *BuildCtx, dom_id: html_mod.tree.NodeId, parent: layout_mod.NodeId, image_id: u32, natural: layout_mod.Natural, style: layout_mod.LayoutStyle, extra: NodePaintExtra) RenderError!void {

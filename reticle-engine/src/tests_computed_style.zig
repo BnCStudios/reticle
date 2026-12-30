@@ -304,6 +304,20 @@ test "what is fixed in a box with a transform scrolls with it" {
     try expect(&engine, "[box('F'), box('V'), at(35, 65), at(35, 95), at(35, 125), at(255, 205), document.getElementById('F').offsetParent.id].join('|')", "30 60 30 20|250 200 30 20|F|DIV|T|V|T");
 }
 
+test "the style of a pseudo-element" {
+    var engine = try open(
+        \\<style>#a{color:red;font-size:10px}#a::before{content:"x" attr(title);margin-left:2em;display:block}#a::after{color:blue}</style><p id="a">b</p>
+    );
+    defer engine.deinit();
+    const of = "((which, name) => getComputedStyle(document.getElementById('a'), which)[name])";
+    try expect(&engine, of ++ "('::before', 'content')", "\"x\" attr(title)");
+    try expect(&engine, of ++ "(':before', 'marginLeft')", "20px");
+    try expect(&engine, of ++ "('::before', 'color')", "rgb(255, 0, 0)");
+    try expect(&engine, of ++ "('::after', 'color') + " ++ of ++ "('::after', 'content')", "rgb(0, 0, 255)none");
+    try expect(&engine, of ++ "('before', 'color') + " ++ of ++ "(null, 'marginLeft')", "rgb(255, 0, 0)0px");
+    try expect(&engine, of ++ "('::nothing', 'color') + getComputedStyle(document.body, '::nothing').length", "0");
+}
+
 test "attributes that say something of the style count until script changes them" {
     var engine = try open(
         \\<body bgcolor="teal"><table id="t" cellpadding="4" width="100" align="right"><tr><td id="c" align="center">x</td></tr></table>

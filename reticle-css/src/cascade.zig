@@ -325,7 +325,7 @@ pub fn computeElementStyleWithContainers(
     defer cascade.deinit();
     var found: std.ArrayList(Match) = .empty;
     defer found.deinit(allocator);
-    try cascade.match(allocator, &found, elements, index, null, containers);
+    try cascade.match(allocator, &found, elements, index, null, null, containers);
     var hints: std.ArrayList(u8) = .empty;
     defer hints.deinit(allocator);
     try attribute_hints.write(allocator, &hints, elements, index);

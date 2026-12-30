@@ -60,6 +60,8 @@ fn takeWritingMode(page: *PageContext) void {
     if (writing != layout_mod.Frame.page) page.tree.has_frames = true;
 }
 
+const PseudoStyles = @import("box_tree.zig").PseudoStyles;
+
 fn checkViewport(options: RenderOptions) RenderError!void {
     if (options.viewport_width == 0 or options.viewport_height == 0 or
         options.viewport_width > max_viewport_dim or options.viewport_height > max_viewport_dim)
@@ -227,6 +229,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
     const computed = try ca.alloc(?*const css_mod.StyleSet.Shared, elem_count);
     @memset(computed, null);
     const ancestors = try ca.alloc(css_mod.AncestorFilter, elem_count);
+    const pseudos = try ca.alloc(PseudoStyles, if (styles.cascade.pseudo_elements.count() > 0) elem_count else 0);
     var missing: std.ArrayList(usize) = .empty;
     for (0..elem_count) |start| {
         // The parser may put an element under one that it made later.
@@ -245,6 +248,9 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
                 options.styleOf(&page.doc, elem_to_dom.items[i]),
                 if (parent) |p| computed[p].? else null,
             );
+            if (pseudos.len > 0) for (std.enums.values(css_mod.PseudoElement)) |which| {
+                pseudos[i].set(which, try styles.pseudoStyleOf(css_elems, i, which, &ancestors[i], computed[i].?));
+            };
         }
     }
 
@@ -273,6 +279,8 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         .page = &page,
         .dom_to_elem = dom_to_elem,
         .computed = computed,
+        .pseudos = pseudos,
+        .counters = .{ .arena = ca },
         .arena = ca,
         .options = options,
         .vp_w = vp_w,

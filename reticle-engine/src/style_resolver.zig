@@ -129,6 +129,7 @@ pub const StyleResolver = struct {
         matches: std.ArrayList(css_mod.cascade.Match) = .empty,
         hints: std.ArrayList(u8) = .empty,
         styles: std.AutoHashMapUnmanaged(usize, Entry) = .empty,
+        pseudo: ?struct { element: usize, which: css_mod.PseudoElement, style: css_mod.ComputedStyle } = null,
     };
 
     const Entry = struct {
@@ -156,6 +157,7 @@ pub const StyleResolver = struct {
         var styles = now.styles.valueIterator();
         while (styles.next()) |entry| entry.style.deinit();
         now.styles.deinit(self.allocator);
+        if (now.pseudo) |*pseudo| pseudo.style.deinit();
         now.matches.deinit(self.allocator);
         now.hints.deinit(self.allocator);
         now.arena.deinit();
@@ -195,6 +197,37 @@ pub const StyleResolver = struct {
         return &now.styles.getPtr(element).?.style;
     }
 
+    /// The style of a pseudo-element, whether it has a box or not. It is valid until the next call.
+    pub fn pseudoStyleOf(self: *StyleResolver, node: NodeId, which: css_mod.PseudoElement, input: Input) !*const css_mod.ComputedStyle {
+        _ = try self.styleOf(node, input);
+        const now = &self.current.?;
+        const element = elementAt(now.element_of, node).?;
+        if (now.pseudo) |*known| if (known.element == element and known.which == which) return &known.style;
+        errdefer self.forget();
+
+        var containers: std.ArrayList(css_mod.ContainerContext) = .empty;
+        defer containers.deinit(self.allocator);
+        try self.addContainers(&containers, element);
+        const cascade = try self.cascadeFor(node, input);
+        const owner = now.styles.getPtr(element).?;
+        try cascade.match(self.allocator, &now.matches, now.elements, element, which, &owner.ancestors, containers.items);
+        const style = try css_mod.cascade.computeStyle(self.allocator, cascade, now.matches.items, .{}, &owner.style, .ordinary);
+        if (now.pseudo) |*old| old.style.deinit();
+        now.pseudo = .{ .element = element, .which = which, .style = style };
+        return &now.pseudo.?.style;
+    }
+
+    /// The containers from the element `start` upwards, nearest first.
+    fn addContainers(self: *StyleResolver, out: *std.ArrayList(css_mod.ContainerContext), start: ?usize) !void {
+        const now = &self.current.?;
+        var cursor = start;
+        while (cursor) |i| : (cursor = now.elements[i].parent) {
+            if (out.items.len >= computed_style.max_container_ancestors) break;
+            const entry = now.styles.getPtr(i) orelse break;
+            if (entry.container) |c| try out.append(self.allocator, c);
+        }
+    }
+
     /// Hands over a style that `styleOf` returned.
     pub fn take(self: *StyleResolver, node: NodeId) css_mod.ComputedStyle {
         const now = &self.current.?;
@@ -231,19 +264,13 @@ pub const StyleResolver = struct {
         const node = now.node_of[element];
         const parent: ?*Entry = if (now.elements[element].parent) |p| now.styles.getPtr(p) else null;
 
-        // The containers around the element, nearest first.
         var containers: std.ArrayList(css_mod.ContainerContext) = .empty;
         defer containers.deinit(self.allocator);
-        var cursor = now.elements[element].parent;
-        while (cursor) |i| : (cursor = now.elements[i].parent) {
-            if (containers.items.len >= computed_style.max_container_ancestors) break;
-            const entry = now.styles.getPtr(i) orelse break;
-            if (entry.container) |c| try containers.append(self.allocator, c);
-        }
+        try self.addContainers(&containers, now.elements[element].parent);
 
         const cascade = try self.cascadeFor(node, input);
         const ancestors: css_mod.AncestorFilter = if (parent) |p| p.ancestors.below(now.elements[now.elements[element].parent.?]) else .{};
-        try cascade.match(self.allocator, &now.matches, now.elements, element, &ancestors, containers.items);
+        try cascade.match(self.allocator, &now.matches, now.elements, element, null, &ancestors, containers.items);
         now.hints.clearRetainingCapacity();
         try css_mod.attribute_hints.write(self.allocator, &now.hints, now.elements, element);
         var style = try css_mod.cascade.computeStyle(

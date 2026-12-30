@@ -34,6 +34,8 @@ pub const Cascade = struct {
     by_name: std.AutoHashMapUnmanaged(u64, []const u32),
     /// The selectors that may match any element.
     others: []const u32,
+    /// Those that have a rule.
+    pseudo_elements: std.EnumSet(selector.PseudoElement),
     /// The place of a declaration after all of the style sheets.
     next_order: u32,
 
@@ -49,6 +51,7 @@ pub const Cascade = struct {
         selector: selector.ComplexSelector,
         specificity: selector.Specificity,
         ancestors: AncestorFilter,
+        pseudo_element: ?selector.PseudoElement,
     };
 
     pub fn init(
@@ -71,6 +74,7 @@ pub const Cascade = struct {
         var by_name: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty;
         var others: std.ArrayList(u32) = .empty;
         var order: u32 = 0;
+        var pseudo_elements: std.EnumSet(selector.PseudoElement) = .empty;
         for (sheets, 0..) |source, i| {
             for (source.sheet.rules) |*rule| {
                 if (rule.parsed_selectors.len == 0 or !rule.matchesMedia(media)) continue;
@@ -82,7 +86,9 @@ pub const Cascade = struct {
                         .selector = parsed,
                         .specificity = parsed.specificity(),
                         .ancestors = .neededBy(parsed),
+                        .pseudo_element = parsed.pseudoElement(),
                     });
+                    if (parsed.pseudoElement()) |which| pseudo_elements.insert(which);
                     const list = if (subjectKey(parsed)) |key| blk: {
                         const known = try by_name.getOrPutValue(a, key, .empty);
                         break :blk known.value_ptr;
@@ -111,6 +117,7 @@ pub const Cascade = struct {
             .selectors = selectors.items,
             .by_name = names,
             .others = others.items,
+            .pseudo_elements = pseudo_elements,
             .next_order = order,
         };
     }
@@ -120,7 +127,7 @@ pub const Cascade = struct {
         self.* = undefined;
     }
 
-    /// Replaces `out` with the rules that apply to an element, in the order of the cascade.
+    /// Replaces `out` with the rules that apply to an element or to one of its pseudo-elements, in the order of the cascade.
     /// `ancestors` saves the search for ancestors that do not exist.
     pub fn match(
         self: *const Cascade,
@@ -128,16 +135,18 @@ pub const Cascade = struct {
         out: *std.ArrayList(Match),
         elements: []const selector.Element,
         index: usize,
+        pseudo_element: ?selector.PseudoElement,
         ancestors: ?*const AncestorFilter,
         containers: []const container_query.ContainerContext,
     ) Allocator.Error!void {
         out.clearRetainingCapacity();
         const element = elements[index];
         const is_html = element.isHtml();
-        try self.addCandidates(allocator, out, self.others, is_html, ancestors);
-        try self.addNamed(allocator, out, .tag, element.tag, is_html, ancestors);
-        if (element.id) |id| try self.addNamed(allocator, out, .id, id, is_html, ancestors);
-        for (element.classes) |class| try self.addNamed(allocator, out, .class, class, is_html, ancestors);
+        const wanted: Wanted = .{ .pseudo_element = pseudo_element, .is_html = is_html, .ancestors = ancestors };
+        try self.addCandidates(allocator, out, self.others, wanted);
+        try self.addNamed(allocator, out, .tag, element.tag, wanted);
+        if (element.id) |id| try self.addNamed(allocator, out, .id, id, wanted);
+        for (element.classes) |class| try self.addNamed(allocator, out, .class, class, wanted);
         std.mem.sortUnstable(Match, out.items, {}, before);
 
         const candidates = out.items;
@@ -155,6 +164,13 @@ pub const Cascade = struct {
         out.shrinkRetainingCapacity(kept);
     }
 
+    /// What is known of the rules that can apply.
+    const Wanted = struct {
+        pseudo_element: ?selector.PseudoElement,
+        is_html: bool,
+        ancestors: ?*const AncestorFilter,
+    };
+
     fn before(_: void, a: Match, b: Match) bool {
         return a.selector < b.selector;
     }
@@ -165,11 +181,10 @@ pub const Cascade = struct {
         out: *std.ArrayList(Match),
         kind: selector.NameKind,
         name: []const u8,
-        is_html: bool,
-        ancestors: ?*const AncestorFilter,
+        wanted: Wanted,
     ) Allocator.Error!void {
         const list = self.by_name.get(selector.nameKey(kind, name)) orelse return;
-        try self.addCandidates(allocator, out, list, is_html, ancestors);
+        try self.addCandidates(allocator, out, list, wanted);
     }
 
     fn addCandidates(
@@ -177,13 +192,13 @@ pub const Cascade = struct {
         allocator: Allocator,
         out: *std.ArrayList(Match),
         list: []const u32,
-        is_html: bool,
-        ancestors: ?*const AncestorFilter,
+        wanted: Wanted,
     ) Allocator.Error!void {
         for (list) |at| {
-            if (ancestors) |have| if (!have.contains(&self.selectors[at].ancestors)) continue;
+            if (self.selectors[at].pseudo_element != wanted.pseudo_element) continue;
+            if (wanted.ancestors) |have| if (!have.contains(&self.selectors[at].ancestors)) continue;
             // The rules of the user agent are only for HTML.
-            if (!is_html and self.rules[self.selectors[at].rule].origin == .user_agent) continue;
+            if (!wanted.is_html and self.rules[self.selectors[at].rule].origin == .user_agent) continue;
             try out.append(allocator, .{ .selector = at });
         }
     }

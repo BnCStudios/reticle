@@ -120,6 +120,9 @@ pub const PseudoClass = union(enum) {
 
 pub const Direction = enum { ltr, rtl };
 
+/// A box that an element has besides its own, with a style of its own.
+pub const PseudoElement = enum { before, after };
+
 pub const CompoundSelector = struct {
     tag: ?[]const u8 = null,
     /// Empty for none, null for any.
@@ -129,12 +132,14 @@ pub const CompoundSelector = struct {
     classes: []const []const u8 = &.{},
     attrs: []const AttrMatcher = &.{},
     pseudos: []const PseudoClass = &.{},
+    /// Only in the last part of a selector.
+    pseudo_element: ?PseudoElement = null,
 
     pub fn specificity(self: CompoundSelector) Specificity {
         var s = Specificity{
             .a = @intCast(self.ids.len),
             .b = @intCast(self.classes.len + self.attrs.len),
-            .c = if (self.tag != null) 1 else 0,
+            .c = @as(u32, @intFromBool(self.tag != null)) + @intFromBool(self.pseudo_element != null),
         };
         for (self.pseudos) |p| {
             switch (p) {
@@ -178,6 +183,10 @@ pub const SelectorPart = struct {
 
 pub const ComplexSelector = struct {
     parts: []const SelectorPart,
+
+    pub fn pseudoElement(self: ComplexSelector) ?PseudoElement {
+        return if (self.parts.len == 0) null else self.parts[self.parts.len - 1].compound.pseudo_element;
+    }
 
     pub fn specificity(self: ComplexSelector) Specificity {
         var total = Specificity{};

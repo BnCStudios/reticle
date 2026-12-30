@@ -23,6 +23,8 @@ pub const ua_stylesheet =
     \\b, strong { font-weight: bold; }
     \\big { font-size: larger; }
     \\small, sub, sup { font-size: smaller; }
+    \\q::before { content: open-quote; }
+    \\q::after { content: close-quote; }
     \\sub { vertical-align: sub; }
     \\sup { vertical-align: super; }
     \\code, kbd, listing, plaintext, pre, samp, tt, xmp { font-family: monospace; }

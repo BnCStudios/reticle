@@ -37,6 +37,18 @@ pub fn family(a: Allocator, items: []const Component, used: *usize) Error!?[]con
 pub fn contentPart(a: Allocator, c: Component) Error!?[]const u8 {
     if (c.kind == .string) return try types.quoted(a, c.text);
     if (c.isAny(&.{ "open-quote", "close-quote", "no-open-quote", "no-close-quote" })) return try std.ascii.allocLowerString(a, c.text);
+    if (c.isFunction("attr")) {
+        if (c.children.len == 0 or c.children[0].kind != .ident) return null;
+        var out: std.ArrayList(u8) = .empty;
+        try out.appendSlice(a, "attr(");
+        try component.appendIdent(a, &out, c.children[0].text);
+        if (c.children.len > 1) {
+            if (c.children.len != 3 or c.children[1].kind != .comma or c.children[2].kind != .string) return null;
+            try out.print(a, ", {s}", .{try types.quoted(a, c.children[2].text)});
+        }
+        try out.append(a, ')');
+        return out.items;
+    }
     const counters = c.isFunction("counters");
     if (!counters and !c.isFunction("counter")) return images.image(a, c);
     var parts: std.ArrayList([]const u8) = .empty;

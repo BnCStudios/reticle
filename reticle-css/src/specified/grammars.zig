@@ -128,6 +128,8 @@ const table = .{
     .{ "normal | break-word | anywhere", .{"overflow-wrap"} },
     .{ "baseline | sub | super | top | text-top | middle | bottom | text-bottom | -webkit-baseline-middle | <length-percentage>", .{"vertical-align"} },
     .{ "none | normal | [ <content-part>+ [ / <content-part>+ ]? ]", .{"content"} },
+    .{ "none | [ <counter-name> <integer>? ]+", .{ "counter-increment", "counter-reset", "counter-set" } },
+    .{ "auto | none | [ <string> <string> ]+", .{"quotes"} },
     .{ "inside | outside", .{"list-style-position"} },
     .{ "none | <string> | " ++ counter_style, .{"list-style-type"} },
     .{ "separate | collapse", .{"border-collapse"} },

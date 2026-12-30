@@ -60,7 +60,9 @@ pub fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, ar
         return vm.throwJsError("TypeError", "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.");
     }
     try vm.chargeElements(style_cost);
-    return .{ .object = try style_declaration.create(bridge, .{ .computed = args[0].object }) };
+    var pseudo: style_declaration.Pseudo = .none;
+    if (args.len > 1 and args[1] != .undefined and args[1] != .null_val) pseudo = .of((try vm.valueToString(args[1])).bytes);
+    return .{ .object = try style_declaration.create(bridge, .{ .computed = .{ .element = args[0].object, .pseudo = pseudo } }) };
 }
 
 /// What it costs to work out one value, and for each node to begin with the styles of a changed document,
@@ -72,9 +74,23 @@ const sheet_cost = 8;
 /// How many bytes of a style sheet are read for the price of an element.
 const read_per_element = 8;
 
+/// What a script can ask the style of.
+pub const Subject = struct {
+    node: dom_runtime_mod.NodeId,
+    pseudo: ?css_mod.PseudoElement = null,
+
+    fn style(self: Subject, bridge: *Bridge, input: style_resolver.Input) !*const css_mod.ComputedStyle {
+        return if (self.pseudo) |which| bridge.styles.pseudoStyleOf(self.node, which, input) else bridge.styles.styleOf(self.node, input);
+    }
+};
+
 /// What the computed style of `node` shows for a property.
 pub fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
-    const value = try valueNow(a, bridge, node, name);
+    return resolvedValueOf(a, bridge, .{ .node = node }, name);
+}
+
+pub fn resolvedValueOf(a: std.mem.Allocator, bridge: *Bridge, subject: Subject, name: []const u8) anyerror![]const u8 {
+    const value = try valueNow(a, bridge, subject, name);
     try noteSheets(bridge);
     return value;
 }
@@ -117,34 +133,36 @@ fn inputNow(asking: *Bridge) !style_resolver.Input {
     };
 }
 
-fn valueNow(a: std.mem.Allocator, asking: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+fn valueNow(a: std.mem.Allocator, asking: *Bridge, subject: Subject, name: []const u8) anyerror![]const u8 {
     const bridge = asking.main();
     const input = try inputNow(bridge);
     const media = input.media;
     const property = css_mod.properties.find(name);
     if (property) |p| if (p.longhands.len > 0) {
         const values = try a.alloc([]const u8, p.longhands.len);
-        for (values, p.longhands) |*value, longhand| value.* = try resolvedValue(a, bridge, node, longhand);
-        return css_mod.properties.joinShorthand(a, try bridge.styles.styleOf(node, input), p, values);
+        for (values, p.longhands) |*value, longhand| value.* = try resolvedValueOf(a, bridge, subject, longhand);
+        return css_mod.properties.joinShorthand(a, try subject.style(bridge, input), p, values);
     };
     if (property) |p| if (p.kind == .image) {
-        const base = try documents.baseOf(bridge, bridge.dom.documentOf(node));
+        const base = try documents.baseOf(bridge, bridge.dom.documentOf(subject.node));
         defer bridge.allocator.free(base);
         const urls: css_mod.properties.UrlResolver = .{ .ctx = &Start{ .address = base }, .resolve = absoluteUrl };
-        return css_mod.properties.computedImages(a, try bridge.styles.styleOf(node, input), p.name, media, urls);
+        return css_mod.properties.computedImages(a, try subject.style(bridge, input), p.name, media, urls);
     };
-    const computed = try css_mod.properties.computedValue(a, try bridge.styles.styleOf(node, input), name, media);
-    const longhand = css_mod.properties.physicalName(try bridge.styles.styleOf(node, input), (property orelse return computed).name);
+    if (subject.pseudo != null and std.ascii.eqlIgnoreCase(name, "content") and std.mem.eql(u8, (try subject.style(bridge, input)).getOrInitial("content"), "normal")) return "none";
+    const computed = try css_mod.properties.computedValue(a, try subject.style(bridge, input), name, media);
+    const longhand = css_mod.properties.physicalName(try subject.style(bridge, input), (property orelse return computed).name);
     if (std.mem.eql(u8, longhand, "transform")) {
         // Only a percentage needs the layout.
-        const find = if (std.mem.findScalar(u8, computed, '%') == null) null else bridge.host.element_box;
-        const box = if (find) |f| try f(bridge.host.ctx, node) else null;
-        return try used_values.transformText(a, try bridge.styles.styleOf(node, input), media, box) orelse computed;
+        const find = if (subject.pseudo != null or std.mem.findScalar(u8, computed, '%') == null) null else bridge.host.element_box;
+        const box = if (find) |f| try f(bridge.host.ctx, subject.node) else null;
+        return try used_values.transformText(a, try subject.style(bridge, input), media, box) orelse computed;
     }
-    if (!used_values.dependsOnBox(try bridge.styles.styleOf(node, input), longhand, computed)) return computed;
+    // The box that is known is that of the element.
+    if (subject.pseudo != null or !used_values.dependsOnBox(try subject.style(bridge, input), longhand, computed)) return computed;
     const find = bridge.host.element_box orelse return computed;
-    const box = try find(bridge.host.ctx, node) orelse return computed;
-    return try used_values.valueOf(a, try bridge.styles.styleOf(node, input), longhand, box) orelse computed;
+    const box = try find(bridge.host.ctx, subject.node) orelse return computed;
+    return try used_values.valueOf(a, try subject.style(bridge, input), longhand, box) orelse computed;
 }
 
 /// Where relative addresses start.
