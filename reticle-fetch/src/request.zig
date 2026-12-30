@@ -36,8 +36,7 @@ pub const Method = enum {
 pub const RequestOptions = struct {
     /// Fail-closed default: loopback_only. Caller must explicitly opt into .public_web.
     policy: net.policy.Policy = .loopback_only,
-    /// Roots and open connections to share with other requests. Without it, the
-    /// connections of this request end with it.
+    /// Trusted roots to share with other requests.
     network: ?*Network = null,
     method: Method = .GET,
     body: []const u8 = "",

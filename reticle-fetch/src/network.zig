@@ -1,4 +1,4 @@
-//! What requests share: the trusted roots, read once, and open connections.
+//! Trusted roots, read once and shared across requests.
 
 const std = @import("std");
 const sluice = @import("sluice");

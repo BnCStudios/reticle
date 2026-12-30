@@ -8,8 +8,8 @@
         .net = .{ .path = "../reticle-net" },
         .storage = .{ .path = "../reticle-storage" },
         .sluice = .{
-            .url = "git+https://github.com/BnCStudios/sluice#2c65c9fb42f16347b1c50469b6776d30184b1e55",
-            .hash = "sluice-0.4.0-ZuzMs8UwjABmLaIDeD2Tk394xhHchidmO7cAGTPsuwKP",
+            .url = "git+https://github.com/BnCStudios/sluice#v0.5.1",
+            .hash = "sluice-0.5.1-ZuzMs6r8kwDjvVgA4gchi16kufRvUmPByvqAlu3agdvI",
         },
     },
     .paths = .{

@@ -1,4 +1,4 @@
-//! Shared connections and roots, TLS, addresses and approval, against servers
+//! Shared roots, TLS, addresses and approval, against servers
 //! on this machine.
 
 const std = @import("std");
@@ -29,7 +29,7 @@ fn expectOkWith(used: std.Io, url: []const u8, opts: RequestOptions) !void {
     try std.testing.expect(response.body.len != 0);
 }
 
-test "requests that share a network share connections and those that do not do not" {
+test "discarding surplus bytes gives even requests sharing a network separate connections" {
     var origin: Origin = undefined;
     try origin.start(null, echo);
     defer origin.stop();
@@ -41,13 +41,12 @@ test "requests that share a network share connections and those that do not do n
     var network: Network = .init(gpa);
     defer network.deinit(io);
     for (0..5) |_| try expectOk(url, .{ .network = &network });
-    try origin.expectCounts(7, 3);
-    // Sent once only, so never on a connection that may be closing.
+    try origin.expectCounts(7, 7);
     try expectOk(url, .{ .network = &network, .method = .POST, .body = "x" });
-    try origin.expectCounts(8, 4);
+    try origin.expectCounts(8, 8);
 }
 
-test "https with tickets works, reuses its connection and reads the given roots once" {
+test "https with tickets reads the given roots once across connections" {
     const ca = try certificate.authority("Test CA", 1);
     const leaf = try certificate.issue(&ca, "localhost");
     var origin: Origin = undefined;
@@ -64,7 +63,7 @@ test "https with tickets works, reuses its connection and reads the given roots 
         defer response.deinit();
         try std.testing.expect(std.mem.indexOf(u8, response.body, "Accept-Encoding: gzip, deflate, br\r\n") != null);
     }
-    try origin.expectCounts(3, 1);
+    try origin.expectCounts(3, 3);
     try std.testing.expectEqual(roots, try network.trustedRoots(io));
 }
 
@@ -199,7 +198,7 @@ test "a page of the local network reaches that but not this machine, and a perso
     var network: Network = .init(gpa);
     defer network.deinit(io);
     try expectOk(url, .{ .policy = .any, .network = &network });
-    // Not over the connection that is open either.
+    // Sharing a network does not carry over the previous request's policy.
     try std.testing.expectError(error.PrivateIpBlocked, fetch(gpa, io, url, .{ .policy = .not_loopback, .network = &network }));
     try origin.expectCounts(1, 1);
     // Nobody need be there. It only must not be refused here.

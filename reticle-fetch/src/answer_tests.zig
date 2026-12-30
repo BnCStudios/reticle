@@ -1,5 +1,4 @@
-//! What answers may do, and what of a request reaches the server, on
-//! connections that stay open.
+//! What answers may do, and what of a request reaches the server.
 
 const std = @import("std");
 const storage = @import("storage");
@@ -45,6 +44,11 @@ const refused = [_]struct { reply: Reply, expected: anyerror, opts: RequestOptio
     .{ .reply = .{ .path = "/space-in-name", .bytes = ok ++ "Content-Length : 0\r\n\r\n" }, .expected = error.InvalidHeaderName },
     .{ .reply = .{ .path = "/no-http", .bytes = "SSH-2.0-OpenSSH_9.6\r\n\r\n" }, .expected = error.InvalidHttpResponse },
     .{ .reply = .{ .path = "/lengths", .bytes = ok ++ "Content-Length: 2, 3\r\n\r\nok" }, .expected = error.InvalidContentLength },
+    .{ .reply = .{ .path = "/unequal", .bytes = ok ++ "Content-Length: 2\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\nok" }, .expected = error.InvalidContentLength },
+    .{ .reply = .{ .path = "/bad-coding", .bytes = ok ++ "Content-Length: 2\r\nTransfer-Encoding: xchunked\r\n\r\nok" }, .expected = error.InvalidTransferEncoding },
+    .{ .reply = .{ .path = "/still-bad", .bytes = ok ++ "Content-Length: 2\r\nContent-Length: 2\r\nBad Name: x\r\n\r\nok" }, .expected = error.InvalidHeaderName },
+    .{ .reply = .{ .path = "/count", .bytes = ok ++ "Content-Length: 2\r\nContent-Length: 2\r\n\r\nok" }, .opts = .{ .max_header_count = 1 }, .expected = error.TooManyHeaders },
+    .{ .reply = .{ .path = "/size", .bytes = ok ++ "X: " ++ pad[0..970] ++ "\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\nok" }, .opts = .{ .max_header_bytes = 1024 }, .expected = error.ResponseHeadersTooLarge },
     .{ .reply = .{ .path = "/interim", .bytes = repeated("HTTP/1.1 103 Hints\r\n\r\n", 9) }, .expected = error.ResponseHeadersTooLarge },
 };
 
@@ -139,6 +143,56 @@ test "a server without TLS neither changes nor makes a secure cookie, and an old
     const kept = try jar.cookieHeaderAlloc(gpa, "https://127.0.0.1/", now_sec, .{});
     defer gpa.free(kept);
     try std.testing.expectEqualStrings("safe=1; new=3", kept);
+}
+
+test "a clean head can use all 128 fields" {
+    var origin: Origin = undefined;
+    try origin.start(null, answerWith(&.{.{ .path = "/", .bytes = ok ++ repeated("X: a\r\n", 127) ++ "Content-Length: 2\r\n\r\nok" }}));
+    defer origin.stop();
+    var buf: [128]u8 = undefined;
+    var response = try fetch(gpa, io, origin.url(&buf, "127.0.0.1", "/"), .{});
+    defer response.deinit();
+    try std.testing.expectEqual(128, response.headers.items.len);
+    try std.testing.expectEqualStrings("ok", response.body);
+}
+
+test "identical lengths keep one field and spend the connection" {
+    var origin: Origin = undefined;
+    try origin.start(null, answerWith(&.{
+        .{ .path = "/same", .bytes = ok ++ "Content-Length: 2\r\nX: a\r\ncontent-length:\t2 \r\nContent-Length: 2\r\nY: b\r\n\r\nok" },
+        .{ .path = "/hints", .bytes = "HTTP/1.1 103 Early Hints\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n" ++ ok ++ "Content-Length: 2\r\nX: a\r\nY: b\r\n\r\nok" },
+    }));
+    defer origin.stop();
+    var network: Network = .init(gpa);
+    defer network.deinit(io);
+    var buf: [128]u8 = undefined;
+    for ([_][]const u8{ "/same", "/hints", "/same" }) |path| {
+        var response = try fetch(gpa, io, origin.url(&buf, "127.0.0.1", path), .{ .network = &network });
+        defer response.deinit();
+        try std.testing.expectEqualStrings("ok", response.body);
+        try std.testing.expectEqualStrings(ok ++ "Content-Length: 2\r\nX: a\r\nY: b\r\n\r\n", response.headers.text);
+    }
+    try origin.expectCounts(3, 3);
+}
+
+test "chunked answers drop every length and spend the connection" {
+    var origin: Origin = undefined;
+    try origin.start(null, answerWith(&.{
+        .{ .path = "/before", .bytes = ok ++ "Content-Length: 9\r\ntransfer-encoding: Chunked \r\n\r\n2\r\nok\r\n0\r\n\r\n" },
+        .{ .path = "/after", .bytes = ok ++ "Transfer-Encoding: chunked\r\nContent-Length: 9\r\nContent-Length: 9\r\n\r\n2\r\nok\r\n0\r\n\r\n" },
+    }));
+    defer origin.stop();
+    var network: Network = .init(gpa);
+    defer network.deinit(io);
+    var buf: [128]u8 = undefined;
+    for ([_][]const u8{ "/before", "/after", "/before" }) |path| {
+        var response = try fetch(gpa, io, origin.url(&buf, "127.0.0.1", path), .{ .network = &network });
+        defer response.deinit();
+        try std.testing.expect(response.was_chunked);
+        try std.testing.expectEqualStrings("ok", response.body);
+        try std.testing.expect(response.headers.get("content-length") == null);
+    }
+    try origin.expectCounts(3, 3);
 }
 
 test "bytes after a response do not become the answer to the next request" {
