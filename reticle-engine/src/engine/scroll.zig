@@ -69,7 +69,7 @@ pub fn scrollTo(self: *BrowserEngine, position: [2]f32) !void {
 pub fn scrollToElement(self: *BrowserEngine, node: NodeId) !void {
     const page = try self.ensureLayout();
     const tree = &page.tree;
-    const id = page.boxes.get(node) orelse return;
+    const id = devtools_mod.findLayoutNodeForDom(page, node) orelse return;
     var cur = id;
     while (cur != layout_mod.invalid_node) : (cur = tree.nodes.items[cur].parent) {
         // What is fixed to the viewport is in view already.

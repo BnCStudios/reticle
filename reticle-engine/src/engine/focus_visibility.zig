@@ -11,11 +11,11 @@ const NodeId = dom_runtime_mod.NodeId;
 /// visible box, which may be empty, or if it stands for what a rendered canvas shows (HTML, 6.6.2).
 pub fn mayShowFocus(self: *engine_mod.BrowserEngine, node: NodeId) !bool {
     const page = try self.ensureLayout();
-    if (page.boxes.get(node)) |id| return page.tree.nodes.items[id].style.visible;
+    if (devtools_mod.findLayoutNodeForDom(page, node)) |id| return page.tree.nodes.items[id].style.visible;
 
     const dom = &self.state.dom;
     const canvas = canvasAround(dom, node) orelse return false;
-    if (page.boxes.get(canvas) == null) return false;
+    if (devtools_mod.findLayoutNodeForDom(page, canvas) == null) return false;
     var arena: std.heap.ArenaAllocator = .init(self.state.allocator);
     defer arena.deinit();
     const input = try styleInput(self);

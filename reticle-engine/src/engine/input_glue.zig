@@ -240,7 +240,7 @@ pub const InputHost = struct {
 
     pub fn inputIsRendered(self: InputHost, id: NodeId) anyerror!bool {
         const page = try self.engine.ensureLayout();
-        const li = page.boxes.get(id) orelse return false;
+        const li = devtools_mod.findLayoutNodeForDom(page, id) orelse return false;
         const ln = page.tree.getNode(li) orelse return false;
         return ln.style.visible and ln.geom.border.w > 0 and ln.geom.border.h > 0;
     }
@@ -251,7 +251,7 @@ pub const InputHost = struct {
 
     pub fn inputFieldView(self: InputHost, id: NodeId) anyerror!?render_mod.FieldView {
         const page = try self.engine.ensureLayout();
-        return render_mod.FieldView.of(page, page.boxes.get(id) orelse return null);
+        return render_mod.FieldView.of(page, devtools_mod.findLayoutNodeForDom(page, id) orelse return null);
     }
 
     pub fn inputClipboardRead(self: InputHost, allocator: std.mem.Allocator, origin: input.Origin) anyerror!?[]u8 {
