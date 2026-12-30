@@ -291,6 +291,57 @@ const Writer = struct {
     }
 };
 
+/// A small leaf whose only reads follow their definitions needs no scope
+/// graph or capture analysis. Reject the whole shortcut on the first
+/// unknown name, branch, mutation, closure or special binding.
+pub fn straight(alloc: Allocator, input: Input) Error!?Output {
+    if (!input.is_plain or input.code.len > 48) return null;
+    var names: [8][]const u8 = undefined;
+    var written: [49]Instruction = undefined;
+    var count: usize = 0;
+    const constants = input.consts.items;
+    for (input.code, 0..) |inst, ip| {
+        written[ip + 1] = switch (inst.op) {
+            .define_var, .define_let, .define_const => def: {
+                const name = textOf(constants, inst.operand);
+                if (count == names.len or std.mem.eql(u8, name, "arguments") or name[0] == '%') return null;
+                for (names[0..count]) |other| if (std.mem.eql(u8, name, other)) return null;
+                names[count] = name;
+                count += 1;
+                break :def .{ .op = .init_local, .operand = @intCast(count - 1) };
+            },
+            .get_var => read: {
+                const name = textOf(constants, inst.operand);
+                for (names[0..count], 0..) |other, slot| {
+                    if (std.mem.eql(u8, name, other)) break :read .{ .op = .get_local, .operand = @intCast(slot) };
+                }
+                return null;
+            },
+            .declare_lets => lets: {
+                const declared = constants[inst.operand].names;
+                if (declared.len > names.len - count) return null;
+                break :lets .{ .op = .uninit_locals, .operand = @bitCast(bytecode.Slots{ .first = @intCast(count), .count = @intCast(declared.len) }) };
+            },
+            .get_arg, .push_const, .push_undef, .push_null, .push_true, .push_false, .add, .sub, .mul, .div, .mod, .neg, .pos, .bit_and, .bit_or, .bit_xor, .ret => inst,
+            else => return null,
+        };
+    }
+    // A declaration can follow an early return. Check that even unreachable
+    // declarations have exactly the slots we reserved.
+    for (written[1..][0..input.code.len]) |inst| {
+        if (inst.op != .uninit_locals) continue;
+        const slots: bytecode.Slots = @bitCast(inst.operand);
+        if (slots.first + slots.count > count) return null;
+    }
+    written[0] = .{ .op = .reserve_locals, .operand = @intCast(count) };
+    const skip: usize = @intFromBool(count == 0);
+    return .{
+        .code = try alloc.dupe(Instruction, written[skip .. input.code.len + 1]),
+        .body_ip = input.body_ip + 1 - skip,
+        .needs = .{ .args = false, .this = false, .env = false },
+    };
+}
+
 /// The code of `inputs[chunk]` with slots. `alloc` keeps what is part of the code.
 pub fn rewrite(alloc: Allocator, scratch: Allocator, inputs: []const Input, chunk: u32, mentions: *Mentions) Error!Output {
     const input = inputs[chunk];

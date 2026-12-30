@@ -5,6 +5,7 @@
 const std = @import("std");
 const budget = @import("budget.zig");
 const bytecode = @import("../bytecode.zig");
+const hot = @import("hot_blocks.zig");
 const numbers = @import("../numbers.zig");
 const properties = @import("properties.zig");
 const quick = @import("quick.zig");
@@ -15,9 +16,23 @@ const OpCode = bytecode.OpCode;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
+/// Run to a logical instruction boundary, then debit and fetch the one
+/// instruction that needs the general interpreter. The caller owns unwind
+/// and suspension. A partial chunk (generator parameter setup) must stop
+/// at its own end even if more fast instructions follow.
+pub inline fn nextInstruction(self: *Vm, chunk: *const bytecode.Chunk, ip: *usize, end: usize, base: usize, env: *value.Env, this_val: *const Value) error{InstructionLimitExceeded}!bytecode.Instruction {
+    if (chunk.is_closed and end == chunk.code.len) ip.* = run(self, chunk, ip.*, base, env, this_val);
+    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+    const inst = chunk.code[ip.*];
+    self.noteOp(inst.op);
+    ip.* += 1;
+    return inst;
+}
+
 /// Run `code` from `start` until an instruction that is not for this. Returns where that is.
 /// Each counts as one part of `budget.parts_per_instruction`; the limit is left to the caller.
 pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base: usize, env: *value.Env, this_val: *const Value) usize {
+    if (@import("builtin").is_test and budget.Testing.generic) return start;
     const code = chunk.code;
     const consts = chunk.consts;
     const stack = self.stack.allocatedSlice();
@@ -33,6 +48,7 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
     defer {
         self.noteParts(allowed - left);
         self.stack.items.len = sp - stack.ptr;
+        if (self.instruction_count >= self.next_look) self.lookAtStop();
     }
 
     if (left == 0) return ip;
@@ -47,22 +63,24 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
             continue :next code[ip].op;
         },
         .local_const => {
+            const parts = comptime OpCode.local_const.metadata().cost;
             const val = &locals[code[ip].operand];
-            if (val.* == .symbol or @intFromPtr(sp + 1) >= @intFromPtr(limit) or left < 2) return ip;
+            if (val.* == .symbol or @intFromPtr(sp + 1) >= @intFromPtr(limit) or left < parts) return ip;
             copy(&sp[0], val);
             sp[1] = .{ .number = consts[code[ip + 1].operand].number };
             sp += 2;
-            if (hasEnded(&ip, &left, 2)) return ip;
+            if (hasEnded(&ip, &left, parts)) return ip;
             continue :next code[ip].op;
         },
         .local_local => {
+            const parts = comptime OpCode.local_local.metadata().cost;
             const a = &locals[code[ip].operand];
             const b = &locals[code[ip + 1].operand];
-            if (a.* == .symbol or b.* == .symbol or @intFromPtr(sp + 1) >= @intFromPtr(limit) or left < 2) return ip;
+            if (a.* == .symbol or b.* == .symbol or @intFromPtr(sp + 1) >= @intFromPtr(limit) or left < parts) return ip;
             copy(&sp[0], a);
             copy(&sp[1], b);
             sp += 2;
-            if (hasEnded(&ip, &left, 2)) return ip;
+            if (hasEnded(&ip, &left, parts)) return ip;
             continue :next code[ip].op;
         },
         .store_local => {
@@ -151,11 +169,12 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
             continue :next code[ip].op;
         },
         inline .const_add, .const_sub, .const_mul, .const_div, .const_mod, .const_bit_and, .const_bit_or, .const_bit_xor, .const_shl, .const_shr, .const_ushr => |op| {
+            const parts = comptime op.metadata().cost;
             const a = &(sp - 1)[0];
             // The slow way needs room for the constant.
-            if (a.* != .number or sp == limit or left < 2) return ip;
+            if (a.* != .number or sp == limit or left < parts) return ip;
             a.number = calculate(comptime second(op), a.number, consts[code[ip].operand].number) orelse return ip;
-            if (hasEnded(&ip, &left, 2)) return ip;
+            if (hasEnded(&ip, &left, parts)) return ip;
             continue :next code[ip].op;
         },
         inline .lt, .lte, .gt, .gte => |op| {
@@ -169,11 +188,12 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
             continue :next code[ip].op;
         },
         inline .const_lt, .const_lte, .const_gt, .const_gte, .const_strict_eq, .const_strict_neq => |op| {
+            const parts = comptime op.metadata().cost;
             const a = &(sp - 1)[0];
-            if (a.* != .number or sp == limit or left < 2) return ip;
+            if (a.* != .number or sp == limit or left < parts) return ip;
             const is_so = compare(comptime second(op), a.number, consts[code[ip].operand].number);
             sp -= 1;
-            decide(self, code, &ip, &left, &sp, is_so, 2);
+            decide(self, code, &ip, &left, &sp, is_so, parts);
             if (left == 0) return ip;
             continue :next code[ip].op;
         },
@@ -224,8 +244,12 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
         .jump => {
             const to = code[ip].operand;
             if (to <= ip and self.heap.isDue()) return ip;
+            const back = ip;
             ip = to;
             left -= 1;
+            if (code[back].near != 0 and left != 0 and limit - sp >= 4 and !(@import("builtin").is_test and budget.Testing.scalar)) {
+                ip = hot.run(self, chunk, env, locals, &sp, back, &left);
+            }
             if (left == 0) return ip;
             continue :next code[ip].op;
         },
@@ -257,7 +281,7 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
         },
         // Where a name was found is noted at the `get_prop` that also the slow way comes to.
         inline .named, .local_named, .method_named => |op| {
-            const parts = if (op == .named) 2 else 3;
+            const parts = comptime op.metadata().cost;
             const get = &code[ip + parts - 1];
             const constant = &consts[code[ip + parts - 2].operand];
             // The slow way makes the string and needs room for it.
@@ -404,10 +428,7 @@ inline fn compare(comptime op: OpCode, x: f64, y: f64) bool {
 }
 
 /// ECMA-262 `ToInt32`, or null for numbers so large that it takes longer.
-inline fn int32(n: f64) ?i32 {
-    if (!(@abs(n) < 9007199254740992)) return null;
-    return @truncate(@as(i64, @intFromFloat(n)));
-}
+const int32 = hot.int32;
 
 inline fn remainder(a: f64, b: f64) f64 {
     if (a >= 0 and a <= std.math.maxInt(u32) and b >= 1 and b <= std.math.maxInt(u32)) {

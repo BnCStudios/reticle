@@ -89,9 +89,20 @@ pub inline fn noteParts(self: *Vm, parts: usize) void {
     self.parts_debt = total % parts_per_instruction;
 }
 
+/// Test-only interpreter selection. A numeric reference program can supply
+/// its own per-op prices without changing production billing.
+pub const Testing = if (@import("builtin").is_test) struct {
+    pub threadlocal var generic = false;
+    pub threadlocal var scalar = false;
+    pub threadlocal var price: ?*const fn (*const Vm, OpCode) ?usize = null;
+} else struct {};
+
 /// Count an instruction that `interpreter.execInstruction` is about to run, without the calls,
 /// searches and copies in it, which are charged where they happen.
 pub inline fn noteOp(self: *Vm, op: OpCode) void {
+    if (@import("builtin").is_test) {
+        if (Testing.price) |price| if (price(self, op)) |parts| return self.noteParts(parts);
+    }
     self.noteParts(costOf(op.first()));
 }
 

@@ -155,6 +155,9 @@ fn parseBinary(self: *Parser, min_prec: u8) Error!*Expr {
         if (try mixesNullish(self, info.op, left)) return error.InvalidSyntax;
         _ = self.advance();
         const next_min = if (info.right_assoc) info.prec else info.prec + 1;
+        // Only exponentiation can nest to the right without increasing precedence.
+        if (info.right_assoc) try self.enter();
+        defer if (info.right_assoc) self.leave();
         const right = try parseBinary(self, next_min);
         if (right.* == .private_name) return error.InvalidSyntax;
         if (try mixesNullish(self, info.op, right)) return error.InvalidSyntax;

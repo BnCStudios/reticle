@@ -224,3 +224,112 @@ test "a page that is stopped again and again gets less each time" {
         try testing.expectError(error.InstructionLimitExceeded, small.eval("for (;;);"));
     }
 }
+
+const meter = @import("../vm/budget.zig");
+const bytecode = @import("../bytecode.zig");
+const Value = vm_mod.Value;
+const Testing = meter.Testing;
+
+threadlocal var paired_constant = false;
+
+/// The generic interpreter normally charges for conversions and searches
+/// even when a numeric operation needs neither. Price only the known
+/// numeric instructions in this fixture at one part each. If the last part
+/// cannot cover a pair, the first instruction pays its normal generic cost.
+fn numericPrice(vm: *const Vm, op: bytecode.OpCode) ?usize {
+    // A push in local_const can itself carry the mark of another pair.
+    // Only the first pair executes when dispatch comes through the local.
+    const tail = paired_constant;
+    paired_constant = op == .local_const;
+    if (!tail and op.first() != op and vm.instruction_count + 1 == vm.limits.max_instructions and vm.parts_debt == meter.parts_per_instruction - 1) return null;
+    return switch (op.first()) {
+        .get_local, .push_const, .init_local, .store_local, .inc_local, .add, .mul, .mod, .strict_eq, .bit_and, .lt, .jump_if_false, .jump => 1,
+        else => null,
+    };
+}
+
+const Outcome = struct {
+    failure: ?vm_mod.Error = null,
+    number: ?u64 = null,
+    thrown: ?u64 = null,
+    instructions: usize,
+    parts: usize,
+};
+
+fn outcome(vm: *Vm, f: Value, fuel: usize) !Outcome {
+    vm.limits.max_instructions = (fuel + meter.parts_per_instruction - 1) / meter.parts_per_instruction;
+    vm.instruction_count = 0;
+    vm.parts_debt = vm.limits.max_instructions * meter.parts_per_instruction - fuel;
+    vm.thrown = null;
+    paired_constant = false;
+    var result: Outcome = .{ .instructions = undefined, .parts = undefined };
+    if (vm.callValue(f, .undefined, &.{})) |v| {
+        result.number = @bitCast(v.number);
+    } else |err| {
+        result.failure = err;
+        if (vm.thrown) |t| result.thrown = @bitCast(t.number);
+    }
+    result.instructions = vm.instruction_count;
+    result.parts = vm.parts_debt;
+    try testing.expectEqual(1, vm.stack.items.len);
+    try testing.expectEqual(-17, vm.stack.items[0].number);
+    try testing.expect(vm.frames == null);
+    return result;
+}
+
+test "hot blocks match forced generic execution at every fuel part" {
+    var vm = try Vm.init(testing.allocator, .{});
+    defer vm.deinit();
+    defer Testing.generic = false;
+    defer Testing.price = null;
+    for ([_][]const u8{
+        "(function(){let x=1;for(let i=0;i<23;i++){x=(x*3+7)&255;}return x;})",
+        "(function(){let x=0;for(let i=0;i<23;i++){x+=i;if(i%7===3)x+=5;}throw x;})",
+    }) |source| {
+        vm.limits.max_instructions = 500000;
+        vm.resetInstructionCount();
+        vm.thrown = null;
+        const f = try vm.eval(source);
+        const chunk = vm.chunks.items[f.function.chunk_index];
+        try testing.expect(chunk.blocks != null);
+        try vm.push(.{ .number = -17 });
+        defer _ = vm.pop() catch unreachable;
+        var finished = false;
+        for (0..700) |fuel| {
+            errdefer std.debug.print("fuel {d} in {s}\n", .{ fuel, source });
+            Testing.generic = true;
+            Testing.price = numericPrice;
+            const expected = try outcome(&vm, f, fuel);
+            Testing.generic = false;
+            Testing.price = null;
+            const got = try outcome(&vm, f, fuel);
+            try testing.expectEqualDeep(expected, got);
+            if (got.failure == null or got.failure.? != error.InstructionLimitExceeded) {
+                try testing.expect(got.number != null or got.thrown != null);
+                finished = true;
+                break;
+            }
+        }
+        try testing.expect(finished and chunk.blocks.?[0].visits == 8);
+    }
+}
+
+test "method block charges native calls and side exits like scalar dispatch" {
+    var vm = try Vm.init(testing.allocator, .{});
+    defer vm.deinit();
+    defer Testing.scalar = false;
+    const f = try vm.eval("(function(){let x=1;for(let i=0;i<24;i++){x=(Math.imul(x,17)+3)&255;if(i%9===2)x+=1;}return x;})");
+    _ = try vm.callValue(f, .undefined, &.{});
+    try testing.expectEqual(8, vm.chunks.items[f.function.chunk_index].blocks.?[0].visits);
+    try vm.push(.{ .number = -17 });
+    defer _ = vm.pop() catch unreachable;
+    for (0..900) |fuel| {
+        errdefer std.debug.print("fuel {d}\n", .{fuel});
+        Testing.scalar = true;
+        const expected = try outcome(&vm, f, fuel);
+        Testing.scalar = false;
+        try testing.expectEqualDeep(expected, try outcome(&vm, f, fuel));
+        if (expected.number != null) return;
+    }
+    return error.TestUnexpectedResult;
+}
