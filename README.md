@@ -63,6 +63,7 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `reticle-html` | HTML tokenizer and tree builder | |
 | `reticle-css` | CSS parser, values, selectors, animation | |
 | `reticle-js` | JavaScript engine | |
+| `reticle-exec` | verified numeric leaves and executable memory | |
 | `reticle-layout` | block, inline, flex, grid and table layout | |
 | `reticle-font` | TrueType reading and glyph raster | |
 | `reticle-media` | PNG and JPEG | |
