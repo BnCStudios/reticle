@@ -74,6 +74,7 @@ pub const Limits = struct {
     /// What `Math.random` starts with when there is no `entropy`.
     random_seed: u64 = 0,
     entropy: ?random.Entropy = null,
+    text_codec: ?@import("text_codec.zig").TextCodec = null,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
 };

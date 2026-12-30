@@ -12,6 +12,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
+const net_mod = @import("net");
 const storage_mod = @import("storage");
 const bridge_frames = @import("../bridge/frames.zig");
 const cross_origin = @import("../bridge/cross_origin.zig");
@@ -274,6 +275,8 @@ const Content = struct {
         nothing,
     },
     type: dom_runtime_mod.documents.Type = .html,
+    /// What the markup was read from. Null for that of the document around it.
+    encoding: ?net_mod.charset.Encoding = null,
     csp_header: ?[]const u8 = null,
     is_loading: bool = true,
 
@@ -372,6 +375,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64, asker: 
     window.base_url = made.base_url;
     window.origin_number = if (is_holders) bridge.origin_number else made.current_doc_id;
     window.sandbox = sandbox;
+    window.encoding = content.encoding orelse bridge.encoding;
     window.is_cross_site = is_cross_site;
 
     const before = window.enter();
@@ -464,22 +468,19 @@ fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !Conte
     const response = if (load.response) |*known| known else return .nothing;
     switch (source) {
         .nothing => return .nothing,
-        .markup, .blank => return .{ .url = load.url, .markup = response.body, .kind = .made },
+        .markup => return .{ .url = load.url, .markup = response.body, .kind = .made, .encoding = .utf8 },
+        .blank => return .{ .url = load.url, .markup = response.body, .kind = .made },
         .address => {},
     }
-    if (data_url.isDataUrl(response.url)) return .{ .url = response.url, .markup = try markupOf(st.allocator, response), .kind = .local, .type = .ofContentType(response.header("content-type")) };
+    if (data_url.isDataUrl(response.url)) return readContent(self, response, .local, null);
     const header = response.header("content-security-policy");
     if (!try mayShow(self, response, header)) {
         st.console.push(.err, "frame blocked: its document does not allow it") catch {};
         return .nothing;
     }
-    return .{
-        .url = if (std.mem.indexOfScalar(u8, response.url, '#') == null and std.mem.eql(u8, response.url, loads_mod.withoutFragment(load.url))) load.url else response.url,
-        .markup = try markupOf(st.allocator, response),
-        .kind = .fetched,
-        .type = .ofContentType(response.header("content-type")),
-        .csp_header = header,
-    };
+    var content = try readContent(self, response, .fetched, header);
+    if (std.mem.indexOfScalar(u8, response.url, '#') == null and std.mem.eql(u8, response.url, loads_mod.withoutFragment(load.url))) content.url = load.url;
+    return content;
 }
 
 fn mayShow(self: *BrowserEngine, response: *const loads_mod.Response, header: ?[]const u8) !bool {
@@ -493,20 +494,31 @@ fn mayShow(self: *BrowserEngine, response: *const loads_mod.Response, header: ?[
     return frame_policies.allows(&self.state.bridge, response, &policy, &origin);
 }
 
-fn markupOf(allocator: std.mem.Allocator, response: *const loads_mod.Response) ![]u8 {
+/// The document that came. Where nothing says how to read it, one of the same origin is read as the
+/// document around it.
+fn readContent(self: *BrowserEngine, response: *const loads_mod.Response, kind: @FieldType(Content, "kind"), csp_header: ?[]const u8) !Content {
+    const st = self.state;
     const full = response.header("content-type") orelse "text/html";
-    const kind = std.mem.trim(u8, full[0 .. std.mem.indexOfScalar(u8, full, ';') orelse full.len], " \t");
-    if (std.ascii.eqlIgnoreCase(kind, "text/html") or dom_runtime_mod.documents.Type.ofContentType(full) != .html) return allocator.dupe(u8, response.body);
-    if (!std.ascii.startsWithIgnoreCase(kind, "text/") and !std.ascii.endsWithIgnoreCase(kind, "json") and !std.ascii.endsWithIgnoreCase(kind, "javascript")) return allocator.dupe(u8, "");
+    const essence = std.mem.trim(u8, full[0 .. std.mem.indexOfScalar(u8, full, ';') orelse full.len], " \t");
+    var content: Content = .{ .url = response.url, .markup = "", .kind = kind, .type = .ofContentType(full), .csp_header = csp_header };
+    const is_html = std.ascii.eqlIgnoreCase(essence, "text/html") or content.type != .html;
+    if (!is_html and !std.ascii.startsWithIgnoreCase(essence, "text/") and !std.ascii.endsWithIgnoreCase(essence, "json") and !std.ascii.endsWithIgnoreCase(essence, "javascript")) return content;
+    const is_own = kind == .fetched and try loads_mod.isOwn(self, response.url);
+    const read: net_mod.DocumentText = try .read(st.allocator, response.body, full, if (is_own) st.bridge.encoding else .windows1252);
+    content.encoding = read.encoding;
+    content.markup = read.text;
+    if (is_html) return content;
+    defer st.allocator.free(read.text);
     var out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.appendSlice(allocator, "<pre style=\"word-wrap: break-word; white-space: pre-wrap;\">");
-    for (response.body) |c| switch (c) {
-        '&' => try out.appendSlice(allocator, "&amp;"),
-        '<' => try out.appendSlice(allocator, "&lt;"),
-        else => try out.append(allocator, c),
+    errdefer out.deinit(st.allocator);
+    try out.appendSlice(st.allocator, "<pre style=\"word-wrap: break-word; white-space: pre-wrap;\">");
+    for (read.text) |c| switch (c) {
+        '&' => try out.appendSlice(st.allocator, "&amp;"),
+        '<' => try out.appendSlice(st.allocator, "&lt;"),
+        else => try out.append(st.allocator, c),
     };
-    return out.toOwnedSlice(allocator);
+    content.markup = try out.toOwnedSlice(st.allocator);
+    return content;
 }
 
 /// The document of `self` has loaded with all that is in it. That is for the element of its frame, and

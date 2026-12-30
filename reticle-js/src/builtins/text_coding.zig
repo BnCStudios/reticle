@@ -1,4 +1,4 @@
-//! UTF-8 text coding built-ins: TextEncoder and TextDecoder.
+//! TextEncoder and TextDecoder. All encodings but UTF-8 are the embedder's, see `text_codec.zig`.
 
 const std = @import("std");
 const common = @import("common.zig");
@@ -6,6 +6,7 @@ const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 const install_fn = @import("install.zig");
 
+const JsTextDecoder = @import("../value/host_types.zig").JsTextDecoder;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 const vmFromOpaque = common.vmFromOpaque;
@@ -92,44 +93,83 @@ fn isSupportedUtf8Label(raw: []const u8) bool {
 
 fn textDecoderCtor(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_opaque);
+    const decoder = try vm.heap.newTextDecoder(false, false);
     if (args.len > 0 and args[0] != .undefined) {
         const label = (try vm.valueToString(args[0])).bytes;
         try vm.chargeText(label.len);
-        if (!isSupportedUtf8Label(label)) {
-            return vm.throwJsError("RangeError", "The encoding label provided is not supported");
-        }
+        if (vm.limits.text_codec) |codec| {
+            const found = codec.find(label) orelse return noSuchEncoding(vm);
+            if (std.mem.eql(u8, found.name, "replacement")) return noSuchEncoding(vm);
+            decoder.encoding = found.name;
+            decoder.state = found.state;
+        } else if (!isSupportedUtf8Label(label)) return noSuchEncoding(vm);
+    } else if (vm.limits.text_codec) |codec| decoder.state = codec.find("utf-8").?.state;
+    const options = common.arg(args, 1);
+    decoder.fatal = try option(vm, options, "fatal");
+    decoder.ignore_bom = try option(vm, options, "ignoreBOM");
+    return .{ .text_decoder = decoder };
+}
+
+fn noSuchEncoding(vm: *Vm) anyerror {
+    return vm.throwJsError("RangeError", "The encoding label provided is not supported");
+}
+
+/// A member of a dictionary that is false when it is not there.
+fn option(vm: *Vm, options: Value, name: []const u8) !bool {
+    switch (options) {
+        .undefined, .null_val => return false,
+        .number, .bool_val, .string, .symbol, .bigint => return vm.throwJsError("TypeError", "The options are not an object"),
+        else => {},
     }
-    var fatal = false;
-    var ignore_bom = false;
-    if (args.len > 1 and args[1] == .object) {
-        if (args[1].object.get("fatal")) |fv| fatal = fv.isTruthy();
-        if (args[1].object.get("ignoreBOM")) |bv| ignore_bom = bv.isTruthy();
-    }
-    return .{ .text_decoder = try vm.heap.newTextDecoder(fatal, ignore_bom) };
+    return (try vm.getNamed(options, name)).isTruthy();
 }
 
 fn textDecoderDecode(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_opaque);
     if (this_val != .text_decoder) return vm.throwJsError("TypeError", "Expected TextDecoder receiver");
     const td = this_val.text_decoder;
-    if (args.len == 0 or args[0] == .undefined) {
-        return .{ .string = try vm.heap.newString("") };
+    const input = common.arg(args, 0);
+    switch (input) {
+        .undefined, .array_buffer, .typed_array, .data_view => {},
+        else => return vm.throwJsError("TypeError", "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'"),
     }
-    const raw_bytes: []const u8 = switch (args[0]) {
+    const is_last = !try option(vm, common.arg(args, 1), "stream");
+    // Only now, as the options can be script that takes the bytes away.
+    const bytes: []const u8 = switch (input) {
         .array_buffer => |ab| ab.bytes,
         .typed_array => |ta| ta.byteSlice(),
         .data_view => |dv| dv.slice(),
-        else => return vm.throwJsError("TypeError", "The provided value is not of type '(ArrayBuffer or ArrayBufferView)'"),
+        else => "",
     };
+    const codec = vm.limits.text_codec orelse return .{ .string = try decodeWhole(vm, td, bytes) };
 
-    var bytes = raw_bytes;
-    if (!td.ignore_bom and bytes.len >= 3 and bytes[0] == 0xEF and bytes[1] == 0xBB and bytes[2] == 0xBF) {
-        bytes = bytes[3..];
+    const is_utf8 = std.mem.eql(u8, td.encoding, "UTF-8") or std.mem.eql(u8, td.encoding, "utf-8");
+    try vm.chargeText(if (is_utf8) bytes.len else 4 *| bytes.len);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(vm.backing);
+    codec.decode(vm.backing, &out, &td.state, bytes, .{ .is_last = is_last, .is_fatal = td.fatal }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Invalid => {
+            td.has_begun = false;
+            return vm.throwJsError("TypeError", "The encoded data was not valid for its encoding");
+        },
+    };
+    var text: []const u8 = out.items;
+    if (!td.has_begun and text.len > 0) {
+        td.has_begun = true;
+        const has_mark = is_utf8 or std.mem.startsWith(u8, td.encoding, "UTF-16");
+        if (has_mark and !td.ignore_bom) text = std.mem.cutPrefix(u8, text, "\u{FEFF}") orelse text;
     }
+    if (is_last) td.has_begun = false;
+    return .{ .string = try vm.heap.newString(text) };
+}
 
+/// UTF-8 that is all there.
+fn decodeWhole(vm: *Vm, td: *const JsTextDecoder, raw: []const u8) !*value.JsString {
+    const bytes = if (td.ignore_bom) raw else std.mem.cutPrefix(u8, raw, "\u{FEFF}") orelse raw;
     if (td.fatal) {
         try vm.chargeText(bytes.len);
         if (!std.unicode.utf8ValidateSlice(bytes)) return vm.throwJsError("TypeError", "The encoded data was not valid for encoding utf-8");
     }
-    return .{ .string = try vm.decodeUtf8(bytes) };
+    return try vm.decodeUtf8(bytes);
 }

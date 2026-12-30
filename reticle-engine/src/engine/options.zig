@@ -104,6 +104,7 @@ pub const EngineOptions = struct {
         limits.initial_now_ms = epoch_ms;
         limits.clock = self.clock;
         limits.entropy = self.entropy;
+        limits.text_codec = @import("text_codec.zig").codec;
         limits.stop = self.stop;
         limits.time_zone = self.time_zone;
         return limits;

@@ -1,5 +1,6 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
+const net_mod = @import("net");
 const render_mod = @import("render");
 const js_mod = @import("js");
 const css_mod = @import("css");
@@ -26,6 +27,7 @@ const HistorySnapshot = struct {
     html: []u8,
     csp_header: ?[]u8 = null,
     type: dom_runtime_mod.documents.Type = .html,
+    encoding: net_mod.charset.Encoding = .utf8,
     doc_id: u64 = 0,
     state_json: ?[]u8 = null,
     /// Scroll position when this entry was left, to return to.

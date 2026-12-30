@@ -226,7 +226,7 @@ pub fn startOf(bridge: *Bridge, document: NodeId) []const u8 {
 pub fn baseOf(bridge: *Bridge, document: NodeId) ![]u8 {
     const start = startOf(bridge, document);
     if (try baseHref(bridge, document)) |href| {
-        if (try resolve(bridge, start, href)) |found| {
+        if (try resolve(bridge, start, href, .utf8)) |found| {
             if (!std.mem.startsWith(u8, found, "data:") and !std.mem.startsWith(u8, found, "javascript:")) return found;
             bridge.allocator.free(found);
         }
@@ -234,10 +234,14 @@ pub fn baseOf(bridge: *Bridge, document: NodeId) ![]u8 {
     return try bridge.allocator.dupe(u8, start);
 }
 
-pub fn resolve(bridge: *Bridge, base: []const u8, raw: []const u8) !?[]u8 {
+/// `encoding` is that of the document whose script gives the address.
+pub fn resolve(bridge: *Bridge, base: []const u8, raw: []const u8, encoding: net_mod.charset.Encoding) !?[]u8 {
     bridge.js.inner.noteElements(loads_mod.addressCost(base, raw));
     const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
-    if (!std.mem.startsWith(u8, base, "about:")) return try loads_mod.resolveAgainst(bridge.allocator, base, text);
+    if (!std.mem.startsWith(u8, base, "about:")) {
+        bridge.js.inner.noteElements(loads_mod.encodingCost(text, encoding));
+        return try loads_mod.resolveIn(bridge.allocator, base, text, encoding);
+    }
     // Nothing is relative to it.
     const parsed = net_mod.url.Url.parse(text) catch return null;
     var buf: [net_mod.url.max_url_bytes]u8 = undefined;
@@ -254,7 +258,7 @@ pub fn resolveAt(bridge: *Bridge, node: NodeId, raw: []const u8) !?[]u8 {
     }
     const base = try baseOf(bridge, document);
     defer bridge.allocator.free(base);
-    return try resolve(bridge, base, raw);
+    return try resolve(bridge, base, raw, .utf8);
 }
 
 pub fn url(it: *Call) !Value {

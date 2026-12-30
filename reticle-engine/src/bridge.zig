@@ -1,4 +1,5 @@
 const std = @import("std");
+const net_mod = @import("net");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const render_mod = @import("render");
@@ -144,6 +145,8 @@ pub const Bridge = struct {
     /// Against which a document without an address of its own resolves others.
     base_url: ?[]const u8 = null,
     sandbox: sandbox_mod.Sandbox = .{},
+    /// What the document was read from. Its forms and the queries of its addresses are written in it.
+    encoding: net_mod.charset.Encoding = .utf8,
     /// Whether the document, or one between it and the page, is of another site than the page, so that the
     /// servers of its site are not to know the user by it.
     is_cross_site: bool = false,

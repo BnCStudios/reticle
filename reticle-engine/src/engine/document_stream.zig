@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
+const charset = @import("net").charset;
 const dom_markup = @import("../dom_markup.zig");
 const engine_mod = @import("../engine.zig");
 const document_load_mod = @import("document_load.zig");
@@ -39,6 +40,7 @@ pub fn beginStreamingNavigation(
         .parser = parser,
         .url = u_dup,
         .csp_header = csp_dup,
+        .encoding = headers.encoding,
     };
 }
 
@@ -72,6 +74,7 @@ pub const DocumentStream = struct {
     parser: ?html_mod.StreamParser,
     url: []u8,
     csp_header: ?[]u8 = null,
+    encoding: charset.Encoding,
     raw_html: std.ArrayList(u8) = .empty,
     total_bytes: usize = 0,
     finished: bool = false,
@@ -109,7 +112,7 @@ pub const DocumentStream = struct {
             return err;
         };
         defer st.writers.dropSource(alloc);
-        try self.engine.loadDocumentFromDom(self.url, new_dom, self.total_bytes, self.csp_header);
+        try self.engine.loadDocumentFromDom(self.url, new_dom, self.total_bytes, self.csp_header, self.encoding);
 
         if (st.history_index) |idx| {
             var trim_idx = idx + 1;
@@ -128,6 +131,7 @@ pub const DocumentStream = struct {
             .html = h_snap,
             .csp_header = csp_snap,
             .type = self.type,
+            .encoding = self.encoding,
             .doc_id = st.current_doc_id,
             .state_json = null,
         });

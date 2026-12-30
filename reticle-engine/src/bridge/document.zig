@@ -5,6 +5,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
 const js_mod = @import("js");
+const charset = @import("net").charset;
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const documents = @import("documents.zig");
@@ -114,7 +115,8 @@ pub fn install(self: *Bridge) !void {
 }
 
 fn characterSet(it: *Call) !Value {
-    return try it.shared("UTF-8");
+    // One without a window was made of text.
+    return try it.shared(if (it.id == it.dom().root) charset.nameOf(it.bridge.encoding) else "UTF-8");
 }
 
 fn contentType(it: *Call) !Value {

@@ -9,6 +9,7 @@ const files_mod = @import("files.zig");
 const integrity = @import("integrity.zig");
 const loads_mod = @import("loads.zig");
 const script_kinds = @import("script_kinds.zig");
+const FileText = @import("file_text.zig").FileText;
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const Dom = dom_runtime_mod.Dom;
@@ -155,8 +156,10 @@ fn accept(self: *BrowserEngine, id: NodeId, response: ?*const loads_mod.Response
     try dropSheet(self, id);
     const answer = response orelse return false;
     if (!answer.isOk() or !try isSheetType(self, answer) or !try hasIntegrity(self, id, answer)) return false;
+    const read: FileText = try .of(st.allocator, answer, .sheet, st.dom.getAttribute(id, "charset"), st.bridge.encoding);
+    defer read.deinit(st.allocator);
     try st.dom.setLinkedSheet(id, .{
-        .text = script_kinds.withoutMark(answer.body),
+        .text = read.text,
         .address = answer.url,
         .is_readable = !answer.is_opaque,
     });

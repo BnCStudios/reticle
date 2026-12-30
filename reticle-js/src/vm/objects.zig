@@ -595,7 +595,8 @@ pub fn slotValue(vm: *Vm, val: Value, key: []const u8) Error!?Value {
         .url_search_params => |p| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(p.entries.items.len) },
         .text_encoder => |te| if (eql(u8, key, "encoding")) return .{ .string = try vm.heap.newString(te.encoding) },
         .text_decoder => |td| {
-            if (eql(u8, key, "encoding")) return .{ .string = try vm.heap.newString(td.encoding) };
+            var buf: [32]u8 = undefined;
+            if (eql(u8, key, "encoding")) return .{ .string = try vm.heap.newString(std.ascii.lowerString(&buf, td.encoding)) };
             if (eql(u8, key, "fatal")) return .{ .bool_val = td.fatal };
             if (eql(u8, key, "ignoreBOM")) return .{ .bool_val = td.ignore_bom };
         },

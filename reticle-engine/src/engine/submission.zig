@@ -53,7 +53,7 @@ pub fn planSubmission(self: *BrowserEngine, form_id: NodeId, submitter_id: ?Node
     }
     if (!is_by_method and !try mayGo(self, form_id, submitter_id)) return false;
 
-    const encoding = forms_mod.encodingOf(&st.dom, form_id, .utf8);
+    const encoding = forms_mod.encodingOf(&st.dom, form_id, st.bridge.encoding);
     const entries = try form_entries.construct(&st.bridge, form_id, submitter_id, charset.nameOf(encoding)) orelse return false;
     defer forms_mod.freeEntries(st.allocator, entries);
     if (!isThere(self, form_id)) return false;

@@ -1,5 +1,6 @@
 const std = @import("std");
 const js_mod = @import("js");
+const net_mod = @import("net");
 const storage_mod = @import("storage");
 const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
@@ -25,6 +26,7 @@ pub fn loadDocumentInternal(
     text: []const u8,
     kind: dom_runtime_mod.documents.Type,
     csp_header: ?[]const u8,
+    encoding: net_mod.charset.Encoding,
 ) !void {
     const st = self.state;
     const new_dom = try parse(st.allocator, text, kind, limitsOf(st));
@@ -37,7 +39,7 @@ pub fn loadDocumentInternal(
     const response = &st.devtools.response;
     st.devtools.bodies.next = .{ .content_type = if (response.body != null) security_mod.typeIn(response.all) else "text/html", .bytes = response.body orelse text };
     defer st.devtools.bodies.next = null;
-    try self.loadDocumentFromDom(url, new_dom, text.len, csp_header);
+    try self.loadDocumentFromDom(url, new_dom, text.len, csp_header, encoding);
 }
 
 /// For a document that begins now.
@@ -58,6 +60,7 @@ pub fn loadDocumentFromDom(
     initial_dom: Dom,
     raw_byte_len: usize,
     csp_header: ?[]const u8,
+    encoding: net_mod.charset.Encoding,
 ) !void {
     const st = self.state;
     const alloc = st.allocator;
@@ -131,6 +134,7 @@ pub fn loadDocumentFromDom(
     st.current_url = new_url;
     st.bridge.origin_number = st.next_doc_id;
     st.bridge.sandbox = sandbox;
+    st.bridge.encoding = encoding;
 
     const sm = st.shared_storage orelse &st.profile.storage;
     sm.unsubscribeContext(st.context_id);

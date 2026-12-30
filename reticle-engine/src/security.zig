@@ -24,6 +24,8 @@ pub const ResponseHeaders = struct {
     content_security_policy: ?[]const u8 = null,
     /// Says whether the document is one of XML. Without it, and for anything else, it is HTML.
     content_type: ?[]const u8 = null,
+    /// What the text of the document was read from, for its forms and links.
+    encoding: net_mod.charset.Encoding = .utf8,
     /// What follows is only for clients that watch the network.
     status: u16 = 200,
     status_text: []const u8 = "OK",

@@ -1,4 +1,5 @@
 const std = @import("std");
+const TextCodec = @import("../text_codec.zig").TextCodec;
 const object_mod = @import("object.zig");
 const regexp = @import("../regexp.zig");
 const url = @import("../url.zig");
@@ -91,6 +92,9 @@ pub const JsTextEncoder = struct {
 
 pub const JsTextDecoder = struct {
     encoding: []const u8 = "utf-8",
+    state: TextCodec.State = .{},
+    /// Whether a character came since the start, so that a mark is one no more.
+    has_begun: bool = false,
     fatal: bool = false,
     ignore_bom: bool = false,
     props: ?*JsObject = null,

@@ -43,7 +43,7 @@ fn open(it: *Call) !Value {
     const url: ?[]u8 = if (raw.len == 0) null else url: {
         const base = try documents.baseOf(entry, entry.dom.root);
         defer st.allocator.free(base);
-        break :url try documents.resolve(entry, base, raw) orelse return it.fail("SyntaxError", "Unable to open a window with invalid URL '{s}'.", .{raw});
+        break :url try documents.resolve(entry, base, raw, entry.encoding) orelse return it.fail("SyntaxError", "Unable to open a window with invalid URL '{s}'.", .{raw});
     };
     defer if (url) |text| st.allocator.free(text);
     const wish: Features = .parse(features);

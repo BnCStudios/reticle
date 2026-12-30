@@ -44,6 +44,7 @@ pub const FetchRequest = @import("fetch.zig").FetchRequest;
 pub const FetchAnswer = @import("fetch.zig").FetchAnswer;
 pub const FetchOutcome = @import("fetch.zig").FetchOutcome;
 pub const ResponseHeaders = security.ResponseHeaders;
+pub const DocumentText = @import("net").DocumentText;
 pub const loads = engine.loads;
 pub const dialogs = @import("engine/dialogs.zig");
 pub const popups = @import("engine/popups.zig");

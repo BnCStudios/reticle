@@ -33,7 +33,7 @@ const entries = [_]fixture_mod.Entry{
     .{ "dom/loops.html", start ++ "<script>while (true) {}</script>" },
     .{ "dom/fetches.html", start ++ "<script>fetch('support/lib.js').then(function(r) { return r.text(); }).then(function(t) { check('body', t === 'var lib = 7;'); return fetch('/none'); }).then(function(r) { check('missing', r.status === 404); finish(); })</script>" },
     .{ "dom/fetches-header.html", start ++ "<script>fetch('support/lib.js?pipe=header(X-Kept,a%20value)').then(function(r) { check('header is ' + r.headers.get('x-kept'), true); finish(); })</script>" },
-    .{ "dom/names.html", start ++ "<script>check('a name without escapes', true); check('one with \\n and \u{e9}', false); finish()</script><script>missingFunction()</script>" },
+    .{ "dom/names.html", start ++ "<meta charset=utf-8><script>check('a name without escapes', true); check('one with \\n and \u{e9}', false); finish()</script><script>missingFunction()</script>" },
     .{ "css/red.html", "<!doctype html><style>body { background: red }</style>" },
     .{ "css/red-too.html", "<!doctype html><html class=reftest-wait><body><script>document.documentElement.addEventListener('TestRendered', function() { document.body.setAttribute('style', 'background: red'); document.documentElement.className = ''; })</script>" },
     .{ "css/box.html", "<!doctype html><div style='width:50px;height:50px;background:red'></div>" },

@@ -140,11 +140,15 @@ pub const Host = struct {
         var text: []const u8 = "<!doctype html>";
         var kind: dom_runtime.documents.Type = .html;
         var policy: ?[]const u8 = null;
+        var encoding: @FieldType(engine_mod.DocumentText, "encoding") = .utf8;
         if (!std.mem.eql(u8, url, "about:blank")) {
             const response = try self.request(url) orelse return error.NotFound;
-            text = response.body;
             policy = response.header("content-security-policy");
-            kind = .ofContentType(response.header("content-type"));
+            const content_type = response.header("content-type");
+            kind = .ofContentType(content_type);
+            const read: engine_mod.DocumentText = try .read(self.arena, response.body, content_type orelse "", .windows1252);
+            text = read.text;
+            encoding = read.encoding;
         }
         const Dom = dom_runtime.Dom;
         var dom = if (kind == .html) try Dom.loadHtml(self.gpa, text, limits.dom) else try Dom.loadXml(self.gpa, text, kind, limits.dom);
@@ -166,7 +170,7 @@ pub const Host = struct {
         self.late.clearRetainingCapacity();
         self.random = .init(0);
         self.clock = 0;
-        try engine.loadDocumentFromDom(address, dom, text.len, policy);
+        try engine.loadDocumentFromDom(address, dom, text.len, policy, encoding);
         try engine.flushPendingNavigation();
         return engine;
     }

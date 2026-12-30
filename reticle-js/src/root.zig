@@ -44,6 +44,7 @@ pub const Clock = @import("dates/clock.zig").Clock;
 pub const Stop = vm.Stop;
 pub const Since = @import("dates/clock.zig").Since;
 pub const Entropy = @import("random.zig").Entropy;
+pub const TextCodec = @import("text_codec.zig").TextCodec;
 pub const Slot = internal.Slot;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;

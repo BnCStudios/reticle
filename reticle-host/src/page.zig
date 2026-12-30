@@ -313,6 +313,7 @@ pub const Page = struct {
         } else if (old_root) |path| self.host.gpa.free(path);
         try self.engine.navigateHtmlWithHeaders(document.url, document.html, .{
             .content_security_policy = document.security_policy,
+            .encoding = document.encoding,
             .status = document.status,
             .status_text = document.status_text,
             .all = document.headers,

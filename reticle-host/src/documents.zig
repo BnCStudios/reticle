@@ -41,6 +41,7 @@ pub const Document = struct {
     status_text: []const u8 = "OK",
     headers: []const engine_mod.FetchHeader = &.{},
     html: []const u8,
+    encoding: net.charset.Encoding = .utf8,
     /// What came, for clients that watch the network.
     body: ?[]const u8 = null,
     security_policy: ?[]const u8 = null,
@@ -130,7 +131,8 @@ pub const Loading = struct {
         if (try engine_mod.data_url.decode(arena, wanted.url)) |data| {
             // As in Chrome, only a person goes to one.
             if (wanted.from != null) return error.AccessDenied;
-            return .{ .url = wanted.url, .html = try content.toHtml(arena, wanted.url, data.media_type, data.body) };
+            const shown = try content.toHtml(arena, wanted.url, data.media_type, data.body, .windows1252);
+            return .{ .url = wanted.url, .html = shown.text, .encoding = shown.encoding };
         }
         if (!origins.isNetwork(wanted.url)) return error.UnsupportedScheme;
         const hash = std.mem.indexOfScalar(u8, wanted.url, '#') orelse wanted.url.len;
@@ -226,6 +228,7 @@ pub const Loading = struct {
             return error.IsDownload;
         };
         if (self.wanted.download != null) return error.RequestFailed;
+        const shown = try content.toHtml(arena, self.url, response.headers.get("content-type"), response.body, .windows1252);
         const headers = try arena.alloc(engine_mod.FetchHeader, response.headers.items.len);
         for (response.headers.items, headers) |given, *to| to.* = .{ .name = try arena.dupe(u8, given.name), .value = try arena.dupe(u8, given.value) };
         return .{
@@ -233,7 +236,8 @@ pub const Loading = struct {
             .status = response.status,
             .status_text = try arena.dupe(u8, response.headers.reason),
             .headers = headers,
-            .html = try content.toHtml(arena, self.url, response.headers.get("content-type"), response.body),
+            .html = shown.text,
+            .encoding = shown.encoding,
             .body = if (page.engine.state.devtools.network_enabled) try arena.dupe(u8, response.body) else null,
             .security_policy = if (response.content_security_policy) |policy| try arena.dupe(u8, policy) else null,
             .space = self.space.?,
@@ -260,7 +264,8 @@ fn getFile(page: *Page, arena: std.mem.Allocator, wanted: *const Wanted) !Docume
     } else try local_files.directoryOf(arena, page.host.io, path);
     const bytes = try page.readFile(path, root);
     defer page.host.gpa.free(bytes);
-    return .{ .url = wanted.url, .files_root = root, .html = try content.toHtml(arena, wanted.url, local_files.typeOf(path), bytes) };
+    const shown = try content.toHtml(arena, wanted.url, local_files.typeOf(path), bytes, net.charset.guess(bytes));
+    return .{ .url = wanted.url, .files_root = root, .html = shown.text, .encoding = shown.encoding };
 }
 
 fn requestHeaders(self: *Loading) ![]const fetch.Header {

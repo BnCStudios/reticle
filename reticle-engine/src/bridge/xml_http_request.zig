@@ -6,6 +6,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
+const Encoding = @import("net").charset.Encoding;
 const bridge_mod = @import("../bridge.zig");
 const event_object = @import("event_object.zig");
 const hosted = @import("../fetch/hosted.zig");
@@ -228,8 +229,9 @@ fn open(it: *Call) !Value {
     const arena = arena_state.allocator();
     const base = try documents.baseOf(it.bridge, it.dom().root);
     defer it.bridge.allocator.free(base);
+    try vm.chargeElements(loads_mod.encodingCost(address.bytes, it.bridge.encoding));
     try vm.chargeElements(loads_mod.address_cost + address.bytes.len +| 64 *| @min(address.bytes.len, 1024));
-    const url = try addressOf(arena, address.bytes, base, names) orelse return it.fail("SyntaxError", "Invalid URL", .{});
+    const url = try addressOf(arena, address.bytes, base, names, it.bridge.encoding) orelse return it.fail("SyntaxError", "Invalid URL", .{});
     const state = stateOf(it);
     if (!is_async) {
         if (state.timeout != 0) return it.fail("InvalidAccessError", "Synchronous requests must not set a timeout.", .{});
@@ -259,9 +261,12 @@ fn nameArgument(it: *Call, i: usize) !?*JsString {
 }
 
 /// Null when it is none.
-fn addressOf(arena: std.mem.Allocator, text: []const u8, base: []const u8, names: [2]?*JsString) !?[]const u8 {
+fn addressOf(arena: std.mem.Allocator, text: []const u8, base: []const u8, names: [2]?*JsString, encoding: Encoding) !?[]const u8 {
     const from: ?record.Record = record.parse(arena, base, null) catch |err| if (err == error.OutOfMemory) return err else null;
     var url = record.parse(arena, text, if (from) |*known| known else null) catch |err| return if (err == error.OutOfMemory) err else null;
+    if (loads_mod.hasOwnQuery(url.scheme)) if (try loads_mod.withEncodedQuery(arena, text, encoding)) |written| {
+        url = record.parse(arena, written, if (from) |*known| known else null) catch |err| return if (err == error.OutOfMemory) err else null;
+    };
     if (names[0]) |name| try url.set(arena, .username, name.bytes);
     if (names[1]) |name| try url.set(arena, .password, name.bytes);
     return try url.href(arena);

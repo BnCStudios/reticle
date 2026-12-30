@@ -117,7 +117,7 @@ fn navigateTo(it: *Call, is_replace: bool) !Value {
     const base = try documents.baseOf(from, from.dom.root);
     defer allocator.free(base);
     if (!try canBeUrl(allocator, base, url)) return it.fail("SyntaxError", "'{s}' is not a valid URL.", .{url});
-    const resolved = try documents.resolve(from, base, url) orelse return try navigate(it, url, is_replace);
+    const resolved = try documents.resolve(from, base, url, from.encoding) orelse return try navigate(it, url, is_replace);
     defer allocator.free(resolved);
     return try navigate(it, resolved, is_replace);
 }

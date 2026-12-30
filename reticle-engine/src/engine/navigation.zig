@@ -122,7 +122,7 @@ pub fn openDocument(
     const kind: Type = .ofContentType(headers.content_type);
     st.devtools.response = headers;
     defer st.devtools.response = .{};
-    try self.loadDocumentInternal(url, html, kind, headers.content_security_policy);
+    try self.loadDocumentInternal(url, html, kind, headers.content_security_policy, headers.encoding);
 
     // Truncate any forward history when navigating to a new page.
     if (st.history_index) |idx| {
@@ -142,6 +142,7 @@ pub fn openDocument(
         .html = h_snap,
         .csp_header = csp_snap,
         .type = kind,
+        .encoding = headers.encoding,
         .doc_id = st.current_doc_id,
         .state_json = null,
     });

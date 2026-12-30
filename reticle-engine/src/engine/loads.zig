@@ -138,7 +138,7 @@ pub const Response = struct {
     /// Whether the page may use it but not know what is in it, as another origin does not share it.
     is_opaque: bool = false,
 
-    fn copy(allocator: std.mem.Allocator, asked: []const u8, answer: Answer) !Response {
+    pub fn copy(allocator: std.mem.Allocator, asked: []const u8, answer: Answer) !Response {
         const url = try allocator.dupe(u8, answer.url orelse asked);
         errdefer allocator.free(url);
         const body = try allocator.dupe(u8, answer.body);
@@ -292,7 +292,9 @@ pub fn resolveUrl(self: *BrowserEngine, raw: []const u8) !?[]u8 {
             base = found;
         }
     }
-    return resolveAgainst(st.allocator, base, text);
+    const encoding = st.bridge.encoding;
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(encodingCost(text, encoding));
+    return resolveIn(st.allocator, base, text, encoding);
 }
 
 fn baseHref(self: *BrowserEngine, steps: *usize) ?[]const u8 {
@@ -303,6 +305,49 @@ fn baseHref(self: *BrowserEngine, steps: *usize) ?[]const u8 {
         if (node.kind == .element and dom_runtime_mod.names.isHtml(node) and std.mem.eql(u8, node.tag, "base")) if (doc.getAttribute(id, "href")) |href| return href;
     }
     return null;
+}
+
+/// What writing the query of an address in the encoding of a document costs script, in list elements.
+/// The first characters are looked for in an index.
+pub fn encodingCost(text: []const u8, encoding: net_mod.charset.Encoding) usize {
+    return if (net_mod.charset.changesQuery(text, encoding)) 512 * @as(usize, @min(text.len, 64)) +| 2 *| text.len else 0;
+}
+
+/// `resolveAgainst` for an address that a document in `encoding` gives.
+pub fn resolveIn(allocator: std.mem.Allocator, base: []const u8, text: []const u8, encoding: net_mod.charset.Encoding) !?[]u8 {
+    const found = try resolveAgainst(allocator, base, text) orelse return null;
+    if (!hasOwnQuery(found[0 .. std.mem.indexOfScalar(u8, found, ':') orelse 0])) return found;
+    errdefer allocator.free(found);
+    const written = try withEncodedQuery(allocator, text, encoding) orelse return found;
+    defer allocator.free(written);
+    const better = try resolveAgainst(allocator, base, written);
+    allocator.free(found);
+    return better;
+}
+
+/// Whether the query of an address with this scheme is in the encoding of its document. All others are
+/// in UTF-8.
+pub fn hasOwnQuery(scheme: []const u8) bool {
+    for ([_][]const u8{ "http", "https", "ftp", "file" }) |known| if (std.mem.eql(u8, scheme, known)) return true;
+    return false;
+}
+
+/// The address `text` with its query as a document in `encoding` sends it. Null when it already is so.
+/// The caller frees it.
+pub fn withEncodedQuery(allocator: std.mem.Allocator, text: []const u8, encoding: net_mod.charset.Encoding) !?[]u8 {
+    const end = std.mem.indexOfScalar(u8, text, '#') orelse text.len;
+    const start = 1 + (std.mem.indexOfScalar(u8, text[0..end], '?') orelse return null);
+    if (!net_mod.charset.changesQuery(text[start..end], encoding)) return null;
+    const query = try allocator.dupe(u8, text[start..end]);
+    defer allocator.free(query);
+    var len: usize = 0;
+    for (query) |c| if (c != '\t' and c != '\r' and c != '\n') {
+        query[len] = c;
+        len += 1;
+    };
+    const written = try net_mod.charset.encodeQuery(allocator, query[0..len], encoding);
+    defer allocator.free(written);
+    return try std.mem.concat(allocator, u8, &.{ text[0..start], written, text[end..] });
 }
 
 pub fn resolveAgainst(allocator: std.mem.Allocator, base: []const u8, text: []const u8) !?[]u8 {

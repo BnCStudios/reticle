@@ -232,7 +232,7 @@ fn parseDocument(it: *Call, state: *xml_http_request.State) !Value {
         return try xml.parseAnswer(it, text.bytes, .{ .type = of_document, .mime = kind.essence, .url = address });
     }
     if (state.response_type == .default or !kind.is("text/html")) return .null_val;
-    const text = try decode(it, state, net_mod.charset.detect(answer.bytes(), kind.get("charset")));
+    const text = try decode(it, state, net_mod.charset.detect(answer.bytes(), kind.get("charset"), .utf8));
     return try documents.parse(it, text.bytes, address, false);
 }
 

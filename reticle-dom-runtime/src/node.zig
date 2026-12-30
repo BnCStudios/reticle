@@ -27,7 +27,8 @@ pub const Limits = struct {
     /// Of all texts, attributes and values together. The HTML standard on one page has 11 MB.
     max_text_bytes: usize = 128 << 20,
     max_depth: usize = 256,
-    max_selector_results: usize = 4_096,
+    /// A page can count on getting all, so only what the nodes are limited by ends a search.
+    max_selector_results: usize = 65_536,
     max_not_depth: u8 = 4,
     max_mutation_observers: usize = 1_024,
     max_mutation_records_per_observer: usize = 256 * 1024,

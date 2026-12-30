@@ -13,6 +13,7 @@ const module_scripts = @import("module_scripts.zig");
 const parser_places = @import("parser_places.zig");
 const frames_mod = @import("frames.zig");
 const script_kinds = @import("script_kinds.zig");
+const FileText = @import("file_text.zig").FileText;
 
 const contexts = @import("../devtools/contexts.zig");
 const page_events_mod = @import("../devtools/page_events.zig");
@@ -298,7 +299,10 @@ fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []c
     {
         self.state.writers.ignoring += 1;
         defer self.state.writers.ignoring -|= 1;
-        try runClassic(self, id, script_kinds.withoutMark(file.body), file.url, true, file.is_opaque, rules);
+        const st = self.state;
+        const read: FileText = try .of(st.allocator, file, .script, st.dom.getAttribute(id, "charset"), st.bridge.encoding);
+        defer read.deinit(st.allocator);
+        try runClassic(self, id, read.text, file.url, true, file.is_opaque, rules);
     }
     try tell(self, id, .load);
 }

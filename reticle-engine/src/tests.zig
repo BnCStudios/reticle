@@ -37,6 +37,7 @@ comptime {
     _ = @import("tests/scripts.zig");
     _ = @import("tests/script_trust.zig");
     _ = @import("tests/documents.zig");
+    _ = @import("tests/encodings.zig");
     _ = @import("tests/xml_pages.zig");
     _ = @import("tests/costs.zig");
     _ = @import("tests/frame_pictures.zig");

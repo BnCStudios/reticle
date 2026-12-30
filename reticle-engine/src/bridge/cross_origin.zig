@@ -373,7 +373,7 @@ fn navigate(vm: *Vm, place: Place, to: Value, is_replace: bool) !void {
     const entry = shared.entry(asker);
     const base = try documents.baseOf(entry, entry.dom.root);
     defer asker.allocator.free(base);
-    const url = try documents.resolve(entry, base, text) orelse return dom_exception.throw(asker, "SyntaxError", "The string did not match the expected pattern.");
+    const url = try documents.resolve(entry, base, text, entry.encoding) orelse return dom_exception.throw(asker, "SyntaxError", "The string did not match the expected pattern.");
     defer asker.allocator.free(url);
     const window = switch (place) {
         .window => |known| known,

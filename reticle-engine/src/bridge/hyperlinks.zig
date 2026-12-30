@@ -93,7 +93,12 @@ fn ofBase(it: *Call, arena: Allocator) !?Record {
 fn target(it: *Call, arena: Allocator) !?Record {
     const own = it.dom().getAttribute(it.id, "href") orelse return null;
     const from = try ofBase(it, arena);
-    return try parse(it, arena, own, if (from) |*known| known else null);
+    const url = try parse(it, arena, own, if (from) |*known| known else null) orelse return null;
+    if (it.dom().documentOf(it.id) != it.dom().root or !loads_mod.hasOwnQuery(url.scheme)) return url;
+    const encoding = it.bridge.encoding;
+    try it.vm.chargeElements(loads_mod.encodingCost(own, encoding));
+    const written = try loads_mod.withEncodedQuery(arena, own, encoding) orelse return url;
+    return try parse(it, arena, written, if (from) |*known| known else null);
 }
 
 /// The attribute as it is, but well-formed.
