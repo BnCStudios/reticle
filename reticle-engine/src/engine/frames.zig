@@ -608,7 +608,7 @@ pub fn flushNavigations(page: *BrowserEngine) !void {
                     self.state.console.push(.err, "navigation stopped: the document that asked for it is gone") catch {};
                     continue;
                 }
-                try go(&parent, frame.element, to.url, to.from, asker);
+                try go(&parent, frame.element, to.url, if (to.from) |source| source.url else null, asker);
             },
             .submission => |sent| {
                 is_taken = true;

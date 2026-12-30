@@ -311,7 +311,7 @@ pub const InputHost = struct {
         const href = self.engine.state.dom.getAttribute(link, "href") orelse return false;
         if (popups.followLink(self.engine, link, href) catch |err| return self.refused(err)) return false;
         // A navigation that a listener asked for stays queued unless the link replaces the document.
-        if (!self.is_script) return self.engine.followHref(href, false);
+        if (!self.is_script) return self.engine.followHref(href, false, @import("loads.zig").senderOf(self.engine.state));
         const st = self.engine.state;
         const url = try self.engine.resolveUrl(href) orelse return false;
         defer st.allocator.free(url);

@@ -189,6 +189,19 @@ test "decode waits for the image" {
     try expectJs(&engine, "(() => { try { HTMLImageElement.prototype.decode.call(document.body) } catch (e) { return e } })()", "TypeError: Illegal invocation");
 }
 
+test "a lazy image after an overflowing grid still loads" {
+    var host: Host = .{};
+    defer host.deinit();
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(testing.allocator);
+    try html.appendSlice(testing.allocator, "<!doctype html><div style='display:grid'>");
+    for (0..66) |_| try html.appendSlice(testing.allocator, "<i style=\"grid-row:span 1000\"></i>");
+    try html.appendSlice(testing.allocator, "</div><img loading=lazy src=x.png>");
+    var engine = try host.open(html.items);
+    defer engine.deinit();
+    try host.expectAsked("x.png");
+}
+
 test "a lazy image loads when it is near the screen and does not hold up the window" {
     var host: Host = .{};
     defer host.deinit();

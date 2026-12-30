@@ -32,6 +32,10 @@ download() {
         status=$(curl -sSL --proto "$protocols" --proto-redir "$protocols" --connect-timeout 30 \
             --speed-limit 1 --speed-time 60 -o "$2" -w '%{http_code}' "$1" 2>"$temp/notes") || status=000
     elif has wget; then
+        case $(LC_ALL=C wget --help 2>&1) in
+            *--max-redirect*) ;;
+            *) fail "wget cannot restrict redirects safely. Install curl or GNU wget with --max-redirect support." ;;
+        esac
         # wget's --https-only applies to recursive retrieval. Inspect each
         # redirect before following it, including redirects from a local mirror.
         url=$1

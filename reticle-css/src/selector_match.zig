@@ -17,22 +17,33 @@ pub const default_max_match_work: u32 = 4096;
 const MatchBudget = struct {
     work_remaining: u32,
     scope_root: ?usize = null,
+    cache_filters: bool = false,
+    exhausted: bool = false,
 
     fn consume(self: *MatchBudget) bool {
-        if (self.work_remaining == 0) return false;
+        if (self.work_remaining == 0) {
+            self.exhausted = true;
+            return false;
+        }
         self.work_remaining -= 1;
         return true;
     }
 };
 
 pub fn matches(sel: ComplexSelector, elements: []const Element, index: usize) bool {
-    var budget = MatchBudget{ .work_remaining = default_max_match_work };
-    return matchesDepth(sel, elements, index, 0, &budget);
+    return matchesWithScope(sel, elements, index, null, default_max_match_work);
 }
 
 pub fn matchesWithBudget(sel: ComplexSelector, elements: []const Element, index: usize, max_work: u32) bool {
     var budget = MatchBudget{ .work_remaining = max_work };
-    return matchesDepth(sel, elements, index, 0, &budget);
+    return matchesDepth(sel, elements, index, 0, &budget) and !budget.exhausted;
+}
+
+/// Scope rules parse their selectors in scratch space that can be reused
+/// for a different selector before the next element.
+pub fn matchesTemporary(sel: ComplexSelector, elements: []const Element, index: usize, scope_root: ?usize) bool {
+    var budget = MatchBudget{ .work_remaining = default_max_match_work, .scope_root = scope_root };
+    return matchesDepth(sel, elements, index, 0, &budget) and !budget.exhausted;
 }
 
 pub fn matchesWithScope(
@@ -45,8 +56,9 @@ pub fn matchesWithScope(
     var budget = MatchBudget{
         .work_remaining = max_work,
         .scope_root = scope_root,
+        .cache_filters = max_work == default_max_match_work,
     };
-    return matchesDepth(sel, elements, index, 0, &budget);
+    return matchesDepth(sel, elements, index, 0, &budget) and !budget.exhausted;
 }
 
 fn matchesDepth(sel: ComplexSelector, elements: []const Element, index: usize, depth: u8, budget: *MatchBudget) bool {
@@ -109,7 +121,7 @@ fn matchFrom(
 
 pub fn matchesCompound(comp: CompoundSelector, elements: []const Element, elem_idx: usize) bool {
     var budget = MatchBudget{ .work_remaining = default_max_match_work };
-    return matchesCompoundDepth(comp, elements, elem_idx, 0, &budget);
+    return matchesCompoundDepth(comp, elements, elem_idx, 0, &budget) and !budget.exhausted;
 }
 
 fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_idx: usize, depth: u8, budget: *MatchBudget) bool {
@@ -293,37 +305,76 @@ fn isSameType(a: Element, b: Element) bool {
     return std.mem.eql(u8, a.namespace, b.namespace) and b.namesMatch(a.tag, b.tag);
 }
 
-fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
-    const elem = elements[elem_idx];
-    if (!same_tag_only and elem.position > 0) return elem.position;
+fn positionOf(elements: []const Element, index: usize, same_type: bool, reverse: bool, budget: *MatchBudget) usize {
+    const elem = elements[index];
+    const known = if (same_type)
+        (if (reverse) elem.type_from_end else elem.type_position)
+    else
+        (if (reverse) elem.position_from_end else elem.position);
+    if (known != 0) return known;
     var pos: usize = 1;
-    var cur = elem.prev_sibling;
-    var steps: usize = 0;
-    while (cur) |prev| : (steps += 1) {
-        if (steps >= elements.len or prev >= elements.len) break;
-        if (@import("builtin").is_test) Element.predecessor_visits += 1;
-        if (!same_tag_only or isSameType(elements[prev], elem)) {
-            pos += 1;
-        }
-        cur = elements[prev].prev_sibling;
+    var cur = if (reverse) elem.next_sibling else elem.prev_sibling;
+    while (cur) |i| {
+        if (i >= elements.len) break;
+        if (!budget.consume()) return 0;
+        if (@import("builtin").is_test and !reverse) Element.predecessor_visits += 1;
+        if (!same_type or isSameType(elements[i], elem)) pos += 1;
+        cur = if (reverse) elements[i].next_sibling else elements[i].prev_sibling;
     }
     return pos;
 }
 
-fn countNextSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
-    const elem = elements[elem_idx];
-    if (!same_tag_only and elem.position_from_end > 0) return elem.position_from_end;
+fn filteredPosition(sels: []const ComplexSelector, elements: []const Element, index: usize, reverse: bool, depth: u8, budget: *MatchBudget) usize {
+    const elem = elements[index];
+    if (budget.cache_filters) if (elem.siblings) |group| {
+        const ranks = ranksOf(group, sels, elements, depth, budget) orelse {
+            budget.exhausted = true;
+            return 0;
+        };
+        const pos = ranks.positions[elem.position - 1];
+        return if (reverse and pos != 0) ranks.total - pos + 1 else pos;
+    };
+    if (!matchesAnySelector(sels, elements, index, depth, budget)) return 0;
     var pos: usize = 1;
-    var cur = elem.next_sibling;
-    var steps: usize = 0;
-    while (cur) |next| : (steps += 1) {
-        if (steps >= elements.len or next >= elements.len) break;
-        if (!same_tag_only or isSameType(elements[next], elem)) {
-            pos += 1;
-        }
-        cur = elements[next].next_sibling;
+    var cur = if (reverse) elem.next_sibling else elem.prev_sibling;
+    while (cur) |i| {
+        if (i >= elements.len) break;
+        if (!budget.consume()) return 0;
+        if (matchesAnySelector(sels, elements, i, depth, budget)) pos += 1;
+        cur = if (reverse) elements[i].next_sibling else elements[i].prev_sibling;
     }
     return pos;
+}
+
+/// Build the complete list against shared work, so a per-element cutoff
+/// never turns a partial count into a rank. Each table costs at least
+/// four steps per sibling, bounding both the list of tables and their memory.
+fn ranksOf(group: *selector.SiblingGroup, sels: []const ComplexSelector, elements: []const Element, depth: u8, budget: *MatchBudget) ?*selector.SiblingGroup.Ranks {
+    var next = group.filtered;
+    while (next) |known| : (next = known.next) {
+        if (!budget.consume()) return null;
+        if (known.selectors.ptr == sels.ptr and known.selectors.len == sels.len and known.scope == budget.scope_root) return known;
+    }
+    const len = elements[group.first].position_from_end;
+    if (group.work_left < len or !budget.consume()) return null;
+    var work: MatchBudget = .{ .work_remaining = group.work_left, .scope_root = budget.scope_root };
+    defer group.work_left = work.work_remaining;
+    const positions = group.arena.alloc(u32, len) catch return null;
+    var cur: ?usize = group.first;
+    var total: u32 = 0;
+    for (positions) |*pos| {
+        const i = cur orelse return null;
+        if (i >= elements.len or !work.consume()) return null;
+        const matched = matchesAnySelector(sels, elements, i, depth, &work);
+        if (work.exhausted) return null;
+        if (matched) total += 1;
+        pos.* = if (matched) total else 0;
+        cur = elements[i].next_sibling;
+    }
+    const ranks = group.arena.create(selector.SiblingGroup.Ranks) catch return null;
+    ranks.* = .{ .selectors = sels, .scope = budget.scope_root, .positions = positions, .total = total, .next = group.filtered };
+    group.filtered = ranks;
+    return ranks;
 }
 
 fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize, depth: u8, budget: *MatchBudget) bool {
@@ -334,37 +385,15 @@ fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize
         .first_child => elem.prev_sibling == null,
         .last_child => elem.next_sibling == null,
         .only_child => elem.prev_sibling == null and elem.next_sibling == null,
-        .first_of_type => countPrevSiblings(elements, elem_idx, true) == 1,
-        .last_of_type => countNextSiblings(elements, elem_idx, true) == 1,
-        .only_of_type => countPrevSiblings(elements, elem_idx, true) == 1 and countNextSiblings(elements, elem_idx, true) == 1,
-        .nth_child => |expr| expr.matches(countPrevSiblings(elements, elem_idx, false)),
-        .nth_last_child => |expr| expr.matches(countNextSiblings(elements, elem_idx, false)),
-        .nth_of_type => |expr| expr.matches(countPrevSiblings(elements, elem_idx, true)),
-        .nth_last_of_type => |expr| expr.matches(countNextSiblings(elements, elem_idx, true)),
-        .nth_child_of => |nth_of| blk: {
-            if (!matchesAnySelector(nth_of.selectors, elements, elem_idx, depth, budget)) break :blk false;
-            var pos: usize = 1;
-            var cur = elem.prev_sibling;
-            var steps: usize = 0;
-            while (cur) |prev| : (steps += 1) {
-                if (steps >= elements.len or prev >= elements.len) break;
-                if (matchesAnySelector(nth_of.selectors, elements, prev, depth, budget)) pos += 1;
-                cur = elements[prev].prev_sibling;
-            }
-            break :blk nth_of.expr.matches(pos);
-        },
-        .nth_last_child_of => |nth_of| blk: {
-            if (!matchesAnySelector(nth_of.selectors, elements, elem_idx, depth, budget)) break :blk false;
-            var pos: usize = 1;
-            var cur = elem.next_sibling;
-            var steps: usize = 0;
-            while (cur) |next| : (steps += 1) {
-                if (steps >= elements.len or next >= elements.len) break;
-                if (matchesAnySelector(nth_of.selectors, elements, next, depth, budget)) pos += 1;
-                cur = elements[next].next_sibling;
-            }
-            break :blk nth_of.expr.matches(pos);
-        },
+        .first_of_type => positionOf(elements, elem_idx, true, false, budget) == 1,
+        .last_of_type => positionOf(elements, elem_idx, true, true, budget) == 1,
+        .only_of_type => positionOf(elements, elem_idx, true, false, budget) == 1 and positionOf(elements, elem_idx, true, true, budget) == 1,
+        .nth_child => |expr| expr.matches(positionOf(elements, elem_idx, false, false, budget)),
+        .nth_last_child => |expr| expr.matches(positionOf(elements, elem_idx, false, true, budget)),
+        .nth_of_type => |expr| expr.matches(positionOf(elements, elem_idx, true, false, budget)),
+        .nth_last_of_type => |expr| expr.matches(positionOf(elements, elem_idx, true, true, budget)),
+        .nth_child_of => |nth| nth.expr.matches(filteredPosition(nth.selectors, elements, elem_idx, false, depth, budget)),
+        .nth_last_child_of => |nth| nth.expr.matches(filteredPosition(nth.selectors, elements, elem_idx, true, depth, budget)),
         .not_selector => |args| !matchesAnySelector(args, elements, elem_idx, depth, budget),
         .is_selector, .where_selector => |args| matchesAnySelector(args, elements, elem_idx, depth, budget),
         .has_selector => |args| matchesHas(args, elements, elem_idx, depth, budget),

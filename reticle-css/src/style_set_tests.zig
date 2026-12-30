@@ -178,7 +178,9 @@ test "numbered siblings match like counted ones" {
         .next_sibling = if (i == 5) null else i + 1,
     };
     var numbered = elements;
-    css.selector.numberSiblings(&numbered);
+    var positions = std.heap.ArenaAllocator.init(testing.allocator);
+    defer positions.deinit();
+    try css.selector.numberSiblings(positions.allocator(), &numbered);
     for ([_][]const u8{ ":nth-child(2n+1)", ":nth-last-child(2)", ":nth-child(-n+3)", ":nth-last-child(n+4)", "b:nth-of-type(2)", ":nth-last-of-type(1)" }) |text| {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
@@ -193,6 +195,51 @@ test "numbered siblings match like counted ones" {
     }
     try testing.expectEqual(6, numbered[0].position_from_end);
     try testing.expectEqual(6, numbered[5].position);
+}
+
+test "large sibling lists have exact type and filtered positions at both ends" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const elements = try a.alloc(Element, 6000);
+    for (elements, 0..) |*element, i| element.* = .{
+        .tag = if (i % 3 == 0) "b" else "B",
+        .namespace = if (i % 3 == 2) "other" else "same",
+        .classes = if (i % 2 == 0) &.{"x"} else &.{},
+        .prev_sibling = if (i == 0) null else i - 1,
+        .next_sibling = if (i + 1 == elements.len) null else i + 1,
+    };
+    const last = try css.selector.parseSelector(a, ":nth-of-type(4000)", 4);
+    const first = try css.selector.parseSelector(a, ":nth-last-of-type(4000)", 4);
+    const forward = try css.selector.parseSelector(a, ":nth-child(3000 of .x)", 4);
+    const backward = try css.selector.parseSelector(a, ":nth-last-child(3000 of .x)", 4);
+    for ([_]css.ComplexSelector{ last, forward }) |sel| try testing.expect(!css.selector.matchesWithBudget(sel, elements, 5998, 10));
+    for ([_]css.ComplexSelector{ first, backward }) |sel| try testing.expect(!css.selector.matchesWithBudget(sel, elements, 0, 10));
+    try css.selector.numberSiblings(a, elements);
+    Element.predecessor_visits = 0;
+    for (0..elements.len) |i| {
+        try testing.expectEqual(i == 5998, css.selector.matches(last, elements, i));
+        try testing.expectEqual(i == 0, css.selector.matches(first, elements, i));
+        try testing.expectEqual(i == 5998, css.selector.matches(forward, elements, i));
+        try testing.expectEqual(i == 0, css.selector.matches(backward, elements, i));
+    }
+    try testing.expectEqual(0, Element.predecessor_visits);
+}
+
+test "an exhausted sibling walk never supplies a partial position" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var elements: [20]Element = undefined;
+    for (&elements, 0..) |*element, i| element.* = .{
+        .tag = "b",
+        .prev_sibling = if (i == 0) null else i - 1,
+        .next_sibling = if (i == 19) null else i + 1,
+    };
+    for ([_][]const u8{ ":nth-child(n of b)", ":nth-last-child(n of b)", ":nth-of-type(n)", ":nth-last-of-type(n)" }) |text| {
+        const parsed = try css.selector.parseSelector(arena.allocator(), text, 4);
+        try testing.expect(!css.selector.matchesWithBudget(parsed, &elements, 10, 6));
+        try testing.expect(css.selector.matches(parsed, &elements, 10));
+    }
 }
 
 test "style sheets over a limit have no rules and are told of once" {

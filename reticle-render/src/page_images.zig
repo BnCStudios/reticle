@@ -18,8 +18,6 @@ pub fn loadImageFromSrc(
     hint_w: ?f32,
     hint_h: ?f32,
 ) RenderError!?DecodedImage {
-    if (!page.mayDecode(&options)) return null;
-
     const trimmed = std.mem.trim(u8, src, " \t\r\n");
     if (trimmed.len == 0) return null;
 
@@ -27,16 +25,26 @@ pub fn loadImageFromSrc(
     const opt_h = sizeHint(hint_h);
 
     if (std.ascii.startsWithIgnoreCase(trimmed, "data:")) {
-        // Support data:image/svg+xml and data:image/png|jpeg|... via svg_mod / media_mod.
+        if (page.data_images.get(trimmed)) |id| return if (id == 0) null else page.images.items[id - 1];
+        if (!page.mayDecode(&options)) return null;
+        const arena = page.text_arena.allocator();
+        const key = try arena.dupe(u8, trimmed);
+        const cached = try page.data_images.getOrPutValue(arena, key, 0);
+        defer if (cached.value_ptr.* == 0) {
+            page.failed_images += 1;
+        };
         const surf_opt = media_mod.decodeDataUri(page.allocator, trimmed, .{}) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => null,
         };
         const surf = surf_opt orelse return null;
-        return try page.addDecoded(&options, surf.width, surf.height, surf.pixels);
+        const image = try page.addDecoded(&options, surf.width, surf.height, surf.pixels) orelse return null;
+        cached.value_ptr.* = image.id;
+        return image;
     }
 
     // Look up in preloaded resource map.
+    if (!page.mayDecode(&options)) return null;
     for (options.resources) |entry| {
         if (!std.mem.eql(u8, entry.url, trimmed)) continue;
         if (isSvg(entry.bytes)) return addSvg(page, &options, entry.bytes, opt_w, opt_h);
@@ -91,13 +99,20 @@ const PageLoader = struct {
 
 /// Adds a picture of an SVG image for a box of this size, as far as that is known.
 pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
+    if (!page.mayDecode(options)) return null;
+    const loader = try PageLoader.of(page);
+    if (text.len > loader.svg_left) return null;
+    loader.svg_left -= text.len;
+    const before = page.images.items.len;
+    defer if (page.images.items.len == before) {
+        page.failed_images += 1;
+    };
     var doc = svg_mod.svg.parseDocument(page.allocator, text, .{}) catch |err| return orNull(err);
     defer doc.deinit();
     const natural = naturalOf(&doc);
     const ratio = natural.ratio;
     // Without room for its pixels, or when it is too much work to draw, it still takes its place.
     var out: DecodedImage = .{ .id = 0, .width = 0, .height = 0, .pixels = &.{}, .natural = natural };
-    if (!page.mayDecode(options)) return out;
     // An image without a size of its own is often stretched, so it gets enough pixels for that.
     const fallback: [2]f32 = if (natural.w == null and natural.h == null) .{ 300, if (ratio) |r| 300 / r else 150 } else .{ doc.width, doc.height };
     var size: [2]f32 = fallback;
@@ -116,7 +131,6 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
     // The rasterizer returns pixels, not the unused part of a work grant.
     // Start small and charge the whole grant, including failed attempts.
     // Doubling on exhaustion bounds the number of passes over complex art.
-    const loader = try PageLoader.of(page);
     var limits: svg_mod.svg.Limits = .{};
     // At the default limits a quarter pays for per-image work and
     // three quarters for twelve units per output pixel.

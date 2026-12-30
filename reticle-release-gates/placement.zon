@@ -9,7 +9,10 @@
         .{
             .id = "capture",
             .need = "A picture of an engine page",
-            .use = .{.{ .module = "engine", .path = "Engine.capture" }},
+            .use = .{
+                .{ .module = "engine", .path = "BrowserEngine.renderRgba" },
+                .{ .module = "engine", .path = "BrowserEngine.renderPng" },
+            },
             .bans = .{
                 .{ .call = .{ .language = .zig, .name = "picture.paint" } },
                 .{ .call = .{ .language = .zig, .name = "picture.paintDocument" } },

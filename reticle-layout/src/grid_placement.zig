@@ -249,9 +249,9 @@ fn placeInRows(allocator: std.mem.Allocator, cols: usize, rows: usize, dense: bo
         if (it.col.start != null) continue;
         const known = try row_ends.getOrPutValue(allocator, row, 0);
         const from = if (dense) 0 else known.value_ptr.*;
-        const col = taken.freeCol(it, from, row, std.math.maxInt(usize)) orelse @max(from, taken.cols);
-        known.value_ptr.* = col + it.col.span;
-        try taken.widen(col + it.col.span);
+        const col = taken.freeCol(it, from, row, max_tracks) orelse @max(from, taken.cols);
+        known.value_ptr.* = @min(max_tracks, col + it.col.span);
+        try taken.widen(known.value_ptr.*);
         cell.* = try taken.take(it, col, row);
     }
 
@@ -312,16 +312,20 @@ const Taken = struct {
         return @min(max_rows, max_cells / self.stride);
     }
 
-    fn take(self: *Taken, it: Request, col: usize, row: usize) LayoutError!Cell {
-        if (row + it.row.span > max_tracks or col + it.col.span > max_tracks) return error.InvalidTrackSpec;
-        self.rows = @max(self.rows, row + it.row.span);
-        const kept = @min(row + it.row.span, self.mostRows());
-        if (kept < row + it.row.span) self.bottom = @max(self.bottom, row + it.row.span);
+    fn take(self: *Taken, it: Request, start_col: usize, start_row: usize) LayoutError!Cell {
+        // Clip a crossing span and let items wholly beyond the grid share its last track.
+        const col: usize = @min(start_col, max_tracks - 1);
+        const row: usize = @min(start_row, max_tracks - 1);
+        const col_span = @min(it.col.span, max_tracks - col);
+        const row_span = @min(it.row.span, max_tracks - row);
+        self.rows = @max(self.rows, row + row_span);
+        const kept = @min(row + row_span, self.mostRows());
+        if (kept < row + row_span) self.bottom = @max(self.bottom, row + row_span);
         if (kept * self.stride > self.bits.items.len) {
             try self.bits.appendNTimes(self.allocator, 0, kept * self.stride - self.bits.items.len);
         }
-        for (@min(row, kept)..kept) |r| @memset(self.bits.items[r * self.stride + col ..][0..it.col.span], 1);
-        return .{ .col = col, .col_span = it.col.span, .row = row, .row_span = it.row.span };
+        for (@min(row, kept)..kept) |r| @memset(self.bits.items[r * self.stride + col ..][0..col_span], 1);
+        return .{ .col = col, .col_span = col_span, .row = row, .row_span = row_span };
     }
 
     /// Whether an item would reach rows that are not kept, among items that are there.
@@ -372,12 +376,12 @@ const Taken = struct {
     }
 
     fn widen(self: *Taken, cols: usize) LayoutError!void {
-        if (cols > max_tracks) return error.InvalidTrackSpec;
+        std.debug.assert(cols <= max_tracks);
         self.cols = @max(self.cols, cols);
         if (cols <= self.stride) return;
         const old = self.stride;
         const old_rows = self.bits.items.len / old;
-        self.stride = 2 * cols;
+        self.stride = @min(max_tracks, 2 * cols);
         const kept = @min(old_rows, self.mostRows());
         var wider: std.ArrayList(u8) = .empty;
         try wider.appendNTimes(self.allocator, 0, kept * self.stride);

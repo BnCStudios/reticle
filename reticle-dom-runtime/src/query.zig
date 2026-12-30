@@ -231,15 +231,15 @@ const Needs = struct {
                 .not_selector, .is_selector, .where_selector => |inner| for (inner) |one| self.add(one),
                 .nth_child_of, .nth_last_child_of => |nth| {
                     self.siblings = true;
+                    self.positions = true;
                     for (nth.selectors) |one| self.add(one);
                 },
                 .has_selector => |inner| {
                     self.siblings = true;
                     for (inner) |one| self.add(one.selector);
                 },
-                .first_child, .last_child, .only_child, .first_of_type, .last_of_type, .only_of_type => self.siblings = true,
-                .nth_of_type, .nth_last_of_type => self.siblings = true,
-                .nth_child, .nth_last_child => {
+                .first_child, .last_child, .only_child => self.siblings = true,
+                .first_of_type, .last_of_type, .only_of_type, .nth_of_type, .nth_last_of_type, .nth_child, .nth_last_child => {
                     self.siblings = true;
                     self.positions = true;
                 },
@@ -251,6 +251,7 @@ const Needs = struct {
 /// Describes elements as far as a selector asks for it. What it does not name is left empty.
 const Describer = struct {
     dom: *const Dom,
+    legends: *css_mod.Ability.Legends,
     aa: std.mem.Allocator,
     needs: Needs,
     visited: *usize,
@@ -266,7 +267,7 @@ const Describer = struct {
         if (self.needs.state) out.state = .{
             .hover = node.hover,
             .focus = node.focus,
-            .ability = forms.abilityOf(self.dom, id),
+            .ability = try forms.abilityInPass(self.dom, id, self.legends),
             .checked = node.form_state.checked orelse self.dom.hasAttribute(id, "checked"),
         };
         if (node.attrs.items.len == 0) return out;
@@ -301,7 +302,7 @@ const Snapshot = struct {
         describer.visited.* += 1;
         if (top.kind == .element) _ = try self.add(describer, tree_root, top, null, null);
         try self.addBelow(describer, &walk, top, if (top.kind == .element) 0 else null, 1);
-        if (describer.needs.positions) css_mod.selector.numberSiblings(self.elements.items);
+        if (describer.needs.positions) try css_mod.selector.numberSiblings(describer.aa, self.elements.items);
         return self;
     }
 
@@ -401,7 +402,8 @@ pub fn firstMatch(self: *const Dom, allocator: std.mem.Allocator, element_id: No
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors), .visited = visited };
+    var legends: css_mod.Ability.Legends = .{ .arena = aa };
+    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors), .visited = visited, .legends = &legends };
     if (!describer.needs.siblings) {
         var path: std.ArrayList(NodeId) = .empty;
         var cur = element_id;
@@ -489,7 +491,8 @@ pub fn find(self: *const Dom, allocator: std.mem.Allocator, scope_id: NodeId, se
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors), .visited = visited };
+    var legends: css_mod.Ability.Legends = .{ .arena = aa };
+    const describer: Describer = .{ .dom = self, .aa = aa, .needs = .of(selectors), .visited = visited, .legends = &legends };
     var found: std.ArrayList(NodeId) = .empty;
     errdefer found.deinit(allocator);
 

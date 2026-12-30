@@ -13,7 +13,6 @@ pub const Limits = struct {
     max_waiting_items: usize = 16_384,
     max_waiting_bytes: usize = 64 << 20,
     /// For a client that does not read. After that its connection ends.
-    max_queued_items: usize = 16_384,
     max_queued_bytes: usize = 256 << 20,
 };
 
@@ -53,10 +52,9 @@ pub const Client = struct {
     /// Signalled when `waiting_bytes` or `is_closed` changes.
     room: Io.Condition = .init,
     queue: std.ArrayList(Frame) = .empty,
-    /// Includes the writer's batch through its final flush.
-    queued_items: usize = 0,
     waiting_items: usize = 0,
     closing: Io.Event = .unset,
+    /// Includes the writer's batch through its final flush.
     queued_bytes: usize = 0,
     waiting_bytes: usize = 0,
     input_ended: bool = false,
@@ -105,9 +103,8 @@ pub const Client = struct {
         defer self.lock.unlock(self.io);
         if (self.is_closed) return self.gpa.free(frame.bytes);
         const cost = frame.cost();
-        const is_full = self.queued_items >= self.limits.max_queued_items or cost > self.limits.max_queued_bytes - self.queued_bytes;
+        const is_full = cost > self.limits.max_queued_bytes - self.queued_bytes;
         if (!is_full) if (self.queue.append(self.gpa, frame)) {
-            self.queued_items += 1;
             self.queued_bytes += cost;
             return self.change.signal(self.io);
         } else |_| {};
@@ -178,7 +175,6 @@ pub const Client = struct {
         self.lock.lockUncancelable(self.io);
         defer self.lock.unlock(self.io);
         self.queued_bytes -= cost;
-        self.queued_items -= frames.items.len;
         frames.clearRetainingCapacity();
     }
 
@@ -208,19 +204,17 @@ pub const Client = struct {
     }
 };
 
-test "writer batch stays charged until flush, by count and bytes" {
+test "writer batch stays charged until flush" {
     const gpa = std.testing.allocator;
-    for ([_]Limits{ .{ .max_queued_items = 1 }, .{ .max_queued_bytes = fixed_cost + 1 } }) |limits| {
-        const client: *Client = try .create(gpa, std.testing.io, limits);
-        defer client.release();
-        var out: std.ArrayList(Frame) = .empty;
-        defer out.deinit(gpa);
-        client.send(try gpa.dupe(u8, "a"));
-        try std.testing.expect(try client.take(&out));
-        defer client.written(&out);
-        client.send(try gpa.dupe(u8, "b"));
-        try std.testing.expect(client.is_closed);
-    }
+    const client: *Client = try .create(gpa, std.testing.io, .{ .max_queued_bytes = fixed_cost + 1 });
+    defer client.release();
+    var out: std.ArrayList(Frame) = .empty;
+    defer out.deinit(gpa);
+    client.send(try gpa.dupe(u8, "a"));
+    try std.testing.expect(try client.take(&out));
+    defer client.written(&out);
+    client.send(try gpa.dupe(u8, "b"));
+    try std.testing.expect(client.is_closed);
 }
 
 test "no exception for a first oversize frame or admission after close" {

@@ -178,7 +178,7 @@ test "the text of an element is that of its text nodes at every depth" {
     }
 }
 
-test "plain positional queries never scan predecessors" {
+test "positional queries never scan predecessors" {
     const Element = @import("css").Element;
     const allocator = std.testing.allocator;
     var total: usize = 0;
@@ -191,7 +191,7 @@ test "plain positional queries never scan predecessors" {
         var doc = try rt.Dom.loadHtml(aa, html, .{});
         defer doc.deinit();
         Element.predecessor_visits = 0;
-        const found = try doc.querySelectorAll(aa, "li:nth-child(2)");
+        const found = try doc.querySelectorAll(aa, "li:nth-child(2),li:nth-of-type(2),li:nth-child(2 of li)");
         try std.testing.expectEqual(1, found.len);
         total += Element.predecessor_visits;
     }

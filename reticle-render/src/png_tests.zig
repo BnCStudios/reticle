@@ -173,6 +173,34 @@ test "inline SVGs share the page loader with deferred pictures" {
     try testing.expectEqualSlices(u8, &green, shown.framebuffer.pixels[0..4]);
 }
 
+test "failed SVG attempts consume image slots before another parse" {
+    const loop = "<svg width='120' height='60'><use id='a' href='#a'/></svg>";
+    var page = try render.buildPage(testing.allocator, "<img src='loop.svg'><img src='loop.svg'><img src='ok.svg'>", .{
+        .max_images = 1,
+        .resources = &.{ .{ .url = "loop.svg", .bytes = loop }, .{ .url = "ok.svg", .bytes = "<svg width='1' height='1'/>" } },
+    });
+    defer page.deinit();
+    try testing.expectEqual(1, page.failed_images);
+    try testing.expectEqual(0, page.images.items.len);
+}
+
+test "data backgrounds remember failures and share pixels even at the image limit" {
+    const uri = try @import("test_support.zig").makeSolidPngDataUri(testing.allocator, 1, 2, 3, 255);
+    defer testing.allocator.free(uri);
+    // Different computed styles force separate background lookups.
+    const html = try std.fmt.allocPrint(testing.allocator, "<style>p{{background-image:url(data:image/png;base64,AAAA)}}div{{background-image:url({s})}}</style>" ++
+        "<p></p><p style='width:2px'></p><div id=a></div><div id=b style='width:3px'></div>", .{uri});
+    defer testing.allocator.free(html);
+    var page = try render.buildPage(testing.allocator, html, .{ .max_images = 2 });
+    defer page.deinit();
+    try testing.expectEqual(1, page.failed_images);
+    try testing.expectEqual(1, page.images.items.len);
+    for ([_][]const u8{ "a", "b" }) |id| {
+        const extra = page.nodeExtra(page.findLayoutNodeById(id).?).?;
+        try testing.expectEqual(1, extra.bg_image.image_id);
+    }
+}
+
 test "a parsed SVG keeps its natural size after a raster failure" {
     const svg = "<svg width='120' height='60'><use id='a' href='#a'/></svg>";
     var page = try render.buildPage(testing.allocator, "<img id='picture' src='loop.svg'>", .{

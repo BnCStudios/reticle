@@ -157,10 +157,10 @@ const ActivePort = struct {
         var self: ActivePort = .{ .dir = dir, .bytes = undefined, .len = undefined };
         const text = try std.fmt.bufPrint(&self.bytes, "{d}\n/devtools/browser/{s}\n", .{ port, id });
         self.len = text.len;
-        const file = try dir.createFile(io, name, .{ .exclusive = true });
-        errdefer dir.deleteFile(io, name) catch {};
-        defer file.close(io);
-        try file.writeStreamingAll(io, text);
+        var file = try dir.createFileAtomic(io, name, .{ .replace = true });
+        defer file.deinit(io);
+        try file.file.writeStreamingAll(io, text);
+        try file.replace(io);
         return self;
     }
 

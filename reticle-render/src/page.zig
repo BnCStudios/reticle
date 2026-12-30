@@ -201,6 +201,10 @@ pub const PageContext = struct {
     display_list: layout_mod.DisplayList,
     render_list: stacking.RenderDisplayList,
     images: std.ArrayList(DecodedImage) = .empty,
+    /// Failed attempts take a slot too, even though they have no pixels.
+    failed_images: usize = 0,
+    /// Image id by data URL. Zero remembers a failed decode.
+    data_images: std.StringHashMapUnmanaged(u32) = .empty,
     /// What the pixels take that were made for this page.
     image_bytes: usize = 0,
     loader: ?Loader = null,
@@ -247,7 +251,7 @@ pub const PageContext = struct {
 
     /// Whether there is room for one image more. Their number alone says little about their size.
     pub fn mayDecode(self: *const PageContext, options: *const RenderOptions) bool {
-        return self.images.items.len < options.max_images and self.image_bytes < options.max_image_bytes;
+        return self.images.items.len + self.failed_images < options.max_images and self.image_bytes < options.max_image_bytes;
     }
 
     /// Takes the pixels over, or frees them when all of them together are too many.

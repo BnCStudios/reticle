@@ -380,7 +380,9 @@ test "implicit tracks are bounded on both axes" {
             .grid_column_span = if (turned) 1000 else 1,
         }));
         const fb = makeFallback();
-        try std.testing.expectError(error.InvalidTrackSpec, layout.layoutTree(&tree, fb.measurer()));
+        try layout.layoutTree(&tree, fb.measurer());
+        const last = tree.nodes.items[70].geom.border;
+        try std.testing.expectEqual(tree.nodes.items[69].geom.border, last);
     }
 }
 

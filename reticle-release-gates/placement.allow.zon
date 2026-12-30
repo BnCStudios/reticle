@@ -3,8 +3,6 @@
 .{
     .allow = .{
         .{ .rule = "system", .path = "reticle-release-gates/audit_coverage.zig", .count = 1, .reason = "reads the tracked file inventory from git" },
-        .{ .rule = "capture", .path = "reticle-cli/src/reading.zig", .count = 2, .reason = "existing full-page and viewport paths until the CLI routes through Engine.capture" },
-        .{ .rule = "capture", .path = "reticle-engine/src/devtools/screenshot.zig", .count = 3, .reason = "existing CDP paths until the handler routes through Engine.capture" },
         .{ .rule = "storage.owner", .path = "reticle-engine/src/bridge.zig", .count = 1, .reason = "initializes the storage manager" },
         .{ .rule = "language", .path = "packaging/install.ps1", .count = 1, .reason = "a Windows without the program can run nothing else of ours" },
         .{ .rule = "language", .path = "packaging/install.sh", .count = 1, .reason = "a Linux or macOS without the program can run nothing else of ours" },

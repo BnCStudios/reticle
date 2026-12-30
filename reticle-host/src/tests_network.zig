@@ -596,6 +596,32 @@ test "with virtual time the page waits for the network and not the other way rou
     try expectJs(page, "out.join()", "200 OK body,0,timer");
 }
 
+test "a sandboxed frame navigating the top cannot send the bank's Strict cookie" {
+    inline for (.{
+        "<script>top.location='http://127.0.0.1:{d}/transfer'</script>",
+        "<a target=_top href='http://127.0.0.1:{d}/transfer'>pay</a><script>document.querySelector('a').click()</script>",
+        "<script>open('http://127.0.0.1:{d}/transfer','_top')</script>",
+    }) |action| {
+        errdefer std.debug.print("frame: {s}\n", .{action});
+        var routes = [_]Route{
+            .{ "/bank", .{ .headers = html ++ "Set-Cookie: strict=1; SameSite=Strict\r\nSet-Cookie: lax=1; SameSite=Lax\r\n" } },
+            .{ "/ad", .{ .headers = html } },
+            .{ "/transfer", .{ .headers = html, .body = "done" } },
+        };
+        var servers: Net = undefined;
+        try servers.init(&routes, .{});
+        defer servers.deinit();
+        var buffers: [2][256]u8 = undefined;
+        routes[0][1].body = try std.fmt.bufPrint(&buffers[0], "<iframe sandbox='allow-scripts allow-top-navigation' src='http://localhost:{d}/ad'></iframe>", .{servers.second.port});
+        routes[1][1].body = try std.fmt.bufPrint(&buffers[1], action, .{servers.first.port});
+        _ = try servers.goto("/bank", .{});
+        _ = try servers.page.settle(.{});
+        const request = servers.first.request("GET /transfer ") orelse return error.NotAsked;
+        try testing.expectEqualStrings("lax=1", headerOf(request, "cookie") orelse "");
+        try testing.expect(std.mem.startsWith(u8, headerOf(request, "referer") orelse "", "http://localhost:"));
+    }
+}
+
 test "an opaque frame posting to the top stays opaque through redirects" {
     var servers: Net = undefined;
     try servers.init(&.{

@@ -394,6 +394,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
     }
     now.node_of = node_of.items;
     now.elements = try a.alloc(css_mod.Element, now.node_of.len);
+    var legends: css_mod.Ability.Legends = .{ .arena = a };
 
     for (now.node_of, now.elements) |id, *element| {
         const n = dom.get(id).?;
@@ -402,7 +403,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
             .namespace = dom_runtime_mod.names.namespaceOf(n) orelse "",
             .has_exact_names = n.in_xml,
             .is_document_element = dom.isDocument(n.parent),
-            .state = .{ .hover = n.hover, .focus = n.focus, .ability = dom_runtime_mod.forms.abilityOf(dom, id) },
+            .state = .{ .hover = n.hover, .focus = n.focus, .ability = try dom_runtime_mod.forms.abilityInPass(dom, id, &legends) },
             .parent = elementAt(now.element_of, n.parent),
             .prev_sibling = sibling(dom, now.element_of, n.prev_sibling, .prev_sibling),
             .next_sibling = sibling(dom, now.element_of, n.next_sibling, .next_sibling),
@@ -425,7 +426,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
         element.attrs = attrs;
         element.direction = render_mod.text_direction.of(DirectionView{ .dom = dom }, id);
     }
-    css_mod.selector.numberSiblings(now.elements);
+    try css_mod.selector.numberSiblings(a, now.elements);
 }
 
 fn elementAt(element_of: ?dom_runtime_mod.NodeTable.PerNode(?usize), id: NodeId) ?usize {

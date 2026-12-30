@@ -93,21 +93,30 @@ test "pages on many threads use the memory of those before them" {
     try testing.expectEqual(0, system.bytes.load(.monotonic));
 }
 
+test "serve restarts over a stale DevToolsActivePort" {
+    try checkServer(null);
+}
+
 test "the program needs no more memory with every page" {
     if (builtin.os.tag != .linux) return error.SkipZigTest;
     var site: site_mod.Server = undefined;
     try site.start(testing.allocator, io, &routes);
     defer site.stop();
+    try checkServer(site.port);
+}
+
+fn checkServer(site_port: ?u16) !void {
     var profile = testing.tmpDir(.{});
     defer profile.cleanup();
     const path = try profile.dir.realPathFileAlloc(io, ".", testing.allocator);
     defer testing.allocator.free(path);
+    if (site_port == null) try profile.dir.writeFile(io, .{ .sub_path = "DevToolsActivePort", .data = "1\n/devtools/browser/stale\n" });
     var child = try std.process.spawn(io, .{ .argv = &.{ @import("paths").program, "serve", "--port", "0", "--user-data-dir", path }, .stderr = .pipe });
     defer child.kill(io);
     var buffer: [1024]u8 = undefined;
     var reader = child.stderr.?.readerStreaming(io, &buffer);
     const line = try reader.interface.takeDelimiterExclusive('\n');
-    const rest = std.mem.cutPrefix(u8, line, "DevTools listening on ws://127.0.0.1:").?;
+    const rest = std.mem.cutPrefix(u8, line, "DevTools listening on ws://127.0.0.1:") orelse return error.StartFailed;
     const slash = std.mem.indexOfScalar(u8, rest, '/').?;
     const expected = try std.fmt.allocPrint(testing.allocator, "{s}\n{s}\n", .{ rest[0..slash], rest[slash..] });
     defer testing.allocator.free(expected);
@@ -115,15 +124,17 @@ test "the program needs no more memory with every page" {
     try testing.expectEqualStrings(expected, try profile.dir.readFile(io, "DevToolsActivePort", &active));
     const client: *Client = try .connect(try std.fmt.parseInt(u16, rest[0..slash], 10), rest[slash..]);
     defer client.close();
-    const url = try std.fmt.allocPrint(testing.allocator, "http://127.0.0.1:{d}/", .{site.port});
-    defer testing.allocator.free(url);
-    var residents: [rounds]usize = undefined;
-    for (&residents) |*bytes| {
-        try browse(client, url);
-        bytes.* = try residentOf(child.id.?);
+    if (site_port) |port| {
+        const url = try std.fmt.allocPrint(testing.allocator, "http://127.0.0.1:{d}/", .{port});
+        defer testing.allocator.free(url);
+        var residents: [rounds]usize = undefined;
+        for (&residents) |*bytes| {
+            try browse(client, url);
+            bytes.* = try residentOf(child.id.?);
+        }
+        errdefer std.debug.print("after each round, in bytes: {any}\n", .{residents});
+        try testing.expect(residents[rounds - 1] < residents[1] + allowed);
     }
-    errdefer std.debug.print("after each round, in bytes: {any}\n", .{residents});
-    try testing.expect(residents[rounds - 1] < residents[1] + allowed);
     _ = try client.call(null, "Browser.close", "{}");
     const termination = try child.wait(io);
     try testing.expect(termination == .exited and termination.exited == 0);

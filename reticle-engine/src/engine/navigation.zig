@@ -191,16 +191,16 @@ pub fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
                 is_taken = true;
                 try submission_mod.navigateSubmission(self, sent);
             },
-            .location => |l| try navigateLocation(self, l.url, l.replace),
+            .location => |l| try navigateLocation(self, l.url, l.replace, l.from.?),
         }
     }
 }
 
-fn navigateLocation(self: *BrowserEngine, url: []const u8, is_replace: bool) !void {
+fn navigateLocation(self: *BrowserEngine, url: []const u8, is_replace: bool, source: loads_mod.From) !void {
     const st = self.state;
     if (isFragmentChange(st.current_url, url)) return self.navigateFragment(url, is_replace);
     const prev_idx = st.history_index;
-    const navigated = try self.followHref(url, is_replace);
+    const navigated = try self.followHref(url, is_replace, source);
     if (navigated and is_replace and prev_idx != null and st.history.items.len >= 2) {
         const drop_idx = prev_idx.?;
         if (drop_idx < st.history.items.len - 1) {
@@ -213,7 +213,7 @@ fn navigateLocation(self: *BrowserEngine, url: []const u8, is_replace: bool) !vo
 }
 
 /// Follows a link or `location` URL. Returns whether a new document was loaded.
-pub fn followHref(self: *BrowserEngine, href_raw: []const u8, replace_fragment: bool) !bool {
+pub fn followHref(self: *BrowserEngine, href_raw: []const u8, replace_fragment: bool, source: loads_mod.From) !bool {
     const st = self.state;
     const href = std.mem.trim(u8, href_raw, " \t\r\n");
     // Script URLs are not supported, and running one would not leave the document either.
@@ -254,6 +254,8 @@ pub fn followHref(self: *BrowserEngine, href_raw: []const u8, replace_fragment: 
     }
     const route = self.findRouteEntry(resolved) orelse self.findRouteEntry(href) orelse {
         try self.noteUnloadedNavigation(.GET, url, "", null);
+        errdefer self.dropUnloadedNavigation();
+        try st.unloaded.?.remember(st.allocator, source);
         return false;
     };
     try self.navigateMatchedRoute(url, route);

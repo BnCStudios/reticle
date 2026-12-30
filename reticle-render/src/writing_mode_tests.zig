@@ -87,6 +87,29 @@ const Ink = struct {
     }
 };
 
+test "vertical cluster queries preserve shaping across a long stretch" {
+    const bytes = try font.synthetic.build(testing.allocator, .{ .capitals = true });
+    defer testing.allocator.free(bytes);
+    var library: font.Library = .init(testing.allocator, .{});
+    defer library.deinit();
+    try library.addBytes(bytes);
+    var page = try render.buildPage(testing.allocator, "<body></body>", .{ .fonts = &library });
+    defer page.deinit();
+    const measurer = page.textMeasurer();
+    const id = try library.select("Shapes", 400, false);
+    var word: [4096]u8 = @splat('A');
+    word[64] = 'B';
+    for ([_]usize{ 1, 63, 64, 65, 129, 4096 }) |i| {
+        const x = measurer.clusterX(&word, i, .{ .id = id });
+        try testing.expectEqual(x, measurer.clusterX(&word, i, .{ .id = id, .letters = .mixed }));
+        try testing.expectEqual(measurer.clusterBefore(&word, x, .{ .id = id }), measurer.clusterBefore(&word, x, .{ .id = id, .letters = .mixed }));
+    }
+    for (0..word.len) |i| {
+        try testing.expectEqual(0, measurer.clusterBefore(word[i..], 1, .{ .id = id, .letters = .mixed }));
+        try testing.expectEqual(0, measurer.clusterBefore(word[i..], 1, .{ .id = id, .letters = .upright }));
+    }
+}
+
 test "letters in vertical lines lie on their side or stand" {
     // The box is from 4 to 24 along the line and 28 high.
     const lying: Ink = try .of("<div>A</div>");

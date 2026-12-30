@@ -257,9 +257,18 @@ pub const Ability = enum {
     enabled,
     disabled,
 
-    /// HTML "actually disabled", for both the live DOM and the tree being styled.
-    /// Only a legend needs to know which legend comes first.
+    /// Shared by all controls described in one style pass or query.
+    pub const Legends = struct {
+        arena: std.mem.Allocator,
+        first: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+    };
+
+    /// A single live DOM lookup needs no persistent state.
     pub fn of(tree: anytype, id: u32) Ability {
+        return inPass(tree, id, null) catch unreachable;
+    }
+
+    pub fn inPass(tree: anytype, id: u32, legends: ?*Legends) error{OutOfMemory}!Ability {
         const tag = tree.tagOf(id);
         if (tag.len < 5 or tag.len > 8) return .none;
         const Kind = enum { button, input, select, textarea, fieldset, option, optgroup };
@@ -277,13 +286,22 @@ pub const Ability = enum {
         while (tree.parent(below)) |above| : (below = above) {
             if (!std.mem.eql(u8, tree.tagOf(above), "fieldset") or !tree.marked(above)) continue;
             if (!std.mem.eql(u8, tree.tagOf(below), "legend")) return .disabled;
-            var child = tree.first(above);
-            while (child) |one| : (child = tree.next(one)) {
-                if (one == below) break;
-                if (std.mem.eql(u8, tree.tagOf(one), "legend")) return .disabled;
-            }
+            const first = if (legends) |cache| known: {
+                const entry = try cache.first.getOrPut(cache.arena, above);
+                if (!entry.found_existing) entry.value_ptr.* = firstLegend(tree, above, below);
+                break :known entry.value_ptr.*;
+            } else firstLegend(tree, above, below);
+            if (first != below) return .disabled;
         }
         return .enabled;
+    }
+
+    fn firstLegend(tree: anytype, fieldset: u32, legend: u32) u32 {
+        var child = tree.first(fieldset);
+        while (child) |one| : (child = tree.next(one)) {
+            if (one == legend or std.mem.eql(u8, tree.tagOf(one), "legend")) return one;
+        }
+        return legend;
     }
 };
 
@@ -318,6 +336,9 @@ pub const Element = struct {
     /// called `numberSiblings`, and matching then counts.
     position: usize = 0,
     position_from_end: usize = 0,
+    type_position: usize = 0,
+    type_from_end: usize = 0,
+    siblings: ?*SiblingGroup = null,
 
     pub fn isHtml(self: Element) bool {
         return std.mem.eql(u8, self.namespace, html_namespace);
@@ -329,21 +350,79 @@ pub const Element = struct {
     }
 };
 
-pub fn numberSiblings(elements: []Element) void {
+/// One immutable sibling list during a style pass or DOM query. Filtered
+/// positions are filled on demand, once for a selector list and its scope.
+pub const SiblingGroup = struct {
+    arena: std.mem.Allocator,
+    first: usize,
+    filtered: ?*Ranks = null,
+    work_left: u32,
+
+    pub const Ranks = struct {
+        selectors: []const ComplexSelector,
+        scope: ?usize,
+        positions: []u32,
+        total: u32,
+        next: ?*Ranks,
+    };
+};
+
+const TypeKey = struct {
+    tag: []const u8,
+    namespace: []const u8,
+    exact: bool,
+
+    fn of(element: Element) TypeKey {
+        return .{ .tag = element.tag, .namespace = element.namespace, .exact = element.has_exact_names };
+    }
+};
+
+const TypeContext = struct {
+    pub fn hash(_: TypeContext, key: TypeKey) u64 {
+        const tag = if (key.exact) std.hash_map.hashString(key.tag) else nameKey(.tag, key.tag);
+        return tag ^ std.hash_map.hashString(key.namespace);
+    }
+
+    pub fn eql(_: TypeContext, a: TypeKey, b: TypeKey) bool {
+        if (a.exact != b.exact or !std.mem.eql(u8, a.namespace, b.namespace)) return false;
+        return if (a.exact) std.mem.eql(u8, a.tag, b.tag) else std.ascii.eqlIgnoreCase(a.tag, b.tag);
+    }
+};
+
+/// The arena lives as long as the snapshot and the selectors matched against it.
+pub fn numberSiblings(arena: std.mem.Allocator, elements: []Element) !void {
+    const Count = struct { first: usize, total: usize };
+
+    var counts: std.HashMapUnmanaged(TypeKey, Count, TypeContext, 80) = .empty;
     for (elements, 0..) |first, start| {
         if (first.prev_sibling != null) continue;
         var last = start;
-        var position: usize = 1;
-        elements[start].position = 1;
-        while (elements[last].next_sibling) |next| {
-            if (position >= elements.len) break;
+        var position: usize = 0;
+        while (true) {
+            const element = &elements[last];
             position += 1;
+            element.position = position;
+            const entry = try counts.getOrPut(arena, .of(element.*));
+            const count = entry.value_ptr;
+            // Reuse the table without clearing its full capacity between lists.
+            if (!entry.found_existing or count.first != start) count.* = .{ .first = start, .total = 0 };
+            count.total += 1;
+            element.type_position = count.total;
+            const next = element.next_sibling orelse break;
+            if (position >= elements.len or next >= elements.len) break;
             last = next;
-            elements[last].position = position;
         }
+        const group = if (position >= 32) make: {
+            const g = try arena.create(SiblingGroup);
+            g.* = .{ .arena = arena, .first = start, .work_left = std.math.lossyCast(u32, position) *| 128 };
+            break :make g;
+        } else null;
         for (1..position + 1) |from_end| {
-            elements[last].position_from_end = from_end;
-            last = elements[last].prev_sibling orelse break;
+            const element = &elements[last];
+            element.siblings = group;
+            element.position_from_end = from_end;
+            element.type_from_end = counts.get(.of(element.*)).?.total + 1 - element.type_position;
+            last = element.prev_sibling orelse break;
         }
     }
 }

@@ -208,13 +208,17 @@ test "one address with many fragments is one image" {
     try testing.expectEqualStrings("49", (try engine.evalJs("document.images[49].currentSrc.split('#')[1]")).string.bytes);
 }
 
-test "the images of style sheets have a limit together" {
+test "style sheet images share a byte limit and reuse decoded URLs at the limit" {
     var limits: engine_mod.EngineLimits = .{};
     limits.max_image_bytes = 8;
-    var engine = try open(limits, "<!doctype html><style>body { margin: 0 } p { margin: 0; height: 4px; background-image: url(" ++ png ++ ") }</style><p style='top: 1px'><p style='top: 2px'><p style='top: 3px'><p style='top: 4px'>");
+    const payload = png["data:image/png;".len..];
+    var engine = try open(limits, "<!doctype html><style>body { margin: 0 } p { margin: 0; height: 4px; background-image: url(" ++ png ++ ") }" ++
+        ".second { background-image: url(data:image/png;name=b;" ++ payload ++ ") }" ++
+        ".third { background-image: url(data:image/png;name=c;" ++ payload ++ ") }</style>" ++
+        "<p><p class=second><p class=third><p style='top: 4px'>");
     defer engine.deinit();
     try testing.expectEqual(2, (try engine.ensureLayout()).images.items.len);
     const pixels = try engine.renderRgba(testing.allocator);
     defer testing.allocator.free(pixels);
-    for ([_]bool{ false, false, true, true }, 0..) |expected, i| try testing.expectEqual(expected, isWhite(pixels, 20, 4 * i + 2));
+    for ([_]bool{ false, false, true, false }, 0..) |expected, i| try testing.expectEqual(expected, isWhite(pixels, 20, 4 * i + 2));
 }

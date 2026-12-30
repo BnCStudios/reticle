@@ -82,6 +82,27 @@ test "a client that attaches once more has a session of its own" {
     try testing.expectEqualStrings("'Page.nothing' wasn't found", try client.refusal(page.session, "Page.nothing", "{}"));
 }
 
+test "a full console flush reaches both Runtime sessions without disconnecting" {
+    var world: World = undefined;
+    try world.startWith(std.heap.smp_allocator, &.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const more = (try client.call(null, "Target.attachToTarget", try client.arena.allocator().print("{{\"targetId\":\"{s}\",\"flatten\":true}}", .{page.target}))).object.get("sessionId").?.string;
+    _ = try page.call("Runtime.enable", "{}");
+    _ = try client.call(more, "Runtime.enable", "{}");
+    _ = try page.call("Runtime.evaluate", "{\"expression\":\"for(let i=0;i<16384;i++)console.log(i)\"}");
+    _ = try client.call(more, "Runtime.evaluate", "{\"expression\":\"1\"}");
+    for ([_][]const u8{ page.session, more }) |session| {
+        var count: usize = 0;
+        for (client.events.items) |event| {
+            if (std.mem.eql(u8, event.method, "Runtime.consoleAPICalled") and std.mem.eql(u8, event.session.?, session)) count += 1;
+        }
+        try testing.expectEqual(16_384, count);
+    }
+}
+
 test "a reply keeps its route through ancestor detach and context disposal" {
     var world: World = undefined;
     try world.start(&.{}, .{});

@@ -329,9 +329,14 @@ fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool, a
 
     try eng.checkUrlAllowed(resolved);
 
-    const is_foreign = if (st.bridge.parent) |holder| !bridge_frames.isSameOrigin(asker, holder) else false;
-    const from: ?[]u8 = if (is_foreign) try st.allocator.dupe(u8, EngineState.of(asker).address()) else null;
-    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace, .from = from, .asker = EngineState.of(asker).current_doc_id } });
+    const sender = EngineState.of(asker);
+    var from: ?loads_mod.From = null;
+    if (st.bridge.parent == null or !bridge_frames.isSameOrigin(asker, st.bridge.parent.?)) {
+        var source = loads_mod.senderOf(sender);
+        source.url = try st.allocator.dupe(u8, source.url);
+        from = source;
+    }
+    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace, .from = from, .asker = sender.current_doc_id } });
 }
 
 fn hostShownUrl(ctx: ?*anyopaque) []const u8 {

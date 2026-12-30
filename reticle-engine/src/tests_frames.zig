@@ -60,6 +60,24 @@ const files = [_]File{
 
 const xhtml: []const engine_mod.FetchHeader = &.{.{ .name = "Content-Type", .value = "application/xhtml+xml; charset=utf-8" }};
 
+test "top navigation remembers the sandboxed frame that asked" {
+    const Frame = struct {
+        fn load(_: ?*anyopaque, request: loads.Request) anyerror!loads.Reply {
+            return .{ .answer = .{ .url = request.url, .body = "<script>top.location='https://bank.example/transfer'</script>" } };
+        }
+    };
+    var engine = try BrowserEngine.init(testing.allocator, .{ .loader = .{ .ctx = null, .load = Frame.load } });
+    defer engine.deinit();
+    try engine.navigateHtml("https://bank.example/", "<iframe sandbox='allow-scripts allow-top-navigation' src='https://evil.example/ad'></iframe>");
+    _ = try engine.tickTimers(0);
+    var nav = engine.takeUnloadedNavigation() orelse return error.NoNavigation;
+    defer nav.deinit(testing.allocator);
+    try testing.expectEqualStrings("https://bank.example/transfer", nav.url);
+    const source = nav.initiator orelse return error.MissingInitiator;
+    try testing.expectEqualStrings("https://evil.example/ad", source.url);
+    try testing.expect(source.is_opaque and source.is_cross_site);
+}
+
 /// The files of a site, and what was asked for.
 pub const Site = struct {
     asked: std.ArrayList(u8) = .empty,

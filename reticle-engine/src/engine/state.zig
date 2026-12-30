@@ -79,9 +79,9 @@ pub const RevisionKey = struct {
 /// A navigation that a script asked for. It runs after the script returns, because loading a
 /// document destroys the VM that is executing the script. A later request replaces it.
 pub const NavigationRequest = union(enum) {
-    /// `from` is the address of the document that wants it, if that is of another origin than the one with the
-    /// frame that goes there. `asker` is the `current_doc_id` of that document in any case.
-    location: struct { url: []u8, replace: bool, from: ?[]u8 = null, asker: u64 },
+    /// Top-level requests own a snapshot of the sender. Frames need one
+    /// only when the sender is foreign to their parent. The id tracks live askers.
+    location: struct { url: []u8, replace: bool, from: ?loads_mod.From, asker: u64 },
     reload,
     traverse: i32,
     submission: *SentForm,
@@ -90,7 +90,7 @@ pub const NavigationRequest = union(enum) {
         switch (self) {
             .location => |l| {
                 allocator.free(l.url);
-                if (l.from) |url| allocator.free(url);
+                if (l.from) |source| allocator.free(source.url);
             },
             .submission => |sent| sent.destroy(),
             .reload, .traverse => {},

@@ -140,13 +140,14 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
 
     const elem_count = elem_to_dom.items.len;
     const css_elems = try ca.alloc(css_mod.Element, elem_count);
+    var legends: css_mod.Ability.Legends = .{ .arena = ca };
 
     for (elem_to_dom.items, 0..) |dom_id, ei| {
         const dn = page.doc.get(dom_id);
         const css_attrs = try ca.alloc(css_mod.Attribute, dn.attrs.len);
         var id_attr: ?[]const u8 = null;
         var classes_list: std.ArrayList([]const u8) = .empty;
-        var state: css_mod.ElementState = .{ .ability = control_state.abilityOf(&page.doc, dom_id) };
+        var state: css_mod.ElementState = .{ .ability = try control_state.abilityOf(&page.doc, dom_id, &legends) };
 
         const own_namespaces = page.doc.namespaces.get(dom_id);
         for (dn.attrs, 0..) |a, ai| {
@@ -214,7 +215,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         };
     }
 
-    css_mod.selector.numberSiblings(css_elems);
+    try css_mod.selector.numberSiblings(ca, css_elems);
 
     // 3. The styles, each after that of its parent.
     const media_ctx: css_mod.MediaContext = .{

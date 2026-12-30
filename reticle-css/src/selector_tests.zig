@@ -3,6 +3,45 @@ const css = @import("css");
 
 const testing = std.testing;
 
+test "controls share the first legend lookup only within a pass" {
+    const Tree = struct {
+        visits: usize = 0,
+        first_legend: u32 = 1001,
+
+        pub fn tagOf(self: *@This(), id: u32) []const u8 {
+            if (id == 0) return "fieldset";
+            if (id == self.first_legend or id == 1002) return "legend";
+            return if (id > 1002) "input" else "b";
+        }
+        pub fn marked(_: *@This(), id: u32) bool {
+            return id == 0;
+        }
+        pub fn parent(_: *@This(), id: u32) ?u32 {
+            if (id == 0) return null;
+            if (id <= 1002) return 0;
+            return if (id == 1003) 1002 else 1001;
+        }
+        pub fn first(self: *@This(), _: u32) ?u32 {
+            self.visits += 1;
+            return 1;
+        }
+        pub fn next(_: *@This(), id: u32) ?u32 {
+            return if (id == 1002) null else id + 1;
+        }
+    };
+    var tree: Tree = .{};
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var cache: css.Ability.Legends = .{ .arena = arena.allocator() };
+    try testing.expectEqual(.disabled, try css.Ability.inPass(&tree, 1003, &cache));
+    for (1004..2004) |id| try testing.expectEqual(.enabled, try css.Ability.inPass(&tree, @intCast(id), &cache));
+    try testing.expectEqual(1, tree.visits);
+    tree.first_legend = 1002;
+    var next: css.Ability.Legends = .{ .arena = arena.allocator() };
+    try testing.expectEqual(.enabled, try css.Ability.inPass(&tree, 1003, &next));
+    try testing.expectEqual(2, tree.visits);
+}
+
 test "selectors: tag, id, class, universal, and all 7 attribute operators" {
     const attrs = [_]css.Attribute{
         .{ .name = "type", .value = "text" },

@@ -31,6 +31,10 @@ pub fn abilityOf(doc: *const dom.Dom, id: dom.NodeId) css_mod.Ability {
     return css_mod.Ability.of(Controls{ .doc = doc }, id);
 }
 
+pub fn abilityInPass(doc: *const dom.Dom, id: dom.NodeId, legends: *css_mod.Ability.Legends) !css_mod.Ability {
+    return css_mod.Ability.inPass(Controls{ .doc = doc }, id, legends);
+}
+
 pub fn isDisabled(doc: *const dom.Dom, id: dom.NodeId) bool {
     return abilityOf(doc, id) == .disabled;
 }

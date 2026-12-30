@@ -94,7 +94,7 @@ fn matchesAnySelectorStr(
             error.OutOfMemory => return error.OutOfMemory,
             else => continue,
         };
-        if (selector_match.matchesWithScope(parsed, elements, elem_idx, scope_root, selector_match.default_max_match_work)) {
+        if (selector_match.matchesTemporary(parsed, elements, elem_idx, scope_root)) {
             return true;
         }
     }

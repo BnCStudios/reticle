@@ -57,16 +57,24 @@ pub const Stretches = struct {
     at: usize = 0,
 
     pub fn next(self: *Stretches) ?Stretch {
+        return self.nextThrough(self.text.len);
+    }
+
+    fn nextThrough(self: *Stretches, limit: usize) ?Stretch {
         const start = self.at;
         if (start >= self.text.len) return null;
         const upright = self.step();
-        while (self.at < self.text.len) {
+        self.extend(upright, limit);
+        return .{ .text = self.text[start..self.at], .upright = upright };
+    }
+
+    fn extend(self: *Stretches, upright: bool, limit: usize) void {
+        while (self.at < @min(limit, self.text.len)) {
             const before = self.at;
             if (self.step() == upright) continue;
             self.at = before;
             break;
         }
-        return .{ .text = self.text[start..self.at], .upright = upright };
     }
 
     fn step(self: *Stretches) bool {
@@ -91,33 +99,35 @@ fn standingCluster(library: *Library, text: []const u8, font: TextFont, query: l
     var done: f32 = 0;
     var before: usize = 0;
     var stretches: Stretches = .{ .text = text, .letters = font.letters };
-    while (stretches.next()) |stretch| {
-        const end = before + stretch.text.len;
-        if (!stretch.upright) {
-            const width = shapedCluster(library, stretch.text, lying, .{ .index = stretch.text.len }).x;
-            if (past(query, end, done + width)) {
-                const inside = shapedCluster(library, stretch.text, lying, switch (query) {
-                    .index => |index| .{ .index = index -| before },
-                    .x => |x| .{ .x = x - done },
-                });
-                return if (inside.index == 0 and inside.x == 0 and past(query, before, done)) at else .{ .index = before + inside.index, .x = done + inside.x };
+    // Grow a stretch as its glyphs are consumed. Keep the same shaper
+    // across chunks so kerning, ligatures and combining marks survive.
+    const chunk = 64;
+    while (stretches.nextThrough(before + chunk)) |stretch| {
+        var glyphs = shaper(library, stretch.text, lying);
+        const start = done;
+        var ended = false;
+        while (true) {
+            // A glyph can look ahead this many four-byte characters.
+            if (!ended and glyphs.text.len - glyphs.at < 4 * glyphs.ahead.len) {
+                const limit = stretches.at + chunk;
+                stretches.extend(stretch.upright, limit);
+                ended = stretches.at < limit;
+                glyphs.text = text[before..stretches.at];
             }
-            done += width;
-        } else {
-            var glyphs = shaper(library, stretch.text, lying);
-            while (glyphs.next() catch {
+            const glyph = (glyphs.next() catch {
                 library.out_of_memory = true;
                 return at;
-            }) |glyph| {
-                if (glyph.joined) continue;
-                if (past(query, before + glyph.start, done)) return at;
-                at = .{ .index = before + glyph.start, .x = done };
-                done += advance + font.spacingAfter(stretch.text[glyph.start]);
-            }
+            }) orelse break;
+            if (glyph.joined) continue;
+            const x = if (stretch.upright) done else start + glyph.x;
+            if (past(query, before + glyph.start, x)) return at;
+            at = .{ .index = before + glyph.start, .x = x };
+            if (stretch.upright) done += advance + font.spacingAfter(glyphs.text[glyph.start]);
         }
-        if (past(query, end, done)) return at;
-        before = end;
-        at = .{ .index = end, .x = done };
+        if (!stretch.upright) done = start + glyphs.x;
+        before = stretches.at;
+        if (past(query, before, done)) return at;
+        at = .{ .index = before, .x = done };
     }
     return at;
 }

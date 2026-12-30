@@ -158,19 +158,15 @@ pub fn begin(page: *ServedPage) !void {
     page.start = null;
     defer start.deinit();
     const journey = &start.journey;
-    const Wanted = @typeInfo(@TypeOf(@import("host").Page.startFrom)).@"fn".param_types[1].?;
-    var wanted: Wanted = .{
+    return page.page.startFrom(.{
         .url = journey.url,
         .from = journey.from,
+        .is_opaque = journey.is_opaque,
+        .is_cross_site = journey.is_cross_site,
         .method = if (journey.method == .POST) .POST else .GET,
         .body = journey.body,
         .content_type = journey.content_type,
-    };
-    if (@hasField(api.Journey, "is_opaque")) {
-        wanted.is_opaque = journey.is_opaque;
-        wanted.is_cross_site = journey.is_cross_site;
-    }
-    return page.page.startFrom(wanted);
+    });
 }
 
 fn find(ctx: *anyopaque, name: []const u8) ?u64 {

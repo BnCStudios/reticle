@@ -56,8 +56,7 @@ pub const Axis = struct {
     /// All tracks, of which `before` are implicit ones ahead of the explicit ones. `basis` is the
     /// size that percentages refer to.
     pub fn tracks(self: *const Axis, a: std.mem.Allocator, count: usize, before: usize, basis: f32) LayoutError![]Track {
-        if (count > grid_placement.max_tracks) return error.InvalidTrackSpec;
-        const out = try a.alloc(Track, count);
+        const out = try a.alloc(Track, @min(count, grid_placement.max_tracks));
         for (out, 0..) |*track, i| {
             const size: TrackSize = if (i >= before and i - before < self.sizes.len)
                 self.sizes[i - before]

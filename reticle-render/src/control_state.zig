@@ -8,8 +8,8 @@ const Document = html_mod.Document;
 const NodeId = html_mod.tree.NodeId;
 const none = html_mod.tree.none;
 
-pub fn abilityOf(doc: *const Document, id: NodeId) css_mod.Ability {
-    return css_mod.Ability.of(Controls{ .doc = doc }, id);
+pub fn abilityOf(doc: *const Document, id: NodeId, legends: *css_mod.Ability.Legends) !css_mod.Ability {
+    return css_mod.Ability.inPass(Controls{ .doc = doc }, id, legends);
 }
 
 const Controls = struct {
