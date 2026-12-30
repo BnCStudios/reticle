@@ -231,7 +231,7 @@ test "full multi-command CDP session: Page, DOM, CSS, Runtime, Input, Accessibil
 
         const press_cmd = try std.fmt.allocPrint(
             allocator,
-            "{{\"id\":16,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mousePressed\",\"x\":{d:.2},\"y\":{d:.2}}}}}",
+            "{{\"id\":16,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mousePressed\",\"button\":\"left\",\"x\":{d:.2},\"y\":{d:.2}}}}}",
             .{ chk_center_x, chk_center_y },
         );
         defer allocator.free(press_cmd);
@@ -240,7 +240,7 @@ test "full multi-command CDP session: Page, DOM, CSS, Runtime, Input, Accessibil
 
         const rel_cmd = try std.fmt.allocPrint(
             allocator,
-            "{{\"id\":17,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mouseReleased\",\"x\":{d:.2},\"y\":{d:.2}}}}}",
+            "{{\"id\":17,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"mouseReleased\",\"button\":\"left\",\"x\":{d:.2},\"y\":{d:.2}}}}}",
             .{ chk_center_x, chk_center_y },
         );
         defer allocator.free(rel_cmd);
@@ -417,7 +417,7 @@ test "session input uses the shared translator: order, DOM.focus, insertText, an
     const x = (num(border[0]) + num(border[4])) / 2;
     const y = (num(border[1]) + num(border[5])) / 2;
     for ([_][]const u8{ "mousePressed", "mouseReleased" }) |kind| {
-        try sendOk(&sess, "{{\"id\":3,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"{s}\",\"x\":{d:.2},\"y\":{d:.2}}}}}", .{ kind, x, y });
+        try sendOk(&sess, "{{\"id\":3,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"{s}\",\"button\":\"left\",\"x\":{d:.2},\"y\":{d:.2}}}}}", .{ kind, x, y });
     }
     try std.testing.expectEqualStrings("pointerdown mousedown focus pointerup mouseup click input change", log.take());
     try std.testing.expect(dom_rt.forms.isChecked(&sess.doc, check));

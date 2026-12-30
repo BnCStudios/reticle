@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const NetworkHeader = @import("notes.zig").NetworkHeader;
+const network_conditions = @import("network_conditions.zig");
 const Request = @import("request.zig").Request;
 
 const Allocator = std.mem.Allocator;
@@ -14,6 +15,10 @@ pub const Overrides = struct {
     user_agent: []u8 = &.{},
     accept_language: []u8 = &.{},
     platform: []u8 = &.{},
+    network: network_conditions.Conditions = .{},
+    /// For the documents that begin from now on.
+    bypasses_csp: bool = false,
+    scripts_are_off: bool = false,
 
     pub fn deinit(self: *Overrides, gpa: Allocator) void {
         self.headers.promote(gpa).deinit();
@@ -65,6 +70,16 @@ pub fn setUserAgent(it: Request) ![]u8 {
     if (!isHeader("a", agent) or !isHeader("a", language)) return it.invalid("userAgent: this value cannot be sent");
     const devtools = it.engine.state.devtools;
     try devtools.overrides.setAgent(devtools.allocator, agent, language, it.string("platform") orelse "");
+    return it.done();
+}
+
+pub fn setBypassCsp(it: Request) ![]u8 {
+    it.engine.state.devtools.overrides.bypasses_csp = it.boolean("enabled") orelse return it.invalid("enabled: a boolean is required");
+    return it.done();
+}
+
+pub fn setScripts(it: Request) ![]u8 {
+    it.engine.state.devtools.overrides.scripts_are_off = it.boolean("value") orelse return it.invalid("value: a boolean is required");
     return it.done();
 }
 

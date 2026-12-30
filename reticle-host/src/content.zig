@@ -48,6 +48,12 @@ pub fn toHtml(gpa: std.mem.Allocator, url: []const u8, value: ?[]const u8, body:
     return out.toOwnedSlice();
 }
 
+/// Whether an answer of this type can be a document. One that does not say its type can.
+pub fn canShow(value: ?[]const u8) bool {
+    var buf: [128]u8 = undefined;
+    return shapeOf(Type.parse(value orelse "", &buf).essence, "") != null;
+}
+
 fn shapeOf(essence: []const u8, body: []const u8) ?enum { html, text, image } {
     if (essence.len == 0) {
         if (std.mem.indexOfScalar(u8, body[0..@min(body.len, 512)], 0) != null) return null;

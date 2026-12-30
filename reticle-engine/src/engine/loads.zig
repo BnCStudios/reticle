@@ -201,6 +201,8 @@ pub const Load = struct {
     finish: Finish,
     state: enum { new, asked, answered } = .new,
     response: ?Response = null,
+    /// Nothing takes the place of what is there, as for a download.
+    is_aborted: bool = false,
 
     fn deinit(self: *Load, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
@@ -426,6 +428,7 @@ pub fn failLoad(self: *BrowserEngine, id: u64, text: []const u8) !void {
     const load = &queue.items.items[queue.indexOf(id).?];
     if (load.state != .asked) return;
     try tellFailure(window.state, load.id, load.kind, text);
+    load.is_aborted = std.mem.eql(u8, text, "net::ERR_ABORTED");
     load.state = .answered;
 }
 

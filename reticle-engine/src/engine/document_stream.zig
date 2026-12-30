@@ -3,6 +3,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
 const dom_markup = @import("../dom_markup.zig");
 const engine_mod = @import("../engine.zig");
+const document_load_mod = @import("document_load.zig");
 const security_mod = @import("../security.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
@@ -30,7 +31,7 @@ pub fn beginStreamingNavigation(
     errdefer if (csp_dup) |c| st.allocator.free(c);
 
     const kind: Type = .ofContentType(headers.content_type);
-    const parser: ?html_mod.StreamParser = if (kind == .html) try .init(st.allocator, .{}) else null;
+    const parser: ?html_mod.StreamParser = if (kind == .html) try .init(st.allocator, .{ .scripting = !st.devtools.overrides.scripts_are_off }) else null;
 
     return .{
         .engine = self,
@@ -138,7 +139,7 @@ pub const DocumentStream = struct {
 
     fn makeDom(self: *DocumentStream) !dom_runtime_mod.Dom {
         const st = self.engine.state;
-        const limits = st.options.limits.dom;
+        const limits = document_load_mod.limitsOf(st);
         if (self.parser) |*parser| {
             var parsed = try parser.finish();
             defer parsed.deinit();

@@ -4,6 +4,7 @@
 const std = @import("std");
 const Bridge = @import("../bridge.zig").Bridge;
 const devtools_dialogs = @import("../devtools/dialogs.zig");
+const popups = @import("popups.zig");
 const window_mod = @import("../bridge/window.zig");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const EngineState = @import("state.zig").EngineState;
@@ -70,6 +71,7 @@ fn shortened(text: []const u8) []const u8 {
 /// A client lets its script count as something that the user did in the window.
 pub fn noteGesture(window: *EngineState) void {
     window.gesture_document = window.current_doc_id;
+    popups.noteActivation(window);
 }
 
 fn isUsed(window: *const EngineState) bool {
@@ -100,7 +102,7 @@ pub fn mayLeave(self: *BrowserEngine) !bool {
     var i: usize = 0;
     while (i < windows.items.len) : (i += 1) {
         const window = windows.items[i];
-        if (window.dom.is_closed or window.sandbox.scripts) continue;
+        if (window.dom.is_closed or !window.isScripted()) continue;
         const is_canceled = tell(window) catch |err| canceled: {
             var own: BrowserEngine = .{ .state = .of(window) };
             try own.noteScriptFailure("beforeunload", err);

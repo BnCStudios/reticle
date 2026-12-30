@@ -7,6 +7,7 @@ const history = @import("history.zig");
 const interception = @import("interception.zig");
 const message_mod = @import("message.zig");
 const dialogs = @import("dialogs.zig");
+const popups = @import("popups.zig");
 const Client = @import("client.zig").Client;
 const worker_mod = @import("worker.zig");
 
@@ -131,13 +132,23 @@ pub const ServedPage = struct {
     /// The orders that have come since, from `next_kept` on.
     kept: std.ArrayList(worker_mod.Order) = .empty,
     next_kept: usize = 0,
+    /// What other pages call it.
+    number: u64,
+    /// Null for a page that no other one has opened.
+    origin: ?popups.Origin,
+    /// Whether it waits for `popups.begin`.
+    is_held: bool,
+    /// Where another page has sent it.
+    start: ?popups.Start = null,
+    /// A script has closed it, and it is about to go.
+    is_closing: bool = false,
 
-    pub fn create(worker: *Worker, name: Id, width: u32, height: u32) !*ServedPage {
+    pub fn create(worker: *Worker, name: Id, width: u32, height: u32, origin: ?popups.Origin) !*ServedPage {
         const gpa = worker.gpa;
         const self = try gpa.create(ServedPage);
         errdefer gpa.destroy(self);
         const host = worker.browser.host;
-        self.* = .{ .worker = worker, .name = name, .page = try .create(host, &worker.context, .{
+        self.* = .{ .worker = worker, .name = name, .number = worker.next_number, .origin = origin, .is_held = origin != null, .page = try .create(host, &worker.context, .{
             .width = width,
             .height = height,
             .fonts = if (worker.fonts) |fonts| &fonts.library else null,
@@ -145,9 +156,15 @@ pub const ServedPage = struct {
             .stop = .{ .ctx = self, .is_due = mustStop },
             .client = .{ .ctx = self, .call = interception.wait },
             .dialogs = .{ .ctx = self, .wait = dialogs.wait },
+            .downloads = &worker.downloads,
+            .popups = popups.hostFor(self),
+            .opener = if (origin) |known| (if (known.has_opener) known.by else null) else null,
+            .sandbox = if (origin) |known| known.sandbox else .{},
         }) };
+        worker.next_number += 1;
         const state = self.page.engine.state;
         state.devtools.frame_id = &self.name;
+        state.devtools.is_unstarted = self.is_held;
         state.devtools.max_message_bytes = worker.browser.options.limits.max_message_bytes +| 1024;
         state.devtools.events.max_events = max_events;
         return self;
@@ -166,6 +183,7 @@ pub const ServedPage = struct {
         const gpa = self.worker.gpa;
         std.debug.assert(self.wait == null and self.kept.items.len == 0);
         self.kept.deinit(gpa);
+        if (self.start) |*start| start.deinit();
         self.page.destroy();
         for (self.attached.items) |*attached| {
             attached.scripts.deinit(gpa);
@@ -411,6 +429,7 @@ pub const ServedPage = struct {
 
     /// Does what is due. After how many milliseconds there is more, or null when the worker is woken for it.
     pub fn step(self: *ServedPage) !?u64 {
+        if (self.start != null and !self.is_held) try popups.begin(self);
         const due = try self.page.step();
         try self.flush(null);
         try self.noteMove();

@@ -8,6 +8,10 @@ pub const Answer = struct {
     headers: []const u8 = "",
     body: []const u8 = "",
     delay_ms: i64 = 0,
+    /// The head and half of the body come, and then nothing until the client or the server ends it.
+    stalls: bool = false,
+    /// The connection ends without an answer.
+    is_missing: bool = false,
 };
 
 pub const Route = struct { []const u8, Answer };
@@ -115,6 +119,13 @@ pub const Server = struct {
                 self.lock.unlock(self.io);
             }
             if (found.delay_ms > 0) try std.Io.sleep(self.io, .fromMilliseconds(found.delay_ms), .awake);
+        }
+        if (found.is_missing) return;
+        if (found.stalls) {
+            try writer.interface.print("HTTP/1.1 {s}\r\nContent-Length: {d}\r\n{s}\r\n{s}", .{ found.status, found.body.len, found.headers, found.body[0 .. found.body.len / 2] });
+            try writer.interface.flush();
+            _ = reader.interface.takeByte() catch {};
+            return;
         }
         try writer.interface.print("HTTP/1.1 {s}\r\nContent-Length: {d}\r\nConnection: close\r\n{s}\r\n{s}", .{ found.status, found.body.len, found.headers, found.body });
         try writer.interface.flush();

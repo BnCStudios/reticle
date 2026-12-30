@@ -1,4 +1,5 @@
 const std = @import("std");
+const css_mod = @import("css");
 const dom = @import("dom.zig");
 const events = @import("events.zig");
 const net_mod = @import("net");
@@ -25,10 +26,49 @@ pub const FormSubmissionRequest = struct {
     }
 };
 
+/// HTML, "actually disabled".
+pub fn abilityOf(doc: *const dom.Dom, id: dom.NodeId) css_mod.Ability {
+    const n = doc.get(id) orelse return .none;
+    if (n.kind != .element or n.tag.len < 5 or n.tag.len > 8 or !names.isHtml(n)) return .none;
+    const Kind = enum { button, input, select, textarea, fieldset, option, optgroup };
+    const kind = std.meta.stringToEnum(Kind, n.tag) orelse return .none;
+    const is_disabled = hasDisabled(doc, id, n) or switch (kind) {
+        .option => if (doc.get(n.parent)) |parent| isTag(parent, "optgroup") and hasDisabled(doc, n.parent, parent) else false,
+        .optgroup => false,
+        else => isInDisabledFieldset(doc, id),
+    };
+    return if (is_disabled) .disabled else .enabled;
+}
+
 pub fn isDisabled(doc: *const dom.Dom, id: dom.NodeId) bool {
-    const n = doc.get(id) orelse return false;
-    if (n.form_state.disabled) |d| return d;
-    return doc.hasAttribute(id, "disabled");
+    return abilityOf(doc, id) == .disabled;
+}
+
+fn hasDisabled(doc: *const dom.Dom, id: dom.NodeId, n: *const dom.Node) bool {
+    return n.form_state.disabled orelse doc.hasAttribute(id, "disabled");
+}
+
+/// What is in the first `legend` of the `fieldset` stays usable.
+fn isInDisabledFieldset(doc: *const dom.Dom, id: dom.NodeId) bool {
+    var below = id;
+    var steps: usize = 0;
+    while (steps <= doc.limits.max_depth) : (steps += 1) {
+        const above = (doc.get(below) orelse return false).parent;
+        const n = doc.get(above) orelse return false;
+        if (isTag(n, "fieldset") and hasDisabled(doc, above, n) and below != firstLegend(doc, n)) return true;
+        below = above;
+    }
+    return false;
+}
+
+fn firstLegend(doc: *const dom.Dom, fieldset: *const dom.Node) ?dom.NodeId {
+    var child = fieldset.first_child;
+    while (doc.get(child)) |n| : (child = n.next_sibling) if (isTag(n, "legend")) return child;
+    return null;
+}
+
+fn isTag(n: *const dom.Node, tag: []const u8) bool {
+    return n.kind == .element and std.mem.eql(u8, n.tag, tag);
 }
 
 pub fn setDisabled(doc: *dom.Dom, id: dom.NodeId, disabled: bool) void {
@@ -375,13 +415,6 @@ pub fn nextOption(doc: *const dom.Dom, select_id: dom.NodeId, after: ?dom.NodeId
     }
 }
 
-/// Whether a person cannot choose the option.
-pub fn isOptionDisabled(doc: *const dom.Dom, option: dom.NodeId) bool {
-    if (doc.hasAttribute(option, "disabled")) return true;
-    const parent = doc.get(doc.get(option).?.parent) orelse return false;
-    return parent.kind == .element and std.mem.eql(u8, parent.tag, "optgroup") and doc.hasAttribute(doc.get(option).?.parent, "disabled");
-}
-
 pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool {
     const n = doc.get(select_id) orelse return false;
     if (n.kind != .element or !std.mem.eql(u8, n.tag, "select")) return false;
@@ -654,7 +687,7 @@ fn collectFormFields(
                 } else if (std.mem.eql(u8, n.tag, "select")) {
                     var chosen = nextChosen(doc, cur, null);
                     while (chosen) |option| : (chosen = nextChosen(doc, cur, option)) {
-                        if (isOptionDisabled(doc, option)) continue;
+                        if (isDisabled(doc, option)) continue;
                         const val = try optionValue(doc, allocator, option);
                         errdefer allocator.free(val);
                         try appendOwnedField(allocator, fields, owned_vals, name, val);

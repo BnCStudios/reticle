@@ -4,11 +4,11 @@
 const std = @import("std");
 
 /// What an attribute can allow.
-pub const words = [_][]const u8{ "allow-same-origin", "allow-scripts", "allow-forms", "allow-top-navigation", "allow-modals", "allow-popups" };
-const allowed = [words.len][]const u8{ "origin", "scripts", "forms", "top_navigation", "modals", "popups" };
+pub const words = [_][]const u8{ "allow-same-origin", "allow-scripts", "allow-forms", "allow-top-navigation", "allow-modals", "allow-popups", "allow-downloads", "allow-popups-to-escape-sandbox" };
+const allowed = [words.len][]const u8{ "origin", "scripts", "forms", "top_navigation", "modals", "popups", "downloads", "escaping_popups" };
 
 /// Each field is something that is forbidden.
-pub const Sandbox = packed struct(u8) {
+pub const Sandbox = packed struct(u9) {
     /// To be of the origin that its address says. It gets one that no other document has.
     origin: bool = false,
     scripts: bool = false,
@@ -18,9 +18,11 @@ pub const Sandbox = packed struct(u8) {
     top_navigation: bool = false,
     modals: bool = false,
     popups: bool = false,
-    _: bool = false,
+    downloads: bool = false,
+    /// That the windows it opens are without a sandbox.
+    escaping_popups: bool = false,
 
-    const all: Sandbox = .{ .origin = true, .scripts = true, .forms = true, .navigation = true, .top_navigation = true, .modals = true, .popups = true };
+    const all: Sandbox = .{ .origin = true, .scripts = true, .forms = true, .navigation = true, .top_navigation = true, .modals = true, .popups = true, .downloads = true, .escaping_popups = true };
 
     /// The value of the attribute or of the directive.
     pub fn parse(text: []const u8) Sandbox {
@@ -53,7 +55,7 @@ pub const Sandbox = packed struct(u8) {
     }
 
     pub fn with(self: Sandbox, other: Sandbox) Sandbox {
-        return @bitCast(@as(u8, @bitCast(self)) | @as(u8, @bitCast(other)));
+        return @bitCast(@as(u9, @bitCast(self)) | @as(u9, @bitCast(other)));
     }
 };
 

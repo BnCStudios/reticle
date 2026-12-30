@@ -111,6 +111,7 @@ pub const RenderOptions = struct {
     background: layout_mod.Color = layout_mod.Color.white,
     color_scheme: css_mod.ColorScheme = .light,
     reduced_motion: css_mod.ReducedMotion = .no_preference,
+    medium: css_mod.Medium = .screen,
     max_images: usize = max_images,
     /// What the pixels may take that are made for the page.
     max_image_bytes: usize = 256 << 20,

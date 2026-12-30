@@ -11,6 +11,8 @@ const storage_mod = @import("storage");
 const cross_origin = @import("cross_origin.zig");
 const dom_exception = @import("dom_exception.zig");
 const event_object = @import("event_object.zig");
+const message_bytes = @import("message_bytes.zig");
+const popups = @import("../engine/popups.zig");
 const loads_mod = @import("../engine/loads.zig");
 const window_mod = @import("window.zig");
 
@@ -24,16 +26,29 @@ const Vm = js_mod.vm.Vm;
 
 /// More than this do not wait at once for one window. Further ones fail.
 const max_waiting = 4096;
+/// What the messages of other pages that wait for a window may take.
+const max_waiting_bytes = message_bytes.max_bytes;
 
 const Message = struct {
     /// Of the task that brings it.
     id: u64,
     data: Value,
+    /// Instead of `data`, from another page: `message_bytes`.
+    bytes: ?[]u8 = null,
     origin: *JsString,
-    /// The number of the window that sent it.
-    source: NodeId,
+    /// The window that sent it.
+    source: Source,
     /// Which document may have it. Null for any.
     wanted: ?Wanted,
+};
+
+/// The number of a window of this page, or that of another page.
+const Source = union(enum) { window: NodeId, popup: u64 };
+
+pub const Target = union(enum) {
+    /// Null when it is gone.
+    window: ?*Bridge,
+    popup: u64,
 };
 
 const Wanted = struct {
@@ -48,10 +63,19 @@ const Wanted = struct {
 
 pub const Queue = struct {
     waiting: std.ArrayList(Message) = .empty,
+    /// Of those from other pages.
+    byte_count: usize = 0,
 
     pub fn clear(self: *Queue, allocator: std.mem.Allocator) void {
         for (self.waiting.items) |*message| forget(message, allocator);
         self.waiting.clearRetainingCapacity();
+        self.byte_count = 0;
+    }
+
+    fn remove(self: *Queue, i: usize, allocator: std.mem.Allocator) void {
+        var message = self.waiting.orderedRemove(i);
+        if (message.bytes) |bytes| self.byte_count -= bytes.len;
+        forget(&message, allocator);
     }
 
     pub fn deinit(self: *Queue, allocator: std.mem.Allocator) void {
@@ -62,6 +86,7 @@ pub const Queue = struct {
 
 fn forget(message: *Message, allocator: std.mem.Allocator) void {
     if (message.wanted) |*wanted| wanted.origin.deinit(allocator);
+    if (message.bytes) |bytes| allocator.free(bytes);
 }
 
 fn fail(vm: *Vm, bridge: *Bridge, name: []const u8, comptime format: []const u8, args: anytype) anyerror {
@@ -70,9 +95,8 @@ fn fail(vm: *Vm, bridge: *Bridge, name: []const u8, comptime format: []const u8,
     return if (std.mem.eql(u8, name, "TypeError")) vm.throwJsError(name, message) else dom_exception.throw(bridge, name, message);
 }
 
-/// Sends what `args` of a call of `postMessage` say from `sender` to `window`, which is null when it is
-/// gone.
-pub fn post(vm: *Vm, sender: *Bridge, window: ?*Bridge, args: []const Value) !void {
+/// Sends what `args` of a call of `postMessage` say from `sender` to `to`.
+pub fn post(vm: *Vm, sender: *Bridge, to: Target, args: []const Value) !void {
     var target: Value = .undefined;
     var transfer: Value = .undefined;
     if (args.len > 1) {
@@ -93,6 +117,13 @@ pub fn post(vm: *Vm, sender: *Bridge, window: ?*Bridge, args: []const Value) !vo
     const copy = try js_mod.structured_clone.clone(vm, args[0]);
     for (moved) |item| item.array_buffer.detach();
 
+    const window = switch (to) {
+        .window => |known| known,
+        .popup => |number| {
+            defer drop(&wanted, allocator);
+            return postOut(vm, sender, number, copy, if (wanted) |*known| &known.origin else null);
+        },
+    };
     // The getters can have closed it.
     const receiver = window orelse return drop(&wanted, allocator);
     if (receiver.dom.is_closed) return drop(&wanted, allocator);
@@ -102,9 +133,40 @@ pub fn post(vm: *Vm, sender: *Bridge, window: ?*Bridge, args: []const Value) !vo
     const origin = try sender.current_origin.serialize(allocator);
     defer allocator.free(origin);
     const text = try vm.heap.newString(origin);
+    waiting.appendAssumeCapacity(.{ .id = try nextTask(receiver), .data = copy, .origin = text, .source = .{ .window = sender.dom.window_id }, .wanted = wanted });
+}
+
+fn nextTask(receiver: *Bridge) !u64 {
     var engine: BrowserEngine = .{ .state = .of(receiver) };
-    const id = try engine.requestLoad(.{ .kind = .other, .node = dom_runtime_mod.none, .url = "", .delays_window = false, .rules = null, .content = "", .finish = bring });
-    waiting.appendAssumeCapacity(.{ .id = id, .data = copy, .origin = text, .source = sender.dom.window_id, .wanted = wanted });
+    return engine.requestLoad(.{ .kind = .other, .node = dom_runtime_mod.none, .url = "", .delays_window = false, .rules = null, .content = "", .finish = bring });
+}
+
+/// `copy` goes to the window of another page. That one wants nothing of the errors here.
+fn postOut(vm: *Vm, sender: *Bridge, number: u64, copy: Value, wanted: ?*const Origin) !void {
+    const host = popups.hostOf(sender) orelse return;
+    const allocator = sender.allocator;
+    const bytes = try message_bytes.write(vm, allocator, copy);
+    defer allocator.free(bytes);
+    const origin = try sender.current_origin.serialize(allocator);
+    defer allocator.free(origin);
+    try host.act(host.ctx, number, .{ .message = .{ .data = bytes, .origin = origin, .wanted = wanted } });
+}
+
+/// Another page has sent `letter` to the window of this one. It gets lost when too many wait.
+pub fn take(receiver: *Bridge, source: u64, letter: *const popups.Letter) !void {
+    const allocator = receiver.allocator;
+    const waiting = &receiver.messages.waiting;
+    if (receiver.dom.is_closed or waiting.items.len >= max_waiting) return;
+    if (letter.data.len > max_waiting_bytes - receiver.messages.byte_count) return;
+    // A heap that is full is no fault of the sender.
+    const text = receiver.js.inner.heap.newString(letter.origin) catch |err| return if (err == error.OutOfMemory) err else {};
+    try waiting.ensureUnusedCapacity(allocator, 1);
+    const bytes = try allocator.dupe(u8, letter.data);
+    errdefer allocator.free(bytes);
+    var wanted: ?Wanted = if (letter.wanted) |origin| .{ .origin = try origin.clone(allocator) } else null;
+    errdefer drop(&wanted, allocator);
+    waiting.appendAssumeCapacity(.{ .id = try nextTask(receiver), .data = .undefined, .bytes = bytes, .origin = text, .source = .{ .popup = source }, .wanted = wanted });
+    receiver.messages.byte_count += bytes.len;
 }
 
 fn drop(wanted: *?Wanted, allocator: std.mem.Allocator) void {
@@ -147,17 +209,16 @@ fn bring(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     const vm = &bridge.js.inner;
     const is_wanted = if (waiting.items[i].wanted) |*wanted| wanted.is(bridge) else true;
     const obj = if (is_wanted) obj: {
+        errdefer bridge.messages.remove(i, bridge.allocator);
         // It stays in the queue meanwhile, where a collection finds it.
         const message = &waiting.items[i];
-        const source = cross_origin.windowWith(bridge, message.source);
-        break :obj try event_object.newMessageEvent(
-            bridge,
-            try js_mod.structured_clone.clone(vm, message.data),
-            message.origin,
-            if (source) |sender| .{ .object = try cross_origin.seenBy(bridge, sender) } else .null_val,
-        );
+        const source: Value = switch (message.source) {
+            .window => |number| if (cross_origin.windowWith(bridge, number)) |sender| .{ .object = try cross_origin.seenBy(bridge, sender) } else .null_val,
+            .popup => |number| .{ .object = try cross_origin.seenPopup(bridge, number) },
+        };
+        const data = if (message.bytes) |bytes| try message_bytes.read(vm, bridge.allocator, bytes) else try js_mod.structured_clone.clone(vm, message.data);
+        break :obj try event_object.newMessageEvent(bridge, data, message.origin, source);
     } else null;
-    var done = waiting.orderedRemove(i);
-    forget(&done, bridge.allocator);
+    bridge.messages.remove(i, bridge.allocator);
     if (obj) |event| try window_mod.dispatchObject(bridge, "message", event);
 }

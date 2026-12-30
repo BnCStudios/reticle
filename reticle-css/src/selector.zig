@@ -111,6 +111,7 @@ pub const PseudoClass = union(enum) {
     has_selector: []const RelativeSelector,
     hover,
     focus,
+    enabled,
     disabled,
     checked,
     /// Null for a name that is no direction.
@@ -241,10 +242,13 @@ pub const Attribute = struct {
     value: []const u8,
 };
 
+/// Whether people can use a control. Other elements are neither enabled nor disabled.
+pub const Ability = enum { none, enabled, disabled };
+
 pub const ElementState = struct {
     hover: bool = false,
     focus: bool = false,
-    disabled: bool = false,
+    ability: Ability = .none,
     checked: bool = false,
 };
 

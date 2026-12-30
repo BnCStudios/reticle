@@ -539,3 +539,41 @@ test "network policy blocks public ip by default and blocks ssrf ips in public_w
         fetch(std.testing.allocator, std.testing.io, "http://127.0.0.1:8080/", .{ .policy = .public_web }),
     );
 }
+
+test "a caller has bodies go elsewhere, with a limit of their own" {
+    var srv = try TestServer.start(std.testing.io, testHandlerChunkedAndGzip, 6);
+    try srv.spawn();
+    defer srv.finish();
+
+    const Target = struct {
+        buffer: [64]u8 = undefined,
+        writer: std.Io.Writer = undefined,
+        takes: bool = true,
+
+        fn choose(ctx: *anyopaque, status: u16, headers: *const @import("headers.zig").HeaderBlock) anyerror!?*std.Io.Writer {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            if (status != 200 or headers.get("connection") == null) return error.Unexpected;
+            self.writer = .fixed(&self.buffer);
+            return if (self.takes) &self.writer else null;
+        }
+    };
+    var url_buf: [128]u8 = undefined;
+    for ([_]struct { []const u8, []const u8 }{ .{ "/chunked", "<h1>Hi</h1>" }, .{ "/gzip", "compressed-body-ok" } }) |case| {
+        const url = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}{s}", .{ srv.port, case[0] });
+        var target: Target = .{};
+        // Smaller than the body, for which the limit of the target counts.
+        var options: request.RequestOptions = .{ .max_response_bytes = 4, .body_target = .{ .ctx = &target, .choose = Target.choose, .max_bytes = 64 } };
+        var response = try fetch(std.testing.allocator, std.testing.io, url, options);
+        defer response.deinit();
+        try std.testing.expectEqualStrings(case[1], target.writer.buffered());
+        try std.testing.expectEqual(0, response.body.len);
+
+        target.takes = false;
+        const expected = if (std.mem.eql(u8, case[0], "/gzip")) error.DecompressionOverflow else error.ResponseBodyTooLarge;
+        try std.testing.expectError(expected, fetch(std.testing.allocator, std.testing.io, url, options));
+        options.max_response_bytes = case[1].len;
+        var kept = try fetch(std.testing.allocator, std.testing.io, url, options);
+        defer kept.deinit();
+        try std.testing.expectEqualStrings(case[1], kept.body);
+    }
+}

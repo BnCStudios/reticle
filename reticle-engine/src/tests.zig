@@ -6,6 +6,7 @@ comptime {
     _ = @import("tests/security.zig");
     _ = @import("tests/cdp.zig");
     _ = @import("tests/cdp_navigation.zig");
+    _ = @import("tests/cdp_emulation.zig");
     _ = @import("tests/cdp_network.zig");
     _ = @import("tests/cdp_frames.zig");
     _ = @import("tests/cdp_worlds.zig");
@@ -17,6 +18,7 @@ comptime {
     _ = @import("tests/cdp_scripts.zig");
     _ = @import("tests/cdp_tasks.zig");
     _ = @import("tests/dialogs.zig");
+    _ = @import("tests/downloads.zig");
     _ = @import("tests/fetch.zig");
     _ = @import("tests/hosted_fetch.zig");
     _ = @import("tests/view_observers.zig");

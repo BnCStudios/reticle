@@ -211,7 +211,7 @@ fn findOption(allocator: std.mem.Allocator, doc: *const Dom, node: NodeId, wante
     var next = forms.nextOption(doc, node, null);
     while (next) |option| : (next = forms.nextOption(doc, node, option)) {
         defer index += 1;
-        if (forms.isOptionDisabled(doc, option)) continue;
+        if (forms.isDisabled(doc, option)) continue;
         const value = try forms.optionValue(doc, allocator, option);
         defer allocator.free(value);
         if (std.mem.eql(u8, value, wanted)) return index;

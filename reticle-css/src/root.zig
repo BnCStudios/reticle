@@ -126,6 +126,7 @@ pub const appendIdent = @import("specified/component.zig").appendIdent;
 
 pub const Limits = stylesheet.Limits;
 pub const ColorScheme = media_query.ColorScheme;
+pub const Medium = media_query.Medium;
 pub const ReducedMotion = media_query.ReducedMotion;
 pub const MediaContext = media_query.MediaContext;
 pub const FontUnits = length_value.FontUnits;
@@ -138,6 +139,7 @@ pub const supportsDeclaration = supports.supportsDeclaration;
 pub const NthExpr = selector_mod.NthExpr;
 pub const ComplexSelector = selector_mod.ComplexSelector;
 pub const Attribute = selector_mod.Attribute;
+pub const Ability = selector_mod.Ability;
 pub const ElementState = selector_mod.ElementState;
 pub const Element = selector_mod.Element;
 

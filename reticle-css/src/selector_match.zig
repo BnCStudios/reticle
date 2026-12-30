@@ -369,7 +369,8 @@ fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize
         .has_selector => |args| matchesHas(args, elements, elem_idx, depth, budget),
         .hover => elem.state.hover,
         .focus => elem.state.focus,
-        .disabled => elem.state.disabled,
+        .enabled => elem.state.ability == .enabled,
+        .disabled => elem.state.ability == .disabled,
         .checked => elem.state.checked,
         .dir => |wanted| directionOf(elements, elem_idx) == wanted,
     };

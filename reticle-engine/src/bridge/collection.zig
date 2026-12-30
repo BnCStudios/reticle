@@ -101,6 +101,7 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const page = shared.page();
     tracer.visit(shared.interned);
     tracer.visit(shared.page_view);
+    for (shared.popup_views.values()) |view| tracer.visit(view);
     if (shared.mutations.deliver) |deliver| tracer.visit(deliver);
     for (page.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(.{ timer.callback, timer.arguments });
     for (page.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);

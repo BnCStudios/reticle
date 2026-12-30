@@ -24,7 +24,8 @@ const names = [_]Name{
     .{ error.InvalidUrl, "net::ERR_INVALID_URL" },
     .{ error.NetworkUnreachable, "net::ERR_ADDRESS_UNREACHABLE" },
     .{ error.HostUnreachable, "net::ERR_ADDRESS_UNREACHABLE" },
-    // As for a download, the page stays.
+    // The page stays.
+    .{ error.IsDownload, "net::ERR_ABORTED" },
     .{ error.NoContent, "net::ERR_ABORTED" },
     .{ error.PrivateIpBlocked, "net::ERR_BLOCKED_BY_PRIVATE_NETWORK_ACCESS_CHECKS" },
     .{ error.RedirectNotAllowed, "net::ERR_BLOCKED_BY_CSP" },

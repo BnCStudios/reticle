@@ -196,6 +196,7 @@ pub const Bridge = struct {
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
     reduced_motion_ptr: ?*const css_mod.ReducedMotion = null,
+    medium_ptr: ?*const css_mod.Medium = null,
     font_units: ?css_mod.FontUnits = null,
     external_stylesheets: []const []const u8 = &.{},
     decodes: std.ArrayList(image_element_mod.Decode) = .empty,
@@ -327,6 +328,7 @@ pub const Bridge = struct {
         return self.isolated_from orelse self;
     }
 
+    pub const isScripted = shared_mod.isScripted;
     pub const at = shared_mod.at;
     pub const enter = shared_mod.enter;
     pub const leave = shared_mod.leave;

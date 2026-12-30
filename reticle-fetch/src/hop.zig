@@ -79,8 +79,9 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
 
     const head_buf = try gpa.alloc(u8, request_mod.max_header_bytes_cap);
     defer gpa.free(head_buf);
-    var receiver: Receiver = .{ .opts = opts, .body = .init(gpa) };
+    var receiver: Receiver = .{ .gpa = gpa, .opts = opts, .head_text = head_buf, .body = .init(gpa) };
     defer receiver.body.deinit();
+    const max_body_bytes = if (opts.body_target) |target| @max(target.max_bytes, opts.max_response_bytes) else opts.max_response_bytes;
     const reply = sluice.fetch(dialing.over(io), gpa, url, .{
         .method = switch (hop.method) {
             inline else => |method| @field(@FieldType(sluice.FetchOptions, "method"), @tagName(method)),
@@ -88,9 +89,9 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
         .headers = headers.items,
         .body = hop.body,
         .response_sink = .{ .ctx = &receiver, .selectWriter = Receiver.begin },
-        .max_body_bytes = opts.max_response_bytes,
+        .max_body_bytes = max_body_bytes,
         .content_decoding = .{
-            .max_output_bytes = opts.max_response_bytes,
+            .max_output_bytes = max_body_bytes,
             .max_expansion = opts.max_decompression_ratio,
             .expansion_floor_bytes = 4096,
             .trailing_data = .ignore,
@@ -200,8 +201,13 @@ fn encodingOf(codings: []const sluice.content_coding.Coding) ContentEncoding {
 
 /// Judges the head of the answer before any of its body is taken in.
 const Receiver = struct {
+    gpa: std.mem.Allocator,
     opts: *const RequestOptions,
+    head_text: []const u8,
     body: std.Io.Writer.Allocating,
+    /// In front of `body` when a target raises the limit of the transport.
+    limited: Limited = undefined,
+    is_elsewhere: bool = false,
     head: ?sluice.ParsedResponse = null,
     decodes: bool = false,
 
@@ -224,7 +230,36 @@ const Receiver = struct {
             var codings: sluice.content_coding.Codings = .{};
             try codings.add(header.value);
         };
-        return &self.body.writer;
+        const target = self.opts.body_target orelse return &self.body.writer;
+        var block: HeaderBlock = try .copy(self.gpa, self.head_text[0..parsed.body_offset], parsed.headers[0..parsed.header_count]);
+        defer block.deinit(self.gpa);
+        if (try target.choose(target.ctx, head.status, &block)) |writer| {
+            self.is_elsewhere = true;
+            return writer;
+        }
+        self.limited = .{ .out = &self.body.writer, .left = self.opts.max_response_bytes };
+        return &self.limited.writer;
+    }
+};
+
+/// Passes on so many bytes and fails when more come.
+const Limited = struct {
+    out: *std.Io.Writer,
+    left: usize,
+    is_full: bool = false,
+    writer: std.Io.Writer = .{ .buffer = &.{}, .vtable = &.{ .drain = drain } },
+
+    fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+        const self: *Limited = @fieldParentPtr("writer", w);
+        const size = std.Io.Writer.countSplat(data, splat);
+        if (size > self.left) {
+            self.is_full = true;
+            return error.WriteFailed;
+        }
+        for (data[0 .. data.len - 1]) |piece| try self.out.writeAll(piece);
+        for (0..splat) |_| try self.out.writeAll(data[data.len - 1]);
+        self.left -= size;
+        return size;
     }
 };
 
@@ -250,8 +285,13 @@ fn translate(err: anyerror, receiver: *const Receiver) anyerror {
         error.InvalidStatusLine, error.InvalidStatusCode => error.InvalidHttpResponse,
         error.MalformedChunked, error.ChunkLineTooLong, error.LineTooLong, error.TrailersTooLarge => error.InvalidChunkedEncoding,
         error.SsrfBlocked => error.PrivateIpBlocked,
-        // The body goes to memory, so nothing else can stop its writer.
-        error.WriteFailed => if (receiver.head != null) error.OutOfMemory else err,
+        // In memory nothing else can stop the writer of the body.
+        error.WriteFailed => if (receiver.head == null or receiver.is_elsewhere)
+            err
+        else if (receiver.opts.body_target != null and receiver.limited.is_full)
+            if (receiver.decodes) error.DecompressionOverflow else error.ResponseBodyTooLarge
+        else
+            error.OutOfMemory,
         else => err,
     };
 }

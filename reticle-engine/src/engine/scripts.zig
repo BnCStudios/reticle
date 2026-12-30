@@ -184,7 +184,7 @@ pub fn prepareAt(self: *BrowserEngine, id: NodeId, was_placed: bool) !bool {
     const kind = script_kinds.kindOf(doc, id) orelse return false;
     if (is_parsed) doc.getMut(id).?.script.is_ordered = true;
     doc.getMut(id).?.script.is_started = true;
-    if (st.bridge.sandbox.scripts) return false;
+    if (!st.bridge.isScripted()) return false;
     if (kind == .classic and is_html and (doc.hasAttribute(id, "nomodule") or !script_kinds.isForLoading(doc, id))) return false;
 
     const nonce = doc.getNonce(id);

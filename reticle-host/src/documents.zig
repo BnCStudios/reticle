@@ -10,7 +10,9 @@ const headers_mod = @import("headers.zig");
 const local_files = @import("local_files.zig");
 const origins = @import("origins.zig");
 const page_files = @import("page_files.zig");
-const Job = @import("traffic.zig").Job;
+const download_names = @import("download_names.zig");
+const traffic_mod = @import("traffic.zig");
+const Job = traffic_mod.Job;
 const Page = @import("page.zig").Page;
 
 pub const Wanted = struct {
@@ -22,9 +24,13 @@ pub const Wanted = struct {
     method: fetch.Method = .GET,
     body: []const u8 = "",
     content_type: ?[]const u8 = null,
+    /// For a file that goes to the disk, with the name that the page gives it.
+    download: ?Download = null,
     /// From where a client says that a person comes, and what of that may be told.
     referrer: ?struct { url: []const u8, policy: headers_mod.ReferrerPolicy } = null,
 };
+
+pub const Download = struct { name: []const u8, frame: u64 };
 
 /// All in the arena of its `Loading`.
 pub const Document = struct {
@@ -86,6 +92,7 @@ pub const Loading = struct {
         own.url = try arena.dupe(u8, wanted.url);
         own.body = try arena.dupe(u8, wanted.body);
         if (wanted.from) |from| own.from = try arena.dupe(u8, from);
+        if (wanted.download) |download| own.download.?.name = try arena.dupe(u8, download.name);
         if (wanted.content_type) |kind| own.content_type = try arena.dupe(u8, kind);
         if (wanted.referrer) |given| own.referrer.?.url = try arena.dupe(u8, given.url);
         self.url = own.url;
@@ -96,16 +103,28 @@ pub const Loading = struct {
     /// Its request ends as well.
     pub fn deinit(self: *Loading) void {
         if (self.job) |job| self.page.traffic.cancel(Only{ .job = job });
+        defer {
+            self.arena.deinit();
+            self.* = undefined;
+        }
+        if (self.wanted.download != null) return;
         intercept.dropMovedOf(&self.page.traffic, engine_mod.devtools.document_request);
         self.page.engine.dropAskedDocument();
-        self.arena.deinit();
-        self.* = undefined;
     }
 
     /// The document, or null while it has to come from a server. Then `take` wants the answer to `job`.
     pub fn begin(self: *Loading) !?Document {
         const arena = self.arena.allocator();
         const wanted = &self.wanted;
+        if (wanted.download) |download| if (try engine_mod.data_url.decode(arena, wanted.url)) |data| {
+            try self.page.downloads.?.save(.{
+                .frame = try self.page.engine.frameName(arena, .{ .frame = download.frame }),
+                .url = wanted.url,
+                .name = try download_names.suggest(arena, download.name, "", data.media_type),
+                .total = data.body.len,
+            }, data.body);
+            return error.IsDownload;
+        };
         if (std.ascii.eqlIgnoreCase(wanted.url, "about:blank")) return .{ .url = "about:blank", .html = blank };
         if (local_files.isFile(wanted.url)) return try getFile(self.page, arena, wanted);
         if (try engine_mod.data_url.decode(arena, wanted.url)) |data| {
@@ -123,9 +142,21 @@ pub const Loading = struct {
         return null;
     }
 
+    /// Clients hear of a file that does not come as well.
+    pub fn refuseDownload(self: *Loading, err: anyerror) !void {
+        const arena = self.arena.allocator();
+        const download = self.wanted.download.?;
+        try self.page.downloads.?.refuse(.{
+            .frame = try self.page.engine.frameName(arena, .{ .frame = download.frame }),
+            .url = self.wanted.url,
+            .name = try download_names.suggest(arena, download.name, self.wanted.url, null),
+        }, err);
+    }
+
     fn send(self: *Loading) !void {
         const headers = try requestHeaders(self);
-        if (!self.is_moved) try self.page.engine.noteAskedDocument(.{
+        const download = self.wanted.download;
+        if (download == null and !self.is_moved) try self.page.engine.noteAskedDocument(.{
             .url = self.url,
             .method = self.method.name(),
             .headers = try intercept.shown(self.arena.allocator(), headers),
@@ -133,7 +164,8 @@ pub const Loading = struct {
             .redirect = self.redirect,
         });
         self.job = try self.page.traffic.send(.{
-            .purpose = .document,
+            .purpose = if (download) |file| .{ .download = file.name } else .document,
+            .place = if (download) |file| .{ .frame = file.frame } else .{},
             .network_id = engine_mod.devtools.document_request,
             .kind = "Document",
             .takes_login = true,
@@ -151,6 +183,12 @@ pub const Loading = struct {
         self.job = null;
         const page = self.page;
         const arena = self.arena.allocator();
+        if (job.download) |download| {
+            // It is the page's until then.
+            defer page.downloads.?.adopt(download, job);
+            try page.keepCookies(self.url, &job.head, true);
+            return error.IsDownload;
+        }
         defer page.traffic.release(job);
         const response = if (job.result) |*response| response else |err| return err;
         try page.keepCookies(self.url, &response.headers, true);
@@ -164,7 +202,7 @@ pub const Loading = struct {
             if (std.mem.indexOfScalar(u8, location, '#')) |at| self.fragment = try arena.dupe(u8, location[at..]);
             const next = try page_files.resolve(arena, self.url, location);
             if (from_page) {
-                if (!try page.engine.allowsNavigationRedirect(next)) return error.RedirectNotAllowed;
+                if (self.wanted.download == null and !try page.engine.allowsNavigationRedirect(next)) return error.RedirectNotAllowed;
                 self.is_same_site = try headers_mod.isSameSite(arena, self.wanted.from.?, next);
             }
             const becomes_get = switch (response.status) {
@@ -182,6 +220,12 @@ pub const Loading = struct {
             return null;
         }
         if (response.status == 204 or response.status == 205) return error.NoContent;
+        // One that a client had a say in.
+        if (page.downloads) |downloads| if (try traffic_mod.fileOf(job, response.status, &response.headers)) |file| {
+            try downloads.save(file, response.body);
+            return error.IsDownload;
+        };
+        if (self.wanted.download != null) return error.RequestFailed;
         const headers = try arena.alloc(engine_mod.FetchHeader, response.headers.items.len);
         for (response.headers.items, headers) |given, *to| to.* = .{ .name = try arena.dupe(u8, given.name), .value = try arena.dupe(u8, given.value) };
         return .{

@@ -156,6 +156,7 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
         .background = st.options.background,
         .color_scheme = st.options.color_scheme,
         .reduced_motion = st.options.reduced_motion,
+        .medium = st.options.medium,
         .focused = focused,
         .style_override = render_html_mod.style_attribute,
     };

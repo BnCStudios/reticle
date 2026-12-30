@@ -19,22 +19,7 @@ pub fn tabIndex(self: *const Dom, id: NodeId) ?i32 {
 }
 
 pub fn isElementDisabled(self: *const Dom, id: NodeId) bool {
-    const n = self.get(id) orelse return true;
-    if (n.form_state.disabled) |d| return d;
-    if (self.hasAttribute(id, "disabled")) return true;
-    // Ancestor disabled <fieldset> disables descendant form controls.
-    var cur = n.parent;
-    var steps: usize = 0;
-    while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {
-        const anc = self.get(cur) orelse break;
-        if (anc.kind == .element and std.ascii.eqlIgnoreCase(anc.tag, "fieldset")) {
-            if (anc.form_state.disabled orelse self.hasAttribute(cur, "disabled")) {
-                return true;
-            }
-        }
-        cur = anc.parent;
-    }
-    return false;
+    return self.get(id) == null or forms.isDisabled(self, id);
 }
 
 pub fn isInHiddenSubtree(self: *const Dom, id: NodeId) bool {

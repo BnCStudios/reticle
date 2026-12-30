@@ -50,6 +50,7 @@ pub const EngineOptions = struct {
     background: layout_mod.Color = layout_mod.Color.white,
     color_scheme: css_mod.ColorScheme = .light,
     reduced_motion: css_mod.ReducedMotion = .no_preference,
+    medium: css_mod.Medium = .screen,
     /// Must outlive the engine. Engines on one thread can share it.
     fonts: ?*render_mod.FontLibrary = null,
     /// Gives pages their files when they ask.
@@ -66,6 +67,13 @@ pub const EngineOptions = struct {
     /// Frames of other sites have no storage, and `navigator` has `globalPrivacyControl`. What the host
     /// sends is up to the host, and cookies to `CookieJar.blocks_third_parties`.
     is_private: bool = false,
+    /// Opens windows for pages. Without it what would open one goes to its own window.
+    popups: ?@import("popups.zig").Popups = null,
+    /// The number of the window that opened this one, and what that one's sandbox forbids here.
+    opener: ?u64 = null,
+    sandbox: @import("../bridge/sandbox.zig").Sandbox = .{},
+    /// Whether the host takes what `takeDownload` gives. Without it links with `download` are like others.
+    saves_downloads: bool = false,
     ssrf_mode: security_mod.SsrfMode = .disabled,
     /// The wall clock at the start, in milliseconds since 1970. It moves on with
     /// the timers, or when the embedder sets it.

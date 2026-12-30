@@ -14,6 +14,9 @@ pub const ColorScheme = enum {
     dark,
 };
 
+/// What the page is shown on.
+pub const Medium = enum { screen, print };
+
 pub const ReducedMotion = enum {
     no_preference,
     reduce,
@@ -95,6 +98,7 @@ pub const MediaContext = struct {
     viewport_height: f32 = 720.0,
     color_scheme: ColorScheme = .light,
     reduced_motion: ReducedMotion = .no_preference,
+    medium: Medium = .screen,
     /// The fonts of the page, for units that depend on them.
     fonts: ?@import("length_value.zig").FontUnits = null,
 };
@@ -107,6 +111,7 @@ pub const MediaFeature = union(enum) {
     range: MediaRange,
     prefers_color_scheme: ColorScheme,
     prefers_reduced_motion: ReducedMotion,
+    medium: Medium,
     orientation: Orientation,
     group_or: []const MediaCondition,
     group_and: []const MediaFeature,
@@ -155,6 +160,7 @@ pub const MediaFeature = union(enum) {
             },
             .prefers_color_scheme => |cs| if (ctx.color_scheme == cs) .t else .f,
             .prefers_reduced_motion => |rm| if (ctx.reduced_motion == rm) .t else .f,
+            .medium => |medium| if (ctx.medium == medium) .t else .f,
             .orientation => |ori| blk: {
                 if (!std.math.isFinite(ctx.viewport_width) or !std.math.isFinite(ctx.viewport_height)) break :blk .u;
                 break :blk switch (ori) {
@@ -393,10 +399,10 @@ fn parseMediaAndChain(allocator: std.mem.Allocator, rest: []const u8, depth: u8)
             if (!saw_media_type and features.items.len == 0) {
                 saw_media_type = true;
                 expect_operand = false;
-                if (std.ascii.eqlIgnoreCase(word, "all") or std.ascii.eqlIgnoreCase(word, "screen")) {
-                    continue;
-                }
-                try features.append(allocator, .always_false);
+                if (std.ascii.eqlIgnoreCase(word, "all")) continue;
+                const is_screen = std.ascii.eqlIgnoreCase(word, "screen");
+                const is_known = is_screen or std.ascii.eqlIgnoreCase(word, "print");
+                try features.append(allocator, if (is_known) .{ .medium = if (is_screen) .screen else .print } else .always_false);
                 continue;
             }
             // Unknown trailing token fails closed.

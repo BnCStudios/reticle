@@ -6,7 +6,6 @@ const devtools_mod = @import("../devtools.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
 const navigation_mod = @import("../devtools/navigation.zig");
 const new_document_mod = @import("../devtools/new_document.zig");
-const Sandbox = @import("../bridge/sandbox.zig").Sandbox;
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
 const module_scripts_mod = @import("module_scripts.zig");
@@ -28,7 +27,7 @@ pub fn loadDocumentInternal(
     csp_header: ?[]const u8,
 ) !void {
     const st = self.state;
-    const new_dom = try parse(st.allocator, text, kind, st.options.limits.dom);
+    const new_dom = try parse(st.allocator, text, kind, limitsOf(st));
     if (kind == .html) st.writers.keepSource(st.allocator, text) catch |err| {
         var unused = new_dom;
         unused.deinit();
@@ -39,6 +38,13 @@ pub fn loadDocumentInternal(
     st.devtools.bodies.next = .{ .content_type = if (response.body != null) security_mod.typeIn(response.all) else "text/html", .bytes = response.body orelse text };
     defer st.devtools.bodies.next = null;
     try self.loadDocumentFromDom(url, new_dom, text.len, csp_header);
+}
+
+/// For a document that begins now.
+pub fn limitsOf(st: *const EngineState) dom_runtime_mod.Limits {
+    var limits = st.options.limits.dom;
+    limits.scripting = !st.devtools.overrides.scripts_are_off;
+    return limits;
 }
 
 /// The document of a page.
@@ -70,11 +76,11 @@ pub fn loadDocumentFromDom(
     var new_origin = try storage_mod.Origin.fromUrl(alloc, url);
     errdefer if (!swapped) new_origin.deinit(alloc);
 
-    var new_csp = try collectCsp(alloc, csp_header, &new_dom);
+    var new_csp = if (st.devtools.overrides.bypasses_csp) null else try collectCsp(alloc, csp_header, &new_dom);
     errdefer if (!swapped) {
         if (new_csp) |*c| c.deinit();
     };
-    const sandbox: Sandbox = if (csp_header) |header| .ofHeader(header) else .{};
+    const sandbox = st.options.sandbox.with(if (csp_header) |header| .ofHeader(header) else .{});
     if (sandbox.origin) {
         const own = new_origin;
         new_origin = try .initOpaque(alloc);
@@ -128,7 +134,8 @@ pub fn loadDocumentFromDom(
 
     const sm = st.shared_storage orelse &st.profile.storage;
     sm.unsubscribeContext(st.context_id);
-    if (!st.current_origin.isSameOrigin(&new_origin)) {
+    // A window that has an opener is still found by its name.
+    if (st.options.opener == null and !st.current_origin.isSameOrigin(&new_origin)) {
         alloc.free(st.bridge.shared.name);
         st.bridge.shared.name = &.{};
     }
@@ -143,8 +150,10 @@ pub fn loadDocumentFromDom(
     st.current_doc_id = st.next_doc_id;
     st.next_doc_id += 1;
     st.has_loaded_document = true;
+    st.devtools.is_unstarted = false;
     st.input_states.reset();
     st.human_activated = false;
+    st.activated_ms = null;
     st.revision = 0;
     st.revision_key = null;
     st.scroll_x = 0;

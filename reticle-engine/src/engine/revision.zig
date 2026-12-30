@@ -44,6 +44,8 @@ pub fn documentRevision(self: *BrowserEngine) !u64 {
         .viewport_height = st.options.viewport_height,
         .color_scheme = st.options.color_scheme,
         .reduced_motion = st.options.reduced_motion,
+        .medium = st.options.medium,
+        .background = st.options.background,
         .frames = frames,
     };
     if (st.revision_key == null or !std.meta.eql(st.revision_key.?, key)) {

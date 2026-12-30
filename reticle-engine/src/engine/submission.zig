@@ -4,13 +4,11 @@ const engine_mod = @import("../engine.zig");
 const forms_mod = @import("../forms.zig");
 const options_mod = @import("options.zig");
 const net_mod = @import("net");
-const Bridge = @import("../bridge.zig").Bridge;
-const bridge_frames = @import("../bridge/frames.zig");
-const cross_origin = @import("../bridge/cross_origin.zig");
 const form_entries = @import("../bridge/form_entries.zig");
 const shared_mod = @import("../bridge/shared.zig");
 const data_url = @import("data_url.zig");
 const loads_mod = @import("loads.zig");
+const popups = @import("popups.zig");
 const SentForm = @import("sent_form.zig").SentForm;
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -66,27 +64,57 @@ pub fn planSubmission(self: *BrowserEngine, form_id: NodeId, submitter_id: ?Node
     const action = try actionOf(self, choices.action) orelse return false;
     defer st.allocator.free(action);
     if (std.ascii.startsWithIgnoreCase(action, "javascript:")) return false;
-    const target = targetOf(self, choices.target) orelse {
+    const name = choices.target orelse baseTarget(self) orelse "";
+    const target = popups.choose(own, name);
+    if (target == .refused) {
         st.console.push(.err, "form blocked: the frame may not go there") catch {};
         return false;
-    };
+    }
 
     var prepared = try forms_mod.encodeSubmission(st.allocator, entries, &choices, action, encoding);
     defer prepared.deinit(st.allocator);
     // An address with its content in it is nobody's, and only a frame can go there.
-    if (target.parent == null or !data_url.isDataUrl(prepared.url)) try self.checkUrlAllowed(prepared.url);
+    if (target != .window or target.window.parent == null or !data_url.isDataUrl(prepared.url)) try self.checkUrlAllowed(prepared.url);
     if (!try self.checkCsp(.form_action, prepared.url, null, null)) {
         st.console.push(.err, "csp blocked form submission") catch {};
         return false;
     }
+    const window = switch (target) {
+        .window => |window| window,
+        .popup, .new => return sendAway(self, form_id, target, name, &prepared, is_by_method),
+        .refused => unreachable,
+    };
     const sent = try SentForm.create(st, form_id, &prepared);
     errdefer sent.destroy();
     try record(self, &prepared);
     // What a listener sent with `submit()` does not go when the form does.
     if (!is_by_method) dropPlanned(self, form_id);
-    var there: BrowserEngine = .{ .state = .of(target) };
+    var there: BrowserEngine = .{ .state = .of(window) };
     there.queueNavigation(.{ .submission = sent });
     return true;
+}
+
+/// Sends the form to a window of another page, or to a new one. Its address says nothing to a policy of
+/// this page any more once a server sends it on.
+fn sendAway(self: *BrowserEngine, form_id: NodeId, target: popups.Choice, name: []const u8, prepared: *const forms_mod.PreparedSubmission, is_by_method: bool) !bool {
+    const st = self.state;
+    try record(self, prepared);
+    if (!is_by_method) dropPlanned(self, form_id);
+    const relation: popups.Relation = .of(st.dom.getAttribute(form_id, "rel") orelse "", name);
+    const wanted: popups.Wanted = .{
+        .url = prepared.url,
+        .name = name,
+        .has_opener = relation.has_opener,
+        .has_referrer = relation.has_referrer,
+        .method = prepared.method,
+        .body = prepared.body,
+        .content_type = prepared.content_type,
+    };
+    if (target == .popup) {
+        try popups.send(st, target.popup, &wanted);
+        return true;
+    }
+    return try popups.open(st, &wanted) != null;
 }
 
 fn isThere(self: *const BrowserEngine, form_id: NodeId) bool {
@@ -129,28 +157,8 @@ fn actionOf(self: *BrowserEngine, raw: []const u8) !?[]u8 {
     return if (has_address) self.resolveUrl(text) else loads_mod.resolveAgainst(st.allocator, own, text);
 }
 
-/// The window that goes where the form is sent: HTML, "choosing a navigable". Null when the document may
-/// not send that one anywhere. There are no other windows than those of the page yet, so what would open
-/// one stays in its own.
-fn targetOf(self: *BrowserEngine, said: ?[]const u8) ?*Bridge {
-    const own = &self.state.bridge;
-    const name = said orelse baseTarget(self) orelse "";
-    if (name.len == 0 or std.ascii.eqlIgnoreCase(name, "_self")) return own;
-    const is_odd = std.mem.indexOfAny(u8, name, "\t\r\n") != null and std.mem.indexOfScalar(u8, name, '<') != null;
-    const found = if (std.ascii.eqlIgnoreCase(name, "_parent"))
-        own.parent orelse own
-    else if (std.ascii.eqlIgnoreCase(name, "_top"))
-        own.shared.page()
-    else if (is_odd or std.ascii.eqlIgnoreCase(name, "_blank"))
-        null
-    else
-        bridge_frames.findNamed(own, name);
-    const window = found orelse return if (own.sandbox.popups) null else own;
-    return if (cross_origin.mayNavigate(own, window)) window else null;
-}
-
 /// What the first `<base>` with a target says.
-fn baseTarget(self: *BrowserEngine) ?[]const u8 {
+pub fn baseTarget(self: *const BrowserEngine) ?[]const u8 {
     const doc = &self.state.dom;
     var id = if (doc.get(doc.head_id)) |head| head.first_child else return null;
     while (doc.get(id)) |n| : (id = n.next_sibling) {

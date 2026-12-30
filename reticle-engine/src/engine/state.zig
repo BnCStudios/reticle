@@ -68,6 +68,8 @@ pub const RevisionKey = struct {
     viewport_height: u32,
     color_scheme: css_mod.ColorScheme,
     reduced_motion: css_mod.ReducedMotion,
+    medium: css_mod.Medium,
+    background: @FieldType(EngineOptions, "background"),
     /// Of what the frames show.
     frames: u64,
 };
@@ -104,6 +106,7 @@ pub const Common = struct {
     cache_storage: storage_mod.CacheStorage,
     idb: storage_mod.IdbFactory,
     devtools: devtools_mod.DevToolsBridge,
+    downloads: @import("downloads.zig").Queue = .empty,
     /// The windows that frames had. They go as soon as script has nothing of them any more.
     closed: std.ArrayList(*EngineState) = .empty,
 };
@@ -173,6 +176,8 @@ pub const EngineState = struct {
     human_activated: bool = false,
     /// The document in which a script of a client counted as something that the user did.
     gesture_document: ?u64 = null,
+    /// When the user last did something, unless a window was opened for it since; `popups.zig`.
+    activated_ms: ?u64 = null,
     /// The document whose listeners have agreed to leave it, or whose user did not listen to them.
     left_document: ?u64 = null,
     /// Whether its `beforeunload` listeners run.

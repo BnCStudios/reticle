@@ -374,7 +374,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
             .namespace = dom_runtime_mod.names.namespaceOf(n) orelse "",
             .has_exact_names = n.in_xml,
             .is_document_element = dom.isDocument(n.parent),
-            .state = .{ .hover = n.hover, .focus = n.focus },
+            .state = .{ .hover = n.hover, .focus = n.focus, .ability = dom_runtime_mod.forms.abilityOf(dom, id) },
             .parent = elementAt(now.element_of, n.parent),
             .prev_sibling = sibling(dom, now.element_of, n.prev_sibling, .prev_sibling),
             .next_sibling = sibling(dom, now.element_of, n.next_sibling, .next_sibling),
@@ -390,8 +390,6 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
                 var words = std.mem.tokenizeAny(u8, from.value, " \t\r\n\x0c");
                 while (words.next()) |word| try classes.append(a, word);
                 element.classes = classes.items;
-            } else if (std.mem.eql(u8, to.name, "disabled")) {
-                element.state.disabled = true;
             } else if (std.mem.eql(u8, to.name, "checked")) {
                 element.state.checked = true;
             }

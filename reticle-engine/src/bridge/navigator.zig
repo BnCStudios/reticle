@@ -40,7 +40,7 @@ pub const members: []const members_mod.Member = &.{
     getter("userAgent", userAgent),
     getter("language", language),
     getter("languages", languages),
-    getter("onLine", yes),
+    getter("onLine", isOnline),
     getter("webdriver", yes),
 };
 
@@ -69,6 +69,10 @@ fn text(comptime shown: []const u8) members_mod.Fn {
 
 fn yes(_: *Call) !Value {
     return members_mod.boolean(true);
+}
+
+fn isOnline(it: *Call) !Value {
+    return members_mod.boolean(!it.bridge.devtools.overrides.network.is_offline);
 }
 
 fn noTouch(_: *Call) !Value {

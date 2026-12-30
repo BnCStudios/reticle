@@ -236,7 +236,7 @@ fn appendEntries(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId, is_s
         var chosen = control.nextChosen(doc, id, null);
         while (chosen) |option| : (chosen = control.nextChosen(doc, id, option)) {
             if (out.items.len >= max_form_entries) return;
-            if (control.isOptionDisabled(doc, option)) continue;
+            if (control.isDisabled(doc, option)) continue;
             const value = try control.optionValue(doc, allocator, option);
             defer allocator.free(value);
             try appendEntry(allocator, out, name, value, false);

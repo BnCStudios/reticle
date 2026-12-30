@@ -29,6 +29,7 @@ fn bridgeMediaContext(bridge: *const Bridge) css_mod.MediaContext {
         .viewport_height = vh,
         .color_scheme = scheme,
         .reduced_motion = if (bridge.reduced_motion_ptr) |p| p.* else .no_preference,
+        .medium = if (bridge.medium_ptr) |p| p.* else .screen,
         .fonts = bridge.font_units,
     };
 }

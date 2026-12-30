@@ -123,7 +123,7 @@ fn buildCssContext(self: *const DevToolsSession) !CssContext {
             .state = .{
                 .hover = node.hover,
                 .focus = node.focus,
-                .disabled = dom_rt.forms.isDisabled(&self.doc, nid),
+                .ability = dom_rt.forms.abilityOf(&self.doc, nid),
                 .checked = dom_rt.forms.isChecked(&self.doc, nid),
             },
             .parent = parent_ei,

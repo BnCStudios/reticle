@@ -81,7 +81,7 @@ const InputHost = struct {
         return false;
     }
 
-    pub fn inputFollowLink(_: InputHost, _: []const u8) !bool {
+    pub fn inputFollowLink(_: InputHost, _: dom_rt.NodeId) !bool {
         return false;
     }
 

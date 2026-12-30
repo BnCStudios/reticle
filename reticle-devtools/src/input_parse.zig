@@ -40,11 +40,10 @@ pub fn parseMouse(params: ?std.json.ObjectMap) Parsed(MouseInput) {
     const x = json_rpc.getFloatParam(params, "x") orelse return .{ .invalid = "Missing x" };
     const y = json_rpc.getFloatParam(params, "y") orelse return .{ .invalid = "Missing y" };
 
-    const default_button: MouseButton = if (kind == .pressed or kind == .released) .left else .none;
     const button: MouseButton = if (json_rpc.getStringParam(params, "button")) |name|
-        std.meta.stringToEnum(MouseButton, name) orelse return .{ .invalid = "Unknown button" }
+        std.meta.stringToEnum(MouseButton, name) orelse return .{ .invalid = "Invalid mouse button" }
     else
-        default_button;
+        .none;
 
     const buttons: ?u16 = if (json_rpc.getIntParam(params, "buttons")) |raw|
         std.math.cast(u16, raw) orelse return .{ .invalid = "Invalid buttons" }

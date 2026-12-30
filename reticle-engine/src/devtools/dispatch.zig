@@ -20,6 +20,7 @@ const lifecycle = @import("lifecycle.zig");
 const navigation = @import("navigation.zig");
 const new_document = @import("new_document.zig");
 const nodes = @import("nodes.zig");
+const network_conditions = @import("network_conditions.zig");
 const overrides = @import("overrides.zig");
 const page = @import("page.zig");
 const properties = @import("properties.zig");
@@ -76,6 +77,9 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Emulation.clearDeviceMetricsOverride", emulation.clearDeviceMetrics },
     .{ "Emulation.setEmulatedMedia", emulation.setMedia },
     .{ "Emulation.setTouchEmulationEnabled", emulation.setTouch },
+    .{ "Emulation.setDefaultBackgroundColorOverride", emulation.setBackground },
+    .{ "Emulation.setScriptExecutionDisabled", overrides.setScripts },
+    .{ "Page.setBypassCSP", overrides.setBypassCsp },
     // A page always believes that it has the focus.
     .{ "Emulation.setFocusEmulationEnabled", Request.done },
 
@@ -105,6 +109,11 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Network.enable", flag("network_enabled", true) },
     .{ "Network.disable", flag("network_enabled", false) },
     .{ "Network.setExtraHTTPHeaders", overrides.setHeaders },
+    .{ "Network.emulateNetworkConditions", network_conditions.set },
+    .{ "Network.overrideNetworkState", network_conditions.setState },
+    .{ "Network.emulateNetworkConditionsByRule", network_conditions.setRules },
+    // There are none.
+    .{ "Network.setBypassServiceWorker", Request.done },
     .{ "Network.setUserAgentOverride", overrides.setUserAgent },
     .{ "Emulation.setUserAgentOverride", overrides.setUserAgent },
     .{ "Network.getResponseBody", bodies.get },
@@ -184,7 +193,11 @@ pub fn dispatchCdp(engine: *BrowserEngine, allocator: std.mem.Allocator, raw_jso
     if (!std.mem.eql(u8, method, "Tracing.getTrace")) {
         try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .devtools, method, st.current_url);
     }
-    const run = methods.get(method) orelse return json_rpc.formatError(allocator, id, json_rpc.ErrorCode.method_not_found, "Method not found");
+    const run = methods.get(method) orelse {
+        const text = try allocator.print("'{s}' wasn't found", .{method});
+        defer allocator.free(text);
+        return json_rpc.formatError(allocator, id, json_rpc.ErrorCode.method_not_found, text);
+    };
     return run(.{ .engine = engine, .allocator = allocator, .id = id, .params = params });
 }
 

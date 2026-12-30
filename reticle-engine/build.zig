@@ -3,6 +3,7 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const lib = @import("browser_build").library(b, .{
         .name = "engine",
+        .tests = &.{ "src/tests.zig", "src/inside_tests.zig" },
         .uses = &.{ "dom_runtime", "render", "js", "html", "css", "layout", "media", "net", "storage", "devtools" },
     });
 

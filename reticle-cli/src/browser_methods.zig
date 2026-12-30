@@ -2,6 +2,7 @@
 //! in the engine.
 
 const std = @import("std");
+const host_mod = @import("host");
 const browser_mod = @import("browser.zig");
 const filter_mod = @import("filter.zig");
 const message_mod = @import("message.zig");
@@ -21,6 +22,7 @@ const Call = struct {
     /// For the answer, as the method can end the session.
     client: *Client,
     name: ?message_mod.Id,
+    method: []const u8,
     id: i64,
     /// Until the answer.
     arena: Allocator,
@@ -69,15 +71,16 @@ const Call = struct {
 const Method = *const fn (Call) anyerror!void;
 
 const methods: std.StaticStringMap(Method) = .initComptime(.{
+    .{ "Browser.cancelDownload", cancelDownload },
     .{ "Browser.close", close },
     .{ "Browser.getVersion", getVersion },
     .{ "Browser.getWindowBounds", getWindowBounds },
     .{ "Browser.getWindowForTarget", getWindowForTarget },
-    // There are no downloads yet, and so nothing that this could change.
-    .{ "Browser.setDownloadBehavior", nothing },
+    .{ "Browser.setDownloadBehavior", setDownloadBehavior },
     .{ "Browser.setWindowBounds", setWindowBounds },
     .{ "Page.bringToFront", activateTarget },
     .{ "Page.close", closePage },
+    .{ "Page.setDownloadBehavior", setDownloadBehavior },
     .{ "Runtime.runIfWaitingForDebugger", runIfWaiting },
     .{ "Target.activateTarget", activateTarget },
     .{ "Target.attachToBrowserTarget", attachToBrowser },
@@ -118,6 +121,8 @@ pub fn call(browser: *Browser, session: *Session, message: Message, text: []u8) 
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidParams => .{ .invalid_params, "Invalid parameters" },
             error.NoContext => .{ .server_error, "Failed to find browser context with given id" },
+            error.NoDownload => .{ .invalid_params, "No download item found for the given GUID" },
+            error.NoFolder => .{ .invalid_params, "downloadPath not provided" },
             error.NoMethod => .{ .method_not_found, try std.fmt.allocPrint(arena, "'{s}' wasn't found", .{message.method}) },
             error.NoSession => .{ .invalid_params, "No session with given id" },
             error.NoTarget => .{ .invalid_params, "No target with given id found" },
@@ -138,7 +143,7 @@ fn run(browser: *Browser, session: *Session, message: Message, text: []u8, arena
     const method = methods.get(message.method);
     if (method == null and !is_of_context) return error.NoMethod;
     const params = std.json.parseFromSliceLeaky(std.json.Value, arena, message.params, .{}) catch |err| return if (err == error.OutOfMemory) err else error.InvalidParams;
-    const it: Call = .{ .browser = browser, .session = session, .client = session.client, .name = session.id, .id = message.id, .arena = arena, .params = params.object };
+    const it: Call = .{ .browser = browser, .session = session, .client = session.client, .name = session.id, .method = message.method, .id = message.id, .arena = arena, .params = params.object };
     if (is_of_context) {
         try (try it.context()).worker.passToContext(session.id, session.client, message, text);
         return true;
@@ -152,7 +157,25 @@ fn close(it: Call) !void {
     it.browser.over.set(it.browser.io);
 }
 
-fn nothing(it: Call) !void {
+/// Nothing goes to the disk before a client has named a folder. That is what `default` means as well,
+/// because nobody sees where this browser would put a file.
+fn setDownloadBehavior(it: Call) !void {
+    const wanted = try it.need([]const u8, "behavior");
+    const context = try it.context();
+    const behavior: host_mod.DownloadBehavior = for ([_]struct { []const u8, host_mod.DownloadBehavior }{
+        .{ "allow", .allow }, .{ "allowAndName", .allow_and_name }, .{ "deny", .deny }, .{ "default", .deny },
+    }) |known| {
+        if (std.mem.eql(u8, wanted, known[0])) break known[1];
+    } else return error.InvalidParams;
+    const hears = try it.get(bool, "eventsEnabled") orelse false;
+    try context.worker.downloads.set(behavior, try it.get([]const u8, "downloadPath"));
+    if (std.mem.startsWith(u8, it.method, "Browser.")) try Browser.hearDownloads(context, it.session, hears, it.browser.gpa);
+    it.done();
+}
+
+fn cancelDownload(it: Call) !void {
+    const context = try it.context();
+    if (!context.worker.downloads.cancel(try it.need([]const u8, "guid"))) return error.NoDownload;
     it.done();
 }
 
@@ -191,7 +214,7 @@ fn getWindowBounds(it: Call) !void {
 /// Every page is a window of its own that nobody sees, so only the size matters.
 fn setWindowBounds(it: Call) !void {
     const tab = try windowOf(it);
-    const inner: Call = .{ .browser = it.browser, .session = it.session, .client = it.client, .name = it.name, .id = it.id, .arena = it.arena, .params = try it.need(std.json.ObjectMap, "bounds") };
+    const inner: Call = .{ .browser = it.browser, .session = it.session, .client = it.client, .name = it.name, .method = it.method, .id = it.id, .arena = it.arena, .params = try it.need(std.json.ObjectMap, "bounds") };
     var bounds = tab.bounds;
     inline for (.{ "width", "height" }) |name| if (try inner.get(i64, name)) |value| {
         @field(bounds, name) = std.math.cast(u32, value) orelse return error.InvalidParams;
@@ -218,7 +241,7 @@ fn runIfWaiting(it: Call) !void {
 
 fn attachToBrowser(it: Call) !void {
     if (it.session.isDeep()) return error.TooManySessions;
-    const session = try it.browser.attach(it.session, .browser) orelse return error.InvalidParams;
+    const session = try it.browser.attach(it.session, .browser, .asked);
     it.answer(.{ .sessionId = @as([]const u8, &session.id.?) });
 }
 
@@ -226,9 +249,7 @@ fn attachToTarget(it: Call) !void {
     if (!(try it.get(bool, "flatten") orelse false)) return error.NotFlat;
     const target = it.browser.findTarget(try it.need([]const u8, "targetId")) orelse return error.NoTarget;
     if (it.session.isDeep()) return error.TooManySessions;
-    const session = try it.browser.attach(it.session, target) orelse for (it.browser.sessions.items) |session| {
-        if (session.parent == it.session and std.meta.eql(session.target, target)) break session;
-    } else unreachable;
+    const session = try it.browser.attach(it.session, target, .asked);
     it.answer(.{ .sessionId = @as([]const u8, &session.id.?) });
 }
 

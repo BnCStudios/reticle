@@ -20,6 +20,7 @@ pub const fetch = client.fetch;
 pub const Network = @import("network.zig").Network;
 pub const Method = request.Method;
 pub const RequestOptions = request.RequestOptions;
+pub const BodyTarget = request.BodyTarget;
 pub const Response = request.Response;
 pub const ContentEncoding = request.ContentEncoding;
 pub const max_response_bytes_default = request.max_response_bytes_default;

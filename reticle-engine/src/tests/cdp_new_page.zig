@@ -57,6 +57,20 @@ test "the messages of Playwright and of Puppeteer to a new page" {
     }
 }
 
+test "a new page has a body, and buttons are only pressed with one" {
+    var c: Client = try .init(.{});
+    defer c.deinit();
+    try c.value("[document.documentElement.outerHTML, document.body.className, document.readyState].join()", "<html><head></head><body></body></html>,,complete");
+    try c.value("var log = []; document.body.innerHTML = '<button style=\"width:100px;height:60px\">Go</button>'; for (const name of ['mousedown', 'mouseup', 'click']) addEventListener(name, () => log.push(name)); 'made'", "made");
+    for ([_][2][]const u8{ .{ "", "" }, .{ ",\"button\":\"none\"", "" }, .{ ",\"button\":\"left\"", "mousedown,mouseup,click" } }) |case| {
+        for ([_][]const u8{ "mousePressed", "mouseReleased" }) |kind| {
+            _ = try c.send(try c.arena.allocator().print("Input.dispatchMouseEvent {{\"type\":\"{s}\",\"x\":25,\"y\":25,\"clickCount\":1{s}}}", .{ kind, case[0] }));
+        }
+        try c.value("log.join()", case[1]);
+    }
+    try c.expect("Input.dispatchMouseEvent {\"type\":\"mousePressed\",\"x\":1,\"y\":1,\"button\":\"far\"}", "\"error\":{\"code\":-32602,\"message\":\"Invalid mouse button\"}");
+}
+
 test "what a client hears of a document" {
     var c: Client = try .init(.{});
     defer c.deinit();
@@ -234,7 +248,7 @@ test "the preferences of a client, and those of the host again" {
     try c.expect(set ++ "{\"media\":\"screen\",\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"light\"}]}", done);
     try c.value("now()", "2px,1,true,false");
     for ([_][]const u8{
-        "{\"media\":\"print\"}",
+        "{\"media\":\"tv\"}",
         "{\"features\":[{\"name\":\"forced-colors\",\"value\":\"active\"}]}",
         "{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"sepia\"}]}",
         "{\"features\":[{\"name\":\"prefers-color-scheme\"}]}",

@@ -51,6 +51,7 @@ fn openCommon(allocator: std.mem.Allocator, options: *const options_mod.EngineOp
 fn closeCommon(allocator: std.mem.Allocator, common: *Common) void {
     std.debug.assert(common.closed.items.len == 0);
     common.closed.deinit(allocator);
+    @import("downloads.zig").drop(&common.downloads, allocator);
     common.devtools.deinit();
     common.idb.deinit();
     common.cache_storage.deinit();
@@ -70,11 +71,13 @@ pub fn openPage(allocator: std.mem.Allocator, options: options_mod.EngineOptions
     const st = try create(allocator, options, common, null, "about:blank", try .initOpaque(allocator));
     errdefer free(st);
     st.epoch_s = @divFloor(epoch_ms, std.time.ms_per_s);
-    st.dom = try Dom.initEmpty(allocator, options.limits.dom);
+    st.dom = try Dom.loadHtml(allocator, "", options.limits.dom);
     errdefer st.dom.deinit();
     try connect(st, .{ .max_listeners = options.limits.max_listeners });
     errdefer st.bridge.deinit();
+    st.bridge.sandbox = options.sandbox;
     try st.bridge.install();
+    st.bridge.ready_state = "complete";
     return st;
 }
 
@@ -131,6 +134,7 @@ fn newBridge(st: *EngineState, sharing: Bridge.Sharing) !Bridge {
     bridge.viewport_height_ptr = &st.options.viewport_height;
     bridge.color_scheme_ptr = &st.options.color_scheme;
     bridge.reduced_motion_ptr = &st.options.reduced_motion;
+    bridge.medium_ptr = &st.options.medium;
     bridge.font_units = render_mod.fontUnits(st.options.fonts);
     bridge.cookies = st.cookies;
     bridge.user_agent = st.options.user_agent;

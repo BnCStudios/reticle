@@ -5,8 +5,10 @@ const std = @import("std");
 const host_mod = @import("host");
 const client_mod = @import("client.zig");
 const filter_mod = @import("filter.zig");
+const DownloadNews = @import("download_news.zig").DownloadNews;
 const message_mod = @import("message.zig");
 const methods = @import("browser_methods.zig");
+const popups = @import("popups.zig");
 const Inbox = @import("inbox.zig").Inbox;
 const Worker = @import("worker.zig").Worker;
 
@@ -36,6 +38,13 @@ pub const Context = struct {
     worker: *Worker,
     /// The client that takes the context with it when it goes.
     owner: ?*Client = null,
+    /// The sessions that hear of downloads.
+    download_sessions: std.ArrayList(*Session) = .empty,
+
+    fn destroy(self: *Context, gpa: Allocator) void {
+        self.download_sessions.deinit(gpa);
+        gpa.destroy(self);
+    }
 };
 
 /// A page, and the tab around it, which some clients want to see first.
@@ -49,13 +58,23 @@ pub const Tab = struct {
     title: []u8,
     /// Where the page goes once the sessions that hold it let it start.
     start: ?[]u8 = null,
+    opener: ?Opener = null,
 
     fn deinit(self: *Tab, gpa: Allocator) void {
         gpa.free(self.url);
         gpa.free(self.title);
         if (self.start) |url| gpa.free(url);
+        if (self.opener) |opener| gpa.free(opener.frame);
         gpa.destroy(self);
     }
+};
+
+/// The page that has opened another one.
+pub const Opener = struct {
+    page: Id,
+    frame: []u8,
+    /// Whether the new one has something of it.
+    is_known: bool,
 };
 
 pub const Bounds = struct { left: i64 = 0, top: i64 = 0, width: u32, height: u32 };
@@ -94,6 +113,8 @@ pub const Session = struct {
     discovers: Filter = .empty,
     /// The page waits for it with its first address.
     is_holding: bool = false,
+    /// Whether `Target.setAutoAttach` made it.
+    is_automatic: bool = false,
 
     /// How deep a client can attach from session to session. What attaches by itself goes two deeper.
     const max_depth = 16;
@@ -120,6 +141,8 @@ pub const Event = union(enum) {
     crashed: Id,
     /// The page has agreed to be closed.
     left: Id,
+    download: *DownloadNews,
+    opened: *popups.News,
     /// The worker's thread has nothing more to do.
     ended: *Worker,
     request: *Request,
@@ -185,7 +208,7 @@ pub const Browser = struct {
         left.deinit(gpa);
         while (self.sessions.items.len > 0) self.dropSession(self.sessions.items[self.sessions.items.len - 1]);
         for (self.tabs.items) |tab| tab.deinit(gpa);
-        for (self.contexts.items) |context| gpa.destroy(context);
+        for (self.contexts.items) |context| context.destroy(gpa);
         for (self.workers.items) |worker| worker.destroy();
         // What the workers still had to say.
         self.sessions.deinit(gpa);
@@ -210,6 +233,7 @@ pub const Browser = struct {
                 self.gpa.free(moved.title);
             },
             .request => |request| request.done.set(self.io),
+            inline .download, .opened => |news| news.destroy(),
             .crashed, .left, .ended, .stop => {},
         }
     }
@@ -250,6 +274,16 @@ pub const Browser = struct {
             .moved => |moved| self.noteMove(moved.page, moved.url, moved.title),
             .crashed => |page| if (self.findTab(page)) |tab| self.noteCrash(tab),
             .left => |page| if (self.findTab(page)) |tab| self.closeTab(tab),
+            .download => |news| {
+                defer news.destroy();
+                for (self.contexts.items) |context| if (context.worker == news.worker) {
+                    for (context.download_sessions.items) |session| news.tell(session);
+                };
+            },
+            .opened => |news| {
+                defer news.destroy();
+                self.adoptTab(news) catch if (self.findTab(news.page)) |tab| self.closeTab(tab) else news.worker.closePage(news.page);
+            },
             .ended => |worker| {
                 const i = std.mem.indexOfScalar(*Worker, self.workers.items, worker).?;
                 _ = self.workers.swapRemove(i);
@@ -285,8 +319,18 @@ pub const Browser = struct {
     /// Without its children, and without telling anybody.
     fn dropSession(self: *Browser, session: *Session) void {
         _ = self.sessions.orderedRemove(std.mem.indexOfScalar(*Session, self.sessions.items, session).?);
+        for (self.contexts.items) |context| hearDownloads(context, session, false, self.gpa) catch unreachable;
         session.client.release();
         self.gpa.destroy(session);
+    }
+
+    /// Only what begins to be heard needs memory.
+    pub fn hearDownloads(context: *Context, session: *Session, hears: bool, gpa: Allocator) !void {
+        const sessions = &context.download_sessions;
+        const i = std.mem.indexOfScalar(*Session, sessions.items, session);
+        if (hears) {
+            if (i == null) try sessions.append(gpa, session);
+        } else if (i) |at| _ = sessions.swapRemove(at);
     }
 
     fn disconnect(self: *Browser, client: *Client) void {
@@ -319,12 +363,9 @@ pub const Browser = struct {
     }
 
     /// `parent` attaches to the target, once.
-    pub fn attach(self: *Browser, parent: *Session, target: Target) !?*Session {
+    pub fn attach(self: *Browser, parent: *Session, target: Target, how: enum { asked, by_itself }) !*Session {
         var count: usize = 0;
-        for (self.sessions.items) |session| {
-            if (session.parent == parent and std.meta.eql(session.target, target)) return null;
-            if (session.client == parent.client) count += 1;
-        }
+        for (self.sessions.items) |session| count += @intFromBool(session.client == parent.client);
         if (count >= self.options.max_sessions) return error.SessionsUsedUp;
         const client = parent.client.retain();
         const session = self.addSession(.{
@@ -333,6 +374,7 @@ pub const Browser = struct {
             .target = target,
             .parent = parent,
             .is_holding = parent.holds and target != .browser,
+            .is_automatic = how == .by_itself,
         }) catch |err| {
             client.release();
             return err;
@@ -345,9 +387,15 @@ pub const Browser = struct {
         return session;
     }
 
-    /// For what a client attaches to by itself. When it has no room for it, the others are still told.
+    /// For `Target.setAutoAttach`, once for each target.
+    fn attachByItself(self: *Browser, parent: *Session, target: Target) !void {
+        for (self.sessions.items) |session| if (session.is_automatic and session.parent == parent and std.meta.eql(session.target, target)) return;
+        _ = try self.attach(parent, target, .by_itself);
+    }
+
+    /// When the client has no room for it, the others are still told.
     fn attachIfRoom(self: *Browser, parent: *Session, target: Target) !void {
-        _ = self.attach(parent, target) catch |err| if (err != error.SessionsUsedUp) return err;
+        self.attachByItself(parent, target) catch |err| if (err != error.SessionsUsedUp) return err;
     }
 
     /// With all that it is attached to.
@@ -442,7 +490,7 @@ pub const Browser = struct {
         }
         _ = self.contexts.orderedRemove(std.mem.indexOfScalar(*Context, self.contexts.items, context).?);
         context.worker.stop();
-        self.gpa.destroy(context);
+        context.destroy(self.gpa);
     }
 
     pub fn findContext(self: *const Browser, name: []const u8) ?*Context {
@@ -451,25 +499,52 @@ pub const Browser = struct {
     }
 
     pub fn openTab(self: *Browser, context: *Context, url: []const u8, bounds: Bounds) !*Tab {
+        const start = if (std.mem.eql(u8, url, "about:blank")) null else url;
+        const tab = try self.newTab(context, message_mod.newId(self.io), start, bounds);
+        {
+            errdefer tab.deinit(self.gpa);
+            try context.worker.openPage(tab.page, bounds.width, bounds.height);
+        }
+        return self.addTab(tab);
+    }
+
+    /// For a page that another one has opened, and that waits.
+    fn adoptTab(self: *Browser, news: *const popups.News) !void {
+        const context = for (self.contexts.items) |context| {
+            if (context.worker == news.worker) break context;
+        } else return error.NoContext;
+        const tab = try self.newTab(context, news.page, news.url, .{ .width = news.width, .height = news.height });
+        tab.opener = .{
+            .page = news.opener,
+            .frame = self.gpa.dupe(u8, news.frame) catch |err| {
+                tab.deinit(self.gpa);
+                return err;
+            },
+            .is_known = news.has_opener,
+        };
+        _ = try self.addTab(tab);
+    }
+
+    fn newTab(self: *Browser, context: *Context, page: Id, start: ?[]const u8, bounds: Bounds) !*Tab {
         const gpa = self.gpa;
         if (self.tabs.items.len >= self.options.max_tabs) return error.TooManyTargets;
         try self.tabs.ensureUnusedCapacity(gpa, 1);
-        const tab = tab: {
+        {
             const tab = try gpa.create(Tab);
             errdefer gpa.destroy(tab);
             const blank = try gpa.dupe(u8, "about:blank");
             errdefer gpa.free(blank);
             const title = try gpa.dupe(u8, "");
             errdefer gpa.free(title);
-            const start = if (std.mem.eql(u8, url, "about:blank")) null else try gpa.dupe(u8, url);
-            tab.* = .{ .context = context, .page = message_mod.newId(self.io), .tab = message_mod.newId(self.io), .window = self.next_window, .bounds = bounds, .url = blank, .title = title, .start = start };
-            break :tab tab;
-        };
-        {
-            errdefer tab.deinit(gpa);
-            try context.worker.openPage(tab.page, bounds.width, bounds.height);
+            const own_start = if (start) |url| try gpa.dupe(u8, url) else null;
+            tab.* = .{ .context = context, .page = page, .tab = message_mod.newId(self.io), .window = self.next_window, .bounds = bounds, .url = blank, .title = title, .start = own_start };
+            self.next_window += 1;
+            return tab;
         }
-        self.next_window += 1;
+    }
+
+    /// Tells everybody of the tab. There is room for it.
+    fn addTab(self: *Browser, tab: *Tab) !*Tab {
         self.tabs.appendAssumeCapacity(tab);
         for ([_]Target{ .{ .tab = tab }, .{ .page = tab } }) |target| {
             self.tellDiscoverers(target, "Target.targetCreated");
@@ -490,10 +565,10 @@ pub const Browser = struct {
             const tab = self.tabs.items[i];
             switch (session.target) {
                 .browser => for ([_]Target{ .{ .tab = tab }, .{ .page = tab } }) |target| {
-                    if (session.attaches.contains(target.kind())) _ = try self.attach(session, target);
+                    if (session.attaches.contains(target.kind())) try self.attachByItself(session, target);
                 },
                 .tab => |own| if (own == tab and session.attaches.contains(.page)) {
-                    _ = try self.attach(session, .{ .page = tab });
+                    try self.attachByItself(session, .{ .page = tab });
                 },
                 .page => {},
             }
@@ -540,6 +615,8 @@ pub const Browser = struct {
         title: []const u8 = "",
         url: []const u8 = "",
         attached: bool,
+        openerId: ?[]const u8 = null,
+        openerFrameId: ?[]const u8 = null,
         canAccessOpener: bool = false,
         browserContextId: ?[]const u8 = null,
     };
@@ -552,6 +629,11 @@ pub const Browser = struct {
             info.title = tab.title;
             info.url = tab.url;
             info.browserContextId = &tab.context.id;
+            if (target == .page) if (tab.opener) |*opener| {
+                info.openerId = &opener.page;
+                info.openerFrameId = opener.frame;
+                info.canAccessOpener = opener.is_known;
+            };
         }
         return info;
     }
@@ -577,7 +659,10 @@ pub const Browser = struct {
         const url = tab.start orelse return;
         for (self.sessions.items) |session| if (session.is_holding and session.target.owner() == tab) return;
         tab.start = null;
-        tab.context.worker.goTo(tab.page, url);
+        if (tab.opener != null) {
+            self.gpa.free(url);
+            tab.context.worker.beginPage(tab.page);
+        } else tab.context.worker.goTo(tab.page, url);
     }
 
     pub fn letTabStart(self: *Browser, session: *Session) void {

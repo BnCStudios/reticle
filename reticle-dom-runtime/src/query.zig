@@ -2,6 +2,7 @@ const std = @import("std");
 const css_mod = @import("css");
 const dom = @import("dom.zig");
 const names = @import("names.zig");
+const forms = @import("forms.zig");
 const node_mod = @import("node.zig");
 const Node = node_mod.Node;
 const NodeTable = @import("node_table.zig").NodeTable;
@@ -225,7 +226,7 @@ const Needs = struct {
             if (part.compound.attrs.len > 0) self.attrs = true;
             for (part.compound.pseudos) |pseudo| switch (pseudo) {
                 .root, .scope, .dir => {},
-                .hover, .focus, .disabled, .checked => self.state = true,
+                .hover, .focus, .enabled, .disabled, .checked => self.state = true,
                 .not_selector, .is_selector, .where_selector => |inner| for (inner) |one| self.add(one),
                 .nth_child_of, .nth_last_child_of => |nth| {
                     self.siblings = true;
@@ -259,7 +260,7 @@ const Describer = struct {
         if (self.needs.state) out.state = .{
             .hover = node.hover,
             .focus = node.focus,
-            .disabled = node.form_state.disabled orelse self.dom.hasAttribute(id, "disabled"),
+            .ability = forms.abilityOf(self.dom, id),
             .checked = node.form_state.checked orelse self.dom.hasAttribute(id, "checked"),
         };
         if (node.attrs.items.len == 0) return out;

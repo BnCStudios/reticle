@@ -302,7 +302,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64, asker: 
     if (asker) |by| sandbox = sandbox.with(by.sandbox);
     if (content.csp_header) |header| sandbox = sandbox.with(.ofHeader(header));
     var limits = st.options.limits.dom.htmlLimits();
-    limits.scripting = !sandbox.scripts;
+    limits.scripting = !sandbox.scripts and !st.devtools.overrides.scripts_are_off;
     var parsed: ?html_mod.Document = if (content.type == .html) try html_mod.parse(st.allocator, content.markup, limits) else null;
     defer if (parsed) |*tree| tree.deinit();
     const page = &st.page.dom;
@@ -318,10 +318,10 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64, asker: 
             csp = .init(st.allocator);
             try csp.?.inherit(creator);
         }
-    } else if (content.csp_header) |header| {
+    } else if (content.csp_header) |header| if (!st.devtools.overrides.bypasses_csp) {
         csp = .init(st.allocator);
         try csp.?.addHeader(header);
-    }
+    };
     const base = if (content.kind == .made) try documentBase(self) else null;
     defer if (base) |url| st.allocator.free(url);
     const source = if (content.kind == .fetched) null else if (asker) |by| by.address else st.address();
@@ -425,6 +425,10 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     const id = load.node;
     _ = st.files.open.remove(id);
     const frame = bridge_frames.of(&st.bridge, id) orelse return;
+    if (load.is_aborted) {
+        frame.is_waiting = false;
+        return devtools_navigation.failFrame(st.devtools, frame.number, aborted);
+    }
     const source: Source = @fromBackingInt(@intCast(load.tag));
     // The server has no other document for the frame.
     if (source == .address) if (load.response) |*response| if (response.status == 204 or response.status == 205) {

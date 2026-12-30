@@ -47,6 +47,8 @@ pub const Shared = struct {
     interned: std.StringHashMapUnmanaged(*JsString) = .empty,
     /// The window of the page as documents of other origins have it; `cross_origin.zig`.
     page_view: ?*js_mod.value.JsObject = null,
+    /// The windows of other pages that script has seen, by their numbers.
+    popup_views: std.AutoArrayHashMapUnmanaged(u64, *js_mod.value.JsObject) = .empty,
 
     pub fn create(allocator: std.mem.Allocator, max_listeners: usize) !*Shared {
         std.debug.assert(max_listeners > 0);
@@ -62,6 +64,7 @@ pub const Shared = struct {
         self.bridges.deinit(allocator);
         self.wrappers.deinit(allocator);
         self.interned.deinit(allocator);
+        self.popup_views.deinit(allocator);
         self.trees.deinit(allocator);
         self.watched.deinit(allocator);
         self.mutations.entries.deinit(allocator);
@@ -82,6 +85,7 @@ pub const Shared = struct {
         for (self.listeners) |*listener| listener.in_use = false;
         self.listener_count = 0;
         self.page_view = null;
+        self.popup_views.clearRetainingCapacity();
         self.has_worlds = false;
     }
 
@@ -179,12 +183,17 @@ pub fn ofFunction(self: *Bridge, callback: js_mod.Value) *Bridge {
     return @ptrCast(@alignCast(host.ctx));
 }
 
+/// Whether the scripts of its document run. Those of clients of DevTools always do.
+pub fn isScripted(self: *const Bridge) bool {
+    return !self.sandbox.scripts and !self.devtools.overrides.scripts_are_off;
+}
+
 /// Whether the window of a function, or of an object with one, still has its document and may run scripts.
 /// Else the function hears of no events.
 pub fn isActive(self: *Bridge, callback: js_mod.Value) bool {
     const host = self.js.inner.realmOf(callback).host orelse return true;
     const window: *Bridge = @ptrCast(@alignCast(host.ctx));
-    return !window.dom.is_closed and (window.world != 0 or !window.sandbox.scripts);
+    return !window.dom.is_closed and (window.world != 0 or window.isScripted());
 }
 
 /// The window whose script began all that runs now: HTML, "entry settings object".

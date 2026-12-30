@@ -277,6 +277,7 @@ fn parsePseudoClass(
     if (std.ascii.eqlIgnoreCase(name, "only-of-type")) return .only_of_type;
     if (std.ascii.eqlIgnoreCase(name, "hover")) return .hover;
     if (std.ascii.eqlIgnoreCase(name, "focus")) return .focus;
+    if (std.ascii.eqlIgnoreCase(name, "enabled")) return .enabled;
     if (std.ascii.eqlIgnoreCase(name, "disabled")) return .disabled;
     if (std.ascii.eqlIgnoreCase(name, "checked")) return .checked;
     if (context.has_directions and std.ascii.eqlIgnoreCase(name, "dir")) {

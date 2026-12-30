@@ -46,7 +46,7 @@ const Writer = struct {
         const self = try allocator.create(Writer);
         errdefer allocator.destroy(self);
         var limits = dom.limits.htmlLimits();
-        limits.scripting = document == dom.root;
+        limits.scripting = limits.scripting and document == dom.root;
         self.* = .{ .document = document, .parser = try .create(allocator, limits), .is_by_script = is_by_script };
         return self;
     }

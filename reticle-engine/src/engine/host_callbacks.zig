@@ -141,7 +141,7 @@ pub fn loadForScript(ctx: ?*anyopaque, url: []const u8, has_credentials: bool) a
 fn notePolicies(eng: *BrowserEngine) !void {
     const st = eng.state;
     if (!st.dom.meta_changed) return;
-    if (newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
+    if (st.devtools.overrides.bypasses_csp or newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
         st.dom.meta_changed = false;
         return;
     }

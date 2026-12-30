@@ -10,6 +10,7 @@ const lifecycle_mod = @import("devtools/lifecycle.zig");
 const navigation_mod = @import("devtools/navigation.zig");
 const new_document_mod = @import("devtools/new_document.zig");
 const notes_mod = @import("devtools/notes.zig");
+const network_conditions = @import("devtools/network_conditions.zig");
 const overrides_mod = @import("devtools/overrides.zig");
 const remote_objects_mod = @import("devtools/remote_objects.zig");
 const bindings_mod = @import("devtools/bindings.zig");
@@ -32,6 +33,7 @@ pub const dispatchCdp = dispatch_mod.dispatchCdp;
 pub const methods = dispatch_mod.methods;
 pub const awaited = awaited_mod;
 pub const known_nodes = known_nodes_mod;
+pub const NetworkConditions = network_conditions.Conditions;
 pub const Next = json_rpc.EventQueue.Next;
 pub const findLayoutNodeForDom = dom_mod.findLayoutNodeForDom;
 
@@ -47,6 +49,8 @@ pub const DevToolsBridge = struct {
     client: u64 = 0,
     known_nodes: known_nodes_mod.KnownNodes = .{},
     loader_seq: u64 = 1,
+    /// The page waits for its first document, which has been decided.
+    is_unstarted: bool = false,
     /// Of the document that a host is getting, once clients know of its request.
     loader_next: ?u64 = null,
     loader_last: u64 = 1,

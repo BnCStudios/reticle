@@ -63,6 +63,25 @@ fn attachBelow(client: *Client, session: ?[]const u8) ![]const u8 {
     return (try client.call(session, "Target.attachToBrowserTarget", "{}")).object.get("sessionId").?.string;
 }
 
+test "a client that attaches once more has a session of its own" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const more = (try client.call(null, "Target.attachToTarget", try client.arena.allocator().print("{{\"targetId\":\"{s}\",\"flatten\":true}}", .{page.target}))).object.get("sessionId").?.string;
+    try testing.expect(!std.mem.eql(u8, more, page.session));
+    _ = try page.call("Runtime.enable", "{}");
+    _ = try page.call("Runtime.evaluate", "{\"expression\":\"console.log(1)\"}");
+    _ = try client.event(page.session, "Runtime.consoleAPICalled");
+    try testing.expectEqual(null, client.seen(more, "Runtime.consoleAPICalled"));
+    _ = try client.call(null, "Target.detachFromTarget", try client.arena.allocator().print("{{\"sessionId\":\"{s}\"}}", .{more}));
+    try testing.expectEqualStrings("Session with given id not found.", try client.refusal(more, "Page.enable", "{}"));
+    try page.expect("String(1 + 1)", "2");
+    try testing.expectEqualStrings("'Page.nothing' wasn't found", try client.refusal(page.session, "Page.nothing", "{}"));
+}
+
 test "a session ends the one that it belongs to" {
     var world: World = undefined;
     try world.start(&.{}, .{});

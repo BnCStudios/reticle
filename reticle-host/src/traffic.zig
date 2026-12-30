@@ -5,6 +5,9 @@ const std = @import("std");
 const fetch = @import("fetch");
 const net = @import("net");
 const engine_mod = @import("engine");
+const content = @import("content.zig");
+const download_names = @import("download_names.zig");
+const downloads_mod = @import("downloads.zig");
 const intercept = @import("intercept.zig");
 const Gate = @import("gate.zig").Gate;
 const Host = @import("host.zig").Host;
@@ -21,6 +24,8 @@ pub const Purpose = union(enum) {
     file: @import("page_files.zig").File,
     /// The number of the engine's fetch.
     script: u64,
+    /// A file for the disk, with the name that the page gives it.
+    download: ?[]const u8,
 };
 
 pub const Request = struct {
@@ -54,6 +59,21 @@ pub const Job = struct {
     result: anyerror!fetch.Response = error.NotSent,
     /// What a client of DevTools has to do with it.
     held: intercept.Held = .{},
+    /// What a client wants the network to be like.
+    network: engine_mod.devtools.NetworkConditions = .{},
+    /// Where an answer goes that is no document. Null when the page gets every answer.
+    downloads: ?*downloads_mod.Downloads = null,
+    /// What clients call the frame that asks.
+    frame: []const u8 = "",
+    /// Belongs to `Traffic.lock` until the page has taken the job, which it does without waiting for
+    /// the request to end. There is no `result` then.
+    download: ?*downloads_mod.Download = null,
+    /// Whether clients have heard of `download`. Belongs to the lock as well.
+    is_told: bool = false,
+    /// The answer that `download` comes with.
+    head: fetch.HeaderBlock = .{},
+    /// Whether `downloads` has taken it over.
+    is_adopted: bool = false,
 
     /// The farthest of the servers that had a part in the request, once there is an answer. Null when
     /// that is still nobody known, as a client has only named another address.
@@ -62,6 +82,19 @@ pub const Job = struct {
         const peer = if (self.result) |*response| response.peer else |_| null;
         const here = self.host.overrideOf(self.server) orelse if (peer) |address| AddressSpace.of(address) else if (self.held.is_answered) intercept.namedSpace(self.server) else .public;
         return if (self.request.space) |known| known.farther(here) else here;
+    }
+
+    /// Ends the request as well.
+    pub fn close(self: *Job) void {
+        if (self.task) |*task| task.cancel(self.host.io);
+        self.task = null;
+        if (self.download) |download| if (!self.is_adopted) self.downloads.?.release(download);
+        self.destroy();
+    }
+
+    /// One that is canceled does not wait.
+    fn pause(self: *const Job, ms: u64) void {
+        if (ms > 0) std.Io.sleep(self.host.io, .fromMilliseconds(@intCast(@min(ms, downloads_mod.max_ms))), .awake) catch self.host.io.recancel();
     }
 
     fn destroy(self: *Job) void {
@@ -125,6 +158,13 @@ pub const Traffic = struct {
         own.headers = headers;
         own.kind = try arena.dupe(u8, request.kind);
         try intercept.prepare(self, job);
+        if (own.purpose == .download) if (own.purpose.download) |name| {
+            own.purpose.download = try arena.dupe(u8, name);
+        };
+        if (mayBeSaved(&own.purpose)) if (self.page.downloads) |downloads| {
+            job.downloads = downloads;
+            job.frame = try self.page.engine.frameName(arena, own.place);
+        };
         if (own.purpose == .file) {
             const file = &own.purpose.file;
             file.asked = try arena.dupe(u8, file.asked);
@@ -160,6 +200,13 @@ pub const Traffic = struct {
                 continue;
             };
             if (is_held) continue;
+            job.network = self.page.engine.state.devtools.overrides.network;
+            if (job.network.is_offline) {
+                job.result = error.InternetDisconnected;
+                self.end(job);
+                continue;
+            }
+            if (job.downloads != null and intercept.wantsAnswer(self.page, job)) job.downloads = null;
             job.task = self.host.io.concurrent(run, .{ self, job }) catch |err| {
                 job.result = err;
                 self.end(job);
@@ -173,30 +220,80 @@ pub const Traffic = struct {
     }
 
     fn run(self: *Traffic, job: *Job) void {
-        job.result = ask(job);
+        job.pause(job.network.latency_ms);
+        const result = self.ask(job);
+        if (job.download) |download| {
+            // The page may have gone.
+            var err: ?anyerror = null;
+            if (result) |response| {
+                var none = response;
+                none.deinit();
+            } else |failed| err = failed;
+            return download.finish(err);
+        }
+        const received = if (result) |response| response.body.len else |_| 0;
+        job.pause(job.network.delay(job.request.body.len, received) - job.network.latency_ms);
+        job.result = result;
         self.end(job);
     }
 
-    fn ask(job: *const Job) !fetch.Response {
+    fn ask(self: *Traffic, job: *Job) !fetch.Response {
         const host = job.host;
         const options = &host.options;
         var place: Gate.Place = .{ .server = job.server };
         const limit = options.max_requests_per_server_in_all;
         if (limit) |most| try host.gate.enter(host.io, &place, most);
         defer if (limit != null) host.gate.leave(host.io, &place);
-        return fetch.fetch(job.host.gpa, job.host.io, job.request.url, .{
+        const saves = job.downloads != null;
+        var asked: Asked = .{ .traffic = self, .job = job };
+        return fetch.fetch(host.gpa, host.io, job.request.url, .{
             .policy = job.policy,
-            .network = &job.host.network,
+            .network = &host.network,
             .method = job.request.method,
             .headers = job.request.headers,
             .body = job.request.body,
             .keep_redirects = true,
             .max_response_bytes = options.max_response_bytes,
-            .timeout_ms = options.request_timeout_ms,
+            .timeout_ms = if (saves) downloads_mod.max_ms else options.request_timeout_ms,
+            .connect_timeout_ms = if (saves) options.request_timeout_ms else 0,
+            .idle_timeout_ms = if (saves) options.request_timeout_ms else 0,
+            .body_target = if (saves) .{ .ctx = &asked, .choose = Asked.choose, .max_bytes = downloads_mod.max_bytes } else null,
             .user_agent = options.user_agent,
             .accept_language = options.accept_language,
         });
     }
+
+    /// Says for a request, on its thread, whether its answer is a file for the disk.
+    const Asked = struct {
+        traffic: *Traffic,
+        job: *Job,
+
+        fn choose(ctx: *anyopaque, status: u16, headers: *const fetch.HeaderBlock) anyerror!?*std.Io.Writer {
+            const asked: *Asked = @ptrCast(@alignCast(ctx));
+            const job = asked.job;
+            const found = try fileOf(job, status, headers) orelse return null;
+            const arena = job.arena.allocator();
+            job.head = try .copy(arena, headers.text, headers.items);
+            const download = try job.downloads.?.prepare(found);
+            const self = asked.traffic;
+            const io = self.host.io;
+            {
+                self.lock.lockUncancelable(io);
+                defer self.lock.unlock(io);
+                job.download = download;
+            }
+            download.start(found);
+            {
+                self.lock.lockUncancelable(io);
+                defer self.lock.unlock(io);
+                job.is_told = true;
+                self.change.signal(io);
+                // The page can end as soon as it has the job.
+                if (self.wake) |wake| wake.call(wake.ctx);
+            }
+            return &download.writer;
+        }
+    };
 
     /// Also for a job that never ran, once it has its result.
     pub fn end(self: *Traffic, job: *Job) void {
@@ -237,10 +334,10 @@ pub const Traffic = struct {
         const found = while (true) {
             if (wanted) |job| if (job.held.at != null) return error.Held;
             const i = try self.firstOver(wanted, deadline) orelse return null;
-            if (!try intercept.holdsAnswer(self.page, self.jobs.items[i])) break i;
+            if (self.jobs.items[i].download != null or !try intercept.holdsAnswer(self.page, self.jobs.items[i])) break i;
         };
         const job = self.jobs.orderedRemove(found);
-        if (job.task) |*task| task.await(io);
+        if (job.download == null) if (job.task) |*task| task.await(io);
         self.startMore(null);
         return job;
     }
@@ -251,7 +348,7 @@ pub const Traffic = struct {
         defer self.lock.unlock(io);
         while (true) {
             for (self.jobs.items, 0..) |job, i| {
-                if (job.is_over and job.held.at == null and (wanted == null or wanted == job)) return i;
+                if ((job.is_over or job.is_told) and job.held.at == null and (wanted == null or wanted == job)) return i;
             }
             if (self.jobs.items.len == 0) return null;
             self.change.waitTimeout(io, &self.lock, deadline) catch |err| switch (err) {
@@ -261,17 +358,17 @@ pub const Traffic = struct {
         }
     }
 
+    /// For one without a `download`.
     pub fn release(_: *Traffic, job: *Job) void {
         job.destroy();
     }
 
-    /// Ends the jobs that `filter` picks, whether or not they are over.
+    /// Ends the jobs that `filter` picks, whether or not they are over. A download goes on without the page.
     pub fn cancel(self: *Traffic, filter: anytype) void {
         var kept: usize = 0;
         for (self.jobs.items) |job| {
             if (filter.picks(job)) {
-                if (job.task) |*task| task.cancel(self.host.io);
-                job.destroy();
+                if (self.begunOf(job)) |download| job.downloads.?.adopt(download, job) else job.close();
             } else {
                 self.jobs.items[kept] = job;
                 kept += 1;
@@ -279,4 +376,38 @@ pub const Traffic = struct {
         }
         self.jobs.items.len = kept;
     }
+
+    /// The download that the job has become. Its thread is done with the page then.
+    fn begunOf(self: *Traffic, job: *const Job) ?*downloads_mod.Download {
+        const io = self.host.io;
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        while (job.download != null and !job.is_told) self.change.waitUncancelable(io, &self.lock);
+        return job.download;
+    }
 };
+
+fn mayBeSaved(purpose: *const Purpose) bool {
+    return switch (purpose.*) {
+        .document, .download => true,
+        .file => |*file| file.kind == .frame,
+        .script => false,
+    };
+}
+
+/// What to save when the answer is no document. The texts are in the arena of the job.
+pub fn fileOf(job: *Job, status: u16, headers: *const fetch.HeaderBlock) !?downloads_mod.New {
+    if (status < 200 or status > 299 or status == 204 or status == 205) return null;
+    const arena = job.arena.allocator();
+    const kind = headers.get("content-type");
+    const said: download_names.Disposition = try .parse(arena, headers.get("content-disposition") orelse "");
+    const is_file = said.is_attachment or job.request.purpose == .download or !content.canShow(kind);
+    if (!is_file) return null;
+    const of_page = if (job.request.purpose == .download) job.request.purpose.download else null;
+    return .{
+        .frame = job.frame,
+        .url = job.request.url,
+        .name = try download_names.suggest(arena, said.name orelse of_page, job.request.url, kind),
+        .total = std.fmt.parseInt(u64, headers.last("content-length") orelse "", 10) catch 0,
+    };
+}

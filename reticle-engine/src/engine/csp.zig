@@ -15,7 +15,7 @@ const EngineState = state_mod.EngineState;
 
 pub fn setCspHeader(self: *BrowserEngine, header_value: ?[]const u8) !void {
     const st = self.state;
-    const csp = try collectCsp(st.allocator, header_value, &st.dom);
+    const csp = if (st.devtools.overrides.bypasses_csp) null else try collectCsp(st.allocator, header_value, &st.dom);
     if (st.csp) |*old| old.deinit();
     st.csp = csp;
 }
@@ -220,7 +220,7 @@ pub fn collectCsp(allocator: std.mem.Allocator, header: ?[]const u8, doc: *const
 
 /// Adds those that the parser found in the head of a document to the ones that its window has.
 pub fn takeMetaPolicies(st: *EngineState) !void {
-    if (newMetaPolicy(null, &st.dom, headStart(&st.dom)) == null) return;
+    if (st.devtools.overrides.bypasses_csp or newMetaPolicy(null, &st.dom, headStart(&st.dom)) == null) return;
     if (st.csp == null) st.csp = .init(st.allocator);
     try addMetaPolicies(&st.csp.?, &st.dom, false);
 }

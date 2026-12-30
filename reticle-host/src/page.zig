@@ -6,6 +6,7 @@ const engine_mod = @import("engine");
 const net = @import("net");
 const storage = @import("storage");
 const documents = @import("documents.zig");
+const downloads_mod = @import("downloads.zig");
 const fetches = @import("fetches.zig");
 const headers_mod = @import("headers.zig");
 const intercept = @import("intercept.zig");
@@ -47,11 +48,18 @@ pub const PageOptions = struct {
     wake: ?traffic_mod.Wake = null,
     /// Whether a script of the page has to end now. Asked again and again while one runs.
     stop: ?engine_mod.Stop = null,
+    /// Where links with `download` and answers that are no documents go. It must outlive the page.
+    downloads: ?*downloads_mod.Downloads = null,
     /// How the page gets the word of a client of DevTools while a script waits for a file that the
     /// client holds. Without it such a file fails.
     client: ?ClientWait = null,
     /// Without it dialogs are dismissed at once, and nothing keeps the user from leaving a page.
     dialogs: ?engine_mod.dialogs.Asker = null,
+    /// Without it a page opens no windows.
+    popups: ?engine_mod.popups.Popups = null,
+    /// `EngineOptions.opener` and `EngineOptions.sandbox`
+    opener: ?u64 = null,
+    sandbox: @FieldType(engine_mod.popups.Opening, "sandbox") = .{},
 };
 
 pub const ClientWait = struct {
@@ -63,6 +71,8 @@ pub const ClientWait = struct {
 };
 
 const look_ms = 50;
+/// Files whose requests may be without an answer. More wait in the engine, which has its own limit.
+const max_saving = 16;
 
 pub const SettleOptions = struct {
     /// Real time. It ends a script that runs, as `limits` do; the page and its other scripts stay.
@@ -112,6 +122,10 @@ pub const Page = struct {
     loading: ?documents.Loading = null,
     /// Whether that one takes the place of the present one in the history.
     is_replacing: bool = false,
+    /// Where what is no document goes; `PageOptions.downloads`.
+    downloads: ?*downloads_mod.Downloads,
+    /// The files whose requests have no answer yet.
+    saving: std.ArrayList(documents.Loading) = .empty,
     /// Whether the present document came over `step` and is not loaded yet, or asked for the next one
     /// before it was.
     is_passing: bool = false,
@@ -140,6 +154,7 @@ pub const Page = struct {
             .client = options.client,
             .virtual_ms = if (options.time == .virtual) 0 else null,
             .asked_stop = options.stop,
+            .downloads = options.downloads,
         };
         const is_private = host.options.profile == .privacy;
         context.cookies.blocks_third_parties = is_private;
@@ -161,6 +176,10 @@ pub const Page = struct {
             .fetcher = .{ .ctx = self, .start = fetches.start, .cancel = fetches.cancel },
             .interceptor = .{ .ctx = self, .decide = intercept.decide, .release = intercept.release, .body = intercept.body },
             .dialogs = options.dialogs,
+            .popups = options.popups,
+            .opener = options.opener,
+            .sandbox = options.sandbox,
+            .saves_downloads = options.downloads != null,
             .shared_storage = &context.storage,
             .shared_cookies = &context.cookies,
             .is_private = is_private,
@@ -172,6 +191,8 @@ pub const Page = struct {
     pub fn destroy(self: *Page) void {
         const gpa = self.host.gpa;
         self.stop();
+        for (self.saving.items) |*loading| loading.deinit();
+        self.saving.deinit(gpa);
         self.traffic.deinit();
         self.dropReply();
         self.engine.deinit();
@@ -237,6 +258,11 @@ pub const Page = struct {
     /// Lets scripts end after so long, until `script_end` is changed again.
     pub fn limitScripts(self: *Page, ms: u64) void {
         self.script_end = self.after(ms);
+    }
+
+    /// Whether another page has changed what is stored since the last `step`.
+    pub fn hasStorageEvents(self: *const Page) bool {
+        return self.context.storage.pendingEventsForContext(self.engine.state.context_id) > 0;
     }
 
     /// Whether the time of the last `goto` or `settle` is over.
@@ -327,7 +353,7 @@ pub const Page = struct {
         var busy_at = self.nowMs();
         var step_ms: u64 = 0;
         while (true) {
-            const fired = try self.engine.tickTimers(step_ms);
+            const fired = try self.engine.tickTimers(step_ms) + try self.engine.deliverStorageEvents();
             step_ms = 0;
             if (self.engine.takeUnloadedNavigation()) |taken| {
                 var next = taken;
@@ -341,6 +367,7 @@ pub const Page = struct {
                 continue;
             }
             self.traffic.cancel(NotFor{ .document = self.engine.documentId() });
+            try self.saveWanted();
             if (self.isLate()) return .timeout;
 
             const due_ms = self.engine.nextDueMs();
@@ -351,6 +378,7 @@ pub const Page = struct {
                 if (try self.traffic.next(null, pause)) |job| switch (job.request.purpose) {
                     .file => try page_files.deliver(self, job),
                     .script => try fetches.deliver(self, job),
+                    .download => try self.goOnSaving(job),
                     .document => unreachable,
                 };
                 continue;
@@ -386,6 +414,15 @@ pub const Page = struct {
             .url = next.url,
             .referrer = if (next.referrer) |from| .{ .url = from.url, .policy = .parse(from.policy) } else null,
         });
+    }
+
+    /// As `start`, for what a page asks for, which `wanted.from` names.
+    pub fn startFrom(self: *Page, wanted: documents.Wanted) !void {
+        std.debug.assert(wanted.from != null);
+        self.stop();
+        self.followed = 0;
+        if (!try self.mayDepart()) return;
+        return self.depart(wanted);
     }
 
     /// As `start`, for the document that is there.
@@ -424,7 +461,7 @@ pub const Page = struct {
     pub fn step(self: *Page) !?u64 {
         std.debug.assert(self.virtual_ms == null);
         self.deadline = .none;
-        const fired = try self.engine.tickTimers(0);
+        const fired = try self.engine.tickTimers(0) + try self.engine.deliverStorageEvents();
         self.seeDocument();
         if (self.engine.takeUnloadedNavigation()) |taken| {
             var next = taken;
@@ -439,12 +476,14 @@ pub const Page = struct {
             if (!may_depart) self.stop() else if (self.followed > max_followed) try self.giveUp(error.TooManyRedirects) else try self.depart(wantedOf(&next, self.engine.currentUrl()));
         }
         self.traffic.cancel(NotFor{ .document = self.engine.documentId() });
+        try self.saveWanted();
         var delivered: usize = 0;
         while (delivered < max_fires_per_tick) : (delivered += 1) {
             const job = try self.traffic.next(null, .{ .duration = .{ .raw = .zero, .clock = .awake } }) orelse break;
             switch (job.request.purpose) {
                 .file => try page_files.deliver(self, job),
                 .script => try fetches.deliver(self, job),
+                .download => try self.goOnSaving(job),
                 .document => try self.advance(self.loading.?.take(job)),
             }
         }
@@ -464,6 +503,42 @@ pub const Page = struct {
         self.navigation_error = null;
         self.loading = documents.Loading.init(self, wanted) catch |err| return self.giveUp(err);
         try self.advance(self.loading.?.begin());
+    }
+
+    /// Asks for the files that the page wants on the disk.
+    fn saveWanted(self: *Page) !void {
+        while (self.saving.items.len < max_saving) {
+            const taken = self.engine.takeDownload() orelse return;
+            var wanted = taken;
+            defer wanted.deinit(self.host.gpa);
+            try self.saving.ensureUnusedCapacity(self.host.gpa, 1);
+            self.saving.appendAssumeCapacity(try .init(self, .{
+                .url = wanted.url,
+                .from = wanted.from,
+                .download = .{ .name = wanted.name, .frame = wanted.frame },
+            }));
+            const i = self.saving.items.len - 1;
+            try self.endSaving(i, self.saving.items[i].begin());
+        }
+    }
+
+    fn goOnSaving(self: *Page, job: *traffic_mod.Job) !void {
+        const i = for (self.saving.items, 0..) |*loading, i| {
+            if (loading.job == job) break i;
+        } else unreachable;
+        try self.endSaving(i, self.saving.items[i].take(job));
+    }
+
+    /// Unless another answer has to come.
+    fn endSaving(self: *Page, i: usize, made: anyerror!?documents.Document) !void {
+        const document = made catch |err| {
+            var loading = self.saving.swapRemove(i);
+            defer loading.deinit();
+            if (err == error.OutOfMemory or err == error.Canceled) return err;
+            if (err != error.IsDownload) loading.refuseDownload(err) catch |refused| if (refused == error.OutOfMemory) return refused;
+            return;
+        };
+        std.debug.assert(document == null);
     }
 
     /// Goes on with `loading` when it has made a step.
@@ -563,6 +638,6 @@ const NotFor = struct {
     document: u64,
 
     pub fn picks(self: NotFor, job: *const traffic_mod.Job) bool {
-        return job.request.purpose != .document and job.request.document != self.document;
+        return job.request.purpose != .document and job.request.purpose != .download and job.request.document != self.document;
     }
 };

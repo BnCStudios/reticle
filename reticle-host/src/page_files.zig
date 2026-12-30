@@ -118,6 +118,12 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
     var is_kept = false;
     defer if (!is_kept) page.traffic.release(job);
     const file = &job.request.purpose.file;
+    if (job.download) |download| {
+        is_kept = true;
+        defer page.downloads.?.adopt(download, job);
+        if (try sendsCredentials(job.arena.allocator(), file, job.request.url)) try page.keepCookies(job.request.url, &job.head, try isSameSite(job.arena.allocator(), file, job.request.url));
+        return failed(error.IsDownload);
+    }
     const response = if (job.result) |*response| response else |err| return failed(err);
     const arena = job.arena.allocator();
     if (try sendsCredentials(arena, file, job.request.url)) try page.keepCookies(job.request.url, &response.headers, try isSameSite(arena, file, job.request.url));
@@ -143,6 +149,10 @@ fn goOn(page: *Page, job: *Job, redirects: ?loads.Redirects) !Next {
         return .{ .again = send(page, next, url, if (becomes_get) "" else job.request.body) catch |err| return failed(err) };
     }
 
+    if (file.kind == .frame) if (page.downloads) |downloads| if (try traffic_mod.fileOf(job, response.status, &response.headers)) |saved| {
+        downloads.save(saved, response.body) catch |err| return failed(err);
+        return failed(error.IsDownload);
+    };
     if (file.kind == .frame) try page.origins.note(page.host.gpa, job.request.url, job.farthest() orelse .public, .parse(response.headers.get("referrer-policy")));
     const headers = try arena.alloc(engine_mod.FetchHeader, response.headers.items.len);
     for (response.headers.items, headers) |given, *to| to.* = .{ .name = given.name, .value = given.value };

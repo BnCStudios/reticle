@@ -82,7 +82,8 @@ pub fn frameOf(st: *EngineState, origin: []const u8) Frame {
         .parentId = if (st.bridge.parent) |parent| frames.nameOf(st.devtools, EngineState.of(parent).place.frame) else null,
         .loaderId = loaderOf(st),
         .name = if (st.bridge.parent) |parent| nameIn(parent, bridge_frames.holding(&st.bridge)) else null,
-        .url = st.current_url,
+        // As in Chrome, by which clients know that another document is to come.
+        .url = if (st.isPage() and st.devtools.is_unstarted) ":" else st.current_url,
         .domainAndRegistry = if (own.is_opaque) "" else storage_mod.origin.registrableDomain(own.host) orelse "",
         .securityOrigin = origin,
         .secureContextType = if (own.is_opaque or std.mem.eql(u8, own.scheme, "http")) "InsecureScheme" else "Secure",

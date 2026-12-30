@@ -13,14 +13,15 @@ const ServedPage = served_page.ServedPage;
 pub const Showing = struct { answer: ?Answer = null };
 
 /// For `host.PageOptions.dialogs`. The clients have an event about the dialog.
-pub fn wait(ctx: *anyopaque, _: engine_mod.dialogs.Kind) anyerror!Answer {
+pub fn wait(ctx: *anyopaque, kind: engine_mod.dialogs.Kind) anyerror!Answer {
     const page: *ServedPage = @ptrCast(@alignCast(ctx));
     var showing: Showing = .{};
     page.dialog = &showing;
     defer page.dialog = null;
     errdefer if (showing.answer) |answer| answer.deinit(page.worker.gpa);
     _ = try page.worker.wait(page, .dialog);
-    return showing.answer orelse .{};
+    // With nobody to ask, a page is left as if there had been nobody from the start.
+    return showing.answer orelse .{ .is_accepted = kind == .beforeunload and !page.hasListener() };
 }
 
 /// `Page.handleJavaScriptDialog`

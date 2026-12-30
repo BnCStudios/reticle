@@ -13,16 +13,26 @@ const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
 
 pub fn setColorScheme(self: *BrowserEngine, scheme: css_mod.ColorScheme) void {
-    setPreferences(self, scheme, self.state.options.reduced_motion);
+    var wanted = preferences(self);
+    wanted.color_scheme = scheme;
+    setPreferences(self, wanted);
+}
+
+pub const Preferences = struct { color_scheme: css_mod.ColorScheme, reduced_motion: css_mod.ReducedMotion, medium: css_mod.Medium };
+
+pub fn preferences(self: *const BrowserEngine) Preferences {
+    const options = &self.state.options;
+    return .{ .color_scheme = options.color_scheme, .reduced_motion = options.reduced_motion, .medium = options.medium };
 }
 
 /// For the page and its frames.
-pub fn setPreferences(self: *BrowserEngine, scheme: css_mod.ColorScheme, motion: css_mod.ReducedMotion) void {
-    if (self.state.options.color_scheme == scheme and self.state.options.reduced_motion == motion) return;
+pub fn setPreferences(self: *BrowserEngine, wanted: Preferences) void {
+    if (std.meta.eql(preferences(self), wanted)) return;
     for (self.state.bridge.shared.bridges.items) |bridge| {
         const st: *engine_mod.EngineState = .of(bridge);
-        st.options.color_scheme = scheme;
-        st.options.reduced_motion = motion;
+        st.options.color_scheme = wanted.color_scheme;
+        st.options.reduced_motion = wanted.reduced_motion;
+        st.options.medium = wanted.medium;
         st.layout_dirty = true;
     }
 }
@@ -51,6 +61,7 @@ pub fn styleInput(self: *BrowserEngine) !Input {
         .viewport_height = @floatFromInt(st.options.viewport_height),
         .color_scheme = st.options.color_scheme,
         .reduced_motion = st.options.reduced_motion,
+        .medium = st.options.medium,
         .fonts = render_mod.fontUnits(st.options.fonts),
     };
     try style_sheets.flush(&st.bridge, media);
@@ -78,6 +89,7 @@ pub fn matchMedia(
             .viewport_height = @floatFromInt(st.options.viewport_height),
             .color_scheme = st.options.color_scheme,
             .reduced_motion = st.options.reduced_motion,
+            .medium = st.options.medium,
         },
     );
 }

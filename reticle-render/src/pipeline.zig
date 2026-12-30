@@ -11,6 +11,7 @@ const style_map = @import("style_map.zig");
 const box_tree = @import("box_tree.zig");
 const table_look = @import("table_look.zig");
 const viewport = @import("viewport.zig");
+const control_state = @import("control_state.zig");
 const text_field = @import("text_field.zig");
 
 const RenderOptions = page_mod.RenderOptions;
@@ -143,7 +144,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         const css_attrs = try ca.alloc(css_mod.Attribute, dn.attrs.len);
         var id_attr: ?[]const u8 = null;
         var classes_list: std.ArrayList([]const u8) = .empty;
-        var state: css_mod.ElementState = .{};
+        var state: css_mod.ElementState = .{ .ability = control_state.abilityOf(&page.doc, dom_id) };
 
         const own_namespaces = page.doc.namespaces.get(dom_id);
         for (dn.attrs, 0..) |a, ai| {
@@ -162,8 +163,6 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
                 while (tok.next()) |cls| {
                     try classes_list.append(ca, cls);
                 }
-            } else if (std.mem.eql(u8, a.name, "disabled")) {
-                state.disabled = true;
             } else if (std.mem.eql(u8, a.name, "checked")) {
                 state.checked = true;
             }
@@ -221,6 +220,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         .viewport_height = vp_h,
         .color_scheme = options.color_scheme,
         .reduced_motion = options.reduced_motion,
+        .medium = options.medium,
         .fonts = @import("font_units.zig").of(options.fonts),
     };
     const styles = try (options.style_cache orelse &own_cache).begin(sources.items, media_ctx, .{});

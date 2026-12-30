@@ -10,8 +10,10 @@ const Browser = @import("browser.zig").Browser;
 const interception = @import("interception.zig");
 const Client = @import("client.zig").Client;
 const Inbox = @import("inbox.zig").Inbox;
+const download_news = @import("download_news.zig");
 const served_page = @import("served_page.zig");
 const ServedPage = served_page.ServedPage;
+const popups = @import("popups.zig");
 const Turns = @import("turns.zig").Turns;
 
 const Allocator = std.mem.Allocator;
@@ -70,6 +72,8 @@ pub const Order = union(enum) {
     of_context: Passed,
     resize: struct { page: Id, width: u32, height: u32 },
     go: struct { page: Id, url: []u8 },
+    /// A page that another one opened goes to its first address.
+    begin: Id,
     /// The page closes if it wants to.
     leave: Id,
     stop,
@@ -78,7 +82,7 @@ pub const Order = union(enum) {
     fn pageOf(order: *const Order) ?Id {
         return switch (order.*) {
             .open, .of_context, .stop => null,
-            .close, .leave => |name| name,
+            .begin, .close, .leave => |name| name,
             inline .attach, .detach, .message, .resize, .go => |*it| it.page,
         };
     }
@@ -110,7 +114,7 @@ pub const Order = union(enum) {
             .message => |message| message.passed.done(gpa),
             .of_context => |passed| passed.done(gpa),
             .go => |go| gpa.free(go.url),
-            .detach, .open, .close, .leave, .resize, .stop => {},
+            .detach, .open, .begin, .close, .leave, .resize, .stop => {},
         }
     }
 };
@@ -137,6 +141,7 @@ pub const Worker = struct {
     /// No order says so, because `end` has to work without memory.
     is_ending: std.atomic.Value(bool) = .init(false),
     turns: Turns = .{},
+    downloads: host_mod.Downloads,
     // From here on only for the thread that has the turn.
     context: host_mod.Context,
     fonts: ?*engine_mod.InstalledFonts = null,
@@ -148,8 +153,9 @@ pub const Worker = struct {
     is_canceled: bool = false,
     /// How many scripts wait for clients.
     waiting: usize = 0,
-    /// How often one has gone on.
+    /// How often one has gone on, or a page had something for another one.
     switches: usize = 0,
+    next_number: u64 = 1,
     /// The one that an order was for.
     next_up: ?*Wait = null,
     /// Whether the thread of a script that waits has nobody to leave the other pages to.
@@ -158,7 +164,7 @@ pub const Worker = struct {
     pub fn create(browser: *Browser) !*Worker {
         const gpa = browser.gpa;
         const self = try gpa.create(Worker);
-        self.* = .{ .gpa = gpa, .io = browser.io, .browser = browser, .context = .init(gpa) };
+        self.* = .{ .gpa = gpa, .io = browser.io, .browser = browser, .context = .init(gpa), .downloads = .{ .gpa = gpa, .io = browser.io, .listener = .{ .ctx = self, .call = download_news.pass } } };
         errdefer {
             self.context.deinit();
             gpa.destroy(self);
@@ -171,6 +177,7 @@ pub const Worker = struct {
     pub fn destroy(self: *Worker) void {
         const gpa = self.gpa;
         self.end();
+        self.downloads.deinit();
         var left: std.ArrayList(Order) = .empty;
         self.inbox.close(self.io, &left);
         for (left.items) |order| {
@@ -231,6 +238,10 @@ pub const Worker = struct {
         self.put(.{ .go = .{ .page = page, .url = url } }) catch self.gpa.free(url);
     }
 
+    pub fn beginPage(self: *Worker, page: Id) void {
+        self.orderOrCancel(.{ .begin = page });
+    }
+
     pub fn detach(self: *Worker, page: Id, client: *Client, session: ?Id) void {
         self.orderOrCancel(.{ .detach = .{ .page = page, .client = client, .session = session } });
     }
@@ -255,6 +266,11 @@ pub const Worker = struct {
     }
 
     // The threads.
+
+    /// A page has something for another one, which may have had its turn before.
+    pub fn stir(self: *Worker) void {
+        self.switches +%= 1;
+    }
 
     fn run(self: *Worker) void {
         self.turns.begin(self.io);
@@ -310,13 +326,22 @@ pub const Worker = struct {
                 if (next) |ms| due = @min(due orelse ms, ms);
                 if (self.isAt(page, i)) i += 1;
             }
-            pause = if (self.switches != before)
+            pause = if (self.switches != before or self.isStorageChanged())
                 at_once
             else if (due) |ms|
                 .{ .duration = .{ .raw = .fromMilliseconds(@min(ms, std.time.ms_per_hour)), .clock = .awake } }
             else
                 .none;
         }
+    }
+
+    /// Whether a page that can go on has yet to hear of what another one has stored.
+    fn isStorageChanged(self: *const Worker) bool {
+        for (self.context.storage.subscribers.items) |*subscriber| {
+            if (subscriber.queue.items.len > 0) break;
+        } else return false;
+        for (self.pages.items) |page| if (page.wait == null and page.page.hasStorageEvents()) return true;
+        return false;
     }
 
     fn isAt(self: *const Worker, page: *const ServedPage, i: usize) bool {
@@ -514,7 +539,7 @@ pub const Worker = struct {
             },
             .open => |new| return self.open(new.page, new.width, new.height) catch self.browser.inbox.put(self.gpa, self.io, .{ .crashed = new.page }) catch {},
             .close => |name| if (self.find(name)) |page| return self.remove(page) else return,
-            inline .attach, .detach, .message, .resize, .go, .leave => |it| self.find(if (@TypeOf(it) == Id) it else it.page) orelse {
+            inline .attach, .detach, .message, .resize, .go, .begin, .leave => |it| self.find(if (@TypeOf(it) == Id) it else it.page) orelse {
                 if (order == .message) {
                     const passed = &order.message.passed;
                     passed.client.sendMade(message_mod.failure(self.gpa, if (passed.session) |*name| name else null, passed.message.id, .server_error, "Target crashed"));
@@ -534,8 +559,12 @@ pub const Worker = struct {
                 defer self.gpa.free(go.url);
                 break :go page.page.start(go.url);
             },
+            .begin => popups.begin(page),
             .leave => left: {
-                if (!(page.page.engine.mayLeave() catch |err| break :left err)) break :left;
+                if (!(page.page.engine.mayLeave() catch |err| break :left err)) {
+                    page.is_closing = false;
+                    break :left;
+                }
                 break :left self.browser.inbox.put(self.gpa, self.io, .{ .left = page.name });
             },
             .stop, .of_context, .open, .close => unreachable,
@@ -548,7 +577,7 @@ pub const Worker = struct {
     fn open(self: *Worker, name: Id, width: u32, height: u32) !void {
         if (self.fonts == null and self.browser.options.has_fonts) self.fonts = try .create(self.gpa, self.io);
         try self.pages.ensureUnusedCapacity(self.gpa, 1);
-        self.pages.appendAssumeCapacity(try .create(self, name, width, height));
+        self.pages.appendAssumeCapacity(try .create(self, name, width, height, null));
     }
 
     pub fn find(self: *const Worker, name: Id) ?*ServedPage {

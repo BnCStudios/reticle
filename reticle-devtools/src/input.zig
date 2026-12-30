@@ -64,7 +64,7 @@ pub const sendClick = input_mouse.sendClick;
 ///     inputMutated() !void                  called after the translator mutates the DOM itself
 ///     inputHumanGesture() void              called only for human-origin activation input
 ///     inputSubmit(form: NodeId, submitter: ?NodeId) !bool
-///     inputFollowLink(href: []const u8) !bool
+///     inputFollowLink(link: NodeId) !bool
 ///     inputFollowPending() !void            runs any navigation that scripts asked for
 pub const dispatchMouse = input_mouse.dispatchMouse;
 pub const dispatchKey = input_keyboard.dispatchKey;

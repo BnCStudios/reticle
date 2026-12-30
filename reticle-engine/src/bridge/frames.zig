@@ -12,6 +12,7 @@ const bridge_mod = @import("../bridge.zig");
 const cross_origin = @import("cross_origin.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
+const popups = @import("../engine/popups.zig");
 const messages = @import("messages.zig");
 const shared_mod = @import("shared.zig");
 
@@ -263,24 +264,26 @@ fn closed(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!
     return .{ .bool_val = bridgeFromCtx(ctx).dom.is_closed };
 }
 
-/// Nothing opens windows yet.
-fn opener(_: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return .null_val;
+/// Null for a frame, and once the window that opened the page is gone.
+fn opener(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const self = bridgeFromCtx(ctx);
+    if (self.dom.is_closed or self.main().parent != null) return .null_val;
+    const number = popups.openerOf(self) orelse return .null_val;
+    return .{ .object = try cross_origin.seenPopup(self, number) };
 }
 
-/// A script can neither close the page nor bring it to the front, and a frame closes with its element.
+/// A script cannot bring the page to the front.
 fn nothing(_: *Call) !Value {
     return .undefined;
 }
 
 fn postMessage(it: *Call) !Value {
-    try messages.post(it.vm, shared_mod.incumbent(it.bridge), if (it.bridge.dom.is_closed) null else it.bridge.main(), it.args);
+    try messages.post(it.vm, shared_mod.incumbent(it.bridge), .{ .window = if (it.bridge.dom.is_closed) null else it.bridge.main() }, it.args);
     return .undefined;
 }
 
 const window_members: []const members.Member = &.{
     members.method("postMessage", 1, postMessage),
-    members.method("close", 0, nothing),
     members.method("focus", 0, nothing),
     members.method("blur", 0, nothing),
 };

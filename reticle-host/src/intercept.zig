@@ -64,6 +64,8 @@ pub fn dropMovedOf(traffic: *Traffic, network_id: u64) void {
 pub fn prepare(traffic: *Traffic, job: *Job) !void {
     const arena = job.arena.allocator();
     const request = &job.request;
+    // As in Chrome, clients do not hear of these.
+    if (request.purpose == .download) job.held.is_sent = true;
     if (request.purpose != .script or !std.mem.eql(u8, request.kind, "Preflight")) {
         const overrides = &traffic.page.engine.state.devtools.overrides;
         var headers: std.ArrayList(fetch.Header) = .fromOwnedSlice(@constCast(request.headers));
@@ -72,6 +74,7 @@ pub fn prepare(traffic: *Traffic, job: *Job) !void {
         for (overrides.list) |header| if (!isTransport(header.name)) try put(arena, &headers, header.name, header.value);
         request.headers = headers.items;
     }
+    if (request.purpose == .download) return;
     const i = for (traffic.moved.items, 0..) |*moved, i| {
         if (moved.network_id == request.network_id and moved.document == request.document) break i;
     } else return;
@@ -134,10 +137,17 @@ pub fn holdsRequest(page: *Page, job: *Job) !bool {
     return job.held.at != null;
 }
 
+/// Whether a client is to decide about what will come.
+pub fn wantsAnswer(page: *const Page, job: *const Job) bool {
+    if (job.request.purpose == .download) return false;
+    const own = &page.engine.state.devtools.interception;
+    return own.is_enabled and (job.held.shows_answer orelse own.wants(job.request.url, job.request.kind, .Response));
+}
+
 /// Whether a client has to decide about what came for the request. It hears so here.
 pub fn holdsAnswer(page: *Page, job: *Job) !bool {
     const own = &page.engine.state.devtools.interception;
-    if (!own.is_enabled or job.held.is_answered or job.held.is_moved) return false;
+    if (!own.is_enabled or job.held.is_answered or job.held.is_moved or job.request.purpose == .download) return false;
     const request = &job.request;
     if (own.handles_logins and job.held.is_watched and request.takes_login and !job.held.login_is_refused) {
         const realm = if (job.result) |*response| if (response.status == 401) realmOf(&response.headers) else null else |_| null;

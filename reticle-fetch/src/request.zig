@@ -52,6 +52,8 @@ pub const RequestOptions = struct {
     approve_redirect: ?Approval = null,
     /// Largest body, before and after its content coding is removed.
     max_response_bytes: usize = max_response_bytes_default,
+    /// Where bodies go that do not belong into memory.
+    body_target: ?BodyTarget = null,
     max_header_bytes: usize = max_header_bytes_cap,
     /// Bounds the whole request with all its redirects.
     timeout_ms: u32 = 10_000,
@@ -85,6 +87,15 @@ pub const RequestOptions = struct {
     /// Optional explicit wall-clock seconds override for deterministic callers.
     /// When null (default), reads `std.Io.Clock.real.now(io).toSeconds()` per hop.
     now_sec: ?i64 = null,
+};
+
+/// Asked for each answer once its head is there, on the thread of the request.
+pub const BodyTarget = struct {
+    ctx: *anyopaque,
+    /// Null for an answer that keeps its body. A writer has to stay until the end of the request; nobody flushes it.
+    choose: *const fn (ctx: *anyopaque, status: u16, headers: *const HeaderBlock) anyerror!?*std.Io.Writer,
+    /// Largest body for a writer. `max_response_bytes` is for the others.
+    max_bytes: usize,
 };
 
 /// What was removed from the body. `several` is a body with more than one coding.

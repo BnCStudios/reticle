@@ -32,11 +32,14 @@ pub const Limits = struct {
     max_mutation_observers: usize = 1_024,
     max_mutation_records_per_observer: usize = 256 * 1024,
     max_focus_dispatch_depth: u8 = 8,
+    /// Whether scripts run, which makes `noscript` hold only text.
+    scripting: bool = true,
 
     pub fn htmlLimits(self: Limits) html_mod.Limits {
         return .{
             .max_nodes = self.max_nodes,
             .max_depth = self.max_depth,
+            .scripting = self.scripting,
             .tokenizer = .{
                 .max_input_bytes = self.max_html_bytes,
                 .max_attrs_per_tag = self.max_attrs_per_node,

@@ -88,7 +88,7 @@ test "selectors: pseudo-classes (:first-child, :last-child, :nth-child, :not, st
     const elems = [_]css.Element{
         .{ .tag = "ul" },
         .{ .tag = "li", .parent = 0, .next_sibling = 2, .state = .{ .hover = true } },
-        .{ .tag = "li", .classes = &.{"skip"}, .parent = 0, .prev_sibling = 1, .next_sibling = 3, .state = .{ .disabled = true } },
+        .{ .tag = "li", .classes = &.{"skip"}, .parent = 0, .prev_sibling = 1, .next_sibling = 3, .state = .{ .ability = .disabled } },
         .{ .tag = "li", .parent = 0, .prev_sibling = 2, .next_sibling = 4, .state = .{ .focus = true, .checked = true } },
         .{ .tag = "li", .parent = 0, .prev_sibling = 3 },
     };

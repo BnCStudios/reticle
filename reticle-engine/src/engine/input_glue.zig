@@ -4,6 +4,7 @@ const render_mod = @import("render");
 const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const options_mod = @import("options.zig");
+const popups = @import("popups.zig");
 
 const input = @import("devtools").input;
 const Dom = dom_runtime_mod.Dom;
@@ -294,6 +295,7 @@ pub const InputHost = struct {
     pub fn inputHumanGesture(self: InputHost) void {
         self.engine.state.human_gestures += 1;
         self.engine.state.human_activated = true;
+        popups.noteActivation(self.engine.state);
     }
 
     pub fn inputSubmit(self: InputHost, form: NodeId, submitter: ?NodeId) anyerror!bool {
@@ -303,7 +305,10 @@ pub const InputHost = struct {
         return self.engine.planSubmission(form, submitter, false) catch |err| self.refused(err);
     }
 
-    pub fn inputFollowLink(self: InputHost, href: []const u8) anyerror!bool {
+    pub fn inputFollowLink(self: InputHost, link: NodeId) anyerror!bool {
+        if (self.engine.followDownload(link) catch |err| return self.refused(err)) return false;
+        const href = self.engine.state.dom.getAttribute(link, "href") orelse return false;
+        if (popups.followLink(self.engine, link, href) catch |err| return self.refused(err)) return false;
         // A navigation that a listener asked for stays queued unless the link replaces the document.
         if (!self.is_script) return self.engine.followHref(href, false);
         const st = self.engine.state;

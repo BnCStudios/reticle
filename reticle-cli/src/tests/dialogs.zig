@@ -283,6 +283,32 @@ test "a page asks before it is left once somebody has used it" {
     _ = try client.event(null, "Target.detachedFromTarget");
 }
 
+test "a page is left when nobody is there any more to ask" {
+    var world: World = undefined;
+    try world.start(&interception.routes, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const watcher = try world.client();
+    defer watcher.close();
+    const target = try watcher.arena.allocator().print("{{\"targetId\":\"{s}\",\"flatten\":true}}", .{page.target});
+    var other = page;
+    other.client = watcher;
+    other.session = (try watcher.call(null, "Target.attachToTarget", target)).object.get("sessionId").?.string;
+    _ = try page.call("Page.enable", "{}");
+    const first = try world.url("/framed");
+    defer testing.allocator.free(first);
+    try testing.expect(!(try page.go(first)).contains("errorText"));
+    try expectEnd(page, try begin(page, "onbeforeunload = () => 'stay'; 'set'"), "set");
+    const url = try world.url("/two");
+    defer testing.allocator.free(url);
+    _ = try client.send(page.session, "Page.navigate", try client.arena.allocator().print("{{\"url\":\"{s}\"}}", .{url}));
+    try expectDialog(page, "beforeunload", "");
+    _ = try client.call(null, "Target.detachFromTarget", try client.arena.allocator().print("{{\"sessionId\":\"{s}\"}}", .{page.session}));
+    while (!std.mem.eql(u8, (try other.value("location.pathname")).string, "/two")) {}
+}
+
 /// Has no memory for what an arena needs for the body of an answer.
 const Refusing = struct {
     const len = 300_000;

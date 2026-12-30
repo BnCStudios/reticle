@@ -18,6 +18,7 @@ const frames = @import("frames.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const messages = @import("messages.zig");
+const popups = @import("../engine/popups.zig");
 const shared = @import("shared.zig");
 
 const Bridge = @import("../bridge.zig").Bridge;
@@ -32,6 +33,8 @@ const Error = js_mod.Error;
 const View = js_mod.internal.Slot(struct {
     /// The number of the window, or `none`.
     window: NodeId,
+    /// Of a window of another page, or 0.
+    popup: u64 = 0,
     location: ?*JsObject = null,
 
     pub const names: Names = .{ .get = get, .list = list, .change = .{ .set = set, .delete = delete } };
@@ -81,6 +84,37 @@ pub fn seenBy(asker: *Bridge, window: *Bridge) !*JsObject {
     if (window != common.page()) return newView(asker, dom_runtime_mod.none);
     if (common.page_view == null) common.page_view = try newView(window, window.dom.window_id);
     return common.page_view.?;
+}
+
+/// After so many it forgets those that are closed.
+const many_popups = 32;
+
+/// The window of another page.
+pub fn seenPopup(asker: *Bridge, number: u64) !*JsObject {
+    const views = &asker.shared.popup_views;
+    if (asker.world == 0) if (views.get(number)) |known| return known;
+    const view = try newView(asker, dom_runtime_mod.none);
+    View.of(.{ .object = view }).?.popup = number;
+    if (asker.world != 0) return view;
+    if (views.count() >= many_popups) {
+        var i = views.count();
+        while (i > 0) {
+            i -= 1;
+            if (!isPopupOpen(asker, views.keys()[i])) views.swapRemoveAt(i);
+        }
+    }
+    try views.put(asker.allocator, number, view);
+    return view;
+}
+
+fn isPopupOpen(asker: *Bridge, number: u64) bool {
+    const host = popups.hostOf(asker) orelse return false;
+    return host.isOpen(host.ctx, number);
+}
+
+/// The number of the window of another page that the view shows, or 0.
+fn popupOf(view: Value) u64 {
+    return if (View.of(view)) |state| state.popup else 0;
 }
 
 /// An isolated world shares no object with the page, and has only a view of a window where it has not been.
@@ -193,8 +227,10 @@ fn list(vm: *Vm, object: *const JsObject, out: *js_mod.value.JsArray) Error!void
 
 fn set(vm: *Vm, object: *JsObject, key: []const u8, val: Value) Error!void {
     if (!std.mem.eql(u8, key, "location")) return refused(vm);
+    const popup = popupOf(.{ .object = object });
+    if (popup != 0) return goTo(vm, .{ .popup = popup }, val, false);
     const window = shownBy(askerOf(vm), object) orelse return;
-    try goTo(vm, window, val, false);
+    try goTo(vm, .{ .window = window }, val, false);
 }
 
 fn delete(vm: *Vm, _: *JsObject, _: []const u8) Error!void {
@@ -214,8 +250,11 @@ fn listOfLocation(vm: *Vm, _: *const JsObject, out: *js_mod.value.JsArray) Error
 
 fn setOfLocation(vm: *Vm, object: *JsObject, key: []const u8, val: Value) Error!void {
     if (!std.mem.eql(u8, key, "href")) return refused(vm);
-    const window = shownBy(askerOf(vm), LocationView.of(.{ .object = object }).?.of) orelse return;
-    try goTo(vm, window, val, false);
+    const view = LocationView.of(.{ .object = object }).?.of;
+    const popup = popupOf(.{ .object = view });
+    if (popup != 0) return goTo(vm, .{ .popup = popup }, val, false);
+    const window = shownBy(askerOf(vm), view) orelse return;
+    try goTo(vm, .{ .window = window }, val, false);
 }
 
 fn locationOf(vm: *Vm, view: *JsObject) !*JsObject {
@@ -251,22 +290,32 @@ fn native(comptime which: Function) js_mod.NativeFnPtr {
 
         fn run(vm: *Vm, asker: *Bridge, view: Value, own: ?*Bridge, args: []const Value) anyerror!Value {
             const window = if (own) |known| known.main() else null;
+            const popup = popupOf(view);
             switch (which) {
                 .window, .self, .frames => return if (view.isNullish()) .{ .object = asker.window_obj.? } else view,
-                .closed => return .{ .bool_val = window == null },
+                .closed => return .{ .bool_val = window == null and !(popup != 0 and isPopupOpen(asker, popup)) },
                 .length => return members.number(if (window) |known| frames.count(known) else 0),
-                .parent => return if (window) |known| .{ .object = try seenBy(asker, known.parent orelse known) } else .null_val,
-                .top => return if (window) |known| .{ .object = try seenBy(asker, known.shared.page()) } else .null_val,
-                // Nothing opens windows yet, and a frame closes with its element.
-                .opener => return .null_val,
-                .close, .focus, .blur => return .undefined,
+                .parent => return if (popup != 0) view else if (window) |known| .{ .object = try seenBy(asker, known.parent orelse known) } else .null_val,
+                .top => return if (popup != 0) view else if (window) |known| .{ .object = try seenBy(asker, known.shared.page()) } else .null_val,
+                // What another page has as its opener is not known here.
+                .opener => {
+                    const known = window orelse return .null_val;
+                    if (known.parent != null) return .null_val;
+                    return if (popups.openerOf(known)) |number| .{ .object = try seenPopup(asker, number) } else .null_val;
+                },
+                // A frame closes with its element.
+                .close => {
+                    if (popup != 0) if (popups.hostOf(asker)) |host| try host.act(host.ctx, popup, .close);
+                    return .undefined;
+                },
+                .focus, .blur => return .undefined,
                 .location => {
                     if (view == .object and isView(view.object)) return .{ .object = try locationOf(vm, view.object) };
                     return .{ .object = own.?.location_obj.? };
                 },
                 .postMessage => {
                     if (args.len == 0) return vm.throwJsError("TypeError", "Failed to execute 'postMessage' on 'Window': 1 argument required, but only 0 present.");
-                    try messages.post(vm, shared.incumbent(asker), window, args);
+                    try messages.post(vm, shared.incumbent(asker), if (popup != 0) .{ .popup = popup } else .{ .window = window }, args);
                     return .undefined;
                 },
                 // Without a getter it would be undefined, and not throw as it has to.
@@ -274,7 +323,8 @@ fn native(comptime which: Function) js_mod.NativeFnPtr {
                 .replace => if (args.len == 0) return vm.throwJsError("TypeError", "Failed to execute 'replace' on 'Location': 1 argument required, but only 0 present."),
                 .set_location, .set_href => {},
             }
-            if (window) |known| try goTo(vm, known, host_fn_mod.assigned(args), which == .replace);
+            const place: Place = if (popup != 0) .{ .popup = popup } else .{ .window = window orelse return .undefined };
+            try goTo(vm, place, host_fn_mod.assigned(args), which == .replace);
             return .undefined;
         }
     }.call;
@@ -299,11 +349,24 @@ pub fn mayNavigate(asker: *Bridge, target: *Bridge) bool {
     return false;
 }
 
-fn goTo(vm: *Vm, window: *Bridge, to: Value, is_replace: bool) Error!void {
-    navigate(vm, window, to, is_replace) catch |err| return vm.mapNativeError(err);
+/// A window of this page, or the number of one of another page.
+const Place = union(enum) { window: *Bridge, popup: u64 };
+
+/// Sends `window` to an absolute address. False when `from` may not do that.
+pub fn sendTo(vm: *Vm, from: *Bridge, window: *Bridge, url: []const u8) !bool {
+    if (!mayNavigate(from, window)) return false;
+    const assign = window.host.location_assign orelse return false;
+    assign(window.host.ctx, url, false, from) catch |err| {
+        _ = try askerOf(vm).refused(err, .undefined);
+    };
+    return true;
 }
 
-fn navigate(vm: *Vm, window: *Bridge, to: Value, is_replace: bool) !void {
+fn goTo(vm: *Vm, place: Place, to: Value, is_replace: bool) Error!void {
+    navigate(vm, place, to, is_replace) catch |err| return vm.mapNativeError(err);
+}
+
+fn navigate(vm: *Vm, place: Place, to: Value, is_replace: bool) !void {
     const asker = askerOf(vm);
     const text = (try vm.toUsvString(to)).bytes;
     const from = shared.incumbent(asker);
@@ -312,11 +375,23 @@ fn navigate(vm: *Vm, window: *Bridge, to: Value, is_replace: bool) !void {
     defer asker.allocator.free(base);
     const url = try documents.resolve(entry, base, text) orelse return dom_exception.throw(asker, "SyntaxError", "The string did not match the expected pattern.");
     defer asker.allocator.free(url);
+    const window = switch (place) {
+        .window => |known| known,
+        .popup => |number| return navigatePopup(vm, from, number, url),
+    };
     // Script can have closed it meanwhile.
     if (window.dom.is_closed) return;
     if (!mayNavigate(from, window)) return vm.throwJsError("SecurityError", "The current window does not have permission to navigate the target frame.");
     const assign = window.host.location_assign orelse return;
     assign(window.host.ctx, url, is_replace, from) catch |err| {
         _ = try asker.refused(err, .undefined);
+    };
+}
+
+fn navigatePopup(vm: *Vm, from: *Bridge, number: u64, url: []const u8) !void {
+    if (std.ascii.startsWithIgnoreCase(url, "javascript:")) return;
+    popups.sendChecked(from, number, url) catch |err| switch (err) {
+        error.SecurityError => return vm.throwJsError("SecurityError", "The current window does not have permission to navigate the target frame."),
+        else => _ = try askerOf(vm).refused(err, .undefined),
     };
 }

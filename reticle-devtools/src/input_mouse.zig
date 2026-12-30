@@ -76,12 +76,17 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
                 out.default_prevented = true;
             }
         },
-        .pressed => {
+        // Without a button nothing is pressed.
+        .pressed => if (in.button != .none) {
             try pressButton(host, state, in, origin, target, data, out);
             // Whatever the listeners of the press said, as in Chrome.
             if (in.button == .right) try openMenu(host, state, target, data, origin);
         },
-        .released => {
+        .released => if (in.button == .none) {
+            state.buttons = in.buttons orelse state.buttons;
+            if (state.buttons & input_types.MouseButton.left.mask() == 0) state.drag = .{};
+            state.presses = .initFill(.{});
+        } else {
             state.buttons = in.buttons orelse (state.buttons & ~in.button.mask());
             const last_button = state.buttons == 0;
             const press = state.presses.get(in.button);
@@ -264,10 +269,7 @@ fn activate(
             dom_rt.forms.resetForm(doc, form);
             try host.inputMutated();
         },
-        .link => {
-            const href = doc.getAttribute(action.node, "href") orelse return;
-            out.navigated = try host.inputFollowLink(href);
-        },
+        .link => out.navigated = try host.inputFollowLink(action.node),
         .label => {
             // As in Chrome, clicks of labels that name each other's controls do not go round.
             if (try dom_rt.forms.PassingLabel.has(doc.passing_labels, action.node)) return;

@@ -76,7 +76,7 @@ test "the options of a select are its children and those of its groups" {
     while (option) |id| : (option = rt.forms.nextOption(&doc, select, id)) {
         const text = try doc.getTextContent(std.testing.allocator, id);
         defer std.testing.allocator.free(text);
-        try seen.print(std.testing.allocator, "{s}{s} ", .{ text, if (rt.forms.isOptionDisabled(&doc, id)) "-" else "" });
+        try seen.print(std.testing.allocator, "{s}{s} ", .{ text, if (rt.forms.isDisabled(&doc, id)) "-" else "" });
     }
     try std.testing.expectEqualStrings("1 2 3- 4 5 ", seen.items);
     try std.testing.expectEqual(4, rt.forms.getSelectedIndex(&doc, select));
@@ -242,4 +242,25 @@ test "the form that an element belongs to" {
         const wanted = if (case[1]) |id| doc.getElementById(id) else null;
         try std.testing.expectEqual(wanted, rt.forms.formOwner(&doc, doc.getElementById(case[0]).?));
     }
+}
+
+test "a disabled fieldset disables what is in it, but not in its first legend" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a,
+        \\<fieldset id="a" disabled><p></p><legend><input id="b"><button id="c" disabled></button></legend><legend><input id="d"></legend>
+        \\<fieldset id="e"><legend><textarea id="f"></textarea></legend></fieldset><select id="g"><optgroup id="h" disabled><option id="i"></option></optgroup>
+        \\<option id="j"></option></select><a id="k" href="x" disabled></a></fieldset><fieldset id="l"><input id="m"></fieldset>
+    , .{});
+    defer doc.deinit();
+    for ([_][2][]const u8{ .{ ":disabled", "acdefghi" }, .{ ":enabled", "bjlm" }, .{ "fieldset:disabled + fieldset > :enabled", "m" } }) |case| {
+        const found = try doc.querySelectorAll(a, case[0]);
+        defer a.free(found);
+        var ids: std.ArrayList(u8) = .empty;
+        defer ids.deinit(a);
+        for (found) |id| try ids.appendSlice(a, doc.getAttribute(id, "id").?);
+        try std.testing.expectEqualStrings(case[1], ids.items);
+    }
+    try std.testing.expect(!doc.isFocusable(doc.getElementById("d").?) and doc.isFocusable(doc.getElementById("b").?) and doc.isFocusable(doc.getElementById("k").?));
+    try std.testing.expect(doc.removeAttribute(doc.getElementById("a").?, "disabled"));
+    try std.testing.expect(!rt.forms.isDisabled(&doc, doc.getElementById("d").?));
 }

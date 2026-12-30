@@ -4,15 +4,16 @@
 const std = @import("std");
 const css_mod = @import("css");
 const Request = @import("request.zig").Request;
+const layout_mod = @import("layout");
+const Preferences = @import("../engine/style.zig").Preferences;
 const max_viewport_dim = @import("../engine/options.zig").max_viewport_dim;
 
 /// What the host gave, once a client has put something in its place.
 pub const Replaced = struct {
     viewport: ?[2]u32 = null,
     preferences: ?Preferences = null,
+    background: ?layout_mod.Color = null,
 };
-
-const Preferences = struct { color_scheme: css_mod.ColorScheme, reduced_motion: css_mod.ReducedMotion };
 
 pub fn setDeviceMetrics(it: Request) ![]u8 {
     const st = it.engine.state;
@@ -44,10 +45,10 @@ pub fn clearDeviceMetrics(it: Request) ![]u8 {
 /// Sets every preference: one that the message leaves out is that of the host again.
 pub fn setMedia(it: Request) ![]u8 {
     const st = it.engine.state;
-    const host: Preferences = st.devtools.replaced.preferences orelse .{ .color_scheme = st.options.color_scheme, .reduced_motion = st.options.reduced_motion };
+    const host: Preferences = st.devtools.replaced.preferences orelse it.engine.preferences();
     const medium = it.string("media") orelse "";
-    if (medium.len > 0 and !std.mem.eql(u8, medium, "screen")) return it.refuse("Only the medium screen is supported");
     var wanted = host;
+    if (medium.len > 0) wanted.medium = std.meta.stringToEnum(css_mod.Medium, medium) orelse return it.refuse("Only the media screen and print are supported");
     const features: []const std.json.Value = if (it.params) |params| if (params.get("features")) |list| switch (list) {
         .array => |array| array.items,
         else => return it.invalid("features: an array is required"),
@@ -67,7 +68,31 @@ pub fn setMedia(it: Request) ![]u8 {
         }
     }
     st.devtools.replaced.preferences = host;
-    it.engine.setPreferences(wanted.color_scheme, wanted.reduced_motion);
+    it.engine.setPreferences(wanted);
+    return it.done();
+}
+
+/// What is behind a page that has no background of its own. Without a color it is that of the host again.
+pub fn setBackground(it: Request) ![]u8 {
+    const st = it.engine.state;
+    const host = st.devtools.replaced.background orelse st.options.background;
+    var wanted = host;
+    if (if (it.params) |params| params.get("color") else null) |given| {
+        if (given != .object) return it.invalid("color: an object is required");
+        const of: Request = .{ .engine = it.engine, .allocator = it.allocator, .id = it.id, .params = given.object };
+        inline for (.{ "r", "g", "b" }) |name| {
+            const part = of.int(name) orelse return it.invalid("color: r, g and b are required");
+            @field(wanted, name) = @intCast(std.math.clamp(part, 0, 255));
+        }
+        const opacity = of.float("a") orelse 1;
+        if (!std.math.isFinite(opacity)) return it.invalid("color: this opacity is no number");
+        wanted.a = @round(std.math.clamp(opacity, 0, 1) * 255);
+    }
+    st.devtools.replaced.background = host;
+    if (!std.meta.eql(st.options.background, wanted)) {
+        st.options.background = wanted;
+        st.layout_dirty = true;
+    }
     return it.done();
 }
 

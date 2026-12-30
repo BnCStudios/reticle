@@ -394,3 +394,21 @@ test "the labels of a control, and the control of a label" {
         try expectJs(&engine, "const div = document.createElement('div'); div.innerHTML = '<label for=x></label><label><input id=x></label>'; String(div.querySelector('input').labels.length)", "2");
     }
 }
+
+test "the controls of a disabled fieldset look and act like it, those of its legend do not" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url,
+        \\<!doctype html><style>:disabled { width: 11px } input:enabled { width: 22px }</style>
+        \\<form id=f><fieldset id=s disabled><legend><input id=a name=a></legend><input id=b name=b></fieldset></form>
+        \\<script>const look = () => [a, b].map(e => [getComputedStyle(e).width, e.matches(':disabled')]).concat([...new FormData(f).keys()]).join(' ')</script>
+    );
+    try expectJs(&engine, "look()", "22px,false 11px,true a");
+    try expectJs(&engine, "s.disabled = false; look()", "22px,false 22px,false a b");
+    try expectJs(&engine, "s.disabled = true; look()", "22px,false 11px,true a");
+    const boxes = try engine.ensureLayout();
+    for ([_][]const u8{ "a", "b" }, [_]f32{ 22, 11 }) |id, width| {
+        const node = engine_mod.devtools.findLayoutNodeForDom(boxes, engine.dom().getElementById(id).?).?;
+        try testing.expectEqual(width, boxes.tree.nodes.items[node].geom.content.w);
+    }
+}
