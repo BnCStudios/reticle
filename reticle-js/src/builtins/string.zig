@@ -157,6 +157,28 @@ fn raw(vm: *Vm, _: Value, args: []const Value) Error!Value {
 fn concat(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const s = try thisString(vm, this);
     if (args.len == 0) return .{ .string = s };
+    if (s.isAscii()) ascii: {
+        var len = s.len;
+        for (args) |a| {
+            if (a != .string or !a.string.isAscii()) break :ascii;
+            len +|= a.string.len;
+        }
+        try vm.chargeBytes(s.len);
+        if (len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+        for (args) |a| try vm.chargeBytes(a.string.len);
+        if (len == s.len) return .{ .string = s };
+        if (args.len == 1) return .{ .string = try text.concat(&vm.heap, s, args[0].string) };
+        const bytes = try vm.heap.newText(len);
+        @memcpy(bytes[0..s.len], s.bytes);
+        var offset = s.len;
+        for (args) |a| {
+            @memcpy(bytes[offset..][0..a.string.len], a.string.bytes);
+            offset += a.string.len;
+        }
+        const result = try vm.heap.alloc().create(JsString);
+        result.* = .{ .bytes = bytes, .len = len };
+        return .{ .string = result };
+    }
     var buf: Text = .empty;
     defer buf.deinit(vm.backing);
     try appendText(vm, &buf, s.bytes);
@@ -334,7 +356,7 @@ fn split(vm: *Vm, this: Value, args: []const Value) Error!Value {
         for (0..count) |i| out.items.appendAssumeCapacity(try vm.unitString(s, i));
         return .{ .array = out };
     }
-    if (text.nextHalf(between.bytes, 0) == null) {
+    if (between.isAscii() or text.nextHalf(between.bytes, 0) == null) {
         // Characters are found as well by their bytes.
         var from: usize = 0;
         while (out.items.items.len < limit) {
@@ -342,7 +364,7 @@ fn split(vm: *Vm, this: Value, args: []const Value) Error!Value {
             const part = s.bytes[from .. end orelse s.bytes.len];
             try vm.chargeElements(copy_cost);
             try vm.chargeScan(part.len);
-            const piece = if (part.len == s.bytes.len) s else if (s.isAscii() and part.len > 1) try vm.heap.newAscii(part) else try vm.heap.newString(part);
+            const piece = if (part.len == s.bytes.len) s else if (s.isAscii()) try text.asciiPart(&vm.heap, part) else try vm.heap.newString(part);
             try out.items.append(alloc, .{ .string = piece });
             from = (end orelse break) + between.bytes.len;
         }
@@ -376,6 +398,7 @@ fn needleArg(vm: *Vm, args: []const Value) Error!*JsString {
 fn matchesAt(vm: *Vm, s: *JsString, i: usize, needle: *JsString) Error!Value {
     if (needle.len > s.len or i > s.len - needle.len) return .{ .bool_val = false };
     try vm.chargeScan(needle.len);
+    if (s.isAscii() and needle.isAscii()) return .{ .bool_val = std.mem.eql(u8, s.bytes[i..][0..needle.len], needle.bytes) };
     return .{ .bool_val = (try vm.unitsOf(s)).matchesAt(i, try vm.unitsOf(needle)) };
 }
 

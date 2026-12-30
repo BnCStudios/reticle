@@ -3,6 +3,7 @@
 //! same; plain objects take a shorter way where script cannot tell.
 
 const std = @import("std");
+const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const date = @import("date.zig");
 const copy_props = @import("../vm/copy_props.zig");
@@ -177,6 +178,21 @@ fn list(comptime what: What) common.Method {
 /// ECMA-262 `EnumerableOwnProperties`.
 fn enumerableOwn(vm: *Vm, obj: Value, what: What) Error!*value.JsArray {
     const out = try vm.heap.newArray();
+    if (obj == .object) if (obj.object.dataProperties()) |props| {
+        try vm.chargeElements(budget.property_cost * props.len);
+        var count: usize = 0;
+        for (props) |*p| count += @intFromBool(p.enumerable);
+        try out.items.ensureTotalCapacityPrecise(vm.heap.alloc(), count);
+        for (props) |*p| {
+            if (!p.enumerable) continue;
+            out.items.appendAssumeCapacity(switch (what) {
+                .keys => .{ .string = try vm.heap.newString(p.key) },
+                .values => p.val,
+                .entries => try vm.makePair(.{ .string = try vm.heap.newString(p.key) }, p.val),
+            });
+        }
+        return out;
+    };
     if (what == .keys) {
         try objects.enumerableKeys(vm, obj, out);
         return out;

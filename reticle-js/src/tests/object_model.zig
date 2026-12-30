@@ -13,6 +13,15 @@ const kinds =
     \\
 ;
 
+test "small record enumeration skips hidden properties and observes getters" {
+    try evalStr(gpa,
+        \\const a = {abcd:1, abce:2, abcde:3, bbcde:4, [Symbol()]:5};
+        \\Object.defineProperty(a, 'abce', {enumerable:false});
+        \\const b = {get a(){delete this.b; this.c=3; return 1}, b:2}, c={z:0, 10:1, 2:2};
+        \\[Object.keys(a), Object.values(a), Object.entries(a).flat(), Object.values(b), Object.keys(c)].join('|')
+    , "abcd,abcde,bbcde|1,3,4|abcd,1,abcde,3,bbcde,4|1|2,10,z");
+}
+
 test "every kind of object takes properties and prototypes" {
     try evalStr(gpa, kinds ++
         \\const s = Symbol(), proto = { inherited: 7 };

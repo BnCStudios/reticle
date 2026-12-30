@@ -17,6 +17,18 @@ fn expectText(vm: *js.vm.Vm, expected: []const u8, source: []const u8) !void {
     };
 }
 
+test "short string keys and SameValueZero across table growth" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{});
+    defer vm.deinit();
+    try expectText(&vm, "66,66,zero,true,true,true,true,63",
+        \\const m = new Map(), s = new Set();
+        \\for (const k of [-0, NaN]) { m.set(k, 1); s.add(k) }
+        \\for (let i=0; i<64; i++) { const k='key'+i; m.set(k,i); s.add(k); }
+        \\m.set(0,'zero'); s.add(0); s.add(0/0);
+        \\[m.size,s.size,m.get(-0),Object.is(m.keys().next().value,0),s.has(-0),m.has(-NaN),s.has(NaN),m.get('!key63'.slice(1))]
+    );
+}
+
 test "keys are found by what SameValueZero says" {
     var vm = try js.vm.Vm.init(testing.allocator, .{});
     defer vm.deinit();

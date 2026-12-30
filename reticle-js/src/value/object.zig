@@ -34,8 +34,15 @@ fn isLongSearch(items: []const Property, key: []const u8) bool {
 /// `std.mem.eql` that tells most keys apart without a call.
 pub inline fn sameKey(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;
-    if (a.len == 0) return true;
-    return a[0] == b[0] and (a.len == 1 or std.mem.eql(u8, a[1..], b[1..]));
+    if (a.ptr == b.ptr or a.len == 0) return true;
+    if (a[0] != b[0]) return false;
+    return switch (a.len) {
+        1 => true,
+        2 => a[1] == b[1],
+        3 => std.mem.eql(u8, a[1..3], b[1..3]),
+        4, 5 => std.mem.eql(u8, a[a.len - 4 ..][0..4], b[b.len - 4 ..][0..4]),
+        else => std.mem.eql(u8, a[1..], b[1..]),
+    };
 }
 
 pub const JsObject = struct {
@@ -97,8 +104,25 @@ pub const JsObject = struct {
     /// Add a property that is not there yet. The object keeps the key.
     pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: Property) !void {
         if (prop.key.len > 0 and prop.key[0] >= '0' and prop.key[0] <= '9') self.has_index = true;
+        if (self.props.items.len < self.props.capacity and self.props.items.len < key_index.min_length) {
+            self.props.appendAssumeCapacity(prop);
+            return;
+        }
         try self.props.append(alloc, prop);
         self.updateIndex(alloc);
+    }
+
+    pub const max_data_properties = key_index.min_length;
+
+    /// Small records whose string properties can be read in place, in key order.
+    /// The caller must finish reading before any script can run.
+    pub fn dataProperties(self: *const JsObject) ?[]const Property {
+        if (self.rare != null or self.has_index or self.has_lazy or self.is_arguments or
+            self.props.items.len > max_data_properties) return null;
+        for (self.props.items) |*p| {
+            if (p.isAccessor() or p.lazy != null or (p.key.len != 0 and std.ascii.isDigit(p.key[0]))) return null;
+        }
+        return self.props.items;
     }
 
     /// To be called when properties were added to `props` itself. Without memory for the
