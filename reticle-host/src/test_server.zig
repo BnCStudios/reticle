@@ -8,6 +8,8 @@ pub const Answer = struct {
     headers: []const u8 = "",
     body: []const u8 = "",
     delay_ms: i64 = 0,
+    /// Send one byte at a time with this pause between bytes.
+    byte_delay_ms: i64 = 0,
     /// The head and half of the body come, and then nothing until the client or the server ends it.
     stalls: bool = false,
     /// The connection ends without an answer.
@@ -127,7 +129,16 @@ pub const Server = struct {
             _ = reader.interface.takeByte() catch {};
             return;
         }
-        try writer.interface.print("HTTP/1.1 {s}\r\nContent-Length: {d}\r\nConnection: close\r\n{s}\r\n{s}", .{ found.status, found.body.len, found.headers, found.body });
+        try writer.interface.print("HTTP/1.1 {s}\r\nContent-Length: {d}\r\nConnection: close\r\n{s}\r\n", .{ found.status, found.body.len, found.headers });
+        if (found.byte_delay_ms > 0) {
+            for (found.body, 0..) |byte, i| {
+                if (i != 0) try std.Io.sleep(self.io, .fromMilliseconds(found.byte_delay_ms), .awake);
+                try writer.interface.writeByte(byte);
+                try writer.interface.flush();
+            }
+            return;
+        }
+        try writer.interface.writeAll(found.body);
         try writer.interface.flush();
     }
 

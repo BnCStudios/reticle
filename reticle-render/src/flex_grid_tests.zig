@@ -216,3 +216,24 @@ test "collapsible spaces before an inline edge are trimmed only at line end" {
     try std.testing.expect(a.w > b.w);
     try std.testing.expectEqual(c.w, b.w);
 }
+
+test "inline edges keep their width while spaces collapse across them" {
+    var page = try render.buildPage(std.testing.allocator,
+        \\<style>span{margin-left:5px}b{padding-left:3px}i{display:inline-block;width:5px;height:5px}</style>
+        \\<div><span><b> x<i id=a></i></b></span></div>
+        \\<div><span><b>x<i id=b></i></b></span></div>
+        \\<div>y <span><b> x<i id=c></i></b></span></div>
+        \\<div>y <span><b>x<i id=d></i></b></span></div>
+        \\<div style="white-space:pre"><span><b> x<i id=e></i></b></span></div>
+    , .{});
+    defer page.deinit();
+    const nodes = page.tree.nodes.items;
+    const a = nodes[page.findLayoutNodeById("a").?].geom.border.x;
+    const b = nodes[page.findLayoutNodeById("b").?].geom.border.x;
+    const c = nodes[page.findLayoutNodeById("c").?].geom.border.x;
+    const d = nodes[page.findLayoutNodeById("d").?].geom.border.x;
+    const e = nodes[page.findLayoutNodeById("e").?].geom.border.x;
+    try std.testing.expectEqual(b, a);
+    try std.testing.expectEqual(d, c);
+    try std.testing.expect(e > b);
+}

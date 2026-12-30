@@ -18,6 +18,7 @@ pub const Body = struct {
     bytes: Value,
     is_null: bool = false,
     disturbed: bool = false,
+    response_status: u16 = 0,
 };
 
 const Slot = js_mod.Slot(Body, "Body");
