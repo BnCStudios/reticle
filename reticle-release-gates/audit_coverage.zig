@@ -764,12 +764,14 @@ fn allocatorCoversRelease(ci: []const u8, release: []const u8) bool {
                 fast = fast or std.mem.eql(u8, mode, "ReleaseFast");
             }
         } else if (section == .steps) {
-            if (std.mem.cutPrefix(u8, line, "      - ")) |first| {
+            if (std.mem.cutPrefix(u8, line, "      -")) |first| {
+                if (first.len != 0 and !std.ascii.isWhitespace(first[0])) return false;
                 if (step) |s| runs = runs or s.valid();
                 step = .{};
-                step.?.field(first);
-            } else if (step) |*s| {
-                if (std.mem.cutPrefix(u8, line, "        ")) |key| s.field(key);
+                step.?.field(std.mem.trimStart(u8, first, " \t"));
+            } else {
+                const key = std.mem.cutPrefix(u8, line, "        ") orelse return false;
+                if (step) |*s| s.field(key) else return false;
             }
         }
     }
@@ -828,4 +830,10 @@ test "the CLI directory and allocator command belong to one workflow step" {
     try std.testing.expect(!allocatorCoversRelease(modes ++ "      - name: prepare\n        " ++ dir ++ "        run: pwd\n      - name: tests\n        " ++ run, release));
     try std.testing.expect(allocatorCoversRelease(modes ++ "      - " ++ run ++ "        " ++ dir, release));
     try std.testing.expect(allocatorCoversRelease(modes ++ "      - " ++ dir ++ "        " ++ run, release));
+    const prepare = modes ++ "      - name: prepare\n        " ++ dir ++ "        run: pwd\n";
+    inline for (.{ "      -\n", "      -   \n", "      - # tests\n" }) |boundary| {
+        const next = prepare ++ boundary ++ "        " ++ run;
+        try std.testing.expect(!allocatorCoversRelease(next, release));
+        try std.testing.expect(allocatorCoversRelease(next ++ "        " ++ dir, release));
+    }
 }

@@ -29,11 +29,11 @@
         .{
             .id = "storage.owner",
             .need = "Storage for the requested area",
-            .use = .{.{ .module = "engine", .path = "Engine.storageManager" }},
+            .use = .{.{ .module = "engine", .path = "profile.storageOf" }},
             .bans = .{.{ .call = .{ .language = .zig, .name = "profile.storage" } }},
             .exempt_dirs = .{ "engine", "bridge", "reticle-storage" },
             .planted = .{.{ .path = "reticle-engine/src/devtools/a.zig", .text = "const n = st.profile.storage.length(.local, origin);" }},
-            .lookalike = .{.{ .path = "reticle-engine/src/devtools/a.zig", .text = "const n = st.storageManager(.local).length(.local, origin);" }},
+            .lookalike = .{.{ .path = "reticle-engine/src/devtools/a.zig", .text = "const n = storageOf(st, .local).length(.local, origin);" }},
         },
         .{
             .id = "network",
