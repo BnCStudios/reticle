@@ -177,8 +177,9 @@ fn offsetParentOf(it: *const Call, box: Box) !NodeId {
     const own = box.layout().style.position;
     var steps: usize = 0;
     var cur = doc.get(it.id).?.parent;
-    while (doc.get(cur)) |node| : (cur = node.parent) {
+    while (doc.get(cur)) |node| : (cur = if (node.isShadowRoot()) node.shadow_host else node.parent) {
         steps += 1;
+        if (node.isShadowRoot()) continue;
         if (node.kind != .element) break;
         const above = box.page.boxes.get(cur) orelse continue;
         const style = &box.page.tree.nodes.items[above].style;

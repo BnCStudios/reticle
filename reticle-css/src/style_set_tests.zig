@@ -320,3 +320,40 @@ test "a style sheet with a name is not read again" {
     }
     try testing.expectEqual(0, cache.names.count());
 }
+
+/// The width of a host and of what is at the top of its shadow tree.
+fn widthsIn(cache: *css.StyleCache, page: []const u8, shadow: []const u8) ![2][]const u8 {
+    const elements = [_]Element{ .{ .tag = "x-a" }, .{ .tag = "p", .shadow_host = 0 } };
+    const set = try cache.begin(&.{ .{ .text = "p { width: 1px }", .origin = .user_agent }, .{ .text = page } }, .{}, .{});
+    const tree = try cache.treeOf(&.{.{ .text = shadow }});
+    try testing.expectEqual(tree, try cache.treeOf(&.{.{ .text = shadow }}));
+    const host = try set.styleIn(.{ .own = tree }, &elements, 0, null, null, null);
+    const inside = try set.styleIn(.{ .tree = tree }, &elements, 1, null, null, host);
+    return .{ host.style.get("width") orelse "none", inside.style.get("width").? };
+}
+
+test "a style cache keeps the rules of shadow trees apart, also after every failed allocation" {
+    const cases = [_]struct { page: []const u8, shadow: []const u8, widths: [2][]const u8 }{
+        .{ .page = "p { width: 2px }", .shadow = "", .widths = .{ "none", "1px" } },
+        .{ .page = "p { width: 2px }", .shadow = "p { width: 3px } :host { width: 4px }", .widths = .{ "4px", "3px" } },
+        .{ .page = "p { width: 2px }", .shadow = "p { width: 5px } :host { width: 6px }", .widths = .{ "6px", "5px" } },
+        .{ .page = "* { width: 2px }", .shadow = "p { width: 3px } :host { width: 4px }", .widths = .{ "2px", "3px" } },
+    };
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var failing = testing.FailingAllocator.init(testing.allocator, .{ .fail_index = fail_index });
+        var cache = css.StyleCache.init(failing.allocator());
+        defer cache.deinit();
+        for (cases) |case| _ = widthsIn(&cache, case.page, case.shadow) catch |err| switch (err) {
+            error.OutOfMemory => {},
+            else => return err,
+        };
+        const is_done = !failing.has_induced_failure;
+        failing.fail_index = std.math.maxInt(usize);
+        for (0..2) |_| for (cases) |case| {
+            for (case.widths, try widthsIn(&cache, case.page, case.shadow)) |expected, actual| try testing.expectEqualStrings(expected, actual);
+        };
+        if (is_done) break;
+    }
+    try testing.expect(fail_index > 20);
+}

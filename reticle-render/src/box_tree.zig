@@ -262,9 +262,9 @@ pub const BuildCtx = struct {
     ) RenderError!void {
         const doc = &self.page.doc;
         var count: usize = 0;
-        var counted = doc.get(dom_id).first_child;
-        while (counted != html_mod.tree.none) : (counted = doc.get(counted).next_sibling) {
-            const n = doc.get(counted);
+        var counted = self.page.flat.childrenOf(doc, dom_id);
+        while (counted.next()) |id| {
+            const n = doc.get(id);
             count += @intFromBool(n.kind == .element or n.kind == .text and !isAllWhitespace(n.text));
         }
         const has_pseudos = self.pseudos.len > 0;
@@ -273,9 +273,9 @@ pub const BuildCtx = struct {
         if (has_pseudos) try self.buildPseudo(dom_id, .before, layout, style, extra, depth + 1);
         // A closed <details> only shows its first <summary>.
         const closed = std.mem.eql(u8, doc.get(dom_id).htmlTag(), "details") and !doc.hasAttr(dom_id, "open");
-        var child = doc.get(dom_id).first_child;
-        while (child != html_mod.tree.none) : (child = self.page.doc.get(child).next_sibling) {
-            if (closed and !std.mem.eql(u8, self.page.doc.get(child).htmlTag(), "summary")) continue;
+        var children = self.page.flat.childrenOf(doc, dom_id);
+        while (children.next()) |child| {
+            if (closed and !std.mem.eql(u8, doc.get(child).htmlTag(), "summary")) continue;
             try self.buildSubtree(child, layout, style, extra, depth + 1);
             if (closed) break;
         }

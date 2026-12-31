@@ -31,7 +31,7 @@ pub fn of(page: *const render.PageContext, box: layout.NodeId) ?html.tree.NodeId
     for (0..max_depth) |_| {
         if (node >= page.doc.nodes.items.len) return null;
         if (std.ascii.eqlIgnoreCase(page.doc.nodes.items[node].tag, "a") and page.doc.getAttr(node, "href") != null) return node;
-        node = page.doc.nodes.items[node].parent;
+        node = page.parentOf(node);
     }
     return null;
 }

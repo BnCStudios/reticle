@@ -40,6 +40,8 @@ pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId
     const checked = if (choice != null and std.mem.eql(u8, n.tag, "option")) choice.? == id else n.form_state.checked;
     for (n.attrs.items) |a| {
         if (isOwn(a.name)) continue;
+        // In the markup it would make a shadow root, as only the page's own parser may.
+        if (std.mem.eql(u8, n.tag, "template") and std.ascii.eqlIgnoreCase(a.name, "shadowrootmode")) continue;
         if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
         if (checked != null and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
         try sink.put(a.name, a.value);
@@ -81,7 +83,7 @@ pub const Files = struct {
 };
 
 /// The document as HTML. Each element has the number of its node, and form controls have the state
-/// that people see.
+/// that people see. Shadow trees are there as `<template shadowrootmode>`, closed ones too.
 pub fn serializeDomForRender(allocator: std.mem.Allocator, doc: *const Dom) ![]u8 {
     return serialize(allocator, doc, null);
 }
@@ -152,6 +154,11 @@ fn serializeNodeRec(
                     if (is_textarea or std.mem.eql(u8, n.tag, "pre") or std.mem.eql(u8, n.tag, "listing")) try out.append(allocator, '\n');
                     const live_text = if (is_textarea) n.form_state.value else null;
                     if (live_text) |text| try appendEscapedText(allocator, out, text);
+                    if (doc.internalShadowRoot(id)) |root| if (depth < doc.limits.max_depth) {
+                        try out.appendSlice(allocator, "<template shadowrootmode=\"open\">");
+                        try serializeNodeRec(allocator, doc, root, out, depth + 1, files, null);
+                        try out.appendSlice(allocator, "</template>");
+                    };
                     var child = if (live_text == null) n.first_child else none;
                     while (child != none) {
                         try serializeNodeRec(allocator, doc, child, out, depth + 1, files, child_choice);

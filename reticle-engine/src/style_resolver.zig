@@ -87,6 +87,35 @@ pub const Sheets = struct {
     }
 };
 
+/// The style sheets of the shadow trees in the document, by their hosts.
+pub const ShadowSheets = struct {
+    by_host: std.AutoHashMapUnmanaged(NodeId, []const *Sheet) = .empty,
+    held: std.ArrayList(Sheets) = .empty,
+
+    pub fn of(cache: *css_mod.StyleCache, a: Allocator, input: Input) !ShadowSheets {
+        var self: ShadowSheets = .{};
+        errdefer self.release(cache, a);
+        var nodes = input.dom.nodes.iterator();
+        while (nodes.next()) |entry| {
+            const root = input.dom.internalShadowRoot(entry.id) orelse continue;
+            if (!input.dom.isConnected(entry.id)) continue;
+            try self.held.ensureUnusedCapacity(a, 1);
+            try self.by_host.ensureUnusedCapacity(a, 1);
+            const sheets: Sheets = try .of(cache, a, input, root);
+            self.held.appendAssumeCapacity(sheets);
+            self.by_host.putAssumeCapacity(entry.id, sheets.items.items);
+        }
+        return self;
+    }
+
+    pub fn release(self: *ShadowSheets, cache: *css_mod.StyleCache, a: Allocator) void {
+        for (self.held.items) |*sheets| sheets.release(cache, a);
+        self.held.deinit(a);
+        self.by_host.deinit(a);
+        self.* = undefined;
+    }
+};
+
 fn elementsWithSheets(a: Allocator, input: Input, scope: NodeId) ![]const NodeId {
     var out: std.ArrayList(NodeId) = .empty;
     const dom = input.dom;

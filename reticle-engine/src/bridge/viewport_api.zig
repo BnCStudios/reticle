@@ -167,7 +167,8 @@ fn elementFromPoint(it: *Call) !Value {
     const point = try pointOf(it) orelse return .null_val;
     const page = try box_metrics.pageOf(it.bridge) orelse return .null_val;
     try it.vm.chargeElements(page.render_list.commands.items.len);
-    return try it.wrap(engine_layout.hitTestLaidOut(page, point[0], point[1]) orelse it.dom().html_id);
+    const hit = engine_layout.hitTestLaidOut(page, point[0], point[1]) orelse return try it.wrap(it.dom().html_id);
+    return try it.wrap(dom_runtime_mod.shadow.retarget(it.dom(), hit, it.id));
 }
 
 fn elementsFromPoint(it: *Call) !Value {
@@ -183,7 +184,8 @@ fn elementsFromPoint(it: *Call) !Value {
     defer seen.deinit(a);
     for (boxes) |box| {
         const id = engine_layout.resolveRenderHitToDom(page, page.domNodeOf(box)) orelse continue;
-        try seen.put(a, id, {});
+        // A shadow tree is only known by its host.
+        try seen.put(a, dom_runtime_mod.shadow.retarget(it.dom(), id, it.id), {});
     }
     // What is behind everything.
     if (it.dom().html_id != none) try seen.put(a, it.dom().html_id, {});

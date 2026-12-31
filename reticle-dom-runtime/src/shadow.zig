@@ -120,6 +120,15 @@ pub fn assignedSlot(doc: *const dom.Dom, node_id: dom.NodeId, open_only: bool) ?
     return findSlotInShadowRoot(doc, parent.shadow_root, target_name);
 }
 
+/// What a node is in when the document is shown (CSS Scoping, "flat tree"): the slot that shows it,
+/// or the host whose shadow tree it is at the top of. Without a slot, a child of a host has its parent.
+pub fn flatParent(doc: *const dom.Dom, node_id: dom.NodeId) dom.NodeId {
+    const n = doc.get(node_id) orelse return dom.none;
+    const parent = doc.get(n.parent) orelse return dom.none;
+    if (parent.isShadowRoot()) return parent.shadow_host;
+    return assignedSlot(doc, node_id, false) orelse n.parent;
+}
+
 /// Returns the nodes assigned to `slot_id`. Caller owns the returned slice.
 /// When `opts.flatten` is true, recursively flattens nested `<slot>` elements and
 /// falls back to the slot's own direct slottable children if nothing is assigned to it.

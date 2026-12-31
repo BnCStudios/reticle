@@ -190,11 +190,14 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     const styles = &st.bridge.styles.cache;
     var sheets: style_resolver.Sheets = try .of(styles, st.allocator, style_input, st.dom.root);
     defer sheets.release(styles, st.allocator);
+    var shadow_sheets: style_resolver.ShadowSheets = try .of(styles, st.allocator, style_input);
+    defer shadow_sheets.release(styles, st.allocator);
     const options: render_mod.RenderOptions = .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
         .style_cache = styles,
         .author_sheets = sheets.items.items,
+        .shadow_sheets = .{ .attribute = node_id_attribute, .by_host = &shadow_sheets.by_host },
         .reads_style_elements = false,
         .resources = resources.items,
         .pictures = .{ .attribute = render_html_mod.picture_attribute, .items = pictures.items.items, .loader = images_mod.loader(st) },
@@ -362,6 +365,7 @@ pub fn hitTestLaidOut(page: *const render_mod.PageContext, x: f32, y: f32) ?Node
     return resolveRenderHitToDom(page, hit.dom_node);
 }
 
+/// The live element of a node of the page, or the one that it is in when the page is shown.
 pub fn resolveRenderHitToDom(page: *const render_mod.PageContext, hit_dom: html_mod.tree.NodeId) ?NodeId {
     var cur = hit_dom;
     var depth: usize = 0;
@@ -372,7 +376,7 @@ pub fn resolveRenderHitToDom(page: *const render_mod.PageContext, hit_dom: html_
                 return std.fmt.parseInt(NodeId, raw, 10) catch null;
             }
         }
-        cur = n.parent;
+        cur = page.parentOf(cur);
     }
     return null;
 }

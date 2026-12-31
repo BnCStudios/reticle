@@ -113,6 +113,12 @@ const Maker = struct {
             };
         }
         if (is_known and std.mem.eql(u8, n.tag, "style") and !computed_style.styleApplies(self.files.styles, from)) return;
+        if (self.dom.internalShadowRoot(from)) |root| {
+            const to: html_mod.tree.NodeId = @intCast(self.out.nodes.items.len);
+            try self.out.nodes.append(self.out.arena.allocator(), .{ .kind = .shadow_root, .shadow_host = id, .shadow_mode = .open });
+            self.out.getMut(id).shadow_root = to;
+            try self.children(root, to, depth + 1, null);
+        }
         try self.children(from, id, depth, child_choice);
     }
 };

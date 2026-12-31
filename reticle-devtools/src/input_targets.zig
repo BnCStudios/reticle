@@ -5,6 +5,7 @@ const Dom = dom_rt.Dom;
 const InputType = dom_rt.input_value.Type;
 const NodeId = dom_rt.NodeId;
 const none = dom_rt.none;
+const flatParent = dom_rt.shadow.flatParent;
 
 pub fn isTag(doc: *const Dom, id: NodeId, tag: []const u8) bool {
     const n = doc.get(id) orelse return false;
@@ -105,10 +106,9 @@ pub fn isLink(doc: *const Dom, id: NodeId) bool {
 pub fn hasDisabledControlAncestor(doc: *const Dom, id: NodeId) bool {
     var cur = id;
     var steps: usize = 0;
-    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
-        const n = doc.get(cur) orelse return false;
+    while (cur != none and steps <= maxFlatDepth(doc)) : (steps += 1) {
         if (isDisabledControl(doc, cur)) return true;
-        cur = n.parent;
+        cur = flatParent(doc, cur);
     }
     return false;
 }
@@ -117,10 +117,9 @@ pub fn nearestFocusable(host: anytype, id: NodeId) !?NodeId {
     const doc = host.inputDom();
     var cur = id;
     var steps: usize = 0;
-    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
-        const n = doc.get(cur) orelse return null;
+    while (cur != none and steps <= maxFlatDepth(doc)) : (steps += 1) {
         if (doc.isFocusable(cur) and try host.inputIsVisible(cur)) return cur;
-        cur = n.parent;
+        cur = flatParent(doc, cur);
     }
     return null;
 }
@@ -128,12 +127,27 @@ pub fn nearestFocusable(host: anytype, id: NodeId) !?NodeId {
 pub fn commonAncestor(doc: *const Dom, a: NodeId, b: NodeId) ?NodeId {
     var cur = a;
     var steps: usize = 0;
-    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
+    while (cur != none and steps <= maxFlatDepth(doc)) : (steps += 1) {
         const n = doc.get(cur) orelse return null;
-        if (cur == b or doc.isAncestor(cur, b)) return if (n.kind == .element) cur else null;
-        cur = n.parent;
+        if (isAround(doc, cur, b)) return if (n.kind == .element) cur else null;
+        cur = flatParent(doc, cur);
     }
     return null;
+}
+
+fn isAround(doc: *const Dom, id: NodeId, inner: NodeId) bool {
+    var cur = inner;
+    var steps: usize = 0;
+    while (cur != none and steps <= maxFlatDepth(doc)) : (steps += 1) {
+        if (cur == id) return true;
+        cur = flatParent(doc, cur);
+    }
+    return false;
+}
+
+/// What is in a slot is below that and the host.
+fn maxFlatDepth(doc: *const Dom) usize {
+    return 2 * doc.limits.max_depth;
 }
 
 pub fn fallbackTarget(doc: *const Dom) NodeId {

@@ -188,7 +188,7 @@ fn describe(page: *const page_mod.PageContext, hit: Hit) ?HitTarget {
     // For text nodes, report the nearest element's tag/id while still preserving dom_node.
     var elem_id: html_mod.tree.NodeId = dom_id;
     if (dom_node.kind != .element) {
-        elem_id = dom_node.parent;
+        elem_id = page.parentOf(dom_id);
     }
 
     const tag: []const u8 = if (elem_id != html_mod.tree.none and elem_id < page.doc.nodes.items.len and page.doc.get(elem_id).kind == .element)
@@ -219,7 +219,7 @@ fn describe(page: *const page_mod.PageContext, hit: Hit) ?HitTarget {
                 interactive = true;
             }
         }
-        cur = n.parent;
+        cur = page.parentOf(cur);
     }
 
     return .{
