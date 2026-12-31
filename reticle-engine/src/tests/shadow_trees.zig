@@ -159,7 +159,7 @@ test "an id in a shadow tree says nothing about the element of the document with
     const same = support.nodeById(&engine, "same");
     var found = false;
     for (tree.value.object.get("result").?.object.get("nodes").?.array.items) |node| {
-        if (node.object.get("backendDOMNodeId").?.integer != same) continue;
+        if (node.object.get("backendDOMNodeId").?.integer != engine.state.devtools.numberOf(same)) continue;
         found = true;
         const box = node.object.get("boundingBox").?.object;
         for ([_][]const u8{ "x", "y", "width", "height" }, [_]f64{ 0, 40, 80, 45 }) |name, want| {
