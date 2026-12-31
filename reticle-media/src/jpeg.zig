@@ -24,6 +24,18 @@ pub const AlphaMode = surface.AlphaMode;
 pub const Limits = surface.Limits;
 pub const RgbaSurface = surface.RgbaSurface;
 
+/// The shift from the original dimensions. Keep partial blocks at the edges.
+pub const Scale = enum(u2) {
+    full,
+    half,
+    quarter,
+    eighth,
+
+    pub fn dimension(self: Scale, pixels: u32) u32 {
+        return ((pixels - 1) >> @backingInt(self)) + 1;
+    }
+};
+
 pub const JpegError = error{
     InputTooLarge,
     InvalidSignature,
@@ -118,6 +130,7 @@ pub const ParsedFrame = struct {
     max_h: u8 = 1,
     max_v: u8 = 1,
     components: [3]Component = @splat(.{}),
+    baseline: bool = false,
     progressive: bool = false,
     scan: Scan = .{},
     qtables: [4][64]u16 = @splat(@splat(0)),
@@ -132,6 +145,19 @@ pub const ParsedFrame = struct {
         return !self.progressive and self.scan.count == self.num_comp;
     }
 
+    fn scalable(self: *const ParsedFrame) bool {
+        if (!self.baseline or !self.whole()) return false;
+        for (self.components[0..self.num_comp]) |c| {
+            if (self.max_h / c.h_samp > 2 or self.max_v / c.v_samp > 2) return false;
+        }
+        return true;
+    }
+
+    fn outputLen(self: *const ParsedFrame, scale: Scale) usize {
+        // The complete picture already passed the dimension and byte limits.
+        return @as(usize, scale.dimension(self.width)) * scale.dimension(self.height) * 4;
+    }
+
     pub fn mcusX(self: *const ParsedFrame) u32 {
         return std.math.divCeil(u32, self.width, @as(u32, self.max_h) * 8) catch unreachable;
     }
@@ -144,6 +170,13 @@ pub const ParsedFrame = struct {
 pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
     const headers: Headers = try .init(input, limits);
     return headers.frame;
+}
+
+/// Whether a reduced decode would produce a smaller grid. A cache can use
+/// this before allocating the output or choosing its key.
+pub fn canScale(input: []const u8, limits: Limits) bool {
+    const frame = inspect(input, limits) catch return false;
+    return frame.scalable();
 }
 
 /// Reads the segments between the scans.
@@ -300,6 +333,7 @@ pub const Headers = struct {
                             if (max_h % comp.h_samp != 0 or max_v % comp.v_samp != 0) return error.UnsupportedSampling;
                         }
                     }
+                    frame.baseline = marker == 0xc0;
                     frame.progressive = marker == 0xc2;
                     frame.width = width;
                     frame.height = height;
@@ -398,14 +432,27 @@ pub fn decode(
     limits: Limits,
     alpha_mode: AlphaMode,
 ) JpegError!RgbaSurface {
+    return decodeScaled(allocator, input, limits, alpha_mode, .full);
+}
+
+/// Reduce a single baseline scan in the DCT domain. Other pictures keep
+/// their original dimensions and decoder, including the multi-scan path.
+pub fn decodeScaled(
+    allocator: std.mem.Allocator,
+    input: []const u8,
+    limits: Limits,
+    alpha_mode: AlphaMode,
+    requested: Scale,
+) JpegError!RgbaSurface {
     var headers: Headers = try .init(input, limits);
     if (!headers.frame.whole()) {
         const pixels = try jpeg_scans.decode(allocator, &headers);
-        return finished(&headers.frame, alpha_mode, pixels);
+        return finished(&headers.frame, .full, alpha_mode, pixels);
     }
-    const rgba_buf = try allocator.alloc(u8, headers.frame.rgba_len);
+    const scale = if (headers.frame.scalable()) requested else Scale.full;
+    const rgba_buf = try allocator.alloc(u8, headers.frame.outputLen(scale));
     errdefer allocator.free(rgba_buf);
-    return decodeWithFrame(input, &headers.frame, alpha_mode, rgba_buf);
+    return decodeWithFrame(input, &headers.frame, scale, alpha_mode, rgba_buf);
 }
 
 /// Decodes without allocating into `rgba_out`, whose first `rgba_len` bytes
@@ -417,12 +464,41 @@ pub fn decodeInto(
     alpha_mode: AlphaMode,
     rgba_out: []u8,
 ) JpegError!RgbaSurface {
+    return decodeScaledInto(input, limits, alpha_mode, .full, rgba_out);
+}
+
+/// Like decodeInto, including its single-scan restriction. The output
+/// needs four bytes per pixel of the (rounded up) decoded dimensions.
+pub fn decodeScaledInto(
+    input: []const u8,
+    limits: Limits,
+    alpha_mode: AlphaMode,
+    requested: Scale,
+    rgba_out: []u8,
+) JpegError!RgbaSurface {
     const frame = try inspect(input, limits);
     if (!frame.whole()) return error.UnsupportedFormat;
-    if (rgba_out.len < frame.rgba_len) return error.OutputBufferTooSmall;
-    if (surface.overlap(input, rgba_out[0..frame.rgba_len])) return error.BuffersOverlap;
-    return decodeWithFrame(input, &frame, alpha_mode, rgba_out[0..frame.rgba_len]);
+    const scale = if (frame.scalable()) requested else Scale.full;
+    const len = frame.outputLen(scale);
+    if (rgba_out.len < len) return error.OutputBufferTooSmall;
+    if (surface.overlap(input, rgba_out[0..len])) return error.BuffersOverlap;
+    return decodeWithFrame(input, &frame, scale, alpha_mode, rgba_out[0..len]);
 }
+
+/// A subsampled component already covers two source pixels along that
+/// axis. At half size e.g. a 4:2:0 MCU needs four 4x4 Y blocks and two
+/// original 8x8 chroma blocks. 4:2:2 needs rectangular chroma blocks.
+const Reduction = struct {
+    x: u2 = 0,
+    y: u2 = 0,
+
+    fn forComponent(frame: *const ParsedFrame, c: *const Component, scale: Scale) Reduction {
+        return .{
+            .x = @backingInt(scale) -| @intFromBool(c.h_samp < frame.max_h),
+            .y = @backingInt(scale) -| @intFromBool(c.v_samp < frame.max_v),
+        };
+    }
+};
 
 fn decodeBlock(
     br: *BitReader,
@@ -430,6 +506,7 @@ fn decodeBlock(
     ac_table: *const HuffmanTable,
     qtable: *const [64]u16,
     dc_pred: *i32,
+    reduction: Reduction,
     pixels_out: *[64]u8,
 ) JpegError!void {
     var coeffs: [64]i32 = @splat(0);
@@ -441,7 +518,10 @@ fn decodeBlock(
     dc_pred.* = std.math.clamp(dc_pred.* +| dc_diff, -32768, 32767);
     coeffs[0] = std.math.clamp(dc_pred.* *| @as(i32, qtable[0]), -32768, 32767);
 
-    // AC coefficients (indices 1..63 in zigzag order)
+    // Even for a block reduced to its mean, consume and validate every
+    // code so the next block starts at exactly the same bit.
+    const mean_only = reduction.x == 3 and reduction.y == 3;
+    var has_ac = false;
     var k: usize = 1;
     while (k < 64) {
         const rs = try br.decodeHuffman(ac_table);
@@ -459,13 +539,68 @@ fn decodeBlock(
         if (size == 0 or size > 10) return error.InvalidEntropyData;
         k += run;
         if (k >= 64) return error.InvalidEntropyData;
-        const val = try receiveExtend(br, @intCast(size));
-        const nat = zigzag_to_natural[k];
-        coeffs[nat] = std.math.clamp(val *| @as(i32, qtable[k]), -32768, 32767);
+        if (mean_only) {
+            _ = try br.readBits(@intCast(size));
+        } else {
+            const val = try receiveExtend(br, @intCast(size));
+            const nat = zigzag_to_natural[k];
+            coeffs[nat] = std.math.clamp(val *| @as(i32, qtable[k]), -32768, 32767);
+            has_ac = true;
+        }
         k += 1;
     }
 
-    idct8x8(&coeffs, pixels_out);
+    if (!has_ac) {
+        // Keep both roundings of idct8x8 even for a constant block.
+        const row = (coeffs[0] * idct_cos[0][0] + 1024) >> 11;
+        const value = clampByte(((row * idct_cos[0][0] + 16384) >> 15) + 128);
+        if (mean_only) pixels_out[0] = value else @memset(pixels_out, value);
+    } else if (reduction.x == 0 and reduction.y == 0) {
+        idct8x8(&coeffs, pixels_out);
+    } else {
+        reducedIdct(&coeffs, pixels_out, reduction);
+    }
+}
+
+/// Sum adjacent columns of the fixed-point basis before applying it.
+/// Dividing by their count as part of the rounding shift integrates the
+/// whole box, including contributions from high frequencies.
+fn boxSample(values: *const [8]i32, comptime shift: u6, comptime reduction: u2, comptime x: usize) i32 {
+    const n = 1 << reduction;
+    var sum: i64 = 0;
+    inline for (0..8) |u| {
+        const weight = comptime blk: {
+            var w: i32 = 0;
+            for (idct_cos[u][x * n ..][0..n]) |v| w += v;
+            break :blk w;
+        };
+        if (weight != 0) sum += @as(i64, values[u]) * weight;
+    }
+    const bits = shift + reduction;
+    return @intCast((sum + (1 << (bits - 1))) >> bits);
+}
+
+fn reducedIdct(coeffs: *const [64]i32, out: *[64]u8, reduction: Reduction) void {
+    // Transpose the intermediate so that both passes read contiguous rows.
+    var tmp: [8][8]i32 = undefined;
+    switch (reduction.x) {
+        inline else => |rx| {
+            for (0..8) |v| {
+                inline for (0..(8 >> rx)) |x| {
+                    tmp[x][v] = boxSample(coeffs[v * 8 ..][0..8], 11, rx, x);
+                }
+            }
+        },
+    }
+    switch (reduction.y) {
+        inline else => |ry| {
+            for (0..(@as(usize, 8) >> reduction.x)) |x| {
+                inline for (0..(8 >> ry)) |y| {
+                    out[y * 8 + x] = clampByte(boxSample(&tmp[x], 15, ry, y) + 128);
+                }
+            }
+        },
+    }
 }
 
 /// `coeffs` are in rows, not in zigzag order.
@@ -525,6 +660,39 @@ pub const McuBlocks = struct {
             self.first[ci] = self.first[ci - 1] + @as(usize, before.h_samp) * before.v_samp;
         }
         return self;
+    }
+
+    fn writeReduced(self: *const McuBlocks, frame: *const ParsedFrame, reductions: *const [3]Reduction, scale: Scale, mx: usize, my: usize, out: RgbaSurface) void {
+        const side = @as(usize, 8) >> @backingInt(scale);
+        const width = frame.max_h * side;
+        const height = frame.max_v * side;
+        const left = mx * width;
+        const top = my * height;
+        const cols = @min(width, out.width - left);
+        const rows = @min(height, out.height - top);
+        for (0..rows) |dy| {
+            const start = ((top + dy) * out.width + left) * 4;
+            for (0..cols) |dx| {
+                var samples: [3]u8 = undefined;
+                inline for (0..3) |ci| {
+                    if (ci < frame.num_comp) {
+                        const r = reductions[ci];
+                        const bx = dx << r.x;
+                        const by = dy << r.y;
+                        const block = self.first[ci] + (by / 8) * frame.components[ci].h_samp + bx / 8;
+                        const ix = (bx % 8) >> r.x;
+                        const iy = (by % 8) >> r.y;
+                        samples[ci] = self.samples[block][iy * 8 + ix];
+                    }
+                }
+                const rgb: [3]u8 = switch (frame.color_space) {
+                    .grayscale => @splat(samples[0]),
+                    .rgb => samples,
+                    .ycbcr => ycbcrToRgb(samples[0], samples[1], samples[2]),
+                };
+                out.pixels[start + dx * 4 ..][0..4].* = rgb ++ [1]u8{255};
+            }
+        }
     }
 
     /// Writes the pixels of the MCU that are in the picture.
@@ -618,6 +786,7 @@ pub const McuBlocks = struct {
 fn decodeWithFrame(
     input: []const u8,
     frame: *const ParsedFrame,
+    scale: Scale,
     alpha_mode: AlphaMode,
     rgba_out: []u8,
 ) JpegError!RgbaSurface {
@@ -631,6 +800,11 @@ fn decodeWithFrame(
     var rst_num: u8 = 0;
 
     var blocks: McuBlocks = .init(frame);
+    var reductions: [3]Reduction = @splat(.{});
+    for (frame.components[0..frame.num_comp], 0..) |*c, i| {
+        reductions[i] = .forComponent(frame, c, scale);
+    }
+    const out = finished(frame, scale, alpha_mode, rgba_out);
 
     for (0..frame.mcusY()) |my| {
         for (0..frame.mcusX()) |mx| {
@@ -653,6 +827,7 @@ fn decodeWithFrame(
                             &frame.ac_tables[part.ac_table],
                             &comp.quant,
                             &dc_pred[ci],
+                            reductions[ci],
                             &blocks.samples[bi],
                         );
                         bi += 1;
@@ -660,18 +835,22 @@ fn decodeWithFrame(
                 }
             }
 
-            blocks.write(frame, mx, my, rgba_out);
+            if (scale == .full) {
+                blocks.write(frame, mx, my, rgba_out);
+            } else {
+                blocks.writeReduced(frame, &reductions, scale, mx, my, out);
+            }
             mcu_index += 1;
         }
     }
 
-    return finished(frame, alpha_mode, rgba_out);
+    return out;
 }
 
-fn finished(frame: *const ParsedFrame, alpha_mode: AlphaMode, rgba: []u8) RgbaSurface {
+fn finished(frame: *const ParsedFrame, scale: Scale, alpha_mode: AlphaMode, rgba: []u8) RgbaSurface {
     const out: RgbaSurface = .{
-        .width = frame.width,
-        .height = frame.height,
+        .width = scale.dimension(frame.width),
+        .height = scale.dimension(frame.height),
         .alpha_mode = alpha_mode,
         .pixels = rgba,
     };

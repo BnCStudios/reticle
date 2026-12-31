@@ -4,6 +4,8 @@ const html = @import("html");
 const OpenParser = html.OpenParser;
 
 const pages = [_][]const u8{
+    "<!doctype html PUBLIC 'Doc' 'X'><?Job run?><p>x\r\ny&#13;\x00<svg><![CDATA[<raw>\r\n]]></svg>",
+    "<title>a\r\n&amp;</title x='>'><style>abc</style ",
     "<!doctype html><html lang=en><head><title>a &amp; b</title><meta charset=utf-8></head><body class=x>one<p>two<p>three</body></html>",
     "<div a='1 > 2' b=\"&lt;\">x<!-- a - b -- c -->y</div><![CDATA[z]]><br/>&copy &notit; &#65;&#x42;",
     "<table>stray<tr><td>1<td>2</table><b>1<p>2</b>3</p><select><option>a<option>b</select>",
@@ -13,6 +15,8 @@ const pages = [_][]const u8{
 };
 
 fn expectSame(expected: *const html.Document, actual: *const html.Document) !void {
+    try std.testing.expectEqual(expected.mode, actual.mode);
+    try std.testing.expectEqualDeep(expected.doctype, actual.doctype);
     const gpa = std.testing.allocator;
     const opts: html.SerializeOptions = .{ .serializable_shadow_roots = true };
     const a = try html.serializeInnerHtml(gpa, expected, expected.root, opts);
@@ -41,6 +45,30 @@ test "markup written in pieces makes the same document as at once" {
             try std.testing.expect(parser.is_over);
             try expectSame(&expected, &parser.doc);
         }
+    }
+}
+
+test "double-escaped script text survives every write boundary" {
+    const gpa = std.testing.allocator;
+    const script = "<!--<script>literal</script>-->\r\nx";
+    const page = "<script>" ++ script ++ "</script a='>'><p>done";
+    var expected = try html.parse(gpa, page, .{});
+    defer expected.deinit();
+    for (0..page.len + 1) |split| {
+        const parser = try OpenParser.create(gpa, .{});
+        defer parser.destroy();
+        var scripts: usize = 0;
+        for ([_][]const u8{ page[0..split], page[split..] }) |piece| {
+            try parser.write(piece);
+            while (try parser.next(.written)) |id| {
+                scripts += 1;
+                const data = parser.doc.get(parser.doc.get(id).first_child).text;
+                try std.testing.expectEqualStrings("<!--<script>literal</script>-->\nx", data);
+            }
+        }
+        try std.testing.expectEqual(null, try parser.next(.end));
+        try std.testing.expectEqual(1, scripts);
+        try expectSame(&expected, &parser.doc);
     }
 }
 

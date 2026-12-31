@@ -175,18 +175,31 @@ pub const Builder = struct {
     // ---- Main Dispatcher ----
 
     pub fn processToken(self: *Builder, token: tokenizer.Token, lex: *tokenizer.Tokenizer) Error!void {
+        defer {
+            lex.allow_cdata = if (self.adjustedCurrentNode()) |id| self.doc.get(id).namespace != .html else false;
+        }
         var tok = token;
         if (self.skip_line_feed) {
             self.skip_line_feed = false;
             if (tok == .text) {
-                if (std.mem.startsWith(u8, tok.text, "\r\n")) {
-                    tok.text = tok.text[2..];
-                } else if (std.mem.startsWith(u8, tok.text, "\n")) {
+                if (std.mem.startsWith(u8, tok.text, "\n")) {
                     tok.text = tok.text[1..];
                 }
                 if (tok.text.len == 0) return;
             }
         }
+        // These modes consume leading spaces differently from the first
+        // non-space character. The tokenizer coalesces both into one run.
+        if (tok == .text) switch (self.mode) {
+            .initial, .before_html, .before_head, .in_head, .in_head_noscript, .after_head, .in_column_group => {
+                const rest = std.mem.trimStart(u8, tok.text, " \n\t\r\x0c");
+                if (rest.len > 0 and rest.len < tok.text.len) {
+                    try self.processToken(.{ .text = tok.text[0 .. tok.text.len - rest.len] }, lex);
+                    tok.text = rest;
+                }
+            },
+            else => {},
+        };
         var reprocess_count: usize = 0;
         while (reprocess_count < 16) : (reprocess_count += 1) {
             const step = if (self.shouldUseForeignContentRules(tok))
@@ -218,10 +231,10 @@ pub const Builder = struct {
             .in_select_in_table => try self.modeInSelectInTable(tok, lex),
             .in_template => try self.modeInTemplate(tok, lex),
             .after_body => try self.modeAfterBody(tok, lex),
-            .in_frameset => try self.modeInFrameset(tok),
-            .after_frameset => try self.modeAfterFrameset(tok),
+            .in_frameset => try self.modeInFrameset(tok, lex),
+            .after_frameset => try self.modeAfterFrameset(tok, lex),
             .after_after_body => try self.modeAfterAfterBody(tok, lex),
-            .after_after_frameset => try self.modeAfterAfterFrameset(tok),
+            .after_after_frameset => try self.modeAfterAfterFrameset(tok, lex),
         };
     }
 
@@ -244,7 +257,8 @@ pub const Builder = struct {
     pub const appropriateInsertionLocation = tree_insert.appropriateInsertionLocation;
     pub const insertNodeAt = tree_insert.insertNodeAt;
     pub const insertTextAt = tree_insert.insertTextAt;
-    pub const insertCommentAt = tree_insert.insertCommentAt;
+    pub const insertMiscAt = tree_insert.insertMiscAt;
+    pub const withoutNulls = tree_insert.withoutNulls;
     pub const closeTemplateElement = tree_insert.closeTemplateElement;
     pub const insertHtmlElement = tree_insert.insertHtmlElement;
     pub const insertHtmlVoidElement = tree_insert.insertHtmlVoidElement;

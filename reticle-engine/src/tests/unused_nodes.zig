@@ -180,7 +180,7 @@ test "devtools does not find a node that is gone" {
     var engine = try open(stressed);
     defer engine.deinit();
     _ = try engine.evalJs("{ const p = document.createElement('p'); p.setAttribute('id', 'known'); el('box').appendChild(p); }");
-    var found = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.querySelector\",\"params\":{{\"nodeId\":{d},\"selector\":\"#known\"}}}}", .{engine.state.dom.root});
+    var found = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.querySelector\",\"params\":{{\"nodeId\":{d},\"selector\":\"#known\"}}}}", .{engine.state.devtools.numberOf(engine.state.dom.root)});
     defer found.deinit();
     const id = found.value.object.get("result").?.object.get("nodeId").?.integer;
     _ = try engine.evalJs("el('box').removeChild(el('known')); churn()");

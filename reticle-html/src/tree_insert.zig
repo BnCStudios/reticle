@@ -103,9 +103,18 @@ pub fn insertTextAt(self: *Builder, loc: InsertLocation, data: []const u8) Error
     self.insertNodeAt(loc, id);
 }
 
-pub fn insertCommentAt(self: *Builder, loc: InsertLocation, data: []const u8) Error!void {
-    const id = try self.createNode(.{ .kind = .comment, .text = data });
+pub fn insertMiscAt(self: *Builder, loc: InsertLocation, tok: tokenizer.Token) Error!void {
+    const id = switch (tok) {
+        .comment => |data| try self.createNode(.{ .kind = .comment, .text = data }),
+        .processing_instruction => |pi| try self.createNode(.{ .kind = .processing_instruction, .tag = pi.target, .text = pi.data }),
+        else => unreachable,
+    };
     self.insertNodeAt(loc, id);
+}
+
+pub fn withoutNulls(self: *Builder, data: []const u8) Error![]const u8 {
+    if (std.mem.indexOfScalar(u8, data, 0) == null) return data;
+    return std.mem.replaceOwned(u8, self.arenaAlloc(), data, "\x00", "");
 }
 
 fn parseShadowRootModeAttr(attrs: []const tokenizer.Attribute) ?ShadowRootMode {

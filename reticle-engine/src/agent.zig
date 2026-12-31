@@ -67,7 +67,10 @@ pub const Action = union(enum) {
 pub const Request = struct {
     document_id: []const u8,
     revision: u64,
-    node: NodeId,
+    /// What the client calls the node. Only in the document of `document_id` does it name one.
+    node: u64,
+    /// What the client calls node 0 of the displayed document.
+    first_node: u64 = 0,
     action: Action,
 };
 
@@ -82,12 +85,15 @@ fn formatDocumentId(buf: *DocumentIdBuffer, id: u64) []const u8 {
     return std.fmt.bufPrint(buf, "doc-{d}", .{id}) catch unreachable;
 }
 
-pub fn parseAct(params: ?std.json.ObjectMap) input.Parsed(Request) {
+/// `first_node` is what the client calls node 0, as for `observeJson`.
+pub fn parseAct(params: ?std.json.ObjectMap, first_node: u64) input.Parsed(Request) {
     const document_id = json_rpc.getStringParam(params, "documentId") orelse return .{ .invalid = "Missing documentId" };
     const revision_i = json_rpc.getIntParam(params, "revision") orelse return .{ .invalid = "Missing revision" };
     const revision = std.math.cast(u64, revision_i) orelse return .{ .invalid = "Invalid revision" };
     const node_i = json_rpc.getIntParam(params, "nodeId") orelse return .{ .invalid = "Missing nodeId" };
-    const node = std.math.cast(NodeId, node_i) orelse return .{ .invalid = "Invalid nodeId" };
+    const node = std.math.cast(u64, node_i) orelse return .{ .invalid = "Invalid nodeId" };
+    // 0 is no node, unless the client counts from there.
+    if (node == 0 and first_node != 0) return .{ .invalid = "Invalid nodeId" };
     const name = json_rpc.getStringParam(params, "action") orelse return .{ .invalid = "Missing action" };
 
     const action: Action = if (std.mem.eql(u8, name, "click"))
@@ -107,6 +113,7 @@ pub fn parseAct(params: ?std.json.ObjectMap) input.Parsed(Request) {
         .document_id = document_id,
         .revision = revision,
         .node = node,
+        .first_node = first_node,
         .action = action,
     } };
 }
@@ -119,7 +126,8 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
     }
     if (request.revision != try engine.documentRevision()) return refuse(engine, .stale_revision);
 
-    const node = request.node;
+    const index = std.math.sub(u64, request.node, request.first_node) catch return refuse(engine, .unknown_control);
+    const node = std.math.cast(NodeId, index) orelse return refuse(engine, .unknown_control);
     if (!st.dom.isConnected(node) or !isControl(&st.dom, node)) return refuse(engine, .unknown_control);
     if (st.dom.isElementDisabled(node)) return refuse(engine, .disabled);
     var option: usize = 0;
@@ -242,7 +250,7 @@ fn refuse(engine: *BrowserEngine, reason: Refusal) !Result {
 
 /// Writes `{documentId, revision, url, controls, truncated}`. Controls that are not displayed
 /// are left out; displayed ones that cannot be used right now carry a `blocked` reason.
-pub fn observeJson(engine: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
+pub fn observeJson(engine: *BrowserEngine, allocator: std.mem.Allocator, first_node: u64) ![]u8 {
     const st = engine.state;
     const revision = try engine.documentRevision();
     const page = try engine.ensureLayout();
@@ -266,7 +274,7 @@ pub fn observeJson(engine: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
     const truncated = controls.items.len > max_controls;
     for (controls.items[0..@min(controls.items.len, max_controls)], 0..) |id, i| {
         if (i > 0) try w.byte(',');
-        try writeControl(engine, allocator, &w, page, id, rects.ptr(id).*.?);
+        try writeControl(engine, allocator, &w, page, id, first_node + id, rects.ptr(id).*.?);
     }
     try w.raw("],\"truncated\":");
     try w.boolean(truncated);
@@ -280,12 +288,13 @@ fn writeControl(
     w: *json_rpc.JsonWriter,
     page: *const render_mod.PageContext,
     id: NodeId,
+    number: u64,
     rect: layout_mod.Rect,
 ) !void {
     const doc = &engine.state.dom;
     const n = doc.get(id).?;
     try w.raw("{\"nodeId\":");
-    try w.int(id);
+    try w.int(number);
     try w.raw(",\"role\":");
     try w.string(a11y.computeRole(doc, id, n));
     try w.raw(",\"name\":");

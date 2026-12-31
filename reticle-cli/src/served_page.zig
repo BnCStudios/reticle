@@ -463,7 +463,7 @@ pub const ServedPage = struct {
                 if (!attached.intercept_chooser) continue;
                 attached.client.sendMade(message_mod.event(gpa, attached.name(), "Page.fileChooserOpened", .{
                     .frameId = @as([]const u8, &self.name),
-                    .backendNodeId = node,
+                    .backendNodeId = state.devtools.numberOf(node),
                     .mode = if (state.dom.hasAttribute(node, "multiple")) @as([]const u8, "selectMultiple") else "selectSingle",
                 }));
             }

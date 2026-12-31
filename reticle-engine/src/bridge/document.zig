@@ -129,12 +129,8 @@ fn doctypeId(it: *Call) NodeId {
     return cur;
 }
 
-fn isQuirky(it: *Call) bool {
-    return !documents.isXml(it.dom(), it.id) and doctypeId(it) == none and it.node().first_child != none;
-}
-
 fn compatMode(it: *Call) !Value {
-    return try it.shared(if (isQuirky(it)) "BackCompat" else "CSS1Compat");
+    return try it.shared(if (it.node().document_mode == .quirks) "BackCompat" else "CSS1Compat");
 }
 
 fn doctypeOf(it: *Call) !Value {

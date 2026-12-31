@@ -67,6 +67,128 @@ test "jpeg decodeJpegInto zero-heap path and buffer bounds" {
     try t.expectError(error.OutputBufferTooSmall, media.decodeJpegInto(fx.jpeg, .{}, .straight, &tiny_buf));
 }
 
+test "jpeg full IDCT rounds after each of the two passes" {
+    const blocks = [_]support.JpegBlock{ .{ .dc = -4 }, .{ .dc = -12 }, .{ .dc = 20 }, .{ .dc = 44 } };
+    const file = try support.buildJpeg(t.allocator, .{
+        .width = 32,
+        .height = 8,
+        .components = &.{.{ .id = 1 }},
+        .blocks = &blocks,
+    });
+    defer t.allocator.free(file);
+    var full = try media.decodeJpeg(t.allocator, file, .{}, .straight);
+    defer full.deinit(t.allocator);
+    for (blocks, [_]u8{ 127, 126, 130, 133 }, 0..) |block, want, i| {
+        var coefficients: [64]i32 = @splat(0);
+        coefficients[0] = block.dc;
+        var samples: [64]u8 = undefined;
+        @import("jpeg.zig").idct8x8(&coefficients, &samples);
+        for (samples) |sample| try t.expectEqual(want, sample);
+        try t.expectEqual(want, full.pixelAt(@intCast(i * 8), 0)[0]);
+    }
+}
+
+const reduced_scales = [_]media.JpegScale{ .half, .quarter, .eighth };
+const divisors = [_]u32{ 2, 4, 8 };
+
+test "jpeg scaled output rounds up partial MCUs and fits exactly in its buffer" {
+    const cases = [_]fixtures.Fixture{
+        fixtures.jpeg_444_13x9,
+        fixtures.jpeg_422_16x8,
+        fixtures.jpeg_420_17x13,
+        fixtures.jpeg_gray_9x7,
+        fixtures.jpeg_dri_16x16,
+    };
+    for (cases) |fx| {
+        for (reduced_scales, divisors) |scale, d| {
+            var got = try media.decodeJpegScaled(t.allocator, fx.jpeg, .{}, .premultiplied, scale);
+            defer got.deinit(t.allocator);
+            try t.expectEqual((fx.width + d - 1) / d, got.width);
+            try t.expectEqual((fx.height + d - 1) / d, got.height);
+            try t.expectEqual(media.AlphaMode.premultiplied, got.alpha_mode);
+            try t.expectEqual(got.byteLen(), got.pixels.len);
+
+            var buf: [9 * 8 * 4 + 2]u8 = @splat(0xa5);
+            const len = got.pixels.len;
+            try t.expectError(error.OutputBufferTooSmall, media.decodeJpegScaledInto(fx.jpeg, .{}, .straight, scale, buf[1..len]));
+            for (buf) |byte| try t.expectEqual(0xa5, byte);
+            const placed = try media.decodeJpegScaledInto(fx.jpeg, .{}, .straight, scale, buf[1..]);
+            try t.expectEqualSlices(u8, got.pixels, placed.pixels);
+            try t.expectEqual(0xa5, buf[0]);
+            for (buf[1 + len ..]) |byte| try t.expectEqual(0xa5, byte);
+        }
+    }
+}
+
+test "jpeg scaled IDCT matches box averages of full resolution luma and chroma" {
+    // Unit quantization and moderate amplitudes keep RGB in range. Include
+    // horizontal and vertical variation and a high frequency (u = 5).
+    const ac = [_]support.JpegAc{
+        .{ .rs = 0x07, .value = 96 },
+        .{ .rs = 0x06, .value = -55 },
+        .{ .rs = 0x35, .value = 28 },
+        .{ .rs = 0x86, .value = -52 },
+        .{ .rs = 0 },
+    };
+    const file = try support.buildJpeg(t.allocator, .{
+        .width = 16,
+        .height = 16,
+        .components = &.{ .{ .id = 1, .sampling = 0x22 }, .{ .id = 2 }, .{ .id = 3 } },
+        .blocks = &.{
+            .{ .dc = -128, .ac = &ac },
+            .{ .dc = -64, .ac = &ac },
+            .{ .dc = 64, .ac = &ac },
+            .{ .dc = 128, .ac = &ac },
+            .{ .ac = &ac },
+            .{ .ac = &ac },
+        },
+    });
+    defer t.allocator.free(file);
+    var full = try media.decodeJpeg(t.allocator, file, .{}, .straight);
+    defer full.deinit(t.allocator);
+    for (reduced_scales, divisors) |scale, d| {
+        var got = try media.decodeJpegScaled(t.allocator, file, .{}, .straight, scale);
+        defer got.deinit(t.allocator);
+        var squared_error: usize = 0;
+        for (0..got.height) |y| {
+            for (0..got.width) |x| {
+                var sums: [3]u32 = @splat(0);
+                for (0..d) |dy| {
+                    for (0..d) |dx| {
+                        const p = full.pixelAt(@intCast(x * d + dx), @intCast(y * d + dy));
+                        for (&sums, p[0..3]) |*sum, c| sum.* += c;
+                    }
+                }
+                const pixel = got.pixelAt(@intCast(x), @intCast(y));
+                try t.expectEqual(255, pixel[3]);
+                for (sums, pixel[0..3]) |sum, c| {
+                    const mean: i32 = @intCast((sum + d * d / 2) / (d * d));
+                    const diff = @abs(mean - c);
+                    squared_error += diff * diff;
+                }
+            }
+        }
+        try t.expect(squared_error <= 2 * 2 * 3 * got.pixelCount());
+    }
+}
+
+test "jpeg scaling respects original limits, rejects overlap and falls back for non-baseline frames" {
+    const file = try t.allocator.dupe(u8, fixtures.jpeg_420_17x13.jpeg);
+    defer t.allocator.free(file);
+    try t.expectError(error.PixelBudgetExceeded, media.decodeJpegScaled(t.failing_allocator, file, .{ .max_pixels = 100 }, .straight, .eighth));
+    try t.expectError(error.BuffersOverlap, media.decodeJpegScaledInto(file, .{}, .straight, .eighth, file));
+    file[std.mem.find(u8, file, "\xff\xc0").? + 1] = 0xc1; // SOF1, extended sequential.
+    for ([_][]const u8{ file, @import("jpeg_progressive_fixtures.zig").pairs[0].progressive }) |bytes| {
+        var full = try media.decodeJpeg(t.allocator, bytes, .{}, .straight);
+        defer full.deinit(t.allocator);
+        var got = try media.decodeJpegScaled(t.allocator, bytes, .{}, .straight, .eighth);
+        defer got.deinit(t.allocator);
+        try t.expectEqual(full.width, got.width);
+        try t.expectEqual(full.height, got.height);
+        try t.expectEqualSlices(u8, full.pixels, got.pixels);
+    }
+}
+
 test "jpeg rejects invalid tables, limits, corrupt restart markers, and marker floods" {
     // Dimension and pixel limits enforced.
     try t.expectError(error.DimensionsExceedLimit, media.decodeJpeg(t.allocator, fixtures.jpeg_420_17x13.jpeg, .{ .max_width = 16 }, .straight));
@@ -138,6 +260,7 @@ test "jpeg rejects invalid tables, limits, corrupt restart markers, and marker f
     }
     try t.expect(mutated);
     try t.expectError(error.InvalidRestartMarker, media.decodeJpeg(t.allocator, dri_copy, .{}, .straight));
+    for (reduced_scales) |scale| try t.expectError(error.InvalidRestartMarker, media.decodeJpegScaled(t.allocator, dri_copy, .{}, .straight, scale));
 }
 
 test "jpeg truncation sweep and deterministic mutation fuzz never panic or leak" {
@@ -248,6 +371,24 @@ fn expectLayout(width: u16, height: u16, layout: [3]Sampling) !void {
                 want[ci] = support.blockSample(ci, x / (max_h / s.h) / 8, y / (max_v / s.v) / 8);
             }
             try t.expectEqual(want, surf.pixelAt(@intCast(x), @intCast(y)));
+        }
+    }
+    // Each block is constant. Every aligned box has exactly the same
+    // value as its first pixel, including boxes at the two partial edges.
+    const scalable = for (layout) |s| {
+        if (max_h / s.h > 2 or max_v / s.v > 2) break false;
+    } else true;
+    try t.expectEqual(scalable, media.canScaleJpeg(file, .{}));
+    for (reduced_scales, divisors) |scale, divisor| {
+        var got = try media.decodeJpegScaled(t.allocator, file, .{}, .straight, scale);
+        defer got.deinit(t.allocator);
+        const step = if (scalable) divisor else 1;
+        try t.expectEqual((width + step - 1) / step, got.width);
+        try t.expectEqual((height + step - 1) / step, got.height);
+        for (0..got.height) |y| {
+            for (0..got.width) |x| {
+                try t.expectEqual(surf.pixelAt(@intCast(x * step), @intCast(y * step)), got.pixelAt(@intCast(x), @intCast(y)));
+            }
         }
     }
 }

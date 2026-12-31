@@ -28,13 +28,13 @@ test "a node by its handle, its number and back" {
     defer c.deinit();
     const a = c.arena.allocator();
     try c.engine.navigateHtml("https://site.example/#x", page);
-    const number = c.engine.dom().getElementById("list").?;
+    const number = c.engine.state.devtools.numberOf(c.engine.dom().getElementById("list").?);
     try expectOf(&c, "DOM.describeNode", "list", try std.fmt.allocPrint(a, "\"result\":{{\"node\":{{\"nodeId\":0,\"backendNodeId\":{d},\"nodeType\":1,\"nodeName\":\"DIV\",\"localName\":\"div\",\"nodeValue\":\"\",\"childNodeCount\":2,\"attributes\":[\"id\",\"list\"]}}}}", .{number}));
     const again = try c.send(try std.fmt.allocPrint(a, "DOM.resolveNode {{\"backendNodeId\":{d},\"executionContextId\":2}}", .{number}));
     try testing.expectEqualStrings("\"result\":{\"object\":{\"type\":\"object\",\"subtype\":\"node\",\"className\":\"HTMLDivElement\",\"description\":\"div#list\",\"objectId\":\"obj-2\"}}", again);
     try c.expect("Runtime.callFunctionOn {\"functionDeclaration\":\"function(other) { return this === other }\",\"objectId\":\"obj-1\",\"arguments\":[{\"objectId\":\"obj-2\"}]}", "\"result\":{\"result\":{\"type\":\"boolean\",\"value\":true}}");
 
-    const root = try std.fmt.allocPrint(a, "\"result\":{{\"node\":{{\"nodeId\":0,\"backendNodeId\":{d},\"nodeType\":9,\"nodeName\":\"#document\",\"localName\":\"\",\"nodeValue\":\"\",\"childNodeCount\":2,\"documentURL\":\"https://site.example/#x\",\"baseURL\":\"https://site.example/#x\",\"xmlVersion\":\"\",\"compatibilityMode\":\"NoQuirksMode\"}}}}", .{c.engine.dom().root});
+    const root = try std.fmt.allocPrint(a, "\"result\":{{\"node\":{{\"nodeId\":0,\"backendNodeId\":{d},\"nodeType\":9,\"nodeName\":\"#document\",\"localName\":\"\",\"nodeValue\":\"\",\"childNodeCount\":2,\"documentURL\":\"https://site.example/#x\",\"baseURL\":\"https://site.example/#x\",\"xmlVersion\":\"\",\"compatibilityMode\":\"NoQuirksMode\"}}}}", .{c.engine.state.devtools.numberOf(c.engine.dom().root)});
     _ = try c.send("Runtime.evaluate {\"expression\":\"document\"}");
     try c.expect("DOM.describeNode {\"objectId\":\"obj-3\"}", root);
 

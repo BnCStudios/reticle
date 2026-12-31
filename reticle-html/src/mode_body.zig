@@ -17,14 +17,16 @@ const Builder = tree_builder.Builder;
 
 pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokenizer) Error!StepResult {
     switch (tok) {
-        .text => |data| {
+        .text => |raw| {
+            const data = try self.withoutNulls(raw);
+            if (data.len == 0) return .done;
             try self.reconstructActiveFormattingElements();
             try self.insertTextAt(self.appropriateInsertionLocation(null), data);
             if (!isWhitespaceOnly(data)) self.frameset_ok = false;
             return .done;
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,
@@ -57,6 +59,16 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
                     try self.mergeMissingAttrs(self.doc.body_id, st.attrs);
                 }
                 return .done;
+            }
+            if (std.mem.eql(u8, tag, "frameset")) {
+                // Only an implied body can still give way to a frameset. The
+                // second stack entry need not be a body in a fragment.
+                if (!self.frameset_ok or self.stack.items.len < 2) return .done;
+                const body = self.stack.items[1];
+                if (!self.doc.isElementInNs(body, .html, "body")) return .done;
+                if (self.doc.get(body).parent != none) self.doc.detachNode(body);
+                self.stack.items.len = 1;
+                return try self.modeAfterHead(tok, lex);
             }
 
             if (std.mem.eql(u8, tag, "address") or std.mem.eql(u8, tag, "article") or
@@ -208,7 +220,7 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             }
 
             if (std.mem.eql(u8, tag, "table")) {
-                if (self.hasInScope("p", .button)) self.closePElement();
+                if (self.doc.mode != .quirks and self.hasInScope("p", .button)) self.closePElement();
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 self.frameset_ok = false;
                 self.mode = .in_table;
@@ -269,8 +281,10 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
                 if (std.mem.eql(u8, tag, "xmp")) {
                     if (self.hasInScope("p", .button)) self.closePElement();
                     try self.reconstructActiveFormattingElements();
+                    self.frameset_ok = false;
+                } else if (std.mem.eql(u8, tag, "iframe")) {
+                    self.frameset_ok = false;
                 }
-                self.frameset_ok = false;
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 if (lex) |l| {
                     if (tokenizer.isRawtextTag(tag)) l.setContentMode(.rawtext, tag);

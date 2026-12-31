@@ -3,11 +3,16 @@
 //! Covers data, tag open/name/end, self-closing, double/single/unquoted
 //! attributes (ASCII-lowercased names, first-wins duplicate rejection),
 //! standard & bogus comments, `<!DOCTYPE ...>`, CDATA sections,
-//! RAWTEXT (`<script>`, `<style>`, `<noscript>`, `<xmp>`), and
+//! processing instructions, script data, RAWTEXT, and
 //! RCDATA (`<textarea>`, `<title>`).
 
 const std = @import("std");
 const entities = @import("entities.zig");
+const preprocess = @import("input.zig");
+const doctype = @import("doctype.zig");
+const script_data = @import("script_data.zig");
+
+pub const Doctype = doctype.Doctype;
 
 pub const Limits = struct {
     max_input_bytes: usize = 16 * 1024 * 1024,
@@ -33,7 +38,8 @@ pub const Attribute = struct {
 };
 
 pub const Token = union(enum) {
-    doctype: []const u8,
+    doctype: Doctype,
+    processing_instruction: struct { target: []const u8, data: []const u8 },
     start_tag: StartTag,
     end_tag: []const u8,
     comment: []const u8,
@@ -52,11 +58,12 @@ pub const ContentMode = enum {
     rawtext,
     rcdata,
     plaintext,
+    script_data,
+    cdata,
 };
 
 pub fn isRawtextTag(tag: []const u8) bool {
-    return std.mem.eql(u8, tag, "script") or
-        std.mem.eql(u8, tag, "style") or
+    return std.mem.eql(u8, tag, "style") or
         std.mem.eql(u8, tag, "noscript") or
         std.mem.eql(u8, tag, "xmp") or
         std.mem.eql(u8, tag, "iframe") or
@@ -105,6 +112,8 @@ pub const Tokenizer = struct {
     token_count: usize = 0,
     content_mode: ContentMode = .data,
     special_tag: []const u8 = "",
+    /// CDATA declarations are only recognized at a non-HTML adjusted current node.
+    allow_cdata: bool = false,
 
     pub fn init(allocator: std.mem.Allocator, input: []const u8, limits: Limits) Error!Tokenizer {
         if (input.len > limits.max_input_bytes) return error.InputTooLarge;
@@ -126,17 +135,40 @@ pub const Tokenizer = struct {
     }
 
     fn lowerDupeBounded(self: *Tokenizer, raw: []const u8, max_bytes: usize) Error![]const u8 {
-        const clamped = if (raw.len > max_bytes) raw[0..max_bytes] else raw;
-        const buf = try self.allocator.alloc(u8, clamped.len);
-        for (clamped, 0..) |c, i| buf[i] = toLowerAscii(c);
-        return buf;
+        return preprocess.copy(self.allocator, preprocess.bounded(raw, max_bytes), true, true);
+    }
+
+    /// Fold literal CR before decoding, so a reference such as &#13; survives.
+    fn textBytes(self: *Tokenizer, raw: []const u8, mode: ContentMode, attribute: bool) Error![]const u8 {
+        const limit = if (attribute) self.limits.max_attr_value_bytes else self.limits.max_input_bytes;
+        const replace_nulls = attribute or (mode != .data and mode != .cdata);
+        const references = attribute or mode == .data or mode == .rcdata;
+        if (std.mem.indexOfScalar(u8, raw, '\r') == null and
+            (!replace_nulls or std.mem.indexOfScalar(u8, raw, 0) == null))
+        {
+            if (references) return entities.decodeAlloc(self.allocator, raw, attribute, limit);
+            return self.allocator.dupe(u8, raw);
+        }
+        const normalized = try preprocess.copy(self.allocator, raw, replace_nulls, false);
+        errdefer self.allocator.free(normalized);
+        if (references and std.mem.indexOfScalar(u8, normalized, '&') != null) {
+            const decoded = try entities.decodeAlloc(self.allocator, normalized, attribute, limit);
+            self.allocator.free(normalized);
+            return decoded;
+        }
+        if (normalized.len > limit) return error.OutputTooLarge;
+        return normalized;
     }
 
     /// Free memory owned by a single token returned by `next()`.
     /// Safe no-op when the tokenizer uses an arena allocator that resets in bulk.
     pub fn freeToken(self: *Tokenizer, token: Token) void {
         switch (token) {
-            .doctype => |s| self.allocator.free(s),
+            .doctype => |d| d.deinit(self.allocator),
+            .processing_instruction => |pi| {
+                self.allocator.free(pi.target);
+                self.allocator.free(pi.data);
+            },
             .end_tag => |s| self.allocator.free(s),
             .comment => |s| self.allocator.free(s),
             .text => |s| self.allocator.free(s),
@@ -154,11 +186,13 @@ pub const Tokenizer = struct {
 
     /// Return the next HTML5 token.
     pub fn next(self: *Tokenizer) Error!Token {
+        // Missing end tag names are ignored without recursing for a run of </>.
+        while (self.content_mode == .data and std.mem.startsWith(u8, self.input[self.pos..], "</>")) self.pos += 3;
         if (self.pos >= self.input.len) return .eof;
 
         switch (self.content_mode) {
-            .rawtext => return try self.nextSpecial(.rawtext),
-            .rcdata => return try self.nextSpecial(.rcdata),
+            .rawtext, .rcdata, .script_data => return self.nextSpecial(),
+            .cdata => return self.parseCdata(self.pos),
             .plaintext => return try self.nextPlaintext(),
             .data => {},
         }
@@ -197,14 +231,14 @@ pub const Tokenizer = struct {
             .plaintext => rest.len,
             .data => if (rest.len > 0 and rest[0] == '<') 0 else rest.len,
             .rawtext, .rcdata => self.possibleEnd(rest),
+            .script_data => script_data.scan(rest, self.special_tag).safe,
+            .cdata => 0,
         };
-        const has_references = self.content_mode == .data or self.content_mode == .rcdata;
-        if (has_references) len = possibleReference(rest[0..len]);
+        if (self.content_mode == .data or self.content_mode == .rcdata) len = possibleReference(rest[0..len]);
+        if (len == rest.len and len != 0 and rest[len - 1] == '\r') len -= 1;
         if (len == 0) return null;
-        const text = if (has_references)
-            try entities.decodeAlloc(self.allocator, rest[0..len], false, self.limits.max_input_bytes)
-        else
-            try self.allocator.dupe(u8, rest[0..len]);
+        const text = try self.textBytes(rest[0..len], self.content_mode, false);
+        errdefer self.allocator.free(text);
         try self.countToken();
         self.pos += len;
         return .{ .text = text };
@@ -239,17 +273,10 @@ pub const Tokenizer = struct {
         if (self.pos >= self.input.len) return false;
         switch (self.content_mode) {
             .plaintext => return false,
-            .rawtext, .rcdata => {
-                const tag = self.special_tag;
-                if (tag.len == 0) return false;
-                if (self.matchSpecialEndTag(self.pos, tag) != null) return true;
-                var i = self.pos;
-                while (i < self.input.len) : (i += 1) {
-                    if (self.input[i] == '<' and self.matchSpecialEndTag(i, tag) != null) {
-                        return true;
-                    }
-                }
-                return false;
+            .cdata => return std.mem.indexOf(u8, self.input[self.pos..], "]]>") != null,
+            .rawtext, .rcdata, .script_data => {
+                const at = self.specialEnd() orelse return false;
+                return self.tagEnd(at + 2) != null;
             },
             .data => {
                 if (self.input[self.pos] != '<') {
@@ -281,7 +308,7 @@ pub const Tokenizer = struct {
                         return std.mem.indexOfScalar(u8, rem[7..], '>') != null;
                     }
                     if (rem.len < 7 and std.mem.startsWith(u8, "[CDATA[", rem)) return false;
-                    if (std.mem.startsWith(u8, rem, "[CDATA[")) {
+                    if (self.allow_cdata and std.mem.startsWith(u8, rem, "[CDATA[")) {
                         return std.mem.indexOf(u8, rem[7..], "]]>") != null;
                     }
                     return std.mem.indexOfScalar(u8, rem, '>') != null;
@@ -294,11 +321,12 @@ pub const Tokenizer = struct {
                 if (next_ch == '/') {
                     if (lt + 2 >= self.input.len) return false;
                     if (self.input[lt + 2] == '>') return true;
+                    if (isAsciiAlpha(self.input[lt + 2])) return self.tagEnd(lt + 2) != null;
                     return std.mem.indexOfScalar(u8, self.input[lt + 2 ..], '>') != null;
                 }
 
                 if (isAsciiAlpha(next_ch)) {
-                    return self.hasCompleteStartTag(lt + 1);
+                    return self.tagEnd(lt + 1) != null;
                 }
 
                 // Lone '<' not starting markup is immediately complete.
@@ -307,20 +335,22 @@ pub const Tokenizer = struct {
         }
     }
 
-    fn hasCompleteStartTag(self: *const Tokenizer, name_start: usize) bool {
+    /// End tags also pass through the attribute states. A quoted '>' does
+    /// not finish a tag, and EOF anywhere in a tag discards it.
+    fn tagEnd(self: *const Tokenizer, name_start: usize) ?usize {
         var i = name_start;
         while (i < self.input.len and !isEndTagDelimiter(self.input[i])) : (i += 1) {}
-        if (i >= self.input.len) return false;
+        if (i >= self.input.len) return null;
 
         while (i < self.input.len) {
             while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
-            if (i >= self.input.len) return false;
+            if (i >= self.input.len) return null;
 
-            if (self.input[i] == '>') return true;
+            if (self.input[i] == '>') return i + 1;
             if (self.input[i] == '/') {
                 i += 1;
-                if (i >= self.input.len) return false;
-                if (self.input[i] == '>') return true;
+                if (i >= self.input.len) return null;
+                if (self.input[i] == '>') return i + 1;
                 continue;
             }
 
@@ -330,41 +360,41 @@ pub const Tokenizer = struct {
                 const c = self.input[i];
                 if (isWhitespace(c) or c == '/' or c == '>' or c == '=') break;
             }
-            if (i >= self.input.len) return false;
+            if (i >= self.input.len) return null;
             if (i == an_start) {
                 i += 1;
                 continue;
             }
 
             while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
-            if (i >= self.input.len) return false;
+            if (i >= self.input.len) return null;
 
             if (self.input[i] == '=') {
                 i += 1;
                 while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
-                if (i >= self.input.len) return false;
+                if (i >= self.input.len) return null;
                 const qc = self.input[i];
                 if (qc == '"' or qc == '\'') {
                     i += 1;
                     while (i < self.input.len and self.input[i] != qc) : (i += 1) {}
-                    if (i >= self.input.len) return false;
+                    if (i >= self.input.len) return null;
                     i += 1;
                 } else if (qc != '>') {
                     while (i < self.input.len) : (i += 1) {
                         const c = self.input[i];
                         if (isWhitespace(c) or c == '>') break;
                     }
-                    if (i >= self.input.len) return false;
+                    if (i >= self.input.len) return null;
                 }
             }
         }
-        return false;
+        return null;
     }
 
     fn nextPlaintext(self: *Tokenizer) Error!Token {
         const raw = self.input[self.pos..];
         self.pos = self.input.len;
-        const out = try self.allocator.dupe(u8, raw);
+        const out = try self.textBytes(raw, .plaintext, false);
         errdefer self.allocator.free(out);
         try self.countToken();
         return .{ .text = out };
@@ -376,61 +406,39 @@ pub const Tokenizer = struct {
             self.pos += 1;
         }
         const raw = self.input[start..self.pos];
-        const decoded = try entities.decodeAlloc(
-            self.allocator,
-            raw,
-            false,
-            self.limits.max_input_bytes,
-        );
+        const decoded = try self.textBytes(raw, .data, false);
         errdefer self.allocator.free(decoded);
         try self.countToken();
         return .{ .text = decoded };
     }
 
-    /// Scan RAWTEXT (`<script>`, `<style>`, `<noscript>`, `<xmp>`) or
-    /// RCDATA (`<textarea>`, `<title>`) until the matching closing tag or EOF.
-    fn nextSpecial(self: *Tokenizer, mode: ContentMode) Error!Token {
+    /// Once a delimiter follows an appropriate end tag name the tokenizer
+    /// commits to the tag, even if EOF will later discard it.
+    fn specialEnd(self: *const Tokenizer) ?usize {
         const tag = self.special_tag;
-        const start = self.pos;
-
-        // If positioned directly at a matching end tag, emit it and exit special mode.
-        if (self.matchSpecialEndTag(self.pos, tag)) |after_tag| {
-            self.pos = after_tag;
-            self.content_mode = .data;
-            self.special_tag = "";
-            const name = try self.lowerDupeBounded(tag, self.limits.max_tag_name_bytes);
-            errdefer self.allocator.free(name);
-            try self.countToken();
-            return .{ .end_tag = name };
+        if (tag.len == 0) return null;
+        const rest = self.input[self.pos..];
+        if (self.content_mode == .script_data) {
+            const at = script_data.scan(rest, tag).end orelse return null;
+            return self.pos + at;
         }
-
-        while (self.pos < self.input.len) {
-            if (self.input[self.pos] == '<' and self.matchSpecialEndTag(self.pos, tag) != null) {
-                break;
-            }
-            self.pos += 1;
-        }
-
-        const raw = self.input[start..self.pos];
-        const out = if (mode == .rcdata)
-            try entities.decodeAlloc(self.allocator, raw, false, self.limits.max_input_bytes)
-        else
-            try self.allocator.dupe(u8, raw);
-        errdefer self.allocator.free(out);
-        try self.countToken();
-        return .{ .text = out };
+        const at = self.possibleEnd(rest);
+        if (rest.len - at <= 2 + tag.len) return null;
+        return self.pos + at;
     }
 
-    fn matchSpecialEndTag(self: *const Tokenizer, at: usize, tag: []const u8) ?usize {
-        if (tag.len == 0) return null;
-        if (at + 2 + tag.len >= self.input.len) return null;
-        if (self.input[at] != '<' or self.input[at + 1] != '/') return null;
-        if (!eqlIgnoreCaseAscii(self.input[at + 2 .. at + 2 + tag.len], tag)) return null;
-        var idx = at + 2 + tag.len;
-        if (!isEndTagDelimiter(self.input[idx])) return null;
-        while (idx < self.input.len and self.input[idx] != '>') : (idx += 1) {}
-        if (idx < self.input.len and self.input[idx] == '>') return idx + 1;
-        return null;
+    fn nextSpecial(self: *Tokenizer) Error!Token {
+        const start = self.pos;
+        const end = self.specialEnd() orelse self.input.len;
+        if (start == end) {
+            self.setContentMode(.data, "");
+            return self.parseEndTag();
+        }
+        const out = try self.textBytes(self.input[start..end], self.content_mode, false);
+        errdefer self.allocator.free(out);
+        try self.countToken();
+        self.pos = end;
+        return .{ .text = out };
     }
 
     fn parseMarkup(self: *Tokenizer) Error!Token {
@@ -449,11 +457,7 @@ pub const Tokenizer = struct {
             return try self.parseDeclaration();
         }
 
-        // Processing instruction / bogus comment: <?...
-        if (next_ch == '?') {
-            self.pos = lt + 2;
-            return try self.parseBogusComment();
-        }
+        if (next_ch == '?') return self.parseProcessingInstruction();
 
         // End tag: </name ...>
         if (next_ch == '/') {
@@ -465,11 +469,6 @@ pub const Tokenizer = struct {
             const after_slash = self.input[lt + 2];
             if (isAsciiAlpha(after_slash)) {
                 return try self.parseEndTag();
-            }
-            if (after_slash == '>') {
-                // Missing end tag name: ignored per HTML5, advance past '</>'.
-                self.pos = lt + 3;
-                return try self.next();
             }
             self.pos = lt + 2;
             return try self.parseBogusComment();
@@ -501,13 +500,45 @@ pub const Tokenizer = struct {
         }
 
         // CDATA section: <![CDATA[...]]>
-        if (std.mem.startsWith(u8, rem, "[CDATA[")) {
+        if (self.allow_cdata and std.mem.startsWith(u8, rem, "[CDATA[")) {
             return try self.parseCdata(start + 7);
         }
 
         // Fallback bogus comment: <! ... >
         self.pos = start;
         return try self.parseBogusComment();
+    }
+
+    /// HTML processing instructions have a restricted target. Invalid or
+    /// reserved targets become bogus comments, including the initial '?'.
+    fn parseProcessingInstruction(self: *Tokenizer) Error!Token {
+        self.pos += 1;
+        const start = self.pos + 1;
+        var i = start;
+        if (i < self.input.len and !isAsciiAlpha(self.input[i]) and self.input[i] != '_')
+            return self.parseBogusComment();
+        while (i < self.input.len) : (i += 1) {
+            const c = self.input[i];
+            if (isWhitespace(c) or c == '?' or c == '>') break;
+            if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_') return self.parseBogusComment();
+        }
+        const name = self.input[start..i];
+        if (i < self.input.len and (eqlIgnoreCaseAscii(name, "xml") or eqlIgnoreCaseAscii(name, "xml-stylesheet")))
+            return self.parseBogusComment();
+        while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
+        const end = std.mem.indexOfScalarPos(u8, self.input, i, '>') orelse {
+            self.pos = self.input.len;
+            return .eof;
+        };
+        self.pos = end + 1;
+        const data = self.input[i..if (end > i and self.input[end - 1] == '?') end - 1 else end];
+        try self.countToken();
+        const target = try self.allocator.dupe(u8, name[0..@min(name.len, self.limits.max_tag_name_bytes)]);
+        errdefer self.allocator.free(target);
+        return .{ .processing_instruction = .{
+            .target = target,
+            .data = try preprocess.copy(self.allocator, data[0..@min(data.len, self.limits.max_comment_bytes)], false, false),
+        } };
     }
 
     fn parseComment(self: *Tokenizer, start: usize) Error!Token {
@@ -537,17 +568,25 @@ pub const Tokenizer = struct {
                 break;
             }
         } else {
-            data_end = self.input.len;
+            // At EOF the pending bytes of the end-dash, end, and end-bang
+            // states have not been appended to the comment.
+            const body = self.input[start..];
+            const pending: usize = if (std.mem.endsWith(u8, body, "--!"))
+                3
+            else if (std.mem.endsWith(u8, body, "--"))
+                2
+            else if (std.mem.endsWith(u8, body, "-"))
+                1
+            else
+                0;
+            data_end = self.input.len - pending;
             self.pos = self.input.len;
         }
 
         const raw = self.input[start..data_end];
-        const clamped = if (raw.len > self.limits.max_comment_bytes)
-            raw[0..self.limits.max_comment_bytes]
-        else
-            raw;
         try self.countToken();
-        return .{ .comment = try self.allocator.dupe(u8, clamped) };
+        const bounded = preprocess.bounded(raw, self.limits.max_comment_bytes);
+        return .{ .comment = try preprocess.copy(self.allocator, bounded, true, false) };
     }
 
     fn parseBogusComment(self: *Tokenizer) Error!Token {
@@ -559,27 +598,17 @@ pub const Tokenizer = struct {
         if (self.pos < self.input.len and self.input[self.pos] == '>') {
             self.pos += 1;
         }
-        const clamped = if (raw.len > self.limits.max_comment_bytes)
-            raw[0..self.limits.max_comment_bytes]
-        else
-            raw;
         try self.countToken();
-        return .{ .comment = try self.allocator.dupe(u8, clamped) };
+        const bounded = preprocess.bounded(raw, self.limits.max_comment_bytes);
+        return .{ .comment = try preprocess.copy(self.allocator, bounded, true, false) };
     }
 
     fn parseDoctype(self: *Tokenizer, start: usize) Error!Token {
-        var i = start;
-        while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
-        const name_start = i;
-        while (i < self.input.len and self.input[i] != '>') : (i += 1) {}
-        const raw = std.mem.trim(u8, self.input[name_start..i], " \t\n\r\x0c");
-        self.pos = if (i < self.input.len) i + 1 else self.input.len;
-        const clamped = if (raw.len > self.limits.max_tag_name_bytes)
-            raw[0..self.limits.max_tag_name_bytes]
-        else
-            raw;
+        const end = std.mem.indexOfScalarPos(u8, self.input, start, '>') orelse self.input.len;
+        const terminated = end < self.input.len;
+        self.pos = end + @as(usize, @intFromBool(terminated));
         try self.countToken();
-        return .{ .doctype = try self.lowerDupeBounded(clamped, self.limits.max_tag_name_bytes) };
+        return .{ .doctype = try doctype.parse(self.allocator, self.input[start..end], terminated, self.limits.max_tag_name_bytes, self.limits.max_attr_value_bytes) };
     }
 
     fn parseCdata(self: *Tokenizer, start: usize) Error!Token {
@@ -595,7 +624,8 @@ pub const Tokenizer = struct {
             self.pos = self.input.len;
         }
         try self.countToken();
-        return .{ .text = try self.allocator.dupe(u8, self.input[start..end]) };
+        self.content_mode = .data;
+        return .{ .text = try self.textBytes(self.input[start..end], .cdata, false) };
     }
 
     fn parseEndTag(self: *Tokenizer) Error!Token {
@@ -603,8 +633,10 @@ pub const Tokenizer = struct {
         var i = name_start;
         while (i < self.input.len and !isEndTagDelimiter(self.input[i])) : (i += 1) {}
         const name_raw = self.input[name_start..i];
-        while (i < self.input.len and self.input[i] != '>') : (i += 1) {}
-        self.pos = if (i < self.input.len) i + 1 else self.input.len;
+        self.pos = self.tagEnd(name_start) orelse {
+            self.pos = self.input.len;
+            return .eof;
+        };
 
         const name = try self.lowerDupeBounded(name_raw, self.limits.max_tag_name_bytes);
         errdefer self.allocator.free(name);
@@ -618,17 +650,18 @@ pub const Tokenizer = struct {
         while (i < self.input.len and !isEndTagDelimiter(self.input[i])) : (i += 1) {}
         const name_raw = self.input[name_start..i];
         const name = try self.lowerDupeBounded(name_raw, self.limits.max_tag_name_bytes);
-        errdefer self.allocator.free(name);
-
         var attrs: std.ArrayListUnmanaged(Attribute) = .empty;
-        errdefer {
+        var emitted = false;
+        defer if (!emitted) {
+            self.allocator.free(name);
             for (attrs.items) |attr| {
                 self.allocator.free(attr.name);
                 self.allocator.free(attr.value);
             }
             attrs.deinit(self.allocator);
-        }
+        };
 
+        var complete = false;
         var self_closing = false;
 
         while (i < self.input.len) {
@@ -638,11 +671,13 @@ pub const Tokenizer = struct {
 
             if (self.input[i] == '>') {
                 i += 1;
+                complete = true;
                 break;
             }
             if (self.input[i] == '/') {
                 i += 1;
                 if (i < self.input.len and self.input[i] == '>') {
+                    complete = true;
                     self_closing = true;
                     i += 1;
                     break;
@@ -710,16 +745,8 @@ pub const Tokenizer = struct {
             }
             errdefer self.allocator.free(attr_name);
 
-            const av_clamped = if (av_raw.len > self.limits.max_attr_value_bytes)
-                av_raw[0..self.limits.max_attr_value_bytes]
-            else
-                av_raw;
-            const attr_value = try entities.decodeAlloc(
-                self.allocator,
-                av_clamped,
-                true,
-                self.limits.max_attr_value_bytes,
-            );
+            const av_clamped = preprocess.bounded(av_raw, self.limits.max_attr_value_bytes);
+            const attr_value = try self.textBytes(av_clamped, .data, true);
             errdefer self.allocator.free(attr_value);
 
             try attrs.append(self.allocator, .{
@@ -729,9 +756,11 @@ pub const Tokenizer = struct {
         }
 
         self.pos = i;
+        if (!complete) return .eof;
         try self.countToken();
 
         const owned_attrs = try attrs.toOwnedSlice(self.allocator);
+        emitted = true;
         return .{
             .start_tag = .{
                 .name = name,

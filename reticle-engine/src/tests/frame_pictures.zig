@@ -300,17 +300,22 @@ const WatchLight = struct {
 
     fn load(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render.Pixels {
         const self: *WatchLight = @ptrCast(@alignCast(ctx));
-        if (!self.first) return self.loader.load(self.loader.ctx, handle);
+        return self.loader.load(self.loader.ctx, handle);
+    }
+
+    fn loadSized(ctx: *anyopaque, handle: *anyopaque, size: render.Loader.Size) error{OutOfMemory}!?render.Pixels {
+        const self: *WatchLight = @ptrCast(@alignCast(ctx));
+        if (!self.first) return self.loader.loadFor(handle, size);
         self.first = false;
         self.before = self.pointer();
-        const pixels = try self.loader.load(self.loader.ctx, handle);
+        const pixels = try self.loader.loadFor(handle, size);
         self.after_middle = self.pointer();
         return pixels;
     }
 };
 
 test "visible JPEGs retain separate pixels and pay the painting budget in order" {
-    const size = 512 * 512 * 4;
+    const size = 64 * 64 * 4;
     for ([_]usize{ size, 2 * size, 3 * size }) |budget| {
         var engine = try BrowserEngine.init(testing.allocator, .{
             .viewport_width = width,
@@ -327,8 +332,8 @@ test "visible JPEGs retain separate pixels and pay the painting budget in order"
         const page = try engine.ensureLayout();
         try testing.expectEqual(0, pictures.pixel_bytes);
         const light = engine.state.files.images.get(engine.dom().getElementById("light").?).?.picture.?;
-        var watch: WatchLight = .{ .loader = page.loader.?, .surface = &light.surface };
-        page.loader = .{ .ctx = &watch, .load = WatchLight.load };
+        var watch: WatchLight = .{ .loader = page.loader.?, .surface = &light.surfaces.getPtr(.eighth).surface };
+        page.loader = .{ .ctx = &watch, .load = WatchLight.load, .loadSized = WatchLight.loadSized };
         const used = @min(budget, 2 * size);
         for (0..2) |_| {
             const last: u8 = if (budget == size) 255 else 192;
@@ -340,6 +345,47 @@ test "visible JPEGs retain separate pixels and pay the painting budget in order"
             try testing.expectEqual(watch.before, watch.pointer());
         }
     }
+}
+
+test "the same JPEG can paint at two scales and grow past the viewport" {
+    const small = 64 * 64 * 4;
+    const budget = small + 512 * 512 * 4;
+    var engine = try BrowserEngine.init(testing.allocator, .{
+        .viewport_width = width,
+        .viewport_height = height,
+        .limits = .{ .max_image_bytes = budget },
+        .loader = .{ .load = Grey.load },
+    });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/",
+        \\<style>body{margin:0}img{display:block;width:64px;height:12px}</style>
+        \\<img src=light><img id=grow src=light style="width:65px">
+    );
+    const spots = [_]Spot{ .{ 63, 6, @splat(192) }, .{ 64, 18, @splat(192) } };
+    try expectSpots(&engine, &spots);
+    const pictures = &engine.state.files.pictures;
+    const picture = engine.state.files.images.get(engine.dom().getElementById("grow").?).?.picture.?;
+    const cached = &picture.surfaces;
+    const thumb = cached.getPtr(.eighth).surface.?.bytes.ptr;
+    const quarter = cached.getPtr(.quarter).surface.?.bytes.ptr;
+    try expectSpots(&engine, &spots);
+    try testing.expectEqual(thumb, cached.getPtr(.eighth).surface.?.bytes.ptr);
+    try testing.expectEqual(quarter, cached.getPtr(.quarter).surface.?.bytes.ptr);
+    try testing.expectEqual(small + 128 * 128 * 4, pictures.painted_bytes);
+
+    // Even the clipped part counts when choosing the resolution.
+    _ = try engine.evalJs("var img = document.getElementById('grow'); img.style.width = '129px'");
+    try expectSpots(&engine, &spots);
+    try testing.expectEqual(256, cached.getPtr(.half).surface.?.width);
+    _ = try engine.evalJs("img.style.width = '257px'");
+    try expectSpots(&engine, &spots);
+    try expectScript(&engine, "[img.naturalWidth, img.naturalHeight].join()", "512,512");
+    try testing.expectEqual(512, cached.getPtr(.full).surface.?.width);
+    try testing.expectEqual(thumb, cached.getPtr(.eighth).surface.?.bytes.ptr);
+    try testing.expect(cached.getPtr(.quarter).surface == null);
+    try testing.expect(cached.getPtr(.half).surface == null);
+    try testing.expectEqual(budget, pictures.pixel_bytes);
+    try testing.expectEqual(budget, pictures.painted_bytes);
 }
 
 fn expectViewport(engine: *BrowserEngine) !void {

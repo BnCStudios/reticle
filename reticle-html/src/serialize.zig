@@ -221,7 +221,9 @@ fn serializeNode(
         },
         .doctype => {
             try w.appendSlice("<!DOCTYPE ");
-            try w.appendSlice(if (node.text.len > 0) node.text else "html");
+            // HTML fragment serialization emits only the name, even when
+            // the document carries public and system identifiers.
+            try w.appendSlice(if (doc.doctype) |d| d.name orelse "" else node.text);
             try w.appendByte('>');
         },
         .comment => {
@@ -234,7 +236,7 @@ fn serializeNode(
             try w.appendSlice(node.tag);
             try w.appendByte(' ');
             try w.appendSlice(node.text);
-            try w.appendByte('>');
+            try w.appendSlice("?>");
         },
         .text => {
             if (literal_text) {

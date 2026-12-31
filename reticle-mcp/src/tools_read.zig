@@ -29,7 +29,7 @@ pub const Read = struct {
     pub fn html(call: *Call, args: Args) !Part {
         const tab = try state_mod.currentTab(call);
         const node = try find(call, tab, args.selector);
-        const answer = try ask(call, tab, "DOM.getOuterHTML", .{ .nodeId = node });
+        const answer = try ask(call, tab, "DOM.getOuterHTML", .{ .nodeId = tab.engine().state.devtools.numberOf(node) });
         const result = answer.get("result") orelse return call.fail("the browser could not write this element out", .{});
         return part(result.get("outerHTML").?.string, args.offset, args.max);
     }
