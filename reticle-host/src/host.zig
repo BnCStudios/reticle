@@ -20,6 +20,7 @@ pub const Profile = enum {
 
 pub const Options = struct {
     profile: Profile = .compat,
+    allow_jit: bool = false,
     user_agent: []const u8 = "Mozilla/5.0 (compatible; reticle/0.1)",
     accept_language: []const u8 = "en-US,en;q=0.9",
     /// Requests of one page at a time, and those of them to one server.
@@ -61,6 +62,22 @@ pub const SpaceOverride = struct {
 
 /// It must not move while a page uses it.
 pub const Host = struct {
+    // The CLI chooses this once, before creating hosts or starting workers.
+    var no_jit = std.atomic.Value(bool).init(false);
+
+    pub fn disableJit() void {
+        no_jit.store(true, .release);
+    }
+
+    pub fn resetJitForTest() void {
+        if (!@import("builtin").is_test) @compileError("only tests can reset the process JIT policy");
+        no_jit.store(false, .release);
+    }
+
+    pub fn jitAllowed(options: Options) bool {
+        return options.allow_jit and options.profile != .privacy and !no_jit.load(.acquire);
+    }
+
     gpa: std.mem.Allocator,
     io: std.Io,
     options: Options,
@@ -73,7 +90,9 @@ pub const Host = struct {
         std.debug.assert(options.max_response_bytes > 0);
         if (options.max_requests_per_server_in_all) |limit| std.debug.assert(limit > 0);
         const network: fetch.Network = if (options.certificates) |bundle| try .trusting(gpa, bundle) else .init(gpa);
-        return .{ .gpa = gpa, .io = io, .options = options, .network = network };
+        var effective = options;
+        effective.allow_jit = jitAllowed(options);
+        return .{ .gpa = gpa, .io = io, .options = effective, .network = network };
     }
 
     /// No page may be left.

@@ -7,6 +7,41 @@
 .{
     .rules = .{
         .{
+            .id = "executable.memory",
+            .need = "A verified native numeric leaf",
+            .use = .{.{ .module = "exec", .path = "Cache" }},
+            .bans = .{
+                .{ .zig_path = "std.process.protectMemory" },
+                .{ .call = .{ .language = .zig, .name = "mmap" } },
+                .{ .call = .{ .language = .zig, .name = "mprotect" } },
+                .{ .call = .{ .language = .zig, .name = "syscall3", .first_argument = "mprotect" } },
+                .{ .call = .{ .language = .zig, .name = "syscall6", .first_argument = "mmap" } },
+                .{ .call = .{ .language = .zig, .name = "VirtualAlloc" } },
+                .{ .call = .{ .language = .zig, .name = "VirtualProtect" } },
+                .{ .call = .{ .language = .zig, .name = "NtAllocateVirtualMemory" } },
+                .{ .call = .{ .language = .zig, .name = "NtProtectVirtualMemory" } },
+                .{ .call = .{ .language = .zig, .name = "pthread_jit_write_protect_np" } },
+            },
+            .exempt_dirs = .{"reticle-exec"},
+            .planted = .{
+                .{ .path = "reticle-js/src/a.zig", .text = "const protect = @import(\"std\").process.protectMemory;" },
+                .{ .path = "reticle-window/src/a.zig", .text = "const p = c.mmap(null, size, prot, flags, -1, 0);" },
+                .{ .path = "reticle-window/src/b.zig", .text = "const ok = linux.mprotect(p, n, prot);" },
+                .{ .path = "reticle-window/src/h.zig", .text = "const ok = linux.syscall3(.mprotect, p, n, prot);" },
+                .{ .path = "reticle-window/src/i.zig", .text = "const p = linux.syscall6(.mmap, addr, n, prot, flags, fd, off);" },
+                .{ .path = "reticle-window/src/c.zig", .text = "const p = kernel.VirtualAlloc(null, n, flags, prot);" },
+                .{ .path = "reticle-window/src/d.zig", .text = "const ok = kernel.VirtualProtect(p, n, prot, &old);" },
+                .{ .path = "reticle-window/src/e.zig", .text = "const ok = ntdll.NtAllocateVirtualMemory(h, p, zero, len, flags, prot);" },
+                .{ .path = "reticle-window/src/f.zig", .text = "const ok = ntdll.NtProtectVirtualMemory(h, p, len, prot, old);" },
+                .{ .path = "reticle-window/src/g.zig", .text = "fn f() void { c.pthread_jit_write_protect_np(0); }" },
+            },
+            .lookalike = .{
+                .{ .path = "reticle-exec/src/memory/linux.zig", .text = "const ok = linux.mprotect(ptr, len, prot);" },
+                .{ .path = "reticle-js/src/a.zig", .text = "const cache = exec.Cache;" },
+                .{ .path = "reticle-window/src/h.zig", .text = "const n = linux.syscall3(.read, fd, buf, len);" },
+            },
+        },
+        .{
             .id = "capture",
             .need = "A picture of an engine page",
             .use = .{
@@ -143,7 +178,7 @@
                 .{ .zig_path = "std.process.run" },
                 .{ .zig_path = "std.process.spawn" },
             },
-            .exempt_dirs = .{ "reticle-paired", "reticle-test262", "reticle-web-tests", "reticle-window" },
+            .exempt_dirs = .{ "reticle-paired", "reticle-test262", "reticle-web-tests", "reticle-window", "reticle-exec" },
             .planted = .{
                 .{ .path = "reticle-js/src/a.zig", .text = "const now = @import(\"std\").c.clock_gettime;" },
                 .{ .path = "reticle-js/src/b.zig", .text = "const Library = @import(\"std\").DynLib;" },

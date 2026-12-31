@@ -1,0 +1,10 @@
+.{
+    .name = .reticle_exec,
+    .version = "0.1.0",
+    .fingerprint = 0xf76627806474ab6d,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../reticle-build" },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src" },
+}

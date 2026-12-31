@@ -3,6 +3,7 @@ comptime {
     _ = @import("tests/navigator.zig");
     _ = @import("tests/performance.zig");
     _ = @import("tests/profile.zig");
+    _ = @import("tests/jit.zig");
     _ = @import("tests/security.zig");
     _ = @import("tests/cdp.zig");
     _ = @import("tests/cdp_navigation.zig");

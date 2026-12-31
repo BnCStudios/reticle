@@ -221,6 +221,23 @@ pub const Client = enum { cursor, vscode, @"claude-code" };
 /// punch knows only flags with two dashes and their values. This turns `-o FILE`, `-j N` and an address without a
 /// flag into that.
 pub fn plain(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
+    // A process-wide switch, including for Chromium launchers and MCP. Only
+    // the headless CLI handles it. Builds without exec omit the OS call.
+    for (args) |arg| {
+        if (!std.mem.eql(u8, arg, "--no-jit")) continue;
+        @import("host").Host.disableJit();
+        const root = @import("root");
+        if (@hasDecl(root, "reticle_exec")) _ = root.reticle_exec.prohibitDynamicCode();
+        var rest: std.ArrayList([:0]const u8) = .empty;
+        for (args) |item| {
+            if (!std.mem.eql(u8, item, "--no-jit")) try rest.append(arena, item);
+        }
+        return normalize(arena, rest.items);
+    }
+    return normalize(arena, args);
+}
+
+fn normalize(arena: std.mem.Allocator, args: []const [:0]const u8) ![]const [:0]const u8 {
     if (args.len == 0) return args;
     if (std.mem.eql(u8, args[0], "--version")) return std.mem.concat(arena, [:0]const u8, &.{ &.{"version"}, args[1..] });
     if (std.mem.startsWith(u8, args[0], "--")) {
@@ -310,4 +327,50 @@ test plain {
         .{ &.{ "mcp", "--files" }, &.{ "mcp", "--files" } },
         .{ &.{}, &.{} },
     }) |case| try std.testing.expectEqualDeep(case[1], try plain(arena.allocator(), case[0]));
+}
+
+test "no-jit applies to every headless command and overrides explicit opt-in" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const Host = @import("host").Host;
+    defer Host.resetJitForTest();
+    try std.testing.expect(!Host.jitAllowed(.{}));
+    try std.testing.expect(!Host.jitAllowed(.{ .allow_jit = true, .profile = .privacy }));
+    try std.testing.expect(Host.jitAllowed(.{ .allow_jit = true }));
+    for ([_][2][]const [:0]const u8{
+        .{ &.{ "html", "--no-jit", "x" }, &.{ "html", "--url=x" } },
+        .{ &.{ "--no-jit", "mcp" }, &.{"mcp"} },
+        .{ &.{ "--remote-debugging-pipe", "--no-jit" }, &.{ "serve", "--remote-debugging-pipe" } },
+    }) |case| try std.testing.expectEqualDeep(case[1], try plain(arena.allocator(), case[0]));
+    try std.testing.expect(!Host.jitAllowed(.{ .allow_jit = true }));
+}
+
+test "JIT policy applies to new pages of an opted-in host after disableJit" {
+    const host_mod = @import("host");
+    const jit = @import("engine").jit;
+    const Counter = struct {
+        fn leaf(ctx: *anyopaque, _: jit.Op) ?jit.Leaf {
+            const calls: *usize = @ptrCast(@alignCast(ctx));
+            calls.* += 1;
+            return null;
+        }
+    };
+    const allocator = std.testing.allocator;
+    var host = try host_mod.Host.init(allocator, std.testing.io, .{ .allow_jit = true });
+    defer host.deinit();
+    var context = host_mod.Context.init(allocator);
+    defer context.deinit();
+    defer host_mod.Host.resetJitForTest();
+
+    for ([_]bool{ false, true }) |disabled| {
+        if (disabled) host_mod.Host.disableJit();
+        var calls: usize = 0;
+        const page = try host_mod.Page.create(&host, &context, .{
+            .limits = .{ .js = .{ .code_memory = .{ .ctx = &calls, .leaf = Counter.leaf } } },
+        });
+        defer page.destroy();
+        const result = try page.engine.evalJs("(function(){let x=0;for(let i=0;i<9000;i++)x+=i;return x;})()");
+        try std.testing.expectEqual(40_495_500, result.number);
+        if (disabled) try std.testing.expectEqual(0, calls) else try std.testing.expect(calls > 0);
+    }
 }
