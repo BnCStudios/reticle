@@ -4,18 +4,21 @@ const std = @import("std");
 const surface = @import("surface.zig");
 const png = @import("png.zig");
 const jpeg = @import("jpeg.zig");
+const gif = @import("gif.zig");
+const webp = @import("webp.zig");
+const probe = @import("probe.zig");
 
 pub const AlphaMode = surface.AlphaMode;
 pub const Limits = surface.Limits;
 pub const RgbaSurface = surface.RgbaSurface;
 
-pub const ImageDecodeError = png.DecodeError || jpeg.JpegError || error{
+pub const ImageDecodeError = png.DecodeError || jpeg.JpegError || gif.DecodeError || webp.DecodeError || error{
     InvalidDataUri,
     UnsupportedDataUri,
     InvalidBase64,
 };
 
-/// Auto-sniffs PNG or JPEG magic bytes and decodes into an RGBA8888 surface
+/// Auto-sniffs PNG, JPEG, GIF or WebP and decodes into an RGBA8888 surface
 /// (default `.straight` alpha mode) under strict `limits`.
 pub fn decodeImage(
     allocator: std.mem.Allocator,
@@ -25,7 +28,7 @@ pub fn decodeImage(
     return decodeImageWithAlpha(allocator, bytes, limits, .straight);
 }
 
-/// Auto-sniffs PNG or JPEG magic bytes and decodes into an RGBA8888 surface
+/// Auto-sniffs PNG, JPEG, GIF or WebP and decodes into an RGBA8888 surface
 /// with caller-selected `alpha_mode` under strict `limits`.
 pub fn decodeImageWithAlpha(
     allocator: std.mem.Allocator,
@@ -42,15 +45,12 @@ pub fn decodeImageWithAlpha(
     if (bytes[0] == 0xff and bytes[1] == 0xd8) {
         return jpeg.decode(allocator, bytes, limits, alpha_mode);
     }
+    if (probe.isGif(bytes)) return gif.decode(allocator, bytes, limits, alpha_mode);
+    if (probe.isWebp(bytes)) return webp.decode(allocator, bytes, limits, alpha_mode);
     return error.UnsupportedFormat;
 }
 
-const ExpectedImageKind = enum {
-    png,
-    jpeg,
-};
-
-/// Decodes a bounded `data:image/png;base64,...` or `data:image/jpeg;base64,...` URI
+/// Decodes a bounded base64 image data URI
 /// into an RGBA8888 surface (default `.straight` alpha mode).
 pub fn decodeDataUri(
     allocator: std.mem.Allocator,
@@ -60,7 +60,7 @@ pub fn decodeDataUri(
     return decodeDataUriWithAlpha(allocator, uri, limits, .straight);
 }
 
-/// Decodes a bounded `data:image/png;base64,...` or `data:image/jpeg;base64,...` URI
+/// Decodes a bounded base64 image data URI
 /// into an RGBA8888 surface with caller-selected `alpha_mode`.
 pub fn decodeDataUriWithAlpha(
     allocator: std.mem.Allocator,
@@ -79,10 +79,14 @@ pub fn decodeDataUriWithAlpha(
 
     var parts = std.mem.splitScalar(u8, meta, ';');
     const mime_raw = std.mem.trim(u8, parts.next() orelse return error.InvalidDataUri, " \t");
-    const expected_kind: ExpectedImageKind = if (std.ascii.eqlIgnoreCase(mime_raw, "image/png"))
+    const expected_kind: probe.Format = if (std.ascii.eqlIgnoreCase(mime_raw, "image/png"))
         .png
     else if (std.ascii.eqlIgnoreCase(mime_raw, "image/jpeg") or std.ascii.eqlIgnoreCase(mime_raw, "image/jpg"))
         .jpeg
+    else if (std.ascii.eqlIgnoreCase(mime_raw, "image/gif"))
+        .gif
+    else if (std.ascii.eqlIgnoreCase(mime_raw, "image/webp"))
+        .webp
     else
         return error.UnsupportedDataUri;
 
@@ -136,5 +140,7 @@ pub fn decodeDataUriWithAlpha(
     return switch (expected_kind) {
         .png => png.decode(allocator, decoded, limits, alpha_mode),
         .jpeg => jpeg.decode(allocator, decoded, limits, alpha_mode),
+        .gif => gif.decode(allocator, decoded, limits, alpha_mode),
+        .webp => webp.decode(allocator, decoded, limits, alpha_mode),
     };
 }

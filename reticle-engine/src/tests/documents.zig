@@ -125,7 +125,7 @@ test "processing instructions serialize alike in JavaScript and DevTools" {
         try testing.expectEqualStrings(inner, (try engine.evalJs("document.getElementById('p').innerHTML")).string.bytes);
         try testing.expectEqualStrings(outer, (try engine.evalJs("document.getElementById('p').outerHTML")).string.bytes);
 
-        const request = try std.fmt.allocPrint(testing.allocator, "{{\"id\":1,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.dom().getElementById("p").?});
+        const request = try std.fmt.allocPrint(testing.allocator, "{{\"id\":1,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(engine.dom().getElementById("p").?)});
         defer testing.allocator.free(request);
         const response = try engine.devtoolsDispatch(testing.allocator, request);
         defer testing.allocator.free(response);
