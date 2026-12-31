@@ -45,7 +45,7 @@ pub const Page = struct {
     pub fn observe(call: *Call, args: struct { role: ?[]const u8 = null, name: ?[]const u8 = null, max: u16 = 40 }) !Seen {
         const tab = try state_mod.currentTab(call);
         const engine = tab.engine();
-        const json = try engine_mod.agent.observeJson(engine, call.arena);
+        const json = try engine_mod.agent.observeJson(engine, call.arena, 0);
         const seen = try turret.data.parseJson(call.arena, json);
         var controls: std.ArrayList(Control) = .empty;
         var more: u32 = 0;

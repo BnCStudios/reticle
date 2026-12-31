@@ -93,14 +93,14 @@ test "a search finds names, attributes, texts and selectors" {
     defer c.deinit();
     try c.engine.navigateHtml(url, "<!doctype html><body><main id=one><a class=link href=/Main>go</a><b>Main text</b><!--main--></main><p class=x>y</p>");
     const id = struct {
-        fn of(client: *Client, selector: []const u8) !u32 {
-            return (try client.engine.dom().querySelector(client.arena.allocator(), selector)).?;
+        fn of(client: *Client, selector: []const u8) !u64 {
+            return client.engine.state.devtools.numberOf((try client.engine.dom().querySelector(client.arena.allocator(), selector)).?);
         }
     }.of;
     const a = c.arena.allocator();
     try c.expect("DOM.performSearch {\"query\":\" main \"}", "\"result\":{\"searchId\":\"search-1\",\"resultCount\":4}");
-    const text = c.engine.dom().get(try id(&c, "b")).?;
-    try c.expect("DOM.getSearchResults {\"searchId\":\"search-1\",\"fromIndex\":0,\"toIndex\":4}", try std.fmt.allocPrint(a, "\"result\":{{\"nodeIds\":[{d},{d},{d},{d}]}}", .{ try id(&c, "main"), try id(&c, "a"), text.first_child, text.next_sibling }));
+    const text = c.engine.dom().get((try c.engine.dom().querySelector(a, "b")).?).?;
+    try c.expect("DOM.getSearchResults {\"searchId\":\"search-1\",\"fromIndex\":0,\"toIndex\":4}", try std.fmt.allocPrint(a, "\"result\":{{\"nodeIds\":[{d},{d},{d},{d}]}}", .{ try id(&c, "main"), try id(&c, "a"), c.engine.state.devtools.numberOf(text.first_child), c.engine.state.devtools.numberOf(text.next_sibling) }));
     for ([_]struct { []const u8, []const u8 }{ .{ "<main>", "main" }, .{ "p.x", "p" }, .{ "\\\"link\\\"", "a" }, .{ "#one > b", "b" } }, 2..) |case, n| {
         try c.expect(try std.fmt.allocPrint(a, "DOM.performSearch {{\"query\":\"{s}\"}}", .{case[0]}), try std.fmt.allocPrint(a, "\"result\":{{\"searchId\":\"search-{d}\",\"resultCount\":1}}", .{n}));
         try c.expect(try std.fmt.allocPrint(a, "DOM.getSearchResults {{\"searchId\":\"search-{d}\",\"fromIndex\":0,\"toIndex\":1}}", .{n}), try std.fmt.allocPrint(a, "\"result\":{{\"nodeIds\":[{d}]}}", .{try id(&c, case[1])}));

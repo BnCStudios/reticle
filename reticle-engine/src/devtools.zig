@@ -1,5 +1,6 @@
 const std = @import("std");
 const devtools_mod = @import("devtools");
+const dom_runtime_mod = @import("dom_runtime");
 const awaited_mod = @import("devtools/awaited.zig");
 const dispatch_mod = @import("devtools/dispatch.zig");
 const dom_mod = @import("devtools/dom.zig");
@@ -20,6 +21,7 @@ const security_mod = @import("security.zig");
 const trace_mod = @import("devtools/trace.zig");
 
 const json_rpc = devtools_mod.json_rpc;
+const NodeId = dom_runtime_mod.NodeId;
 
 pub const TraceLog = trace_mod.TraceLog;
 pub const NetworkHeader = notes_mod.NetworkHeader;
@@ -48,6 +50,10 @@ pub const DevToolsBridge = struct {
     /// The client that is asking. The server around a page numbers its clients, if there are more.
     client: u64 = 0,
     known_nodes: known_nodes_mod.KnownNodes = .{},
+    /// What clients call the first node of the document. A new document goes on after the last one, as in
+    /// Chrome: a client can still look up a number among the nodes of the document before, and has to find
+    /// none there. 0 is no node.
+    first_node: u64 = 1,
     loader_seq: u64 = 1,
     /// The page waits for its first document, which has been decided.
     is_unstarted: bool = false,
@@ -120,6 +126,17 @@ pub const DevToolsBridge = struct {
             ct.deinit();
             self.completed_trace = null;
         }
+    }
+
+    /// What clients call a node.
+    pub fn numberOf(self: *const DevToolsBridge, node: NodeId) u64 {
+        return self.first_node + node;
+    }
+
+    /// Null for a number of an earlier document.
+    pub fn nodeAt(self: *const DevToolsBridge, number: i64) ?NodeId {
+        const given = std.math.cast(u64, number) orelse return null;
+        return std.math.cast(NodeId, std.math.sub(u64, given, self.first_node) catch return null);
     }
 
     pub const noteNavigation = notes_mod.noteNavigation;

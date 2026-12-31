@@ -6,7 +6,8 @@ const engine_mod = @import("engine");
 const Client = @import("cdp_client.zig").Client;
 
 const testing = std.testing;
-const NodeId = dom_runtime_mod.NodeId;
+/// What the client calls a node.
+const Number = u64;
 const none = dom_runtime_mod.none;
 const Value = std.json.Value;
 
@@ -15,11 +16,11 @@ const url = "https://site.example/";
 /// Keeps the document as chromedp and the panel of Chrome do, from nothing but answers and events.
 const Viewer = struct {
     c: *Client,
-    nodes: std.AutoHashMapUnmanaged(NodeId, Node) = .empty,
+    nodes: std.AutoHashMapUnmanaged(Number, Node) = .empty,
     /// How many events of each kind came.
     counts: std.StringHashMapUnmanaged(usize) = .empty,
 
-    const Node = struct { parent: NodeId, children: ?std.ArrayList(NodeId), count: usize };
+    const Node = struct { parent: Number, children: ?std.ArrayList(Number), count: usize };
 
     fn result(self: *Viewer, message: []const u8) !Value {
         const a = self.c.arena.allocator();
@@ -28,7 +29,7 @@ const Viewer = struct {
         // The answer comes after the events, but for that of the document.
         if (std.mem.startsWith(u8, message, "DOM.getDocument")) {
             self.nodes.clearRetainingCapacity();
-            try self.add(root.object.get("result").?.object.get("root").?, none);
+            try self.add(root.object.get("result").?.object.get("root").?, 0);
         }
         try self.hear();
         return root.object.get("result") orelse {
@@ -37,11 +38,11 @@ const Viewer = struct {
         };
     }
 
-    fn add(self: *Viewer, given: Value, parent: NodeId) !void {
+    fn add(self: *Viewer, given: Value, parent: Number) !void {
         const a = self.c.arena.allocator();
         const id = idOf(given, "nodeId");
         const children = given.object.get("children");
-        var list: std.ArrayList(NodeId) = .empty;
+        var list: std.ArrayList(Number) = .empty;
         if (children) |all| for (all.array.items) |child| {
             try list.append(a, idOf(child, "nodeId"));
             try self.add(child, id);
@@ -50,7 +51,7 @@ const Viewer = struct {
         try self.nodes.put(a, id, .{ .parent = parent, .children = if (children != null) list else null, .count = @intCast(given.object.get("childNodeCount").?.integer) });
     }
 
-    fn remove(self: *Viewer, id: NodeId) !void {
+    fn remove(self: *Viewer, id: Number) !void {
         const gone = (self.nodes.fetchRemove(id) orelse return error.UnknownNode).value;
         if (gone.children) |children| for (children.items) |child| try self.remove(child);
     }
@@ -70,7 +71,7 @@ const Viewer = struct {
                 const old = node.children;
                 node.children = null;
                 if (old) |children| for (children.items) |child| try self.remove(child);
-                var list: std.ArrayList(NodeId) = .empty;
+                var list: std.ArrayList(Number) = .empty;
                 for (params.object.get("nodes").?.array.items) |child| {
                     try list.append(a, idOf(child, "nodeId"));
                     try self.add(child, parent);
@@ -82,12 +83,12 @@ const Viewer = struct {
                 const child = params.object.get("node").?;
                 try self.add(child, parent);
                 const list = &((self.nodes.getPtr(parent) orelse return error.UnknownParent).children orelse return error.UnknownChildren);
-                const place = if (before == 0) 0 else (std.mem.indexOfScalar(NodeId, list.items, before) orelse return error.UnknownSibling) + 1;
+                const place = if (before == 0) 0 else (std.mem.indexOfScalar(Number, list.items, before) orelse return error.UnknownSibling) + 1;
                 try list.insert(a, place, idOf(child, "nodeId"));
             } else if (std.mem.eql(u8, method, "DOM.childNodeRemoved")) {
                 const list = &((self.nodes.getPtr(idOf(params, "parentNodeId")) orelse return error.UnknownParent).children orelse return error.UnknownChildren);
                 const id = idOf(params, "nodeId");
-                _ = list.orderedRemove(std.mem.indexOfScalar(NodeId, list.items, id) orelse return error.UnknownNode);
+                _ = list.orderedRemove(std.mem.indexOfScalar(Number, list.items, id) orelse return error.UnknownNode);
                 try self.remove(id);
             } else if (std.mem.eql(u8, method, "DOM.childNodeCountUpdated")) {
                 const node = self.nodes.getPtr(idOf(params, "nodeId")) orelse return error.UnknownNode;
@@ -104,16 +105,17 @@ const Viewer = struct {
     /// Whether the client sees what there is, as far as it has asked.
     fn expectCurrent(self: *Viewer) !void {
         const doc = &self.c.engine.state.dom;
+        const devtools = self.c.engine.state.devtools;
         var it = self.nodes.iterator();
         while (it.next()) |entry| {
-            const node = doc.get(entry.key_ptr.*) orelse return error.KnowsMissingNode;
-            try testing.expectEqual(entry.value_ptr.parent, node.parent);
+            const node = doc.get(devtools.nodeAt(@intCast(entry.key_ptr.*)) orelse return error.KnowsOldNode) orelse return error.KnowsMissingNode;
+            try testing.expectEqual(entry.value_ptr.parent, if (node.parent == none) 0 else devtools.numberOf(node.parent));
             var i: usize = 0;
             var child = node.first_child;
             while (doc.get(child)) |n| : ({
                 child = n.next_sibling;
                 i += 1;
-            }) if (entry.value_ptr.children) |children| try testing.expectEqual(child, if (i < children.items.len) children.items[i] else none);
+            }) if (entry.value_ptr.children) |children| try testing.expectEqual(devtools.numberOf(child), if (i < children.items.len) children.items[i] else 0);
             try testing.expectEqual(i, if (entry.value_ptr.children) |children| children.items.len else entry.value_ptr.count);
         }
     }
@@ -124,7 +126,7 @@ const Viewer = struct {
     }
 };
 
-fn idOf(value: Value, name: []const u8) NodeId {
+fn idOf(value: Value, name: []const u8) Number {
     return @intCast(value.object.get(name).?.integer);
 }
 
@@ -149,16 +151,53 @@ test "a client hears of the nodes that a search finds before it gets their numbe
         try viewer.expectCurrent();
         // A second time there is nothing to tell.
         const before = viewer.told("DOM.setChildNodes");
-        _ = try viewer.result("DOM.querySelectorAll {\"nodeId\":0,\"selector\":\".new\"}");
+        _ = try viewer.result("DOM.querySelectorAll {\"selector\":\".new\"}");
         try testing.expectEqual(before, viewer.told("DOM.setChildNodes"));
     }
+}
+
+test "a client that is late to hear of a new document takes none of its nodes for old ones" {
+    var c: Client = try .init(.{});
+    defer c.deinit();
+    const a = c.arena.allocator();
+    try c.engine.navigateHtml(url, page);
+    var viewer: Viewer = .{ .c = &c };
+    _ = try viewer.result("DOM.getDocument {\"depth\":-1}");
+    const old = idOf(try viewer.result("DOM.querySelector {\"selector\":\"#a\"}"), "nodeId");
+    try testing.expect(viewer.nodes.contains(old));
+
+    // chromedp asks for the new document once it hears of it, and may have searched that before. It then
+    // looks the numbers up among the nodes that it still has.
+    try c.engine.navigateHtml(url, page);
+    _ = try viewer.result("DOM.performSearch {\"query\":\"p[id]\"}");
+    const object = (try viewer.result("Runtime.evaluate {\"expression\":\"document.querySelector('#a')\"}")).object.get("result").?.object.get("objectId").?.string;
+    const of_object = try std.fmt.allocPrint(a, " {{\"objectId\":\"{s}\"}}", .{object});
+    const new = [_]Number{
+        @intCast((try viewer.result("DOM.getSearchResults {\"searchId\":\"search-1\",\"fromIndex\":0,\"toIndex\":1}")).object.get("nodeIds").?.array.items[0].integer),
+        @intCast((try viewer.result("DOM.querySelectorAll {\"selector\":\"#a\"}")).object.get("nodeIds").?.array.items[0].integer),
+        idOf(try viewer.result("DOM.querySelector {\"selector\":\"#a\"}"), "nodeId"),
+        idOf((try viewer.result(try std.mem.concat(a, u8, &.{ "DOM.describeNode", of_object }))).object.get("node").?, "backendNodeId"),
+        idOf((try viewer.result(try std.mem.concat(a, u8, &.{ "Accessibility.queryAXTree", of_object }))).object.get("nodes").?.array.items[0], "backendDOMNodeId"),
+    };
+    for (new) |number| {
+        try testing.expectEqual(new[0], number);
+        try testing.expect(!viewer.nodes.contains(number));
+    }
+    for ([_][]const u8{ "querySelector", "querySelectorAll", "getOuterHTML", "setAttributeValue", "describeNode", "resolveNode", "getBoxModel", "focus" }) |method| {
+        const answer = try c.send(try std.fmt.allocPrint(a, "DOM.{s} {{\"nodeId\":{d},\"selector\":\"*\",\"name\":\"id\",\"value\":\"b\"}}", .{ method, old }));
+        try testing.expect(std.mem.startsWith(u8, answer, "\"error\":"));
+    }
+
+    _ = try viewer.result("DOM.getDocument {\"depth\":-1}");
+    try testing.expect(viewer.nodes.contains(new[0]) and !viewer.nodes.contains(old));
+    try viewer.expectCurrent();
 }
 
 test "each method that gives a number says first where the node is" {
     const Case = struct { message: []const u8, member: []const u8 };
     for ([_]Case{
-        .{ .message = "DOM.querySelector {\"nodeId\":0,\"selector\":\".new\"}", .member = "nodeId" },
-        .{ .message = "DOM.querySelectorAll {\"nodeId\":0,\"selector\":\".new\"}", .member = "nodeIds" },
+        .{ .message = "DOM.querySelector {\"selector\":\".new\"}", .member = "nodeId" },
+        .{ .message = "DOM.querySelectorAll {\"selector\":\".new\"}", .member = "nodeIds" },
         .{ .message = "DOM.requestNode {\"objectId\":\"@\"}", .member = "nodeId" },
         .{ .message = "DOM.pushNodesByBackendIdsToFrontend {\"backendNodeIds\":[#,99999]}", .member = "nodeIds" },
         .{ .message = "DOM.getFrameOwner {\"frameId\":\"F1-1\"}", .member = "nodeId" },
@@ -189,15 +228,18 @@ test "a client can ask for the children of a node" {
     defer c.deinit();
     try c.engine.navigateHtml(url, page);
     var viewer: Viewer = .{ .c = &c };
-    try Client.expectPart(try c.send("DOM.requestChildNodes {\"nodeId\":0}"), "Could not find node with given id");
-    try Client.expectPart(try c.send("DOM.pushNodesByBackendIdsToFrontend {\"backendNodeIds\":[1]}"), "Document needs to be requested first");
+    const a = c.arena.allocator();
+    const root = c.engine.state.devtools.numberOf(c.engine.state.dom.root);
+    const ask = try std.fmt.allocPrint(a, "DOM.requestChildNodes {{\"nodeId\":{d}", .{root});
+    try Client.expectPart(try c.send(try std.mem.concat(a, u8, &.{ ask, "}" })), "Could not find node with given id");
+    try Client.expectPart(try c.send("DOM.pushNodesByBackendIdsToFrontend {\"backendNodeIds\":[2]}"), "Document needs to be requested first");
     _ = try viewer.result("DOM.getDocument {\"depth\":1}");
-    try Client.expectPart(try c.send("DOM.requestChildNodes {\"nodeId\":0,\"depth\":0}"), "Please provide a positive integer");
-    _ = try viewer.result("DOM.requestChildNodes {\"nodeId\":0}");
+    try Client.expectPart(try c.send(try std.mem.concat(a, u8, &.{ ask, ",\"depth\":0}" })), "Please provide a positive integer");
+    _ = try viewer.result(try std.mem.concat(a, u8, &.{ ask, "}" }));
     try testing.expectEqual(0, viewer.told("DOM.setChildNodes"));
-    _ = try viewer.result("DOM.requestChildNodes {\"nodeId\":0,\"depth\":2}");
+    _ = try viewer.result(try std.mem.concat(a, u8, &.{ ask, ",\"depth\":2}" }));
     const some = viewer.nodes.count();
-    _ = try viewer.result("DOM.requestChildNodes {\"nodeId\":0,\"depth\":-1}");
+    _ = try viewer.result(try std.mem.concat(a, u8, &.{ ask, ",\"depth\":-1}" }));
     try testing.expect(viewer.nodes.count() > some);
     try testing.expectEqual(c.engine.state.dom.nodes.count, viewer.nodes.count());
     try viewer.expectCurrent();
@@ -225,7 +267,7 @@ test "a client follows what scripts do with the nodes that it knows" {
         if (round % 3 == 0) {
             _ = try viewer.result("Runtime.evaluate {\"expression\":\"0\"}");
         } else {
-            const ids = (try viewer.result(try std.fmt.allocPrint(a, "DOM.querySelectorAll {{\"nodeId\":0,\"selector\":\"main :nth-child({d})\"}}", .{round % 4 + 1}))).object.get("nodeIds").?.array.items;
+            const ids = (try viewer.result(try std.fmt.allocPrint(a, "DOM.querySelectorAll {{\"selector\":\"main :nth-child({d})\"}}", .{round % 4 + 1}))).object.get("nodeIds").?.array.items;
             if (ids.len > 0) try viewer.expectKnown(ids);
         }
         try viewer.expectCurrent();
@@ -270,7 +312,7 @@ test "what one client knows another does not" {
     }
     for ([_]u64{ 1, 2, 3 }, [_]usize{ 0, 2, 0 }) |client, count| {
         devtools.client = client;
-        _ = try c.send("DOM.querySelector {\"nodeId\":0,\"selector\":\"#a\"}");
+        _ = try c.send("DOM.querySelector {\"selector\":\"#a\"}");
         var told: usize = 0;
         while (c.engine.nextDevToolsEvent()) |event| {
             defer c.engine.state.allocator.free(event.text);

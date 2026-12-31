@@ -83,12 +83,14 @@ pub fn cdpKey(engine: *BrowserEngine, key: []const u8, text: []const u8, modifie
 
 pub const Observation = struct {
     parsed: std.json.Parsed(std.json.Value),
+    /// What it calls node 0.
+    first_node: u64,
 
     pub fn take(engine: *BrowserEngine) !Observation {
         var parsed = try cdp(engine, "{{\"id\":10,\"method\":\"Agent.observe\"}}", .{});
         errdefer parsed.deinit();
         try testing.expect(parsed.value.object.get("result") != null);
-        return .{ .parsed = parsed };
+        return .{ .parsed = parsed, .first_node = engine.state.devtools.first_node };
     }
 
     pub fn deinit(self: *Observation) void {
@@ -113,7 +115,7 @@ pub const Observation = struct {
 
     pub fn find(self: *const Observation, node: NodeId) ?std.json.ObjectMap {
         for (self.controls()) |c| {
-            if (c.object.get("nodeId").?.integer == node) return c.object;
+            if (c.object.get("nodeId").?.integer == self.first_node + node) return c.object;
         }
         return null;
     }
@@ -125,7 +127,7 @@ pub fn actWith(engine: *BrowserEngine, document_id: []const u8, revision: i64, n
     var parsed = try cdp(
         engine,
         "{{\"id\":11,\"method\":\"Agent.act\",\"params\":{{\"documentId\":\"{s}\",\"revision\":{d},\"nodeId\":{d},{s}}}}}",
-        .{ document_id, revision, node, action },
+        .{ document_id, revision, engine.state.devtools.numberOf(node), action },
     );
     defer parsed.deinit();
     if (parsed.value.object.get("error")) |e| {

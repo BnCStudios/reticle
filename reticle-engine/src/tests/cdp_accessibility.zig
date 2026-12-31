@@ -31,7 +31,7 @@ fn found(c: *Client, within: []const u8, params: []const u8) ![]const u8 {
     for (parsed.object.get("result").?.object.get("nodes").?.array.items) |node| {
         if (out.items.len > 0) try out.append(a, ' ');
         const dom = c.engine.dom();
-        const id: u32 = @intCast(node.object.get("backendDOMNodeId").?.integer);
+        const id = c.engine.state.devtools.nodeAt(node.object.get("backendDOMNodeId").?.integer).?;
         try testing.expect(!node.object.get("ignored").?.bool);
         const role = node.object.get("role").?.object.get("value").?.string;
         if (dom.get(id).?.kind == .element) try out.print(a, "{s}:{s}", .{ dom.getAttribute(id, "id") orelse "?", role }) else try out.appendSlice(a, role);

@@ -236,7 +236,7 @@ test "duplicate controls stay distinct even with equal ids and labels" {
     // DOM.getBoxModel must report each duplicate's own box as well.
     var boxes: [2]f64 = undefined;
     for (all, 0..) |node, i| {
-        var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.getBoxModel\",\"params\":{{\"nodeId\":{d}}}}}", .{node});
+        var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.getBoxModel\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(node)});
         defer parsed.deinit();
         const x = parsed.value.object.get("result").?.object.get("model").?.object.get("border").?.array.items[0];
         boxes[i] = switch (x) {
@@ -442,7 +442,7 @@ test "agent typing never spills into another control and reports how much was ty
         var parsed = try cdp(
             &engine,
             "{{\"id\":1,\"method\":\"Agent.act\",\"params\":{{\"documentId\":\"{s}\",\"revision\":{d},\"nodeId\":{d},\"action\":\"type\",\"text\":\"abcde\"}}}}",
-            .{ obs.documentId(), obs.revision(), nodeById(&engine, "name") },
+            .{ obs.documentId(), obs.revision(), engine.state.devtools.numberOf(nodeById(&engine, "name")) },
         );
         defer parsed.deinit();
         try testing.expectEqual(case.typed, parsed.value.object.get("result").?.object.get("typedCharacters").?.integer);

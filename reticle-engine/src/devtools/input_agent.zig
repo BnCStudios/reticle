@@ -19,7 +19,7 @@ pub fn handleAgentAct(
     req_id: ?i64,
     params: ?std.json.ObjectMap,
 ) ![]u8 {
-    const request = switch (agent_mod.parseAct(params)) {
+    const request = switch (agent_mod.parseAct(params, engine.state.devtools.first_node)) {
         .ok => |r| r,
         .invalid => |msg| return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
     };
