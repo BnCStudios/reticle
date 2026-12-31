@@ -90,3 +90,14 @@ test "mixing in linear spaces, contrast and colours of the system" {
     try expectColor(.{ 0, 0, 238, 255 }, "LinkText");
     try testing.expectEqual(css.Color{ .r = 255, .g = 255, .b = 255 }, css.values.parseColorWithScheme("CanvasText", .dark).?.rgba);
 }
+
+test "a colour made from another keeps what no screen shows until the end" {
+    try expectColor(.{ 255, 0, 0, 255 }, "rgb(from rgb(from red calc(r * 2) g b) calc(r / 2) g b)");
+    try expectColor(.{ 255, 0, 0, 255 }, "rgb(from red calc(r * 2) g b)");
+    try expectColor(.{ 155, 100, 0, 255 }, "rgb(from rgb(from red calc(r - 355) 100 b) calc(r + 255) g b)");
+    try expectColor(.{ 255, 255, 255, 255 }, "hsl(from hsl(from white h s calc(l * 2)) h s calc(l / 2))");
+    try expectColor(.{ 0, 255, 0, 255 }, "color(from hsl(from color(display-p3 0 1 0) h s l) display-p3 r 1 b)");
+    // One that is written with such numbers is cut at once.
+    try expectColor(.{ 128, 0, 0, 255 }, "rgb(from rgb(510 0 0) calc(r / 2) g b)");
+    try expectColor(.{ 255, 128, 128, 255 }, "color-mix(in srgb, rgb(from red calc(r * 2) g b), white)");
+}

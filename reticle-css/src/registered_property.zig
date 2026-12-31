@@ -119,6 +119,11 @@ pub const Syntax = struct {
         return .{ .alternatives = out.items };
     }
 
+    pub fn isInteger(self: Syntax) bool {
+        for (self.alternatives) |one| if (one.what != .node or one.what.node != types.get("<integer>").?) return false;
+        return self.alternatives.len > 0;
+    }
+
     pub fn accepts(self: Syntax, a: Allocator, value: []const u8) Error!bool {
         if (self.alternatives.len == 0) return true;
         const items = try component.parse(a, value) orelse return false;

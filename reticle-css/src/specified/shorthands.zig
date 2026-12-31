@@ -48,6 +48,8 @@ const Form = enum {
     grid_template,
     /// Grid lines with slashes in between.
     grid_lines,
+    /// Only a keyword that every property has.
+    all,
 };
 
 pub const Shorthand = struct {
@@ -132,7 +134,13 @@ pub const all = [_]Shorthand{
     .{ .name = "padding-inline", .form = .pair, .longhands = &ends("padding-inline", "") },
     .{ .name = "inset-block", .form = .pair, .longhands = &ends("inset-block", "") },
     .{ .name = "inset-inline", .form = .pair, .longhands = &ends("inset-inline", "") },
-} ++ borderAxis("border-block") ++ borderAxis("border-inline");
+} ++ borderAxis("border-block") ++ borderAxis("border-inline") ++ [_]Shorthand{whole};
+
+/// `all`, which is written before the others are looked at.
+pub const whole: Shorthand = .{ .name = "all", .form = .all, .longhands = &property_table.all_longhands };
+
+/// As many as a shorthand has at most.
+pub const max_longhands = whole.longhands.len;
 
 const by_name = std.StaticStringMap(*const Shorthand).initComptime(blk: {
     var out: [all.len]struct { []const u8, *const Shorthand } = undefined;
@@ -144,7 +152,7 @@ pub fn find(name: []const u8) ?*const Shorthand {
     return by_name.get(name);
 }
 
-/// The shorthands that set `longhand`, the ones with the most longhands first.
+/// The shorthands that set `longhand` but for `all`, the ones with the most longhands first.
 pub fn of(longhand: []const u8) []const *const Shorthand {
     return by_longhand.get(longhand) orelse &.{};
 }
@@ -154,7 +162,7 @@ const by_longhand = std.StaticStringMap([]const *const Shorthand).initComptime(b
     var out: []const struct { []const u8, []const *const Shorthand } = &.{};
     for (property_table.longhands) |name| {
         var found: []const *const Shorthand = &.{};
-        for (&all) |*shorthand| for (shorthand.longhands) |longhand| if (eql(u8, longhand, name)) {
+        for (all[0 .. all.len - 1]) |*shorthand| for (shorthand.longhands) |longhand| if (eql(u8, longhand, name)) {
             var at: usize = 0;
             while (at < found.len and found[at].longhands.len >= shorthand.longhands.len) at += 1;
             found = found[0..at] ++ &[_]*const Shorthand{shorthand} ++ found[at..];
@@ -169,10 +177,12 @@ fn initial(name: []const u8) []const u8 {
     return property_table.initialValue(name).?;
 }
 
+/// None but `all` has more.
 const Values = [19]?[]const u8;
 
 /// The longhands that `items` sets, or null when they are no value of the shorthand.
 pub fn expand(a: Allocator, shorthand: *const Shorthand, items: []const Component) Error!?[]const Part {
+    if (shorthand.form == .all) return null;
     var values: Values = @splat(null);
     const names = shorthand.longhands;
     const implicit = switch (shorthand.form) {
@@ -221,6 +231,7 @@ pub fn expand(a: Allocator, shorthand: *const Shorthand, items: []const Componen
         .grid => try grid.takeGrid(a, items, values[0..6]),
         .grid_template => try grid.takeTemplate(a, items, values[0..3]),
         .grid_lines => try grid.takeLines(a, items, values[0..names.len]),
+        .all => unreachable,
     };
     if (!valid) return null;
     const out = try a.alloc(Part, names.len);
@@ -454,11 +465,13 @@ fn slashIn(items: []const Component) usize {
 /// The text of the shorthand, or null when it cannot say these values. They are in the order of the
 /// longhands, and none is a keyword that every property has, except for implicit ones.
 pub fn join(a: Allocator, shorthand: *const Shorthand, parts: []const Part) Error!?[]const u8 {
+    if (shorthand.form == .all) return null;
     var texts: [19][]const u8 = undefined;
     for (texts[0..parts.len], parts) |*text, part| text.* = part.value;
     const v = texts[0..parts.len];
     var out: std.ArrayList([]const u8) = .empty;
     switch (shorthand.form) {
+        .all => unreachable,
         .sides => return try sidesText(a, v[0..4].*),
         .pair, .place => return if (eql(u8, v[0], v[1])) v[0] else try std.mem.join(a, " ", v),
         .radii => {

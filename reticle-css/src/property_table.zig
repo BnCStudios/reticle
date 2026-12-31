@@ -25,6 +25,7 @@ const families = [_][]const Property{
     &@import("properties/svg.zig").properties,
     &@import("properties/unpainted.zig").properties,
     &@import("properties/logical.zig").properties,
+    &.{.{ .name = "all", .supports = grammar.isCssWideKeyword }},
 };
 
 const table = blk: {
@@ -92,6 +93,19 @@ pub const longhands = blk: {
         len += 1;
     }
     break :blk sorted[0..len].*;
+};
+
+/// What `all` sets (CSS Cascade 5, 3.2). It has no longhands as a `Property`, as nothing says it in a computed style.
+pub const all_longhands = blk: {
+    @setEvalBranchQuota(100_000);
+    var out: [longhands.len][]const u8 = undefined;
+    var len: usize = 0;
+    for (longhands) |name| {
+        if (std.mem.eql(u8, name, "direction") or std.mem.eql(u8, name, "unicode-bidi")) continue;
+        out[len] = name;
+        len += 1;
+    }
+    break :blk out[0..len].*;
 };
 
 /// The property called `name`, in any letter case. It may have a newer name.

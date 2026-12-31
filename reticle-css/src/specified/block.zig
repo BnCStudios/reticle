@@ -214,7 +214,8 @@ pub fn remove(a: Allocator, items: []const Item, name: []const u8) Error!?[]Item
 /// The value of a property. Empty when the block does not have it, or has no single value for it.
 pub fn get(a: Allocator, items: []const Item, name: []const u8) Error![]const u8 {
     if (property_table.find(name)) |property| if (shorthands.find(property.name)) |shorthand| {
-        var parts: [19]?Item = @splat(null);
+        var parts: [shorthands.max_longhands]?Item = undefined;
+        @memset(parts[0..shorthand.longhands.len], null);
         for (items) |item| for (shorthand.longhands, 0..) |longhand, i| {
             if (eql(u8, longhand, item.name)) parts[i] = item;
         };
@@ -244,7 +245,7 @@ fn find(items: []const Item, name: []const u8) ?Item {
 /// importance, and when the shorthand cannot say them.
 fn shorthandText(a: Allocator, shorthand: *const Shorthand, items: []const ?Item) Error!?[]const u8 {
     const first = items[0] orelse return null;
-    var parts: [19]shorthands.Part = undefined;
+    var parts: [shorthands.max_longhands]shorthands.Part = undefined;
     var all_wide = true;
     var some_wide = false;
     for (items, parts[0..items.len]) |maybe, *part| {
@@ -306,8 +307,16 @@ fn write(a: Allocator, items: []const Item, reparsable: bool) Error![]const u8 {
     for (items, 0..) |item, i| if (item.isLonghand()) places.putAssumeCapacity(item.name, i);
     const done = try a.alloc(bool, items.len);
     @memset(done, false);
+    // Nothing that is not in `all` changes what is.
+    var all_text = try allText(a, items, &places);
     for (items, 0..) |item, i| {
         if (done[i]) continue;
+        if (all_text) |text| if (isOfAll(item.name)) {
+            try writeOne(a, &out, shorthands.whole.name, text, item.important);
+            for (shorthands.whole.longhands) |name| done[places.get(name).?] = true;
+            all_text = null;
+            continue;
+        };
         const known = if (item.isLonghand()) shorthands.of(item.name) else &.{};
         for (known) |shorthand| {
             var parts: [19]?Item = @splat(null);
@@ -327,6 +336,20 @@ fn write(a: Allocator, items: []const Item, reparsable: bool) Error![]const u8 {
         }
     }
     return out.items;
+}
+
+/// The value of `all` when the block has one for every longhand of it.
+fn allText(a: Allocator, items: []const Item, places: *const std.StringHashMapUnmanaged(usize)) Error!?[]const u8 {
+    const longhands = shorthands.whole.longhands;
+    if (places.count() < longhands.len) return null;
+    var parts: [longhands.len]?Item = undefined;
+    for (longhands, &parts) |name, *part| part.* = items[places.get(name) orelse return null];
+    return shorthandText(a, &shorthands.whole, &parts);
+}
+
+fn isOfAll(name: []const u8) bool {
+    for (shorthands.whole.longhands) |longhand| if (eql(u8, longhand, name)) return true;
+    return false;
 }
 
 /// Whether something between the longhands counts more than the first of them, and less than the last.

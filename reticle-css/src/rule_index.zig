@@ -161,7 +161,7 @@ pub const Cascade = struct {
         if (element.id) |id| try self.addNamed(allocator, out, .id, id, wanted);
         for (element.classes) |class| try self.addNamed(allocator, out, .class, class, wanted);
         std.mem.sortUnstable(Match, out.items, {}, before);
-        try self.keepMatches(allocator, out, elements, index, containers, false);
+        self.keepMatches(out, elements, index, containers, false);
     }
 
     /// The same for the host of the shadow tree that the style sheets are in.
@@ -176,18 +176,17 @@ pub const Cascade = struct {
     ) Allocator.Error!void {
         out.clearRetainingCapacity();
         try self.addCandidates(allocator, out, self.of_host, .{ .pseudo_element = pseudo_element, .is_html = elements[host].isHtml(), .ancestors = null });
-        try self.keepMatches(allocator, out, elements, host, containers, true);
+        self.keepMatches(out, elements, host, containers, true);
     }
 
     fn keepMatches(
         self: *const Cascade,
-        allocator: Allocator,
         out: *std.ArrayList(Match),
         elements: []const selector.Element,
         index: usize,
         containers: []const container_query.ContainerContext,
         is_host: bool,
-    ) Allocator.Error!void {
+    ) void {
         const candidates = out.items;
         var kept: usize = 0;
         var i: usize = 0;
@@ -195,7 +194,7 @@ pub const Cascade = struct {
             const rule_at = self.selectors[candidates[i].selector].rule;
             const first = i;
             while (i < candidates.len and self.selectors[candidates[i].selector].rule == rule_at) i += 1;
-            if (try self.matchRule(allocator, candidates[first..i], elements, index, containers, is_host)) |found| {
+            if (self.matchRule(candidates[first..i], elements, index, containers, is_host)) |found| {
                 candidates[kept] = found;
                 kept += 1;
             }
@@ -245,13 +244,12 @@ pub const Cascade = struct {
     /// The most specific of the selectors of one rule that match, or null.
     fn matchRule(
         self: *const Cascade,
-        allocator: Allocator,
         candidates: []const Match,
         elements: []const selector.Element,
         index: usize,
         containers: []const container_query.ContainerContext,
         is_host: bool,
-    ) Allocator.Error!?Match {
+    ) ?Match {
         const rule = self.rules[self.selectors[candidates[0].selector].rule].rule;
         if (!rule.matchesContainers(containers)) return null;
 
@@ -259,9 +257,7 @@ pub const Cascade = struct {
         var proximity: ?u32 = null;
         if (rule.scopes.len > 0) {
             if (is_host) return null;
-            var scratch = std.heap.ArenaAllocator.init(allocator);
-            defer scratch.deinit();
-            const scope = (try cascade_scope.matchRuleScopes(scratch.allocator(), rule.scopes, elements, index, self.limits.max_not_depth)) orelse return null;
+            const scope = cascade_scope.matchRuleScopes(rule.scopes, elements, index) orelse return null;
             scope_root = scope.root_idx;
             proximity = scope.proximity;
         }

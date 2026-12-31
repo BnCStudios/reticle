@@ -101,6 +101,87 @@ test "types of @property" {
     }
 }
 
+test "registered properties get their values in the order of what they need" {
+    const rules = "@property --a { syntax: '<length>'; inherits: false; initial-value: 1px } @property --b { syntax: '<length>'; inherits: false; initial-value: 2px } @property --c { syntax: '<length>'; inherits: false; initial-value: 3px } ";
+    try expectValues(.{ null, "2px", null }, rules ++ "div { --a: var(--b); --b: red; width: var(--a) }", "width");
+    try expectValues(.{ null, "2px", null }, rules ++ "div { --b: red; --a: var(--b); width: var(--a) }", "width");
+    // All in a cycle have their own initial value, whatever their fallbacks are, and who needs them has it too.
+    for ([_][]const u8{
+        "div { --a: var(--b); --b: var(--a) }",
+        "div { --b: var(--a, 8px); --a: var(--b, 9px) }",
+        "div { --a: var(--b); --b: var(--c); --c: var(--a) }",
+        "div { --a: var(--c, 7px) var(--b); --b: var(--a, 1px); --c: var(--a, 5px) }",
+        "div { --a: var(--a, var(--c)); --c: var(--a, 5px); --b: red }",
+    }) |cycle| {
+        inline for (.{ "--a", "--b" }, .{ "1px", "2px" }) |name, initial| {
+            const text = try std.mem.concat(testing.allocator, u8, &.{ rules, cycle, " div { width: var(" ++ name ++ ") }" });
+            defer testing.allocator.free(text);
+            try expectValues(.{ initial, initial, initial }, text, name);
+            try expectValues(.{ null, initial, null }, text, "width");
+        }
+    }
+    try expectValues(.{ "3px", "3px", "3px" }, rules ++ "div { --a: var(--a, var(--c)); --c: var(--a, 5px) }", "--c");
+    // A fallback that is not used makes no cycle, and one outside of a cycle is used.
+    try expectValues(.{ "1px", "3px", "1px" }, rules ++ "div { --a: var(--c, var(--a)) }", "--a");
+    try expectValues(.{ null, "6px", null }, "div { --p: var(--q); --q: var(--p); --r: var(--p, 6px); width: var(--r) }", "width");
+    // The type does not matter for what a cycle leaves.
+    try expectValues(.{ "x", "x", "x" }, "@property --u { syntax: '*'; inherits: false; initial-value: x } div { --u: var(--u) }", "--u");
+    // One that is inherited has that of the parent.
+    try expectValues(.{ "0px", "5px", "5px" }, "@property --i { syntax: '<length>'; inherits: true; initial-value: 0px } div { --i: 5px } p { --i: var(--i); width: var(--i) }", "--i");
+}
+
+test "a long chain of custom properties needs no stack" {
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    try text.appendSlice(testing.allocator, "html {");
+    for (0..8000) |i| try text.print(testing.allocator, "--v{d}: var(--v{d});", .{ i, i + 1 });
+    try text.appendSlice(testing.allocator, "--v8000: 5px; width: var(--v0) }");
+    try expectValues(.{ "5px", null, null }, text.items, "width");
+    // Values that double each time stop at the limit.
+    text.clearRetainingCapacity();
+    try text.appendSlice(testing.allocator, "html { --w0: 1234567890;");
+    for (0..64) |i| try text.print(testing.allocator, "--w{d}: var(--w{d}) var(--w{d});", .{ i + 1, i, i });
+    try text.appendSlice(testing.allocator, "}");
+    try expectValues(.{ null, null, null }, text.items, "--w64");
+}
+
+test "lengths of registered properties are in pixels before they are inherited" {
+    const rule = "@property --x { syntax: '<length>'; inherits: true; initial-value: 0px } html { font-size: 10px } ";
+    const own = rule ++ "div { font-size: 10px; --x: 2em } p { font-size: 20px; width: var(--x) }";
+    try expectValues(.{ "0px", "20px", "20px" }, own, "--x");
+    try expectValues(.{ null, null, "20px" }, own, "width");
+    // Without a type it stays as it is written.
+    try expectValues(.{ null, null, "2em" }, "div { --y: 2em } p { width: var(--y) }", "width");
+    try expectValues(.{ "0px", "60px", "60px" }, rule ++ "div { font-size: 2em; --y: 3em; --x: var(--y) }", "--x");
+    try expectValues(.{ "0px", "25px", "25px" }, rule ++ "div { --s: 20px; font-size: var(--s); --x: calc(1em + 5px) }", "--x");
+    try expectValues(.{ "0px", "30px", "30px" }, rule ++ "div { font-size: 20px; line-height: 1.5; --x: 1lh }", "--x");
+    try expectValues(.{ "0px", "20px", "20px" }, rule ++ "div { font-size: 20px; --x: 2rem }", "--x");
+    try expectValues(.{ "20px", "20px", "20px" }, rule ++ "html { --x: 2rem }", "--x");
+    try expectValues(.{ "0px", "100px", "100px" }, rule ++ "div { --x: 10vw }", "--x");
+    try expectValues(.{ "0px", "96px", "96px" }, rule ++ "div { --x: 1in }", "--x");
+    const more = "@property --l { syntax: '<length-percentage>#'; inherits: false; initial-value: 0px } @property --n { syntax: '<integer>'; inherits: false; initial-value: 0 } ";
+    try expectValues(.{ "0px", "20px, 5%, 30px", "0px" }, more ++ "div { font-size: 10px; --l: 2em, 5%, calc(3em) }", "--l");
+    try expectValues(.{ "0", "3", "0" }, more ++ "div { --n: calc(1 + 2) }", "--n");
+}
+
+test "a registered length and the font can be a cycle" {
+    const rule = "@property --x { syntax: '<length>'; inherits: false; initial-value: 7px } html { font-size: 10px } ";
+    const size = rule ++ "div { --x: 2em; font-size: var(--x) }";
+    try expectValues(.{ "10px", "10px", "10px" }, size, "font-size");
+    try expectValues(.{ "7px", "7px", "7px" }, size, "--x");
+    // Also through others, a fallback and a shorthand.
+    try expectValues(.{ "10px", "10px", "10px" }, rule ++ "div { --y: 2em; --x: var(--y); --z: var(--x); font-size: var(--z, 30px) }", "font-size");
+    try expectValues(.{ "10px", "10px", "10px" }, rule ++ "div { --x: 2em; font: var(--x) a }", "font-size");
+    const line = rule ++ "html { line-height: 15px } div { --x: 2lh; line-height: var(--x) }";
+    try expectValues(.{ "15px", "15px", "15px" }, line, "line-height");
+    try expectValues(.{ "7px", "7px", "7px" }, line, "--x");
+    // Not without units of the font, or when the root has its own.
+    try expectValues(.{ "10px", "30px", "30px" }, rule ++ "div { --x: 30px; font-size: var(--x) }", "font-size");
+    try expectValues(.{ "10px", "20px", "20px" }, rule ++ "div { --x: 2rem; font-size: var(--x) }", "font-size");
+    try expectValues(.{ "16px", "16px", "16px" }, rule ++ "html { --x: 2rem; font-size: var(--x) }", "font-size");
+    try expectValues(.{ null, "40px", "40px" }, rule ++ "div { --x: 2em; line-height: var(--x); font-size: 20px }", "line-height");
+}
+
 test "all sets everything but the direction and custom properties" {
     const outer = "div { color: red; margin-left: 1px; border-style: solid; --x: 1; direction: rtl } ";
     try expectValues(.{ null, "red", "black" }, outer ++ "p { all: initial }", "color");
@@ -125,6 +206,51 @@ test "currentcolor inside other colours is the colour of the element" {
     // In `color` it is that of the parent, and the text does not grow.
     try expectValues(.{ "red", "red", "red" }, "html { color: red } div { color: currentcolor }", "color");
     try expectValues(.{ "#ff0000", "#ff000080", "#ff000040" }, "html { color: #ff0000 } div, p { color: color-mix(in srgb, currentcolor 50%, transparent) }", "color");
+}
+
+test "colours made from currentcolor do not grow with the depth of the tree" {
+    var deep: [40]css.Element = @splat(.{ .tag = "div" });
+    for (deep[1..], 0..) |*element, i| element.parent = i;
+    const cases = [_][]const u8{
+        "div { color: light-dark(color-mix(in srgb, currentcolor, currentcolor), color-mix(in srgb, currentcolor, currentcolor)) }",
+        "div { color: light-dark(currentcolor, light-dark(currentcolor, currentcolor)) }",
+        "div { color: rgb(from color-mix(in srgb, currentcolor, currentcolor) calc(r * 2) g b) }",
+        "div { color: color-mix(in srgb, currentcolor, light-dark(red, blue)) }",
+    };
+    for (cases) |text| {
+        errdefer std.debug.print("in {s}\n", .{text});
+        var sheet = try css.parser.parseStylesheet(testing.allocator, text, .{});
+        defer sheet.deinit();
+        const styles = try css.cascade.computeStylesForTree(testing.allocator, &deep, &.{.{ .sheet = &sheet }}, &.{}, .{}, .{});
+        defer {
+            for (styles) |*style| style.deinit();
+            testing.allocator.free(styles);
+        }
+        for (styles) |*style| {
+            try testing.expect(style.get("color").?.len <= 220);
+            try testing.expect(style.getColorForScheme("color", .light) != null and style.getColorForScheme("color", .dark) != null);
+        }
+    }
+    // Both schemes stay.
+    try expectValues(.{ "light-dark(#fe0000, #0000fe)", "light-dark(#7f0000ff, #00007fff)", "black" }, "html { color: light-dark(#fe0000, #0000fe) } div { color: color-mix(in srgb, currentcolor, black) } p { all: initial }", "color");
+}
+
+test "a value that currentcolor makes too long is left out" {
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    try text.appendSlice(testing.allocator, "html { color: light-dark(#123456, #654321); background-image: linear-gradient(red");
+    for (0..20_000) |_| try text.appendSlice(testing.allocator, ",light-dark(currentcolor,currentcolor)");
+    try text.appendSlice(testing.allocator, ") }");
+    try expectValues(.{ "none", null, null }, text.items, "background-image");
+}
+
+test "who inherits a colour made from currentcolor has its own in it" {
+    const outer = "div { color: red; border-top-color: color-mix(in srgb, currentcolor, green); caret-color: color-mix(in srgb, currentcolor, blue) } p { color: green; border-top-color: inherit }";
+    try expectValues(.{ null, "color-mix(in srgb, red, green)", "color-mix(in srgb, green, green)" }, outer, "border-top-color");
+    try expectValues(.{ null, "color-mix(in srgb, red, blue)", "color-mix(in srgb, green, blue)" }, outer, "caret-color");
+    // Also two levels down, and next to lengths, which are those of the parent.
+    const shadow = "html { color: red; font-size: 10px; box-shadow: calc(1em + 1px) 0 color-mix(in srgb, currentcolor, blue) } div { font-size: 20px; box-shadow: inherit } p { color: green; box-shadow: inherit }";
+    try expectValues(.{ "11px 0 color-mix(in srgb, red, blue)", "11px 0 color-mix(in srgb, red, blue)", "11px 0 color-mix(in srgb, green, blue)" }, shadow, "box-shadow");
 }
 
 test "units of lines, capitals and containers" {

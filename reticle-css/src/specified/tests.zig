@@ -182,3 +182,39 @@ test "a block without enough memory is an error and leaks nothing" {
         }
     }.run, .{});
 }
+
+test "all in a declaration block" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const items = try block.parse(a, "color: red; --x: 1; direction: rtl; ALL: initial");
+    try testing.expectEqualStrings("initial", try block.get(a, items, "color"));
+    try testing.expectEqualStrings("initial", try block.get(a, items, "all"));
+    try testing.expectEqualStrings("initial", try block.get(a, items, "margin-inline-start"));
+    try testing.expectEqualStrings("rtl", try block.get(a, items, "direction"));
+    try testing.expectEqualStrings("--x: 1; direction: rtl; all: initial;", try block.serialize(a, items));
+    try testing.expectEqualStrings("--x: 1; direction: rtl; all: initial;", try block.effective(a, items));
+    try testing.expectEqualStrings("--x: 1; direction: rtl;", try block.serialize(a, (try block.remove(a, items, "all")).?));
+    for ([_][]const u8{ "0", "", "initial 1", "var(x)" }) |value| {
+        try testing.expectEqual(0, (try block.parse(a, try std.mem.concat(a, u8, &.{ "all:", value }))).len);
+        try testing.expectEqual(null, try block.set(a, items, "all", value, false));
+    }
+
+    const set = (try block.set(a, try block.parse(a, "margin-left: 1px !important; color: red"), "all", "UNSET", true)).?;
+    try testing.expectEqualStrings("all: unset !important;", try block.serialize(a, set));
+    try testing.expect(block.isImportant(set, "all"));
+    // With something else for one of them it can not be written, but means the same.
+    const mixed = (try block.set(a, set, "color", "blue", false)).?;
+    try testing.expectEqualStrings("", try block.get(a, mixed, "all"));
+    const again = try block.parse(a, try block.effective(a, mixed));
+    try testing.expectEqual(mixed.len, again.len);
+    try testing.expectEqualStrings("blue", try block.get(a, again, "color"));
+    try testing.expectEqualStrings("unset", try block.get(a, again, "width"));
+
+    const pending = try block.parse(a, "all: var(--reset, initial)");
+    try testing.expectEqualStrings("var(--reset, initial)", try block.get(a, pending, "all"));
+    try testing.expectEqualStrings("", try block.get(a, pending, "color"));
+    try testing.expectEqualStrings("all: var(--reset, initial);", try block.serialize(a, pending));
+    const part = (try block.set(a, pending, "color", "blue", false)).?;
+    try testing.expectEqualStrings("all: var(--reset, initial); color: blue;", try block.effective(a, part));
+}

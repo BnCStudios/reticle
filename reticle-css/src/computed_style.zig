@@ -8,6 +8,9 @@ const property_table = @import("property_table.zig");
 pub const ComputedStyle = struct {
     properties: std.StringHashMapUnmanaged([]const u8),
     custom_props: std.StringHashMapUnmanaged([]const u8),
+    /// The values in `properties` that `currentcolor` is part of, as they were before the colour of this element came
+    /// into them. Who inherits one has another colour.
+    unmixed: std.StringHashMapUnmanaged([]const u8) = .empty,
     color_scheme: media_query.ColorScheme = .light,
     /// Pixels of `1em` and `1rem`.
     font_size: f32 = 16,

@@ -52,8 +52,10 @@ pub const Setting = struct {
 };
 
 pub const ScopeRule = struct {
-    root_selectors: []const []const u8 = &.{},
-    limit_selectors: []const []const u8 = &.{},
+    /// What a scope begins at. The root of the document when nothing says it.
+    roots: ?[]const selector.ComplexSelector = null,
+    /// What is no longer in it, with all below that.
+    limits: []const selector.ComplexSelector = &.{},
 };
 
 pub const Rule = struct {

@@ -39,13 +39,6 @@ pub fn matchesWithBudget(sel: ComplexSelector, elements: []const Element, index:
     return matchesDepth(sel, elements, index, 0, &budget) and !budget.exhausted;
 }
 
-/// Scope rules parse their selectors in scratch space that can be reused
-/// for a different selector before the next element.
-pub fn matchesTemporary(sel: ComplexSelector, elements: []const Element, index: usize, scope_root: ?usize) bool {
-    var budget = MatchBudget{ .work_remaining = default_max_match_work, .scope_root = scope_root };
-    return matchesDepth(sel, elements, index, 0, &budget) and !budget.exhausted;
-}
-
 pub fn matchesWithScope(
     sel: ComplexSelector,
     elements: []const Element,

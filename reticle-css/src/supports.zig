@@ -6,7 +6,6 @@ const tokenizer = @import("tokenizer.zig");
 const declarations = @import("declarations.zig");
 const selector_parser = @import("selector_parser.zig");
 const specified = @import("specified/specified.zig");
-const grammar = @import("properties/grammar.zig");
 
 const skipWsAndComments = source_text.skipWsAndComments;
 const findBalancedParen = source_text.findBalancedParen;
@@ -133,7 +132,6 @@ pub fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
         return prop.len > 2 and val.len > 0;
     }
 
-    if (std.ascii.eqlIgnoreCase(prop, "all")) return grammar.isCssWideKeyword(val);
     if (declarations.containsVarCall(val)) return acceptsVariables(prop, val);
     return validFunction(prop, val) orelse property_table.supportsValue(prop, val);
 }

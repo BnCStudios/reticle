@@ -26,101 +26,92 @@ const Channel = struct {
 
 /// Parses CSS Color 4 / Color 5 color values with an explicit color-scheme for `light-dark()`.
 pub fn parseColorWithScheme(raw: []const u8, scheme: media_query.ColorScheme) ?ColorValue {
-    return parseColorDepth(raw, scheme, 0);
+    return switch (parseColorDepth(raw, scheme, 0) orelse return null) {
+        .rgba => |c| .{ .rgba = c.toColor() orelse return null },
+        .transparent => .transparent,
+        .current_color => .current_color,
+    };
 }
 
-fn parseColorDepth(raw: []const u8, scheme: media_query.ColorScheme, depth: u8) ?ColorValue {
+/// The same with channels that are not cut to those of a screen. Null for `currentcolor`, as it is not known here.
+pub fn parseExact(raw: []const u8, scheme: media_query.ColorScheme) ?RgbaF {
+    const c = resolveMixColorToken(raw, scheme, 0) orelse return null;
+    return if (c.toColor() == null) null else c;
+}
+
+/// A colour in at most a hundred bytes. The channels outside of sRGB stay there.
+pub fn exactText(a: std.mem.Allocator, c: RgbaF) std.mem.Allocator.Error![]const u8 {
+    const largest = 1e6;
+    for ([_]f64{ c.r, c.g, c.b }) |v| {
+        if (v * 255 < -0.5 or v * 255 >= 255.5) break;
+    } else if (c.toColor()) |known| return std.fmt.allocPrint(a, "#{x:0>2}{x:0>2}{x:0>2}{x:0>2}", .{ known.r, known.g, known.b, known.a });
+    return std.fmt.allocPrint(a, "color(srgb {d:.6} {d:.6} {d:.6} / {d:.6})", .{
+        std.math.clamp(c.r, -largest, largest),
+        std.math.clamp(c.g, -largest, largest),
+        std.math.clamp(c.b, -largest, largest),
+        std.math.clamp(c.a, 0, 1),
+    });
+}
+
+/// A colour while others are made of it.
+const ExactValue = union(enum) { rgba: RgbaF, transparent, current_color };
+
+fn parseColorDepth(raw: []const u8, scheme: media_query.ColorScheme, depth: u8) ?ExactValue {
     if (depth >= max_color_depth) return null;
     const s = source_text.trimCss(raw);
     if (s.len == 0) return null;
 
     if (std.ascii.eqlIgnoreCase(s, "transparent")) return .transparent;
     if (std.ascii.eqlIgnoreCase(s, "currentcolor")) return .current_color;
-
-    if (s[0] == '#') {
-        const c = parseHexColor(s[1..]) orelse return null;
-        return .{ .rgba = c };
-    }
+    if (s[0] == '#') return .{ .rgba = .fromColor(parseHexColor(s[1..]) orelse return null) };
 
     if (std.mem.findScalar(u8, s, '(')) |open| {
+        const name = s[0..open];
         if (source_text.startsWithWordIgnoreCase(source_text.trimCss(s[open + 1 ..]), "from")) {
             return .{ .rgba = parseRelativeFunc(s, scheme, depth + 1) orelse return null };
         }
+        if (std.ascii.eqlIgnoreCase(name, "color-mix")) return .{ .rgba = parseColorMixFunc(s, scheme, depth + 1) orelse return null };
+        if (std.ascii.eqlIgnoreCase(name, "light-dark")) return parseLightDarkFunc(s, scheme, depth + 1);
+        if (std.ascii.eqlIgnoreCase(name, "contrast-color")) return .{ .rgba = parseContrastFunc(s, scheme, depth + 1) orelse return null };
+        return .{ .rgba = parseChannels(s, true) orelse return null };
     }
-
-    if (std.ascii.startsWithIgnoreCase(s, "rgb(") or std.ascii.startsWithIgnoreCase(s, "rgba(")) {
-        const c = parseRgbFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "hsl(") or std.ascii.startsWithIgnoreCase(s, "hsla(")) {
-        const c = parseHslFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "hwb(")) {
-        const c = parseHwbFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "oklch(")) {
-        const c = parseOklchFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "oklab(")) {
-        const c = parseOklabFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "lab(")) {
-        const c = parseLabFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "lch(")) {
-        const c = parseLchFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "color(")) {
-        const c = parseColorFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "color-mix(")) {
-        const c = parseColorMixFunc(s, scheme, depth + 1) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "light-dark(")) {
-        return parseLightDarkFunc(s, scheme, depth + 1);
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "contrast-color(")) {
-        const on = resolveMixColorToken(extractFuncInner(s) orelse return null, scheme, depth + 1) orelse return null;
-        const light = 0.2126 * color_space.srgbToLinear(on.r) + 0.7152 * color_space.srgbToLinear(on.g) + 0.0722 * color_space.srgbToLinear(on.b);
-        const level: u8 = if (1.05 / (light + 0.05) >= (light + 0.05) / 0.05) 255 else 0;
-        return .{ .rgba = .{ .r = level, .g = level, .b = level } };
-    }
-
-    if (named_colors.lookupNamedColor(s) orelse named_colors.lookupSystemColor(s, scheme)) |c| {
-        return .{ .rgba = c };
-    }
-    return null;
+    return .{ .rgba = .fromColor(named_colors.lookupNamedColor(s) orelse named_colors.lookupSystemColor(s, scheme) orelse return null) };
 }
 
-fn parseRelativeFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?Color {
+/// A function with the numbers of a colour in it. Those of the older ones are cut to what a screen shows unless
+/// they were made from another colour.
+fn parseChannels(s: []const u8, cut: bool) ?RgbaF {
+    const name = s[0..std.mem.findScalar(u8, s, '(').?];
+    const eql = std.ascii.eqlIgnoreCase;
+    if (eql(name, "rgb") or eql(name, "rgba")) return parseRgbFunc(s, cut);
+    if (eql(name, "hsl") or eql(name, "hsla")) return parseHslFunc(s, cut);
+    if (eql(name, "hwb")) return parseHwbFunc(s);
+    if (eql(name, "oklch")) return parseOklchFunc(s);
+    if (eql(name, "oklab")) return parseOklabFunc(s);
+    if (eql(name, "lab")) return parseLabFunc(s);
+    if (eql(name, "lch")) return parseLchFunc(s);
+    return if (eql(name, "color")) parseColorFunc(s) else null;
+}
+
+fn parseContrastFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?RgbaF {
+    const on = resolveMixColorToken(extractFuncInner(s) orelse return null, scheme, depth) orelse return null;
+    // It is for what is seen.
+    var light: f64 = 0;
+    for ([_]f64{ on.r, on.g, on.b }, [_]f64{ 0.2126, 0.7152, 0.0722 }) |v, share| {
+        light += share * color_space.srgbToLinear(std.math.clamp(v, 0, 1));
+    }
+    const level: f64 = if (1.05 / (light + 0.05) >= (light + 0.05) / 0.05) 1 else 0;
+    return .{ .r = level, .g = level, .b = level, .a = 1 };
+}
+
+fn parseRelativeFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?RgbaF {
     var room: [8192]u8 = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&room);
     const items = (component.parse(fixed.allocator(), s) catch return null) orelse return null;
     if (items.len != 1 or items[0].kind != .function or items[0].children.len < 2) return null;
     const origin = resolveMixColorToken(items[0].children[1].source, scheme, depth) orelse return null;
     const text = (relative_color.absolute(fixed.allocator(), items[0], origin) catch return null) orelse return null;
-    return switch (parseColorDepth(text, scheme, depth) orelse return null) {
-        .rgba => |c| c,
-        else => null,
-    };
+    return parseChannels(text, false);
 }
 
 fn parseHexColor(hex: []const u8) ?Color {
@@ -210,22 +201,22 @@ fn splitColorArgs(inner: []const u8, allow_comma: bool) ?SplitArgs {
     return out;
 }
 
-fn parseRgbFunc(s: []const u8) ?Color {
+fn parseRgbFunc(s: []const u8, cut: bool) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, true) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
 
-    const r = parseRgbChannel(sa.args[0], !sa.is_legacy_comma) orelse return null;
-    const g = parseRgbChannel(sa.args[1], !sa.is_legacy_comma) orelse return null;
-    const b = parseRgbChannel(sa.args[2], !sa.is_legacy_comma) orelse return null;
+    const r = parseRgbChannel(sa.args[0], !sa.is_legacy_comma, cut) orelse return null;
+    const g = parseRgbChannel(sa.args[1], !sa.is_legacy_comma, cut) orelse return null;
+    const b = parseRgbChannel(sa.args[2], !sa.is_legacy_comma, cut) orelse return null;
     const a: f64 = if (sa.count == 4)
         (parseAlpha01(sa.args[3], !sa.is_legacy_comma) orelse return null)
     else
         1.0;
-    return (RgbaF{ .r = r, .g = g, .b = b, .a = a }).toColor();
+    return .{ .r = r, .g = g, .b = b, .a = a };
 }
 
-fn parseHslFunc(s: []const u8) ?Color {
+fn parseHslFunc(s: []const u8, cut: bool) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, true) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
@@ -239,11 +230,13 @@ fn parseHslFunc(s: []const u8) ?Color {
     else
         1.0;
 
-    const rgb = hslToSrgb(h.val, std.math.clamp(sat.val / 100.0, 0.0, 1.0), std.math.clamp(lit.val / 100.0, 0.0, 1.0));
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = a }).toColor();
+    const saturation = @max(0, sat.val / 100.0);
+    const lightness = lit.val / 100.0;
+    const rgb = if (cut) hslToSrgb(h.val, @min(1, saturation), std.math.clamp(lightness, 0, 1)) else hslToSrgb(h.val, saturation, lightness);
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = a };
 }
 
-fn parseHwbFunc(s: []const u8) ?Color {
+fn parseHwbFunc(s: []const u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, false) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
@@ -254,10 +247,10 @@ fn parseHwbFunc(s: []const u8) ?Color {
     const a: f64 = if (sa.count == 4) (parseAlpha01(sa.args[3], true) orelse return null) else 1.0;
 
     const rgb = hwbToSrgb(h.val, w.val / 100.0, b.val / 100.0);
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = a }).toColor();
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = a };
 }
 
-fn parseOklabFunc(s: []const u8) ?Color {
+fn parseOklabFunc(s: []const u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, false) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
@@ -269,10 +262,10 @@ fn parseOklabFunc(s: []const u8) ?Color {
 
     const l_clamped = std.math.clamp(l.val, 0.0, 1.0);
     const rgb = oklabToSrgb(l_clamped, ca.val, cb.val);
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha };
 }
 
-fn parseOklchFunc(s: []const u8) ?Color {
+fn parseOklchFunc(s: []const u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, false) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
@@ -286,10 +279,10 @@ fn parseOklchFunc(s: []const u8) ?Color {
     const c_clamped = @max(0.0, c.val);
     const rad = h.val * (std.math.pi / 180.0);
     const rgb = oklabToSrgb(l_clamped, c_clamped * @cos(rad), c_clamped * @sin(rad));
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha };
 }
 
-fn parseLabFunc(s: []const u8) ?Color {
+fn parseLabFunc(s: []const u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, false) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
@@ -301,10 +294,10 @@ fn parseLabFunc(s: []const u8) ?Color {
 
     const l_clamped = std.math.clamp(l.val, 0.0, 100.0);
     const rgb = labToSrgb(l_clamped, ca.val, cb.val);
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha };
 }
 
-fn parseLchFunc(s: []const u8) ?Color {
+fn parseLchFunc(s: []const u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const sa = splitColorArgs(inner, false) orelse return null;
     if (sa.count != 3 and sa.count != 4) return null;
@@ -318,10 +311,10 @@ fn parseLchFunc(s: []const u8) ?Color {
     const c_clamped = @max(0.0, c.val);
     const rad = h.val * (std.math.pi / 180.0);
     const rgb = labToSrgb(l_clamped, c_clamped * @cos(rad), c_clamped * @sin(rad));
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha };
 }
 
-fn parseColorFunc(s: []const u8) ?Color {
+fn parseColorFunc(s: []const u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     const name_end = std.mem.indexOfAny(u8, inner, " \t\n\r\x0c") orelse return null;
     const sa = splitColorArgs(inner[name_end..], false) orelse return null;
@@ -331,10 +324,10 @@ fn parseColorFunc(s: []const u8) ?Color {
     var channels: [3]f64 = undefined;
     for (&channels, sa.args[0..3]) |*out, raw| out.* = (parseUnitOrPercent(raw, 1.0, 1.0, true, false) orelse return null).val;
     const rgb = color_space.toSrgb(inner[0..name_end], channels) orelse return null;
-    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
+    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha };
 }
 
-fn parseLightDarkFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?ColorValue {
+fn parseLightDarkFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?ExactValue {
     const inner = extractFuncInner(s) orelse return null;
     var parts: [3][]const u8 = undefined;
     const count = splitTopLevelCommas(inner, &parts) orelse return null;
@@ -353,7 +346,7 @@ const MixArg = struct {
     percent: ?f64,
 };
 
-fn parseColorMixFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?Color {
+fn parseColorMixFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?RgbaF {
     const inner = extractFuncInner(s) orelse return null;
     var parts: [4][]const u8 = undefined;
     const count = splitTopLevelCommas(inner, &parts) orelse return null;
@@ -390,8 +383,7 @@ fn parseColorMixFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) 
     const w1 = p1 / sum;
     const w2 = p2 / sum;
 
-    const mixed = mixColors(method.space, method.hue, a1.color, w1, a2.color, w2, alpha_mult);
-    return mixed.toColor();
+    return mixColors(method.space, method.hue, a1.color, w1, a2.color, w2, alpha_mult);
 }
 
 const MixMethod = struct {
@@ -499,7 +491,7 @@ fn parseColorMixArg(raw: []const u8, scheme: media_query.ColorScheme, depth: u8)
 fn resolveMixColorToken(tok: []const u8, scheme: media_query.ColorScheme, depth: u8) ?RgbaF {
     const cv = parseColorDepth(tok, scheme, depth) orelse return null;
     return switch (cv) {
-        .rgba => |c| RgbaF.fromColor(c),
+        .rgba => |c| c,
         .transparent => .{ .r = 0.0, .g = 0.0, .b = 0.0, .a = 0.0 },
         .current_color => null,
     };
@@ -541,18 +533,15 @@ fn splitTopLevelCommas(s: []const u8, out: [][]const u8) ?usize {
     return count;
 }
 
-fn parseRgbChannel(raw: []const u8, allow_none: bool) ?f64 {
+fn parseRgbChannel(raw: []const u8, allow_none: bool, cut: bool) ?f64 {
     const s = source_text.trimCss(raw);
     if (s.len == 0) return null;
     if (allow_none and std.ascii.eqlIgnoreCase(s, "none")) return 0.0;
-    if (s[s.len - 1] == '%') {
-        const v = std.fmt.parseFloat(f64, s[0 .. s.len - 1]) catch return null;
-        if (!std.math.isFinite(v)) return null;
-        return std.math.clamp(v / 100.0, 0.0, 1.0);
-    }
-    const v = std.fmt.parseFloat(f64, s) catch return null;
+    const is_share = s[s.len - 1] == '%';
+    const v = std.fmt.parseFloat(f64, if (is_share) s[0 .. s.len - 1] else s) catch return null;
     if (!std.math.isFinite(v)) return null;
-    return std.math.clamp(v / 255.0, 0.0, 1.0);
+    const share = v / @as(f64, if (is_share) 100.0 else 255.0);
+    return if (cut) std.math.clamp(share, 0.0, 1.0) else share;
 }
 
 fn parseAlpha01(raw: []const u8, allow_none: bool) ?f64 {

@@ -49,6 +49,27 @@ fn anyRelativeToFont(items: []const Component) bool {
     return false;
 }
 
+/// What of an element a length can be relative to. Each has what comes before it.
+pub const Measure = enum { nothing, font_size, glyphs, line };
+
+/// The most that a unit in `items` is relative to. The units of the root element are those of the element itself when it `is_root`.
+pub fn measureOf(items: []const Component, is_root: bool) Measure {
+    var most: Measure = .nothing;
+    for (items) |item| {
+        const own = if (item.kind == .dimension) measureOfUnit(item.text, is_root) else measureOf(item.children, is_root);
+        if (@backingInt(own) > @backingInt(most)) most = own;
+    }
+    return most;
+}
+
+fn measureOfUnit(unit: []const u8, is_root: bool) Measure {
+    const known = std.StaticStringMap(Measure).initComptime(.{
+        .{ "em", .font_size }, .{ "ic", .glyphs }, .{ "ex", .glyphs }, .{ "ch", .glyphs }, .{ "cap", .glyphs }, .{ "lh", .line },
+    });
+    if (known.get(unit)) |measure| return measure;
+    return if (is_root and unit.len > 1 and unit[0] == 'r') known.get(unit[1..]) orelse .nothing else .nothing;
+}
+
 /// Whether there may be a unit in `value` that only a font has a size for.
 pub fn mayMeasureFont(value: []const u8) bool {
     for (value, 0..) |c, i| {
@@ -117,7 +138,7 @@ pub fn resolved(a: Allocator, property: *const property_table.Property, raw: []c
         else => {},
     }
     const items = try component.parse(a, raw) orelse return null;
-    var writer: Writer = .{
+    return rewritten(items, .{
         .a = a,
         .raw = raw,
         .ctx = ctx,
@@ -126,10 +147,19 @@ pub fn resolved(a: Allocator, property: *const property_table.Property, raw: []c
             .number, .integer, .opacity, .color, .paint => false,
             else => true,
         },
-    };
+    });
+}
+
+/// `raw`, whose components are `items`, with a number for each math function and pixels for each length.
+pub fn absolute(a: Allocator, raw: []const u8, items: []const Component, is_integer: bool, ctx: LengthContext) Error![]const u8 {
+    return try rewritten(items, .{ .a = a, .raw = raw, .ctx = ctx, .is_integer = is_integer, .percent_is_length = true, .every_unit = true }) orelse raw;
+}
+
+fn rewritten(items: []const Component, how: Writer) Error!?[]const u8 {
+    var writer = how;
     try writer.each(items);
     if (writer.done == 0) return null;
-    try writer.out.appendSlice(a, raw[writer.done..]);
+    try writer.out.appendSlice(writer.a, writer.raw[writer.done..]);
     return writer.out.items;
 }
 
@@ -143,6 +173,8 @@ const Writer = struct {
     ctx: LengthContext,
     is_integer: bool,
     percent_is_length: bool,
+    /// Also those that `length_value.parseLength` knows.
+    every_unit: bool = false,
     out: std.ArrayList(u8) = .empty,
     /// How much of `raw` is in `out`.
     done: usize = 0,
@@ -157,8 +189,9 @@ const Writer = struct {
                     .text => |t| t,
                 });
             } else if (item.kind == .dimension) {
-                if (!isRareUnit(item.text)) continue;
-                try self.replace(item, try self.text(item.number * pixelsPer(item.text, self.ctx).?, "px"));
+                const value: calc.Value = if (self.every_unit) calc.canonical(.{ .number = item.number, .unit = item.text }) else .{ .number = item.number, .unit = item.text };
+                if (std.mem.eql(u8, item.text, "px") or !(self.every_unit or isRareUnit(item.text))) continue;
+                try self.replace(item, try self.text(value.number * (pixelsPer(value.unit, self.ctx) orelse continue), "px"));
             } else try self.each(item.children);
         }
     }

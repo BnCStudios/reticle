@@ -82,18 +82,6 @@ pub const ListItems = struct {
     }
 };
 
-pub fn splitSelectorList(allocator: std.mem.Allocator, raw: []const u8, max_sels: usize) ![][]const u8 {
-    var list: std.ArrayList([]const u8) = .empty;
-    errdefer list.deinit(allocator);
-    var items: ListItems = .{ .text = raw };
-    while (items.next()) |part| {
-        if (part.len == 0) continue;
-        if (list.items.len >= max_sels) break;
-        try list.append(allocator, part);
-    }
-    return list.toOwnedSlice(allocator);
-}
-
 /// `text` with `between` for each comment in it.
 pub fn withoutComments(a: std.mem.Allocator, text: []const u8, between: []const u8) error{OutOfMemory}![]const u8 {
     if (std.mem.findScalar(u8, text, '/') == null or std.mem.find(u8, text, "/*") == null) return text;
@@ -103,6 +91,41 @@ pub fn withoutComments(a: std.mem.Allocator, text: []const u8, between: []const 
         const token = tokens.next() catch return text;
         if (token.kind == .eof) return out.toOwnedSlice(a);
         try out.appendSlice(a, if (token.kind == .comment) between else token.text);
+    }
+}
+
+/// The text of selectors without its comments. One stays where the names around it would become another one, so
+/// that `.a/**/b` stays as wrong as it is.
+pub fn selectorWithoutComments(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]const u8 {
+    if (std.mem.findScalar(u8, text, '/') == null or std.mem.find(u8, text, "/*") == null) return text;
+    var tokens = tokenizer.Tokenizer.init(text, .{}) catch return text;
+    var out: std.ArrayList(u8) = .empty;
+    var last: usize = 0;
+    var brackets: usize = 0;
+    var has_comment = false;
+    while (true) {
+        const token = tokens.next() catch return text;
+        if (token.kind == .comment) {
+            has_comment = true;
+            continue;
+        }
+        if (token.kind == .eof) return out.items;
+        const start = out.items.len;
+        try out.appendSlice(a, token.text);
+        if (has_comment and start > 0) {
+            var both: tokenizer.Tokenizer = .{ .input = out.items[last..], .max_tokens = 1 };
+            const first = both.next() catch return text;
+            // In an attribute, and before a space that would be part of an escape, a space is the same.
+            const between: []const u8 = if (first.end == start - last) "" else if (brackets > 0 or token.kind == .whitespace) " " else "/**/";
+            try out.insertSlice(a, start, between);
+            last = start + between.len;
+        } else last = start;
+        has_comment = false;
+        switch (token.kind) {
+            .lbracket => brackets += 1,
+            .rbracket => brackets -|= 1,
+            else => {},
+        }
     }
 }
 

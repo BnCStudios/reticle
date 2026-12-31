@@ -109,24 +109,17 @@ pub const Functions = struct {
 
 pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, functions: Functions, media: media_query.MediaContext) Allocator.Error!void {
     const size_is_relative = try functions.sizeIsRelative(style);
-    var of_parent: length_value.LengthContext = if (from.parent) |p| p.lengthContext(media) else .{
+    var of_parent: length_value.LengthContext = .{
         .viewport_width = media.viewport_width,
         .viewport_height = media.viewport_height,
     };
-    if (from.parent) |p| {
-        if (functions.mayMeasureFont(style, true)) of_parent.font = sizesOf(p, media);
-        of_parent.container_width = p.container_width;
-        of_parent.container_height = p.container_height;
-    }
+    if (from.parent) |p| of_parent = unitsOf(p, p, media, functions.mayMeasureFont(style, true));
     try functions.resolve(a, style, of_parent, .font);
     try finishFont(a, style, from, size_is_relative, media);
-    var ctx = style.lengthContext(media);
-    if (functions.mayMeasureFont(style, false)) ctx.font = sizesOf(style, media);
+    var ctx = unitsOf(style, from.parent, media, functions.mayMeasureFont(style, false));
     if (from.parent) |p| {
         ctx.line_px = p.line_height;
         ctx.root_line_px = p.root_line_height;
-        ctx.container_width = p.container_width;
-        ctx.container_height = p.container_height;
     }
     try functions.resolve(a, style, ctx, .line);
     style.line_height = lineHeight(style, ctx);
@@ -145,6 +138,17 @@ pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, functions:
     }
     try finishBox(a, style, from);
     finishContainer(style, from, ctx);
+}
+
+/// What the units in the values of an element with this style measure. `container_of` has the container that it is in.
+pub fn unitsOf(style: *const ComputedStyle, container_of: ?*const ComputedStyle, media: media_query.MediaContext, with_font: bool) length_value.LengthContext {
+    var ctx = style.lengthContext(media);
+    if (with_font) ctx.font = sizesOf(style, media);
+    if (container_of) |container| {
+        ctx.container_width = container.container_width;
+        ctx.container_height = container.container_height;
+    }
+    return ctx;
 }
 
 /// The pixels of a line of text.

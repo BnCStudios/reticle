@@ -121,8 +121,9 @@ pub fn mixColors(space: ColorSpace, hue_method: HueMethod, c1: RgbaF, w1: f64, c
             break :blk labToSrgb(l, c * @cos(rad), c * @sin(rad));
         },
         .hsl => blk: {
-            const p1 = srgbToHsl(c1.r, c1.g, c1.b);
-            const p2 = srgbToHsl(c2.r, c2.g, c2.b);
+            // These spaces are only for the colours of sRGB.
+            const p1 = srgbToHsl(inGamut(c1.r), inGamut(c1.g), inGamut(c1.b));
+            const p2 = srgbToHsl(inGamut(c2.r), inGamut(c2.g), inGamut(c2.b));
             const h1_opt: ?f64 = if (p1[1] > 1e-6) p1[0] else null;
             const h2_opt: ?f64 = if (p2[1] > 1e-6) p2[0] else null;
             const h = interpHue(h1_opt, h2_opt, w2, hue_method);
@@ -131,8 +132,8 @@ pub fn mixColors(space: ColorSpace, hue_method: HueMethod, c1: RgbaF, w1: f64, c
             break :blk hslToSrgb(h, sat, lit);
         },
         .hwb => blk: {
-            const p1 = srgbToHwb(c1.r, c1.g, c1.b);
-            const p2 = srgbToHwb(c2.r, c2.g, c2.b);
+            const p1 = srgbToHwb(inGamut(c1.r), inGamut(c1.g), inGamut(c1.b));
+            const p2 = srgbToHwb(inGamut(c2.r), inGamut(c2.g), inGamut(c2.b));
             const h1_opt: ?f64 = if (p1[1] + p1[2] < 1.0 - 1e-6) p1[0] else null;
             const h2_opt: ?f64 = if (p2[1] + p2[2] < 1.0 - 1e-6) p2[0] else null;
             const h = interpHue(h1_opt, h2_opt, w2, hue_method);
@@ -142,6 +143,10 @@ pub fn mixColors(space: ColorSpace, hue_method: HueMethod, c1: RgbaF, w1: f64, c
         },
     };
     return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = out_a };
+}
+
+fn inGamut(v: f64) f64 {
+    return std.math.clamp(v, 0, 1);
 }
 
 fn interpHue(h1_opt: ?f64, h2_opt: ?f64, t: f64, method: HueMethod) f64 {
@@ -245,9 +250,9 @@ pub fn oklabToSrgb(L: f64, a: f64, b: f64) [3]f64 {
     const lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
 
     return .{
-        std.math.clamp(linearToSrgb(lr), 0.0, 1.0),
-        std.math.clamp(linearToSrgb(lg), 0.0, 1.0),
-        std.math.clamp(linearToSrgb(lb), 0.0, 1.0),
+        linearToSrgb(lr),
+        linearToSrgb(lg),
+        linearToSrgb(lb),
     };
 }
 
@@ -314,9 +319,9 @@ pub fn labToSrgb(L: f64, a: f64, b: f64) [3]f64 {
     const lb = 0.05563007969699361 * x65 - 0.20397695888897657 * y65 + 1.0569715142428786 * z65;
 
     return .{
-        std.math.clamp(linearToSrgb(lr), 0.0, 1.0),
-        std.math.clamp(linearToSrgb(lg), 0.0, 1.0),
-        std.math.clamp(linearToSrgb(lb), 0.0, 1.0),
+        linearToSrgb(lr),
+        linearToSrgb(lg),
+        linearToSrgb(lb),
     };
 }
 
@@ -349,19 +354,20 @@ pub fn hslToSrgb(h_deg: f64, s: f64, l: f64) [3]f64 {
         b1 = x;
     }
     return .{
-        std.math.clamp(r1 + m, 0.0, 1.0),
-        std.math.clamp(g1 + m, 0.0, 1.0),
-        std.math.clamp(b1 + m, 0.0, 1.0),
+        r1 + m,
+        g1 + m,
+        b1 + m,
     };
 }
 
+/// Also of channels outside of 0 to 1, which come back from `hslToSrgb` the same.
 pub fn srgbToHsl(r: f64, g: f64, b: f64) [3]f64 {
     const max_c = @max(r, @max(g, b));
     const min_c = @min(r, @min(g, b));
     const d = max_c - min_c;
     const l = (max_c + min_c) * 0.5;
     if (d <= 1e-9) return .{ 0.0, 0.0, l };
-    const s = if (l > 0.5) d / (2.0 - max_c - min_c) else d / (max_c + min_c);
+    const s = if (l == 0 or l == 1) 0 else (max_c - l) / @min(l, 1 - l);
     var h: f64 = undefined;
     if (max_c == r) {
         h = (g - b) / d + (if (g < b) @as(f64, 6.0) else @as(f64, 0.0));
@@ -370,7 +376,7 @@ pub fn srgbToHsl(r: f64, g: f64, b: f64) [3]f64 {
     } else {
         h = (r - g) / d + 4.0;
     }
-    return .{ normHue(h * 60.0), std.math.clamp(s, 0.0, 1.0), std.math.clamp(l, 0.0, 1.0) };
+    return .{ normHue(h * 60.0 + @as(f64, if (s < 0) 180 else 0)), @abs(s), l };
 }
 
 pub fn hwbToSrgb(h_deg: f64, w_in: f64, b_in: f64) [3]f64 {
@@ -383,9 +389,9 @@ pub fn hwbToSrgb(h_deg: f64, w_in: f64, b_in: f64) [3]f64 {
     const base = hslToSrgb(h_deg, 1.0, 0.5);
     const scale = 1.0 - w - b;
     return .{
-        std.math.clamp(base[0] * scale + w, 0.0, 1.0),
-        std.math.clamp(base[1] * scale + w, 0.0, 1.0),
-        std.math.clamp(base[2] * scale + w, 0.0, 1.0),
+        base[0] * scale + w,
+        base[1] * scale + w,
+        base[2] * scale + w,
     };
 }
 

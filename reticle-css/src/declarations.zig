@@ -104,15 +104,14 @@ pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration, answ
             const counts = if (answers) |all| all.accepts(allocator, p, decl.value) else specified.accepts(allocator, p.name, decl.value);
             if (!try counts) continue;
         };
-        if (std.ascii.eqlIgnoreCase(decl.property, "all")) {
-            if (!has_var and !grammar.isCssWideKeyword(decl.value)) continue;
-            for (property_table.longhands) |name| {
+        if (known) |p| if (std.mem.eql(u8, p.name, "all")) {
+            for (property_table.all_longhands) |name| {
                 // The logical ones are the same sides under other names.
-                if (std.mem.eql(u8, name, "direction") or std.mem.eql(u8, name, "unicode-bidi") or logical.find(name) != null) continue;
-                try out.append(allocator, .{ .property = name, .value = decl.value, .important = decl.important, .has_var = has_var, .shorthand = if (has_var) "all" else null });
+                if (logical.find(name) != null) continue;
+                try out.append(allocator, .{ .property = name, .value = decl.value, .important = decl.important, .has_var = has_var, .shorthand = if (has_var) p.name else null });
             }
             continue;
-        }
+        };
         if (known != null and !has_var) {
             if (try longhandsOf(allocator, known.?, decl.value)) |parts| {
                 for (parts) |part| try out.append(allocator, .{

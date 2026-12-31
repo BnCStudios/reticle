@@ -32,10 +32,8 @@ const stripCommentsInline = source_text.stripCommentsInline;
 const parseKeyframeName = keyframe_rules.parseKeyframeName;
 const parseKeyframeStops = keyframe_rules.parseKeyframeStops;
 const parseContainerQuery = container_query.parseContainerQuery;
-const splitSelectorList = source_text.splitSelectorList;
 const skipWsAndComments = source_text.skipWsAndComments;
 const findBalancedBrace = source_text.findBalancedBrace;
-const resolveNestedSelectors = nesting.resolveNestedSelectors;
 const startsWithAtKeyword = source_text.startsWithAtKeyword;
 const parseSingleDeclaration = declarations.parseSingleDeclaration;
 const isIdentStart = tokenizer.isIdentStart;
@@ -94,30 +92,39 @@ const ParseState = struct {
     /// The selectors of a rule as they are written in `raw`, within `parents`. Null when one of them is wrong,
     /// which takes the whole rule with it. One that is right but not known here is only left out.
     fn readSelectors(self: *ParseState, raw: []const u8, parents: ?[]const []const u8) ParseError!?Selectors {
-        const text = try source_text.withoutComments(self.aa, raw, "");
+        const text = try source_text.selectorWithoutComments(self.aa, raw);
+        return self.readList(text, if (parents != null) .nested else self.placeOutside(), parents, .descendant);
+    }
+
+    /// Where a selector stands that is in no style rule.
+    fn placeOutside(self: *const ParseState) selectors_text.Place {
+        return if (self.active_scopes.items.len > 0) .scoped else .top;
+    }
+
+    /// Outside of `parents` only what begins with a combinator is below the root of the scope, which is also what `&` is.
+    fn readList(self: *ParseState, text: []const u8, place: selectors_text.Place, parents: ?[]const []const u8, implied: nesting.Implied) ParseError!?Selectors {
         const max = self.limits.max_selectors_per_rule;
-        var list: std.ArrayList([]const u8) = .empty;
+        var written: std.ArrayList([]const u8) = .empty;
         var items: source_text.ListItems = .{ .text = text };
         while (items.next()) |one| {
-            if (one.len == 0) return null;
-            if (list.items.len < max) try list.append(self.aa, one);
+            if (one.len == 0 or (place == .top and nesting.beginsWithCombinator(one))) return null;
+            if (written.items.len < max) try written.append(self.aa, one);
         }
-        const written = list.items;
-        var texts = written;
-        if (parents) |around| {
-            texts = try resolveNestedSelectors(self.aa, around, written, max, &self.nested_bytes);
-        } else for (texts) |*one| {
-            const begins_below = self.active_scopes.items.len > 0 and std.mem.findScalar(u8, ">+~", one.*[0]) != null;
-            if (!begins_below and !nesting.containsNestingAmpersand(one.*)) continue;
-            one.* = (try resolveNestedSelectors(self.aa, &.{":where(:scope)"}, &.{one.*}, 1, &self.nested_bytes))[0];
-        }
+        const texts = if (parents) |around|
+            try nesting.resolveNestedSelectors(self.aa, around, written.items, implied, &self.nested_bytes)
+        else
+            try nesting.resolveNestedSelectors(self.aa, &.{":where(:scope)"}, written.items, .nothing, &self.nested_bytes);
         var parsed: std.ArrayList(selector.ComplexSelector) = .empty;
+        // One answer is for the whole list.
+        var is_valid = false;
         for (texts) |one| {
             try parsed.append(self.aa, selector_parser.parseSelectorWith(self.aa, one, self.limits.max_not_depth, &self.namespaces) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.NestingLimitExceeded => continue,
-                error.InvalidSelector, error.UnknownPrefix => {
-                    if (err == error.InvalidSelector and try self.isSelectorList(text, parents != null)) continue;
+                error.UnknownPrefix => return null,
+                error.InvalidSelector => {
+                    is_valid = is_valid or try self.isSelectorList(text, place);
+                    if (is_valid) continue;
                     return null;
                 },
             });
@@ -125,14 +132,41 @@ const ParseState = struct {
         return .{ .texts = texts, .parsed = parsed.items };
     }
 
-    fn isSelectorList(self: *ParseState, text: []const u8, is_nested: bool) ParseError!bool {
+    fn isSelectorList(self: *ParseState, text: []const u8, place: selectors_text.Place) ParseError!bool {
         var scratch: std.heap.ArenaAllocator = .init(self.answers.a);
         defer scratch.deinit();
         var namespaces: selectors_text.Namespaces = .{ .has_default = self.namespaces.default != null };
         var prefixes = self.namespaces.prefixes.keyIterator();
         while (prefixes.next()) |prefix| try namespaces.add(scratch.allocator(), prefix.*);
-        const place: selectors_text.Place = if (is_nested) .nested else if (self.active_scopes.items.len > 0) .scoped else .top;
         return try selectors_text.parse(scratch.allocator(), text, place, namespaces) != null;
+    }
+
+    /// `(start) to (end)`, each of which can be missing. Null when it is not valid. `parents` are those of the style
+    /// rule around it, which are for the start only: the end is within the scope.
+    fn readScope(self: *ParseState, raw: []const u8, parents: ?[]const []const u8) ParseError!?ScopeRule {
+        var scope: ScopeRule = .{};
+        var rest = trimCss(try source_text.selectorWithoutComments(self.aa, raw));
+        if (rest.len > 0 and rest[0] == '(') {
+            const close = findBalancedParen(rest, 0) orelse return null;
+            scope.roots = try self.readBoundary(rest[1..close], if (parents != null) .nested else self.placeOutside(), parents) orelse return null;
+            rest = trimCss(rest[close + 1 ..]);
+        }
+        if (rest.len == 0) return scope;
+        if (!startsWithWordIgnoreCase(rest, "to")) return null;
+        rest = trimCss(rest[2..]);
+        if (rest.len == 0 or findBalancedParen(rest, 0) != rest.len - 1) return null;
+        scope.limits = try self.readBoundary(rest[1 .. rest.len - 1], .scoped, null) orelse return null;
+        return scope;
+    }
+
+    fn readBoundary(self: *ParseState, text: []const u8, place: selectors_text.Place, parents: ?[]const []const u8) ParseError!?[]const selector.ComplexSelector {
+        const list = try self.readList(text, place, parents, .nothing) orelse return null;
+        var elements: std.ArrayList(selector.ComplexSelector) = .empty;
+        for (list.parsed) |one| {
+            // A pseudo-element is no element that a scope can begin or end at.
+            if (one.pseudoElement() == null) try elements.append(self.aa, one);
+        }
+        return elements.items;
     }
 
     fn emitRule(
@@ -406,7 +440,7 @@ fn parseBlock(
                         continue;
                     }
                     const scope_text = trimCss(input[prelude_start..prelude_end]);
-                    const scope_rule = (try parseScopePrelude(state.aa, scope_text, state.limits.max_selectors_per_rule)) orelse {
+                    const scope_rule = try state.readScope(scope_text, null) orelse {
                         try skipBalancedBlock(tok);
                         continue;
                     };
@@ -641,7 +675,7 @@ fn handleNestedAtRule(
     } else if (startsWithAtKeyword(prelude, "@scope")) {
         if (state.active_scopes.items.len >= state.limits.max_scope_depth) return;
         const scope_text = trimCss(prelude["@scope".len..]);
-        const scope_rule = (try parseScopePrelude(state.aa, scope_text, state.limits.max_selectors_per_rule)) orelse return;
+        const scope_rule = try state.readScope(scope_text, parent_selectors.texts) orelse return;
         try state.active_scopes.append(state.aa, scope_rule);
         try parseStyleRuleBody(state, parent_selectors, nested_body, nesting_depth, media_depth);
         _ = state.active_scopes.pop();
@@ -728,41 +762,4 @@ fn skipBalancedBlock(tok: *Tokenizer) ParseError!void {
             else => continue,
         }
     }
-}
-
-fn parseScopePrelude(aa: std.mem.Allocator, raw: []const u8, max_sels: usize) ParseError!?ScopeRule {
-    var rest = stripCommentsInline(trimCss(raw));
-    if (rest.len == 0) {
-        return .{ .root_selectors = &.{}, .limit_selectors = &.{} };
-    }
-
-    var root_sels: []const []const u8 = &.{};
-    var limit_sels: []const []const u8 = &.{};
-
-    if (rest[0] == '(') {
-        const close = findBalancedParen(rest, 0) orelse return null;
-        const inner = trimCss(rest[1..close]);
-        if (inner.len > 0) {
-            root_sels = try splitSelectorList(aa, inner, max_sels);
-        }
-        rest = stripCommentsInline(trimCss(rest[close + 1 ..]));
-    }
-
-    if (rest.len > 0) {
-        if (!startsWithWordIgnoreCase(rest, "to")) return null;
-        rest = stripCommentsInline(trimCss(rest[2..]));
-        if (rest.len == 0 or rest[0] != '(') return null;
-        const close = findBalancedParen(rest, 0) orelse return null;
-        const inner = trimCss(rest[1..close]);
-        if (inner.len > 0) {
-            limit_sels = try splitSelectorList(aa, inner, max_sels);
-        }
-        const trailing = stripCommentsInline(trimCss(rest[close + 1 ..]));
-        if (trailing.len != 0) return null;
-    }
-
-    return .{
-        .root_selectors = root_sels,
-        .limit_selectors = limit_sels,
-    };
 }

@@ -236,3 +236,115 @@ test "@supports knows less common units, variables and functions that it does no
         try testing.expect(!css.evalSupportsCondition(text));
     }
 }
+
+test "a comment does not join the names around it" {
+    const elements = [_]Element{ .{ .tag = "p", .classes = &.{ "xy", "x", "z" }, .attrs = &.{.{ .name = "a", .value = "B" }} }, .{ .tag = "b", .parent = 0 } };
+    for ([_][]const u8{ "p,.x/**/y", "p, .x/**//**/y", "p, x/**/y", "p, #/**/x", "p, .x/**/1", "p, :is/**/(p)", "@scope (p, .x/**/y) { p" }) |list| {
+        const text = try std.fmt.allocPrint(testing.allocator, "{s} {{ color: red }}", .{list});
+        defer testing.allocator.free(text);
+        try expectValue(null, text, &elements, 0, "color");
+    }
+    for ([_][]const u8{ "p/**/.x", ".x/* */.z", "/**/p", "p/**/", "[a=b/**/i]", ":is(x/**/y, p)", "p/**/:is(.x/**/.z)", ".\\78/**/.z" }) |list| {
+        const text = try std.fmt.allocPrint(testing.allocator, "{s} {{ color: red }}", .{list});
+        defer testing.allocator.free(text);
+        try expectValue("red", text, &elements, 0, "color");
+    }
+    try expectValue("red", ".\\78/**/ b { color: red }", &elements, 1, "color");
+    try expectValue("green", "p { color: green; b,.x/**/y { color: red } }", &elements, 1, "color");
+}
+
+test "many selectors that are not known here are looked at once" {
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    // One pass over this for each selector would be hundreds of millions of bytes.
+    for (0..4_000) |_| try text.appendSlice(testing.allocator, "a:valid,");
+    try text.appendSlice(testing.allocator, "a{color:red}");
+    var failing: std.testing.FailingAllocator = .init(testing.allocator, .{});
+    var sheet = try css.parser.parseStylesheet(failing.allocator(), text.items, .{});
+    defer sheet.deinit();
+    try testing.expectEqual(1, sheet.rules[0].parsed_selectors.len);
+    try testing.expect(failing.allocated_bytes < 64 << 20);
+}
+
+test "nested selectors are counted before there is memory for them" {
+    const limit = 4 << 20;
+    const a = testing.allocator;
+    // With and without `&`, a list that would be much larger than the limit.
+    for ([_][]const u8{ "", "&", "> " }) |before| {
+        var text: std.ArrayList(u8) = .empty;
+        defer text.deinit(a);
+        try text.append(a, '.');
+        try text.appendNTimes(a, 'x', 1 << 20);
+        try text.append(a, '{');
+        for (0..4_000) |i| try text.print(a, "{s}{s}.c", .{ if (i > 0) "," else "", before });
+        try text.appendSlice(a, "{color:red}}");
+        var failing: std.testing.FailingAllocator = .init(a, .{});
+        try testing.expectError(error.RuleLimitExceeded, css.parser.parseStylesheet(failing.allocator(), text.items, .{}));
+        try testing.expect(failing.allocated_bytes < 5 * limit);
+    }
+    // To the byte: `.xx…` and ` .c` for each of four.
+    for ([_]usize{ 0, 1 }) |over| {
+        var text: std.ArrayList(u8) = .empty;
+        defer text.deinit(a);
+        try text.append(a, '.');
+        try text.appendNTimes(a, 'x', (1 << 20) - 4);
+        try text.appendSlice(a, "{.c,.c,.c,.c");
+        try text.appendNTimes(a, 'c', over);
+        try text.appendSlice(a, "{color:red}}");
+        const result = css.parser.parseStylesheet(a, text.items, .{ .max_input_bytes = 8 << 20 });
+        if (over > 0) {
+            try testing.expectError(error.RuleLimitExceeded, result);
+        } else {
+            var sheet = try result;
+            sheet.deinit();
+        }
+    }
+}
+
+test "selectors in @scope begin at its root" {
+    const elements = [_]Element{
+        .{ .tag = "html" },
+        .{ .tag = "div", .parent = 0 },
+        .{ .tag = "p", .parent = 1 },
+        .{ .tag = "b", .parent = 2 },
+        .{ .tag = "p", .parent = 3 },
+    };
+    try expectValue("red", "@scope (div) { > :is(&, p) { color: red } }", &elements, 2, "color");
+    try expectValue(null, "@scope (b) { > :is(&, html) { color: red } }", &elements, 2, "color");
+    try expectValue("red", "@scope (div) { p { color: red } }", &elements, 4, "color");
+    // The end of a scope, by `&`, `:scope` or a combinator.
+    for ([_][]const u8{ "& > p", "> p", ":scope > p", "> :is(&, p)" }) |end| {
+        const text = try std.fmt.allocPrint(testing.allocator, "@scope (div) to ({s}) {{ div, p, b {{ order: 1 }} }}", .{end});
+        defer testing.allocator.free(text);
+        errdefer std.debug.print("in {s}\n", .{text});
+        try expectValue("1", text, &elements, 1, "order");
+        try expectValue(null, text, &elements, 2, "order");
+        try expectValue(null, text, &elements, 3, "order");
+    }
+    // One in another, and one in a style rule, where `&` is what that is for.
+    try expectValue("1", "@scope (div) { @scope (> p) { b { order: 1 } } }", &elements, 3, "order");
+    try expectValue(null, "@scope (html) { @scope (> p) { b { order: 1 } } }", &elements, 3, "order");
+    try expectValue("1", "div { @scope (& > p) { b { order: 1 } } }", &elements, 3, "order");
+    try expectValue(null, "html { @scope (& > p) { b { order: 1 } } }", &elements, 3, "order");
+    // One wrong selector is enough, but not one that is only not known here.
+    for ([_][]const u8{ "(div, :nope)", "(div,)", "()", "(> div)", "(div) to (p, :nope)", "(div) to ()", "(div) (p)", "(div) to (p) x" }) |prelude| {
+        const text = try std.fmt.allocPrint(testing.allocator, "@scope {s} {{ div {{ order: 1 }} }}", .{prelude});
+        defer testing.allocator.free(text);
+        errdefer std.debug.print("in {s}\n", .{text});
+        try expectValue(null, text, &elements, 1, "order");
+    }
+    try expectValue("1", "@scope (div, :valid) to (:valid) { div { order: 1 } }", &elements, 1, "order");
+    try expectValue(null, "@scope (div::before) { div { order: 1 } }", &elements, 1, "order");
+    try expectValue("1", "@scope /* a */ (/* b */ div) /* c */ to (p) { div { order: 1 } }", &elements, 1, "order");
+}
+
+test "@supports knows all like a declaration does" {
+    for ([_][]const u8{ "(all: var(--reset, initial))", "(ALL: revert-layer)", "(all: var(--x))" }) |text| {
+        errdefer std.debug.print("in {s}\n", .{text});
+        try testing.expect(css.evalSupportsCondition(text));
+    }
+    for ([_][]const u8{ "(all: 0)", "(all: initial unset)", "(all: var(x))" }) |text| {
+        errdefer std.debug.print("in {s}\n", .{text});
+        try testing.expect(!css.evalSupportsCondition(text));
+    }
+}
