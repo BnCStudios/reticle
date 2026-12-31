@@ -57,7 +57,7 @@ fn shrink(allocator: std.mem.Allocator, out: []u8, len: usize) ![]u8 {
 }
 
 /// Infra, "forgiving-base64 decode".
-fn fromBase64(allocator: std.mem.Allocator, text: []const u8) !?[]u8 {
+pub fn fromBase64(allocator: std.mem.Allocator, text: []const u8) !?[]u8 {
     const digits = try allocator.alloc(u8, text.len);
     defer allocator.free(digits);
     var len: usize = 0;

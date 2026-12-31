@@ -92,7 +92,7 @@ fn update(self: *BrowserEngine, id: NodeId, order: Order, is_inserted: bool) !vo
     switch (dom_runtime_mod.files.kindOf(doc.get(id).?) orelse return) {
         .img => try images_mod.update(self, id),
         .link => try sheets_mod.updateLink(self, id, order),
-        .style => try sheets_mod.updateStyle(self, id),
+        .style => try sheets_mod.updateStyle(self, id, order),
         .iframe => try frames_mod.update(self, id, is_inserted),
         .instruction => try sheets_mod.updateInstruction(self, id),
     }

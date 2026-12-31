@@ -128,6 +128,7 @@ fn inputNow(asking: *Bridge) !style_resolver.Input {
         .decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null,
         .external_stylesheets = bridge.external_stylesheets,
         .adopted = &bridge.adopted,
+        .imports = &bridge.imports,
         .media = media,
         .vm = vm,
     };

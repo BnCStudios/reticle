@@ -70,6 +70,7 @@ pub fn styleInput(self: *BrowserEngine) !Input {
         .decisions = try self.styleDecisions(),
         .external_stylesheets = st.options.external_stylesheets,
         .adopted = &st.bridge.adopted,
+        .imports = &st.bridge.imports,
         .media = media,
         .vm = &st.js.inner,
     };

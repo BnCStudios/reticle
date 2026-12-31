@@ -6,6 +6,7 @@ const render_mod = @import("render");
 const inline_style = @import("bridge/inline_style.zig");
 const style_sheets = @import("bridge/style_sheets.zig");
 const computed_style = @import("computed_style.zig");
+const sheet_imports = @import("engine/sheet_imports.zig");
 
 const Allocator = std.mem.Allocator;
 const Dom = dom_runtime_mod.Dom;
@@ -22,6 +23,7 @@ pub const Input = struct {
     external_stylesheets: []const []const u8 = &.{},
     /// What the document and its shadow roots have adopted.
     adopted: ?*const style_sheets.AdoptedTable = null,
+    imports: ?*const sheet_imports.Table = null,
     media: css_mod.MediaContext,
     limits: css_mod.Limits = .{},
     /// Pays for the work if script waits for it.
@@ -41,24 +43,32 @@ pub const Sheets = struct {
         var arena: std.heap.ArenaAllocator = .init(a);
         defer arena.deinit();
         for (try elementsWithSheets(arena.allocator(), input, scope)) |id| {
+            if (input.imports) |table| for (table.partsOf(input.dom, id)) |*part| {
+                const applies = for (part.media) |media| {
+                    if (!try computed_style.evalMatchMedia(arena.allocator(), media, input.media)) break false;
+                } else true;
+                if (!applies) continue;
+                const known = cache.acquireNamed(part.name, input.limits, &total);
+                try self.add(cache, a, known orelse try acquire(cache, part.name, part.text, part.layers, input.limits, &total));
+            };
             const version = input.dom.sheetVersion(id);
             const name: css_mod.StyleCache.Name = .{ .owner = id, .version = @as(u64, version[0]) << 32 | version[1] };
             const known = cache.acquireNamed(name, input.limits, &total);
             try self.add(cache, a, known orelse new: {
                 const text = (try input.dom.sheetText(arena.allocator(), id)).?;
                 if (text.len == 0) continue;
-                break :new try acquire(cache, name, text, input.limits, &total);
+                break :new try acquire(cache, name, text, null, input.limits, &total);
             });
         }
         if (input.adopted) |table| if (table.get(scope)) |tree| for (tree.texts) |own| {
             const known = cache.acquireNamed(own.name, input.limits, &total);
-            try self.add(cache, a, known orelse try acquire(cache, own.name, own.text, input.limits, &total));
+            try self.add(cache, a, known orelse try acquire(cache, own.name, own.text, null, input.limits, &total));
         };
         return self;
     }
 
-    fn acquire(cache: *css_mod.StyleCache, name: css_mod.StyleCache.Name, text: []const u8, limits: css_mod.Limits, total: *usize) !?*Sheet {
-        const sheet = try cache.acquireNext(text, limits, total) orelse return null;
+    fn acquire(cache: *css_mod.StyleCache, name: css_mod.StyleCache.Name, text: []const u8, layers: ?[]const u8, limits: css_mod.Limits, total: *usize) !?*Sheet {
+        const sheet = try cache.acquireImport(text, layers, limits, total) orelse return null;
         errdefer cache.release(sheet);
         try cache.giveName(name, limits, sheet);
         return sheet;
@@ -127,6 +137,8 @@ pub const StyleResolver = struct {
         /// By shadow root, or by the root of the document.
         cascades: std.AutoHashMapUnmanaged(NodeId, *Cascade) = .empty,
         matches: std.ArrayList(css_mod.cascade.Match) = .empty,
+        /// What the shadow tree of the element says about it.
+        host_matches: std.ArrayList(css_mod.cascade.Match) = .empty,
         hints: std.ArrayList(u8) = .empty,
         styles: std.AutoHashMapUnmanaged(usize, Entry) = .empty,
         pseudo: ?struct { element: usize, which: css_mod.PseudoElement, style: css_mod.ComputedStyle } = null,
@@ -134,6 +146,9 @@ pub const StyleResolver = struct {
 
     const Entry = struct {
         style: css_mod.ComputedStyle,
+        /// The element that it inherits from.
+        around: ?usize,
+        /// The names of its ancestors in its own tree.
         ancestors: css_mod.AncestorFilter,
         inline_size: f32,
         container: ?css_mod.ContainerContext,
@@ -159,6 +174,7 @@ pub const StyleResolver = struct {
         now.styles.deinit(self.allocator);
         if (now.pseudo) |*pseudo| pseudo.style.deinit();
         now.matches.deinit(self.allocator);
+        now.host_matches.deinit(self.allocator);
         now.hints.deinit(self.allocator);
         now.arena.deinit();
         self.current = null;
@@ -185,15 +201,16 @@ pub const StyleResolver = struct {
         const now = &self.current.?;
         const element = elementAt(now.element_of, node) orelse return error.InvalidNode;
 
-        // The ancestors without a style yet, from the element upwards.
-        var missing: std.ArrayList(usize) = .empty;
+        // The elements around it without a style yet, from the element upwards.
+        var missing: std.ArrayList(struct { element: usize, around: ?usize }) = .empty;
         defer missing.deinit(self.allocator);
         var cursor: ?usize = element;
-        while (cursor) |i| : (cursor = now.elements[i].parent) {
+        while (cursor) |i| {
             if (now.styles.contains(i) or missing.items.len > input.dom.limits.max_depth) break;
-            try missing.append(self.allocator, i);
+            cursor = try elementAround(now, i, input);
+            try missing.append(self.allocator, .{ .element = i, .around = cursor });
         }
-        while (missing.pop()) |i| try self.compute(i, input);
+        while (missing.pop()) |one| try self.compute(one.element, one.around, input);
         return &now.styles.getPtr(element).?.style;
     }
 
@@ -211,7 +228,8 @@ pub const StyleResolver = struct {
         const cascade = try self.cascadeFor(node, input);
         const owner = now.styles.getPtr(element).?;
         try cascade.match(self.allocator, &now.matches, now.elements, element, which, &owner.ancestors, containers.items);
-        const style = try css_mod.cascade.computeStyle(self.allocator, cascade, now.matches.items, .{}, &owner.style, .ordinary);
+        const host = try self.hostRules(element, which, containers.items, input);
+        const style = try css_mod.cascade.computeStyle(self.allocator, cascade, now.matches.items, .{ .host = host }, &owner.style, .ordinary);
         if (now.pseudo) |*old| old.style.deinit();
         now.pseudo = .{ .element = element, .which = which, .style = style };
         return &now.pseudo.?.style;
@@ -221,9 +239,10 @@ pub const StyleResolver = struct {
     fn addContainers(self: *StyleResolver, out: *std.ArrayList(css_mod.ContainerContext), start: ?usize) !void {
         const now = &self.current.?;
         var cursor = start;
-        while (cursor) |i| : (cursor = now.elements[i].parent) {
+        while (cursor) |i| {
             if (out.items.len >= computed_style.max_container_ancestors) break;
             const entry = now.styles.getPtr(i) orelse break;
+            cursor = entry.around;
             if (entry.container) |c| try out.append(self.allocator, c);
         }
     }
@@ -259,17 +278,40 @@ pub const StyleResolver = struct {
         try collectElements(&self.current.?, input.dom);
     }
 
-    fn compute(self: *StyleResolver, element: usize, input: Input) !void {
+    /// The element that `element` is in when the document is shown (CSS Scoping, the flat tree): what is at the
+    /// top of a shadow tree is in its host, and what a host has beside its shadow tree is in a slot.
+    fn elementAround(now: *const Current, element: usize, input: Input) !?usize {
+        const e = &now.elements[element];
+        const parent = e.parent orelse return e.shadow_host;
+        if (input.dom.internalShadowRoot(now.node_of[parent]) == null) return parent;
+        // The slot is looked for in the whole shadow tree.
+        if (input.vm) |vm| try vm.chargeElements(1 + input.dom.nodes.count / 8);
+        const slot = dom_runtime_mod.shadow.assignedSlot(input.dom, now.node_of[element], false) orelse return parent;
+        return elementAt(now.element_of, slot) orelse parent;
+    }
+
+    /// The rules for an element that its own shadow tree has.
+    fn hostRules(self: *StyleResolver, element: usize, which: ?css_mod.PseudoElement, containers: []const css_mod.ContainerContext, input: Input) !?css_mod.cascade.HostRules {
+        const now = &self.current.?;
+        const scope = input.dom.internalShadowRoot(now.node_of[element]) orelse return null;
+        const cascade = try self.cascadeOf(scope, input);
+        try cascade.matchHost(self.allocator, &now.host_matches, now.elements, element, which, containers);
+        return .{ .cascade = cascade, .matches = now.host_matches.items };
+    }
+
+    fn compute(self: *StyleResolver, element: usize, around: ?usize, input: Input) !void {
         const now = &self.current.?;
         const node = now.node_of[element];
-        const parent: ?*Entry = if (now.elements[element].parent) |p| now.styles.getPtr(p) else null;
+        const parent: ?*Entry = if (around) |p| now.styles.getPtr(p) else null;
 
         var containers: std.ArrayList(css_mod.ContainerContext) = .empty;
         defer containers.deinit(self.allocator);
-        try self.addContainers(&containers, now.elements[element].parent);
+        try self.addContainers(&containers, around);
 
         const cascade = try self.cascadeFor(node, input);
-        const ancestors: css_mod.AncestorFilter = if (parent) |p| p.ancestors.below(now.elements[now.elements[element].parent.?]) else .{};
+        // The host of a slot around the element has a style already.
+        const in_tree = now.elements[element].parent;
+        const ancestors: css_mod.AncestorFilter = if (in_tree) |p| (if (now.styles.getPtr(p)) |entry| entry.ancestors.below(now.elements[p]) else .{}) else .{};
         try cascade.match(self.allocator, &now.matches, now.elements, element, null, &ancestors, containers.items);
         now.hints.clearRetainingCapacity();
         try css_mod.attribute_hints.write(self.allocator, &now.hints, now.elements, element);
@@ -277,7 +319,7 @@ pub const StyleResolver = struct {
             self.allocator,
             cascade,
             now.matches.items,
-            .{ .text = input.dom.styleText(node), .hints = now.hints.items },
+            .{ .text = input.dom.styleText(node), .hints = now.hints.items, .host = try self.hostRules(element, null, containers.items, input) },
             if (parent) |p| &p.style else null,
             .of(now.elements, element),
         );
@@ -294,6 +336,7 @@ pub const StyleResolver = struct {
         const name = std.mem.trim(u8, style.getOrInitial("container-name"), " \t\r\n");
         try now.styles.put(self.allocator, element, .{
             .style = style,
+            .around = around,
             .ancestors = ancestors,
             .inline_size = inline_size,
             .container = if (kind == .normal) null else .{
@@ -318,8 +361,12 @@ pub const StyleResolver = struct {
 
     /// The rules that apply to an element: those of its shadow tree or of the document.
     fn cascadeFor(self: *StyleResolver, node: NodeId, input: Input) !*const Cascade {
+        return self.cascadeOf(computed_style.enclosingShadowRoot(input.dom, node) orelse input.dom.root, input);
+    }
+
+    /// The rules in a shadow tree or in the document.
+    fn cascadeOf(self: *StyleResolver, scope: NodeId, input: Input) !*const Cascade {
         const now = &self.current.?;
-        const scope = computed_style.enclosingShadowRoot(input.dom, node) orelse input.dom.root;
         if (now.cascades.get(scope)) |cascade| return cascade;
 
         const a = now.arena.allocator();
@@ -405,6 +452,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
             .is_document_element = dom.isDocument(n.parent),
             .state = .{ .hover = n.hover, .focus = n.focus, .ability = try dom_runtime_mod.forms.abilityInPass(dom, id, &legends) },
             .parent = elementAt(now.element_of, n.parent),
+            .shadow_host = if (dom.get(n.parent)) |p| (if (p.isShadowRoot()) elementAt(now.element_of, p.shadow_host) else null) else null,
             .prev_sibling = sibling(dom, now.element_of, n.prev_sibling, .prev_sibling),
             .next_sibling = sibling(dom, now.element_of, n.next_sibling, .next_sibling),
         };
