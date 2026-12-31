@@ -2,13 +2,32 @@
 //! both end here, and both go through the engine's own input path. Window input
 //! takes the engine's `.human` route, whoever or whatever made it. "Person" in
 //! this file means that route, not a known human. Host-neutral: it needs no
-//! window.
+//! window. It is also the root of everything here that needs none; `shell.zig`
+//! is the browser with its tabs, each of which has a session.
 const std = @import("std");
 const engine_mod = @import("engine");
 const host_mod = @import("host");
+const dom_runtime = @import("dom_runtime");
 pub const gate = @import("gate.zig");
 pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
+pub const bar = @import("bar.zig");
+pub const ending = @import("ending.zig");
+pub const find = @import("find.zig");
+pub const keymap = @import("keymap.zig");
+pub const omnibox = @import("omnibox.zig");
+pub const pages = @import("pages.zig");
+pub const paint = @import("paint.zig");
+pub const profile = @import("profile.zig");
+pub const queue = @import("queue.zig");
+pub const shell = @import("shell.zig");
+pub const shortcuts = @import("shortcuts.zig");
+pub const tabs = @import("tabs.zig");
+pub const view = @import("view.zig");
+pub const Outcome = engine_mod.input.Outcome;
+pub const TimeZone = engine_mod.engine.TimeZone;
+pub const FontLibrary = engine_mod.FontLibrary;
+pub const Clipboard = std.meta.Child(@FieldType(engine_mod.engine.EngineOptions, "clipboard"));
 pub const InputOrigin = engine_mod.input.Origin;
 pub const InstalledFonts = engine_mod.InstalledFonts;
 pub const addressOf = host_mod.addressOf;
@@ -20,8 +39,6 @@ const Sha256 = std.crypto.hash.sha2.Sha256;
 pub const max_viewport = engine_mod.engine.max_viewport_dim;
 /// How long one `tick` goes on while the page has more to do.
 const max_tick_ms = 8;
-/// What Chromium scrolls for one wheel notch at the Windows default setting.
-const pixels_per_notch = 100;
 
 /// Why an input or command was not applied, or null. Engine refusals keep the
 /// engine's own names.
@@ -81,10 +98,34 @@ const Hold = union(enum) {
     }
 };
 
+/// Connections, cookies and storage, for one session or several. The pages keep their addresses.
+pub const Network = struct {
+    host: host_mod.Host,
+    context: host_mod.Context,
+
+    /// `gpa` has to be safe for several threads.
+    pub fn create(gpa: std.mem.Allocator, io: std.Io, options: host_mod.Options) !*Network {
+        const self = try gpa.create(Network);
+        errdefer gpa.destroy(self);
+        self.* = .{ .host = try .init(gpa, io, options), .context = .init(gpa) };
+        return self;
+    }
+
+    /// No session may be left.
+    pub fn destroy(self: *Network) void {
+        const gpa = self.host.gpa;
+        self.context.deinit();
+        self.host.deinit();
+        gpa.destroy(self);
+    }
+};
+
 pub const Session = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
     network: *Network,
+    /// Whether the network goes with the session.
+    owns_network: bool = true,
     page: *host_mod.Page,
     /// Of `page`.
     engine: *engine_mod.BrowserEngine,
@@ -107,44 +148,41 @@ pub const Session = struct {
         network: host_mod.Options = .{},
     };
 
-    /// The page keeps their addresses.
-    const Network = struct { host: host_mod.Host, context: host_mod.Context };
-
     /// Waits for the first document, but not for its images. Fails when there is none. `gpa` has to be
     /// safe for several threads.
     pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, options: Options) !Session {
-        const network = try gpa.create(Network);
-        errdefer gpa.destroy(network);
-        network.* = .{ .host = try .init(gpa, io, options.network), .context = .init(gpa) };
-        errdefer {
-            network.context.deinit();
-            network.host.deinit();
-        }
-        const page: *host_mod.Page = try .create(&network.host, &network.context, .{
+        const network: *Network = try .create(gpa, io, options.network);
+        errdefer network.destroy();
+        var self: Session = try .open(network, .{
             .width = width,
             .height = height,
             .fonts = options.fonts,
             .time_zone = options.time_zone,
         });
-        errdefer page.destroy();
-        var self: Session = .{ .gpa = gpa, .io = io, .network = network, .page = page, .engine = &page.engine };
-        try page.start(url);
+        self.owns_network = true;
+        errdefer self.page.destroy();
+        try self.page.start(url);
         while (self.isLeaving()) {
             try self.tick();
             try std.Io.sleep(io, .fromMilliseconds(1), .awake);
         }
         // An address that leads to no request fails before the first tick.
-        if (page.navigation_error) |err| self.navigation_error = err;
+        if (self.page.navigation_error) |err| self.navigation_error = err;
         if (self.engine.state.history_index != null) return self;
         if (self.navigation_error) |err| return err;
         return self.page_error orelse error.NoDocument;
     }
 
+    /// An empty page that shares cookies, storage and connections with the other sessions on `network`,
+    /// which has to outlive it.
+    pub fn open(network: *Network, options: host_mod.PageOptions) !Session {
+        const page: *host_mod.Page = try .create(&network.host, &network.context, options);
+        return .{ .gpa = network.host.gpa, .io = network.host.io, .network = network, .owns_network = false, .page = page, .engine = &page.engine };
+    }
+
     pub fn deinit(self: *Session) void {
         self.page.destroy();
-        self.network.context.deinit();
-        self.network.host.deinit();
-        self.gpa.destroy(self.network);
+        if (self.owns_network) self.network.destroy();
         self.* = undefined;
     }
 
@@ -166,25 +204,27 @@ pub const Session = struct {
     /// The current page as top-down BGRA, or an empty white page with
     /// `page_error` set when it cannot be shown. The caller frees it.
     pub fn render(self: *Session) ![]gate.Pixel {
+        const options = &self.engine.state.options;
+        return self.renderLarger(.{ .width = options.viewport_width, .height = options.viewport_height }, 1, &.{});
+    }
+
+    /// The same with `factor` pixels for one of CSS, and with marks on the page.
+    pub fn renderLarger(self: *Session, size: view.Size, factor: f32, marks: []const paint.Mark) ![]gate.Pixel {
         const now = try self.stamp();
         if (try self.check(now) == null) {
-            if (self.engine.renderRgba(self.gpa)) |bytes| {
-                const pixels = std.mem.bytesAsSlice(gate.Pixel, bytes);
-                for (pixels) |*pixel| std.mem.swap(u8, &pixel[0], &pixel[2]);
-                return @alignCast(pixels);
-            } else |err| {
+            if (paint.paint(self.gpa, self.engine, size, factor, marks)) |pixels| return pixels else |err| {
                 if (err == error.OutOfMemory) return error.OutOfMemory;
                 self.broken = .{ .stamp = now, .err = err };
             }
         }
         self.page_error = self.broken.?.err;
-        const blank = try self.gpa.alloc(gate.Pixel, now.pixels());
+        const blank = try self.gpa.alloc(gate.Pixel, @as(usize, size.width) * size.height);
         @memset(blank, @splat(255));
         return blank;
     }
 
     /// Why the page cannot be laid out, or null.
-    fn check(self: *Session, now: Stamp) !?anyerror {
+    pub fn check(self: *Session, now: Stamp) !?anyerror {
         if (self.broken) |broken| if (broken.stamp.eql(now)) return @as(?anyerror, broken.err);
         if (self.engine.ensureLayout()) |_| return null else |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -274,11 +314,42 @@ pub const Session = struct {
         }
         const before = self.page.beforeInput();
         // A page that cannot be shown gets no say in being left.
-        const result = if (hidden != null) self.travel(step) else self.dispatch(event, repeat);
-        result catch |err| try self.note(err);
+        if (hidden != null) {
+            self.travel(step) catch |err| try self.note(err);
+        } else if (deliver(self.engine, event, repeat)) |outcome| {
+            if (!outcome.default_prevented and !outcome.navigated) self.travel(step) catch |err| try self.note(err);
+        } else |err| try self.note(err);
         self.page.afterInput(before);
         self.follow(event, now, try self.finish());
         return null;
+    }
+
+    /// Applies one event that a person made to the page that is there now, whatever they saw when they made
+    /// it: nothing that somebody types may get lost. Null when nothing was there to take it, or when it
+    /// failed, which `page_error` tells.
+    pub fn human(self: *Session, event: keys.Event) !?Outcome {
+        self.begin();
+        var repeat = false;
+        switch (event) {
+            .key_down => |key| {
+                const hold = &self.held_keys[key.vk];
+                repeat = hold.* != .up;
+                hold.* = .refused;
+            },
+            .key_up => |key| self.held_keys[key.vk] = .up,
+            else => {},
+        }
+        if (try self.check(try self.stamp())) |err| {
+            self.page_error = err;
+            return null;
+        }
+        const before = self.page.beforeInput();
+        const outcome: ?Outcome = deliver(self.engine, event, repeat) catch |err| blk: {
+            try self.note(err);
+            break :blk null;
+        };
+        self.page.afterInput(before);
+        return outcome;
     }
 
     /// Ends every press whose page somebody else changed. The engine forgets
@@ -411,60 +482,6 @@ pub const Session = struct {
         if (step != 0) _ = try self.page.go(step);
     }
 
-    fn dispatch(self: *Session, event: keys.Event, repeat: bool) !void {
-        const engine = self.engine;
-        switch (event) {
-            .move => |move| _ = try engine.dispatchMouseInput(.{
-                .kind = .moved,
-                .x = @floatFromInt(move.at.x),
-                .y = @floatFromInt(move.at.y),
-                .button = .none,
-                .modifiers = move.modifiers,
-            }, .human),
-            .wheel => |turn| _ = try engine.dispatchMouseInput(.{
-                .kind = .wheel,
-                .x = @floatFromInt(turn.at.x),
-                .y = @floatFromInt(turn.at.y),
-                .button = .none,
-                .delta_y = -turn.notches * pixels_per_notch,
-                .modifiers = turn.modifiers,
-            }, .human),
-            .pointer_down, .pointer_up => |press, tag| _ = try engine.dispatchMouseInput(.{
-                .kind = if (tag == .pointer_down) .pressed else .released,
-                .x = @floatFromInt(press.at.x),
-                .y = @floatFromInt(press.at.y),
-                .button = press.button,
-                .click_count = press.clicks,
-                .modifiers = press.modifiers,
-            }, .human),
-            .key_down => |key| {
-                const outcome = try engine.dispatchKeyInput(.{
-                    // Enter types no character of its own here, so its press
-                    // carries the text. Other keys send theirs separately.
-                    .kind = if (key.vk == keys.vk.enter) .key_down else .raw_key_down,
-                    .key = key.name(),
-                    .code = engine_mod.input.codeForKey(key.name()),
-                    .text = if (key.vk == keys.vk.enter) "\r" else "",
-                    .modifiers = key.modifiers,
-                    .repeat = repeat,
-                }, .human);
-                if (!outcome.default_prevented and !outcome.navigated) try self.travel(historyStep(event));
-            },
-            .text => |character| _ = try engine.dispatchKeyInput(.{
-                .kind = .char,
-                .key = character.slice(),
-                .code = engine_mod.input.codeForKey(character.slice()),
-                .text = character.slice(),
-            }, .human),
-            .key_up => |key| _ = try engine.dispatchKeyInput(.{
-                .kind = .key_up,
-                .key = key.name(),
-                .code = engine_mod.input.codeForKey(key.name()),
-                .modifiers = key.modifiers,
-            }, .human),
-        }
-    }
-
     /// Runs one agent command line. `shown` says that the current frame was
     /// read back from the desktop just now; without it nothing is applied.
     ///   {"method":"observe"}
@@ -518,6 +535,16 @@ pub const Session = struct {
     /// that has to come from a server before the page goes on holds this up.
     pub fn tick(self: *Session) !void {
         self.begin();
+        _ = try self.advance(max_tick_ms);
+        // The page keeps it until the next navigation, but it is told once.
+        self.navigation_error = self.page.navigation_error;
+        self.page.navigation_error = null;
+        _ = try self.finish();
+    }
+
+    /// The same without a look at the page after it, for about so long. For how many milliseconds nothing
+    /// more is due, or null when only an answer can bring more.
+    pub fn advance(self: *Session, budget_ms: i64) !?u64 {
         const began = std.Io.Timestamp.now(self.io, .awake);
         while (true) {
             const due_ms = self.page.step() catch |err| blk: {
@@ -525,12 +552,8 @@ pub const Session = struct {
                 try self.note(err);
                 break :blk null;
             };
-            if (due_ms == null or due_ms.? > 0 or began.untilNow(self.io, .awake).toMilliseconds() >= max_tick_ms) break;
+            if (due_ms == null or due_ms.? > 0 or began.untilNow(self.io, .awake).toMilliseconds() >= budget_ms) return due_ms;
         }
-        // The page keeps it until the next navigation, but it is told once.
-        self.navigation_error = self.page.navigation_error;
-        self.page.navigation_error = null;
-        _ = try self.finish();
     }
 
     /// One client pixel is one page pixel at every display scale. A page is
@@ -542,6 +565,63 @@ pub const Session = struct {
         _ = try self.finish();
     }
 };
+
+/// Gives an engine one event of a person.
+pub fn deliver(engine: *engine_mod.BrowserEngine, event: keys.Event, repeat: bool) !Outcome {
+    return switch (event) {
+        .move => |move| try engine.dispatchMouseInput(.{
+            .kind = .moved,
+            .x = @floatFromInt(move.at.x),
+            .y = @floatFromInt(move.at.y),
+            .button = .none,
+            .modifiers = move.modifiers,
+        }, .human),
+        .wheel => |turn| try engine.dispatchMouseInput(.{
+            .kind = .wheel,
+            .x = @floatFromInt(turn.at.x),
+            .y = @floatFromInt(turn.at.y),
+            .button = .none,
+            .delta_x = turn.pixels()[0],
+            .delta_y = turn.pixels()[1],
+            .modifiers = turn.modifiers,
+        }, .human),
+        .pointer_down, .pointer_up => |press, tag| try engine.dispatchMouseInput(.{
+            .kind = if (tag == .pointer_down) .pressed else .released,
+            .x = @floatFromInt(press.at.x),
+            .y = @floatFromInt(press.at.y),
+            .button = press.button,
+            .click_count = press.clicks,
+            .modifiers = press.modifiers,
+        }, .human),
+        .key_down => |key| try engine.dispatchKeyInput(.{
+            // Enter types no character of its own here, so its press
+            // carries the text. Other keys send theirs separately.
+            .kind = if (key.vk == keys.vk.enter) .key_down else .raw_key_down,
+            .key = key.name(),
+            .code = engine_mod.input.codeForKey(key.name()),
+            .text = if (key.vk == keys.vk.enter) "\r" else "",
+            .modifiers = key.modifiers,
+            .repeat = repeat,
+        }, .human),
+        .text => |character| try engine.dispatchKeyInput(.{
+            .kind = .char,
+            .key = character.slice(),
+            .code = engine_mod.input.codeForKey(character.slice()),
+            .text = character.slice(),
+        }, .human),
+        .key_up => |key| try engine.dispatchKeyInput(.{
+            .kind = .key_up,
+            .key = key.name(),
+            .code = engine_mod.input.codeForKey(key.name()),
+            .modifiers = key.modifiers,
+        }, .human),
+    };
+}
+
+/// What is in a field of a form. The caller frees it.
+pub fn valueOf(gpa: std.mem.Allocator, doc: *const dom_runtime.Dom, field: dom_runtime.NodeId) ![]u8 {
+    return dom_runtime.forms.getValue(doc, gpa, field);
+}
 
 /// Page text can hold any bytes, but a line of output is UTF-8. The caller
 /// frees the result.

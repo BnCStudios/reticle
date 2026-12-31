@@ -7,7 +7,11 @@
         .browser_build = .{ .path = "../reticle-build" },
         .engine = .{ .path = "../reticle-engine" },
         .host = .{ .path = "../reticle-host" },
-        // Only the Windows program needs it.
+        .render = .{ .path = "../reticle-render" },
+        .layout = .{ .path = "../reticle-layout" },
+        .storage = .{ .path = "../reticle-storage" },
+        .dom_runtime = .{ .path = "../reticle-dom-runtime" },
+        // Only the program with the window needs it.
         .burin = .{
             .url = "git+https://github.com/BnCStudios/burin#4377063023e2b6e8e2d09553398826d986ea480b",
             .hash = "burin-0.3.0-SQgOl7fWmgDruiaoZfF2Qaq70L7xggZpSu0uzyUITqPn",

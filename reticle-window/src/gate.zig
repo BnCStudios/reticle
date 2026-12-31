@@ -1,5 +1,7 @@
 //! Decides which displayed frame an input belongs to. A frame counts as shown
-//! only after its exact bytes were read back from the desktop. Host-neutral.
+//! only after its exact bytes were read back from the desktop. Where no program
+//! can do that, a painted frame is good enough for window input, but never for
+//! an agent. Host-neutral.
 const std = @import("std");
 
 /// BGRA, top-down.
@@ -21,10 +23,14 @@ pub const Stamp = struct {
     }
 };
 
+/// What is known of the newest frame. Only `captured` says that it is on the desktop.
+pub const Sight = enum { hidden, painted, captured };
+
 pub const Gate = struct {
     newest: ?Stamp = null,
     painted: ?Stamp = null,
-    /// The last frame confirmed on the desktop, not proof that it is visible now.
+    /// The last frame confirmed on the desktop, or painted where nothing can
+    /// confirm it. Not proof that it is visible now.
     confirmed: ?Stamp = null,
     previous: ?Stamp = null,
     confirmed_at_ms: u32 = 0,
@@ -44,20 +50,29 @@ pub const Gate = struct {
         return self.newest != null and !std.meta.eql(self.newest, self.confirmed);
     }
 
+    /// `captured` was read back from the desktop just now. It is null where no
+    /// program can do that, and never the source itself.
+    pub fn look(self: *Gate, source: []const Pixel, captured: ?[]const Pixel, now_ms: u32) Sight {
+        if (captured) |pixels| return if (self.confirm(source, pixels, now_ms)) .captured else .hidden;
+        self.accept(self.painted orelse return .hidden, now_ms);
+        return .painted;
+    }
+
     /// True only when this capture shows the newest frame. `now_ms` is read
     /// after the capture. A failed match leaves the last confirmed frame alone.
     pub fn confirm(self: *Gate, source: []const Pixel, captured: []const Pixel, now_ms: u32) bool {
         const candidate = self.painted orelse return false;
         if (source.len != candidate.pixels() or captured.len != source.len or
             !std.mem.eql(u8, std.mem.sliceAsBytes(source), std.mem.sliceAsBytes(captured))) return false;
-        if (std.meta.eql(self.confirmed, self.painted)) {
-            self.refresh(now_ms);
-            return true;
-        }
-        self.previous = self.confirmed;
-        self.confirmed = candidate;
-        self.confirmed_at_ms = now_ms;
+        self.accept(candidate, now_ms);
         return true;
+    }
+
+    fn accept(self: *Gate, frame: Stamp, now_ms: u32) void {
+        if (std.meta.eql(self.confirmed, @as(?Stamp, frame))) return self.refresh(now_ms);
+        self.previous = self.confirmed;
+        self.confirmed = frame;
+        self.confirmed_at_ms = now_ms;
     }
 
     /// To be called now and then. Input from before a confirmation this old was
