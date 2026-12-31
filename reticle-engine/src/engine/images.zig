@@ -346,11 +346,12 @@ pub fn beginPainting(st: *EngineState) void {
 /// Makes room for a picture of the page or a frame that is about to be painted. Returns false when it
 /// would take more than `max_image_bytes` together with those that were painted before it.
 pub fn takeRoom(st: *EngineState, bytes: usize) error{OutOfMemory}!bool {
-    return reserve(st, bytes, 0);
+    return reserve(st, bytes, bytes);
 }
 
-/// Scratch already charged to the painting but not in any retained surface.
-fn reserve(st: *EngineState, bytes: usize, scratch: usize) error{OutOfMemory}!bool {
+/// Charge this paint in display order. Only bytes outside the retained
+/// surfaces need extra room, including any live decoder scratch.
+fn reserve(st: *EngineState, bytes: usize, extra: usize) error{OutOfMemory}!bool {
     const max = st.options.limits.max_image_bytes;
     const pictures = &st.page.files.pictures;
     if (pictures.painted_bytes +| bytes > max) {
@@ -359,13 +360,13 @@ fn reserve(st: *EngineState, bytes: usize, scratch: usize) error{OutOfMemory}!bo
         return false;
     }
     pictures.painted_bytes += bytes;
-    var kept: usize = scratch;
+    var kept: usize = 0;
     const windows = st.bridge.shared.bridges.items;
     for (windows) |bridge| {
         const files = &EngineState.of(bridge).files;
         kept +|= files.pictures.pixel_bytes +| files.frame_pictures.pixelBytes();
     }
-    if (kept +| bytes <= max) return true;
+    if (kept +| extra <= max) return true;
     for (windows) |bridge| {
         const files = &EngineState.of(bridge).files;
         var all = files.pictures.known.valueIterator();
@@ -441,7 +442,8 @@ fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.
         // coefficients. Other pictures and retained surfaces pay only RGBA.
         picture.painting = painting;
         if (picture.surface != null or !jpeg) {
-            if (!try takeRoom(st, 4 *| @as(usize, picture.width) *| picture.height)) {
+            const bytes = 4 *| @as(usize, picture.width) *| picture.height;
+            if (!try reserve(st, bytes, if (picture.surface != null) 0 else bytes)) {
                 picture.painting = 0;
                 return null;
             }
@@ -465,7 +467,7 @@ const JpegMemory = struct {
 
     fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret: usize) ?[*]u8 {
         const self: *JpegMemory = @ptrCast(@alignCast(ctx));
-        if (!(reserve(self.st, len, self.live) catch return null)) {
+        if (!(reserve(self.st, len, self.live +| len) catch return null)) {
             self.refused = true;
             return null;
         }

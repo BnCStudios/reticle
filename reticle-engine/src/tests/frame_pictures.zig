@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine_mod = @import("engine");
+const render = @import("render");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const testing = std.testing;
@@ -278,9 +279,33 @@ const Grey = struct {
     }
 };
 
+// The first load comes after preparePair. Check again before light can be
+// decoded on demand, since the allocator could reuse an evicted buffer.
+const WatchLight = struct {
+    loader: render.Loader,
+    surface: *const ?render.Pixels,
+    before: ?[*]const u8 = null,
+    after_middle: ?[*]const u8 = null,
+    first: bool = true,
+
+    fn pointer(self: *const WatchLight) ?[*]const u8 {
+        return if (self.surface.*) |pixels| pixels.bytes.ptr else null;
+    }
+
+    fn load(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render.Pixels {
+        const self: *WatchLight = @ptrCast(@alignCast(ctx));
+        if (!self.first) return self.loader.load(self.loader.ctx, handle);
+        self.first = false;
+        self.before = self.pointer();
+        const pixels = try self.loader.load(self.loader.ctx, handle);
+        self.after_middle = self.pointer();
+        return pixels;
+    }
+};
+
 test "visible JPEGs retain separate pixels and pay the painting budget in order" {
     const size = 512 * 512 * 4;
-    for ([_]usize{ size, 2 * size }) |budget| {
+    for ([_]usize{ size, 2 * size, 3 * size }) |budget| {
         var engine = try BrowserEngine.init(testing.allocator, .{
             .viewport_width = width,
             .viewport_height = height,
@@ -290,16 +315,23 @@ test "visible JPEGs retain separate pixels and pay the painting budget in order"
         defer engine.deinit();
         try engine.navigateHtml("https://site.example/",
             \\<style>body{margin:0}img{display:block;width:20px;height:12px}</style>
-            \\<img src=middle><img src=middle><img src=light><img style="position:absolute;top:100px" src=far>
+            \\<img src=middle><img src=middle><img id=light src=light><img style="position:absolute;top:100px" src=far>
         );
         const pictures = &engine.state.files.pictures;
-        _ = try engine.ensureLayout();
+        const page = try engine.ensureLayout();
         try testing.expectEqual(0, pictures.pixel_bytes);
+        const light = engine.state.files.images.get(engine.dom().getElementById("light").?).?.picture.?;
+        var watch: WatchLight = .{ .loader = page.loader.?, .surface = &light.surface };
+        page.loader = .{ .ctx = &watch, .load = WatchLight.load };
+        const used = @min(budget, 2 * size);
         for (0..2) |_| {
             const last: u8 = if (budget == size) 255 else 192;
             try expectSpots(&engine, &.{ .{ 10, 6, @splat(128) }, .{ 10, 18, @splat(128) }, .{ 10, 30, @splat(last) } });
-            try testing.expectEqual(budget, pictures.painted_bytes);
-            try testing.expectEqual(budget, pictures.pixel_bytes);
+            try testing.expectEqual(used, pictures.painted_bytes);
+            try testing.expectEqual(used, pictures.pixel_bytes);
+            try testing.expectEqual(budget >= 2 * size, watch.before != null);
+            try testing.expectEqual(watch.before, watch.after_middle);
+            try testing.expectEqual(watch.before, watch.pointer());
         }
     }
 }
