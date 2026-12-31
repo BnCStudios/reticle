@@ -11,6 +11,7 @@ const errors = @import("builtins/errors.zig");
 const function_prototype = @import("builtins/function_prototype.zig");
 const generators = @import("builtins/generators.zig");
 const globals = @import("builtins/globals.zig");
+const intl = @import("builtins/intl.zig");
 const iterator_helpers = @import("builtins/iterator_helpers.zig");
 const iterators = @import("builtins/iterators.zig");
 const json = @import("builtins/json.zig");
@@ -46,6 +47,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try string.install(vm);
     try unicode_text.install(vm);
     try number_mod.install(vm);
+    try intl.install(vm);
     try json.install(vm);
     try collections.install(vm);
     try promise.install(vm);
