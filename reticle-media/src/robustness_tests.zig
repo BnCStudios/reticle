@@ -186,11 +186,11 @@ test "an oversized header is refused before anything is allocated" {
     // `failing_allocator` turns any allocation into OutOfMemory.
     const no_memory = t.failing_allocator;
     const max = std.math.maxInt(u32);
-    for ([_][2]u32{ .{ 4097, 1 }, .{ 1, 4097 }, .{ max, max }, .{ max, 1 } }) |size| {
+    for ([_][2]u32{ .{ small.max_width + 1, 1 }, .{ 1, small.max_height + 1 }, .{ max, max }, .{ max, 1 } }) |size| {
         const file = try support.buildPng(t.allocator, .{ .width = size[0], .height = size[1], .bit_depth = 8, .color_type = 6 }, &.{0});
         defer t.allocator.free(file);
-        try t.expectError(error.DimensionsExceedLimit, media.decodePng(no_memory, file, .{}, .straight));
-        try t.expectError(error.DimensionsExceedLimit, media.decodeImage(no_memory, file, .{}));
+        try t.expectError(error.DimensionsExceedLimit, media.decodePng(no_memory, file, small, .straight));
+        try t.expectError(error.DimensionsExceedLimit, media.decodeImage(no_memory, file, small));
     }
 
     // With the limits wide open the sizes overflow, which is also an error.
@@ -213,6 +213,8 @@ test "an oversized header is refused before anything is allocated" {
     try t.expectError(error.DimensionsExceedLimit, media.decodeJpeg(no_memory, jpg, .{}, .straight));
     @memset(jpg[sof + 5 ..][0..4], 0);
     try t.expectError(error.InvalidDimensions, media.decodeJpeg(no_memory, jpg, .{}, .straight));
+    try t.expectError(error.InvalidDimensions, media.decodeJpegScaled(no_memory, jpg, .{}, .straight, .eighth));
+    try t.expectError(error.InvalidDimensions, media.decodeJpegScaledInto(jpg, .{}, .straight, .eighth, &.{}));
 }
 
 test "each limit admits its own value and refuses one more" {

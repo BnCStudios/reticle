@@ -7,6 +7,68 @@ const fixtures = @import("jpeg_fixtures.zig");
 
 const t = std.testing;
 
+/// Grayscale, with zero DC difference and EOB in every block.
+fn flatJpeg(allocator: std.mem.Allocator, width: u16, height: u16) ![]u8 {
+    const blocks_x = (@as(usize, width) + 7) / 8;
+    const blocks_y = (@as(usize, height) + 7) / 8;
+    const blocks = try allocator.alloc(support.JpegBlock, blocks_x * blocks_y);
+    defer allocator.free(blocks);
+    @memset(blocks, .{});
+    return support.buildJpeg(allocator, .{
+        .width = width,
+        .height = height,
+        .components = &.{.{ .id = 1 }},
+        .blocks = blocks,
+    });
+}
+
+fn expectFlatSurface(surface: @import("surface.zig").RgbaSurface, width: u32, height: u32) !void {
+    surface.assertInvariants();
+    try t.expectEqual(width, surface.width);
+    try t.expectEqual(height, surface.height);
+    try t.expectEqual(@as(usize, width) * height * 4, surface.pixels.len);
+    for ([_]u32{ 0, 7, 8, width / 2, width - 1 }) |x| {
+        for ([_]u32{ 0, 7, 8, height / 2, height - 1 }) |y| {
+            try t.expectEqual([4]u8{ 128, 128, 128, 255 }, surface.pixelAt(x, y));
+        }
+    }
+}
+
+test "jpeg default limits probe and decode a 6000x4000 photo at full size and one eighth" {
+    const file = try flatJpeg(t.allocator, 6000, 4000);
+    defer t.allocator.free(file);
+    const header = try media.probeHeader(file);
+    try t.expectEqual(media.Format.jpeg, header.format);
+    try t.expectEqual(@as(u32, 6000), header.width);
+    try t.expectEqual(@as(u32, 4000), header.height);
+
+    // Release the 96 MB full surface before allocating the reduced surface.
+    {
+        var full = try media.decodeJpeg(t.allocator, file, .{}, .straight);
+        defer full.deinit(t.allocator);
+        try expectFlatSurface(full, 6000, 4000);
+    }
+    var reduced = try media.decodeJpegScaled(t.allocator, file, .{}, .straight, .eighth);
+    defer reduced.deinit(t.allocator);
+    try expectFlatSurface(reduced, 750, 500);
+    // Exercise the caller-owned path without retaining a second output buffer.
+    @memset(reduced.pixels, 0);
+    const placed = try media.decodeJpegScaledInto(file, .{}, .straight, .eighth, reduced.pixels);
+    try expectFlatSurface(placed, 750, 500);
+}
+
+test "jpeg default limits probe and decode a 1200x20000 tall infographic" {
+    const file = try flatJpeg(t.allocator, 1200, 20000);
+    defer t.allocator.free(file);
+    const header = try media.probeHeader(file);
+    try t.expectEqual(media.Format.jpeg, header.format);
+    try t.expectEqual(@as(u32, 1200), header.width);
+    try t.expectEqual(@as(u32, 20000), header.height);
+    var full = try media.decodeJpeg(t.allocator, file, .{}, .straight);
+    defer full.deinit(t.allocator);
+    try expectFlatSurface(full, 1200, 20000);
+}
+
 pub fn expectRgbaClose(actual: []const u8, expected: []const u8, max_diff: u8) !void {
     try t.expectEqual(expected.len, actual.len);
     var i: usize = 0;
@@ -172,15 +234,50 @@ test "jpeg scaled IDCT matches box averages of full resolution luma and chroma" 
     }
 }
 
-test "jpeg scaling respects original limits, rejects overlap and falls back for non-baseline frames" {
+test "jpeg scaling charges the rounded output but still limits both source axes" {
+    const file = fixtures.jpeg_420_17x13.jpeg;
+    // 17x13 rounds up to 3x2 at one eighth.
+    const exact: media.Limits = .{ .max_width = 17, .max_height = 13, .max_pixels = 6 };
+    try t.expect(media.canScaleJpeg(file, exact));
+    try t.expectError(error.PixelBudgetExceeded, media.decodeJpeg(t.failing_allocator, file, exact, .straight));
+    var reduced = try media.decodeJpegScaled(t.allocator, file, exact, .straight, .eighth);
+    defer reduced.deinit(t.allocator);
+    var out: [3 * 2 * 4]u8 = undefined;
+    const placed = try media.decodeJpegScaledInto(file, exact, .straight, .eighth, &out);
+    try t.expectEqualSlices(u8, reduced.pixels, placed.pixels);
+
+    @memset(&out, 0xa5);
+    for ([_]media.Limits{ .{ .max_width = 16 }, .{ .max_height = 12 } }) |limits| {
+        try t.expect(!media.canScaleJpeg(file, limits));
+        try t.expectError(error.DimensionsExceedLimit, media.decodeJpegScaled(t.failing_allocator, file, limits, .straight, .eighth));
+        try t.expectError(error.DimensionsExceedLimit, media.decodeJpegScaledInto(file, limits, .straight, .eighth, &out));
+    }
+    const short: media.Limits = .{ .max_pixels = 5 };
+    try t.expectError(error.PixelBudgetExceeded, media.decodeJpegScaled(t.failing_allocator, file, short, .straight, .eighth));
+    try t.expectError(error.PixelBudgetExceeded, media.decodeJpegScaledInto(file, short, .straight, .eighth, &out));
+    for (out) |byte| try t.expectEqual(0xa5, byte);
+}
+
+test "jpeg above the default pixel budget can decode at a quarter size" {
+    const file = try flatJpeg(t.allocator, 8193, 8192);
+    defer t.allocator.free(file);
+    try t.expectError(error.PixelBudgetExceeded, media.decodeJpeg(t.failing_allocator, file, .{}, .straight));
+    try t.expect(media.canScaleJpeg(file, .{}));
+    var reduced = try media.decodeJpegScaled(t.allocator, file, .{}, .straight, .quarter);
+    defer reduced.deinit(t.allocator);
+    try expectFlatSurface(reduced, 2049, 2048);
+}
+
+test "jpeg scaling rejects overlap and charges full size for non-baseline frames" {
     const file = try t.allocator.dupe(u8, fixtures.jpeg_420_17x13.jpeg);
     defer t.allocator.free(file);
-    try t.expectError(error.PixelBudgetExceeded, media.decodeJpegScaled(t.failing_allocator, file, .{ .max_pixels = 100 }, .straight, .eighth));
     try t.expectError(error.BuffersOverlap, media.decodeJpegScaledInto(file, .{}, .straight, .eighth, file));
     file[std.mem.find(u8, file, "\xff\xc0").? + 1] = 0xc1; // SOF1, extended sequential.
     for ([_][]const u8{ file, @import("jpeg_progressive_fixtures.zig").pairs[0].progressive }) |bytes| {
         var full = try media.decodeJpeg(t.allocator, bytes, .{}, .straight);
         defer full.deinit(t.allocator);
+        const short: media.Limits = .{ .max_pixels = full.pixelCount() - 1 };
+        try t.expectError(error.PixelBudgetExceeded, media.decodeJpegScaled(t.failing_allocator, bytes, short, .straight, .eighth));
         var got = try media.decodeJpegScaled(t.allocator, bytes, .{}, .straight, .eighth);
         defer got.deinit(t.allocator);
         try t.expectEqual(full.width, got.width);

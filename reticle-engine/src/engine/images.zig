@@ -433,12 +433,13 @@ pub fn preparePair(st: *EngineState, page: *const render_mod.PageContext, part: 
         if (frame_pictures.find(st, wanted.handle) != null) return;
         const picture: *Picture = @ptrCast(@alignCast(wanted.handle));
         if (picture.is_broken or !picture.isJpeg()) return;
-        _ = limits.validateDimensions(picture.width, picture.height) catch return;
+        limits.validateSourceDimensions(picture.width, picture.height) catch return;
         const scale = picture.scaleFor(wanted.size);
+        const pixels = limits.validateDimensions(scale.dimension(picture.width), scale.dimension(picture.height)) catch return;
         slot.* = picture.surfaces.getPtr(scale);
         if (slot.*.surface != null) return;
         job.* = .{ .body = picture.body, .scale = scale, .pixels = undefined };
-        size.* = 4 * @as(usize, scale.dimension(picture.width)) * scale.dimension(picture.height);
+        size.* = @intCast(pixels * 4);
     }
     var needed = sizes[0] + sizes[1];
     for (st.bridge.shared.bridges.items) |bridge| {
@@ -533,6 +534,8 @@ fn decode(st: *EngineState, picture: *Picture, scale: Scale) error{OutOfMemory}!
     const made = result catch |err| {
         if (memory.refused) return;
         if (err == error.OutOfMemory) return error.OutOfMemory;
+        // A later draw of the same JPEG at a smaller scale may fit.
+        if (err == error.PixelBudgetExceeded and picture.isJpeg()) return;
         picture.is_broken = true;
         return;
     };
