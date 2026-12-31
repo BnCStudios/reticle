@@ -1,6 +1,7 @@
 //! How promises settle, and the queue of microtasks.
 
 const std = @import("std");
+const atomics = @import("../builtins/atomics.zig");
 const async_functions = @import("async_functions.zig");
 const evaluating = @import("../modules/evaluating.zig");
 const muting = @import("muting.zig");
@@ -8,6 +9,7 @@ const origins = @import("origins.zig");
 const realms = @import("../realm.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
+const weak_references = @import("../builtins/weak_references.zig");
 
 const AsyncResumeMode = async_functions.AsyncResumeMode;
 const Error = vm_mod.Error;
@@ -228,13 +230,18 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
         self.microtasks.items.len = 0;
         self.microtasks_done = 0;
         self.kept_during_job.clearRetainingCapacity();
+        self.job_number += 1;
     }
 
-    runJobs(self) catch |err| {
+    runAll(self) catch |err| {
         self.microtask_drops += 1;
         // Ending modules can add more, which will not run either.
         const done = &self.microtasks_done;
-        while (done.* < self.microtasks.items.len) : (done.* += 1) evaluating.dropped(self, self.microtasks.items[done.*], err);
+        while (done.* < self.microtasks.items.len) : (done.* += 1) {
+            const task = self.microtasks.items[done.*];
+            weak_references.dropped(task);
+            evaluating.dropped(self, task, err);
+        }
         try tellRejected(self);
         return err;
     };
@@ -244,6 +251,11 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
 /// Whether no other job waits behind the one that runs.
 pub fn isLastMicrotask(self: *const Vm) bool {
     return self.microtasks.items.len == self.microtasks_done + 1;
+}
+
+fn runAll(self: *Vm) Error!void {
+    if (self.waiters.items.len > 0) atomics.expire(self) catch |err| return self.heap.reasonFor(err);
+    try runJobs(self);
 }
 
 fn runJobs(self: *Vm) Error!void {
@@ -295,6 +307,8 @@ fn finish(self: *Vm, reaction: Reaction, fulfilled: bool, val: Value) Error!void
     if (reaction.next_promise) |p| {
         return if (fulfilled) try self.resolvePromise(p, val) else try self.settlePromise(p, false, val);
     }
+    // Native code goes on in `on_fulfilled` or `on_rejected`.
+    if (reaction.resolve == .undefined) return;
     // Nobody can catch what these throw.
     _ = self.callVisible(if (fulfilled) reaction.resolve else reaction.reject, .undefined, &.{val}) catch |err| {
         _ = try caught(self, err);

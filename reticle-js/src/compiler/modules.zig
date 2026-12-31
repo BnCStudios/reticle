@@ -7,6 +7,7 @@ const compiler = @import("../compiler.zig");
 const entries = @import("../modules/entries.zig");
 const names_mod = @import("names.zig");
 const statements = @import("statements.zig");
+const using = @import("using.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
@@ -24,9 +25,11 @@ pub fn compileBody(self: *Compiler, cidx: u32, prog: *const ast.Program) Error!v
         try self.emit(cidx, .define_var, try self.addStringConst(cidx, name));
     }
     self.chunks.items[cidx].body_ip = self.currentIp(cidx);
+    const region = try using.beginFor(self, cidx, prog.stmts);
     for (prog.stmts) |st| {
         if (st.* != .func_decl) try statements.compileStmt(self, cidx, st);
     }
+    if (region) |r| try using.end(self, cidx, r);
     try self.emit(cidx, .push_undef, 0);
 }
 

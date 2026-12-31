@@ -20,6 +20,7 @@ comptime {
     _ = @import("tests/keyed_collections.zig");
     _ = @import("tests/language.zig");
     _ = @import("tests/lazy.zig");
+    _ = @import("tests/library_additions.zig");
     _ = @import("tests/limits.zig");
     _ = @import("tests/call_depth.zig");
     _ = @import("tests/locals.zig");
@@ -45,9 +46,11 @@ comptime {
     _ = @import("tests/regexp_unicode.zig");
     _ = @import("tests/safety.zig");
     _ = @import("tests/set_operations.zig");
+    _ = @import("tests/shared_memory.zig");
     _ = @import("tests/slashes.zig");
     _ = @import("tests/temporal.zig");
     _ = @import("tests/temporal_plain.zig");
+    _ = @import("tests/temporal_zoned.zig");
     _ = @import("tests/test262.zig");
     _ = @import("tests/syntax_errors.zig");
     _ = @import("tests/text.zig");
@@ -57,6 +60,8 @@ comptime {
     _ = @import("tests/bigint_async_clone.zig");
     _ = @import("tests/url.zig");
     _ = @import("tests/url_record.zig");
+    _ = @import("tests/using.zig");
+    _ = @import("tests/weak_references.zig");
     _ = @import("tests/with.zig");
     _ = @import("tests/script_origins.zig");
     _ = @import("value/key_index.zig");

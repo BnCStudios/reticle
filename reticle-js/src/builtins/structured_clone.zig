@@ -181,6 +181,8 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             if (state.nodes >= state.max_nodes) return vm.throwJsError("RangeError", "structuredClone node limit exceeded");
             state.nodes += 1;
 
+            // Only agents that share memory could have it, as with a page that is not isolated.
+            if (ab.is_shared) return vm.throwJsError("DataCloneError", "A SharedArrayBuffer could not be cloned");
             if (ab.detached) return vm.throwJsError("DataCloneError", "An ArrayBuffer is detached and could not be cloned");
             try vm.chargeBytes(ab.bytes.len);
             const cloned = try vm.heap.allocArrayBuffer(ab.bytes.len, ab.max_len);

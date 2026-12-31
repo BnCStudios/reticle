@@ -96,7 +96,7 @@ pub fn run(self: *Vm, first: *Call) Error!Value {
         } else |raw| while (true) {
             const err = self.heap.reasonFor(raw);
             if (self.handlerFor(err, &at.handlers)) |handler| {
-                self.stack.items.len = handler.stack_height;
+                handler.cutStack(self);
                 at.env.* = handler.env;
                 at.ip = handler.catch_ip;
                 break;

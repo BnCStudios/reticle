@@ -44,12 +44,32 @@ pub fn choice(vm: *Vm, comptime T: type, options: Value, name: []const u8, defau
     return std.meta.stringToEnum(T, given) orelse invalid(vm, name);
 }
 
+/// `choice` without a default.
+pub fn needChoice(vm: *Vm, comptime T: type, options: Value, name: []const u8) Error!T {
+    const given = try text(vm, options, name) orelse return invalid(vm, name);
+    return std.meta.stringToEnum(T, given) orelse invalid(vm, name);
+}
+
 pub fn roundingMode(vm: *Vm, options: Value, default: RoundingMode) Error!RoundingMode {
     return choice(vm, RoundingMode, options, "roundingMode", default);
 }
 
 pub fn overflow(vm: *Vm, options: Value) Error!Overflow {
     return choice(vm, Overflow, options, "overflow", .constrain);
+}
+
+/// Which instant a local time means that a time zone has twice or not at all.
+pub const Disambiguation = enum { compatible, earlier, later, reject };
+
+pub fn disambiguation(vm: *Vm, options: Value) Error!Disambiguation {
+    return choice(vm, Disambiguation, options, "disambiguation", .compatible);
+}
+
+/// What counts when an offset is not that of the time zone.
+pub const OffsetOption = enum { prefer, use, ignore, reject };
+
+pub fn offset(vm: *Vm, options: Value, default: OffsetOption) Error!OffsetOption {
+    return choice(vm, OffsetOption, options, "offset", default);
 }
 
 pub const ShowCalendar = enum { auto, always, never, critical };
@@ -101,6 +121,7 @@ fn parseUnit(vm: *Vm, given: []const u8, name: []const u8) Error!UnitOption {
 }
 
 pub const UnitGroup = enum {
+    year_month,
     date,
     time,
     time_or_day,
@@ -108,6 +129,7 @@ pub const UnitGroup = enum {
 
     fn allows(self: UnitGroup, of: Unit) bool {
         return switch (self) {
+            .year_month => of == .year or of == .month,
             .date => of.isDate(),
             .time => !of.isDate(),
             .time_or_day => !of.isCalendar(),

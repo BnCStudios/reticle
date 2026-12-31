@@ -219,24 +219,26 @@ test "an object takes the place of the global object of one realm after another"
     try testing.expectEqualStrings("second,true,number,second", try support.scriptText(&vm, "place.read()"));
 }
 
+/// What the host of one realm is told, by the number that a promise was rejected with.
+const Heard = struct {
+    rejected: std.ArrayList(f64) = .empty,
+    handled: std.ArrayList(f64) = .empty,
+
+    fn tell(ctx: *anyopaque, promises: []const *js.value.JsPromise, _: usize) js.Error!void {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+        for (promises) |p| {
+            p.is_reported = true;
+            try self.rejected.append(testing.allocator, p.result.number);
+        }
+    }
+
+    fn tellLate(ctx: *anyopaque, p: *js.value.JsPromise) js.Error!void {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+        try self.handled.append(testing.allocator, p.result.number);
+    }
+};
+
 test "the host of each realm hears of the promises of that realm" {
-    const Heard = struct {
-        rejected: std.ArrayList(f64) = .empty,
-        handled: std.ArrayList(f64) = .empty,
-
-        fn tell(ctx: *anyopaque, promises: []const *js.value.JsPromise, _: usize) js.Error!void {
-            const self: *@This() = @ptrCast(@alignCast(ctx));
-            for (promises) |p| {
-                p.is_reported = true;
-                try self.rejected.append(testing.allocator, p.result.number);
-            }
-        }
-
-        fn tellLate(ctx: *anyopaque, p: *js.value.JsPromise) js.Error!void {
-            const self: *@This() = @ptrCast(@alignCast(ctx));
-            try self.handled.append(testing.allocator, p.result.number);
-        }
-    };
     var vm = try start(true);
     defer vm.deinit();
     const other = try addOther(&vm);
@@ -254,6 +256,33 @@ test "the host of each realm hears of the promises of that realm" {
     try vm.drainMicrotasks();
     try testing.expectEqualSlices(f64, &.{4}, heard[0].handled.items);
     try testing.expectEqualSlices(f64, &.{3}, heard[1].handled.items);
+}
+
+test "what the callback of a FinalizationRegistry throws is told to the host of its own realm" {
+    var vm = try start(false);
+    defer vm.deinit();
+    const other = try addOther(&vm);
+    var heard: [2]Heard = .{ .{}, .{} };
+    defer for (&heard) |*one| {
+        one.rejected.deinit(testing.allocator);
+        one.handled.deinit(testing.allocator);
+    };
+    for ([_]*Realm{ vm.realm, other }, &heard) |realm, *one| realm.host = .{ .ctx = one, .rejected = Heard.tell };
+    // The callback decides, whoever made the registry.
+    try evalIn(&vm, other,
+        \\var clean = (x) => { throw x; };
+        \\var own = new FinalizationRegistry(clean);
+        \\own.register({}, 1); own.register({}, 2);
+    );
+    _ = try vm.eval("var lent = new FinalizationRegistry(other.clean); lent.register({}, 3); var mine = new FinalizationRegistry((x) => { throw x; }); mine.register({}, 4);");
+    try vm.drainMicrotasks();
+    // The first realm is the current one, as when its script makes a collection necessary.
+    vm.collect();
+    try vm.drainMicrotasks();
+    try testing.expectEqualSlices(f64, &.{4}, heard[0].rejected.items);
+    std.mem.sort(f64, heard[1].rejected.items, {}, std.sort.asc(f64));
+    try testing.expectEqualSlices(f64, &.{ 1, 2, 3 }, heard[1].rejected.items);
+    try testing.expectEqual(0, vm.unhandledRejections().len);
 }
 
 test "which script threw something is known by its realm, as long as that is there" {

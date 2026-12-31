@@ -1,4 +1,4 @@
-//! Temporal.PlainDateTime. `toZonedDateTime` is not there yet.
+//! Temporal.PlainDateTime.
 
 const std = @import("std");
 const civil = @import("../../dates/civil.zig");
@@ -14,9 +14,11 @@ const plain_date = @import("plain_date.zig");
 const plain_time = @import("plain_time.zig");
 const temporal = @import("../temporal.zig");
 const text = @import("text.zig");
+const time_zone = @import("time_zone.zig");
 const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
+const zoned_date_time = @import("zoned_date_time.zig");
 
 const DateTime = plain.DateTime;
 const Error = vm_mod.Error;
@@ -51,7 +53,7 @@ pub fn make(vm: *Vm) Error!Value {
         .{ "until", 1, difference(.until) }, .{ "since", 1, difference(.since) }, .{ "withCalendar", 1, withCalendar },
         .{ "round", 1, round },              .{ "equals", 1, equals },            .{ "withPlainTime", 0, withPlainTime },
         .{ "toString", 0, toString },        .{ "toPlainDate", 0, toPlainDate },  .{ "toPlainTime", 0, toPlainTime },
-        .{ "toJSON", 0, toJson },            .{ "toLocaleString", 0, toJson },
+        .{ "toJSON", 0, toJson },            .{ "toLocaleString", 0, toJson },    .{ "toZonedDateTime", 1, toZonedDateTime },
     }) |entry| try install_fn.method(vm, proto, entry[0], entry[1], native(entry[2]));
     return .{ .native_fn = ctor };
 }
@@ -91,21 +93,24 @@ fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {
 /// `ToTemporalDateTime`
 fn fromValue(vm: *Vm, val: Value, options: Value) Error!DateTime {
     if (val.isObjectLike()) {
-        const known: ?DateTime = if (Slot.of(val)) |state| state.date_time else if (plain_date.Slot.of(val)) |state| .{ .date = state.date } else null;
+        const known: ?DateTime = if (Slot.of(val)) |state|
+            state.date_time
+        else if (plain_date.Slot.of(val)) |state|
+            .{ .date = state.date }
+        else if (zoned_date_time.Slot.of(val)) |state|
+            state.local()
+        else
+            null;
         if (known == null) try fields_mod.readCalendar(vm, val);
         const given: Fields = if (known == null) try .read(vm, val, &all_fields) else .{};
         const overflow = try opts.overflow(vm, try opts.object(vm, options));
-        const result = known orelse try fromFields(vm, given, overflow);
+        const result = known orelse try given.toDateTime(vm, overflow);
         return result.check() catch outOfRange(vm);
     }
     const parsed = try fields_mod.parseText(vm, val);
     _ = try opts.overflow(vm, try opts.object(vm, options));
     const time = if (parsed.time) |time| time.nanoseconds() else 0;
     return (DateTime{ .date = parsed.date, .time = time }).check() catch outOfRange(vm);
-}
-
-fn fromFields(vm: *Vm, given: Fields, overflow: plain.Overflow) Error!DateTime {
-    return .{ .date = try given.toDate(vm, overflow), .time = try given.toTime(vm, overflow) };
 }
 
 fn from(vm: *Vm, _: Value, args: []const Value) Error!Value {
@@ -141,7 +146,7 @@ fn with(vm: *Vm, this: Value, args: []const Value) Error!Value {
     try fields_mod.needPartial(vm, arg(args, 0));
     const newer: Fields = try .read(vm, arg(args, 0), &all_fields);
     const overflow = try opts.overflow(vm, try opts.object(vm, arg(args, 1)));
-    return create(vm, try fromFields(vm, fields.merge(newer), overflow));
+    return create(vm, try fields.merge(newer).toDateTime(vm, overflow));
 }
 
 fn withCalendar(vm: *Vm, this: Value, args: []const Value) Error!Value {
@@ -202,6 +207,13 @@ fn toPlainDate(vm: *Vm, this: Value, _: []const Value) Error!Value {
 
 fn toPlainTime(vm: *Vm, this: Value, _: []const Value) Error!Value {
     return plain_time.create(vm, try needTime(vm, this));
+}
+
+fn toZonedDateTime(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    const start = try need(vm, this);
+    const zone = try time_zone.fromValue(vm, arg(args, 0));
+    _ = try opts.disambiguation(vm, try opts.object(vm, arg(args, 1)));
+    return zoned_date_time.create(vm, zone.instant(start), zone);
 }
 
 fn toString(vm: *Vm, this: Value, args: []const Value) Error!Value {

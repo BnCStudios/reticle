@@ -26,7 +26,7 @@ const endless = [_][]const u8{
     "for (;;) some.sort(() => 1);",
     "some.map(() => { for (;;); })",
     "[...{ [Symbol.iterator]() { return { next: () => ({ value: 1, done: false }) }; } }]",
-    "Array.from({ length: 2 ** 50 }, () => 1)",
+    "Array.from({ length: 2 ** 32 - 1 }, () => 1)",
     "Array.prototype.indexOf.call({ length: 2 ** 50 }, 1)",
     "(function* () { for (;;) yield 1; })().forEach(() => {})",
     "/(a+)+$/.test('a'.repeat(60) + '!')",

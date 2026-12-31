@@ -13,6 +13,7 @@ const wire = test262.wire;
 pub const limits: js.Limits = .{
     .max_instructions = std.math.maxInt(usize),
     .max_microtasks = 100_000,
+    .shared_memory = true,
     .heap = .{ .max_heap_objects = 1_000_000, .max_string_bytes = 128 * 1024 * 1024 },
 };
 
@@ -56,6 +57,7 @@ const Host = struct {
     fn detachArrayBuffer(_: *anyopaque, ctx: ?*anyopaque, _: js.Value, args: []const js.Value) anyerror!js.Value {
         const self: *Host = @ptrCast(@alignCast(ctx.?));
         if (args.len == 0 or args[0] != .array_buffer) return self.engine.inner.throwJsError("TypeError", "Not an ArrayBuffer");
+        if (args[0].array_buffer.is_shared) return self.engine.inner.throwJsError("TypeError", "A SharedArrayBuffer cannot be detached");
         args[0].array_buffer.detach();
         return .null_val;
     }

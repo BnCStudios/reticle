@@ -1,5 +1,4 @@
-//! Temporal.PlainDate. `toPlainYearMonth`, `toPlainMonthDay` and `toZonedDateTime`
-//! are not there yet.
+//! Temporal.PlainDate.
 
 const std = @import("std");
 const civil = @import("../../dates/civil.zig");
@@ -9,14 +8,19 @@ const fields_mod = @import("fields.zig");
 const install_fn = @import("../install.zig");
 const instances = @import("../../vm/instances.zig");
 const internal = @import("../../value/internal.zig");
+const iso_text = @import("../../dates/iso_text.zig");
 const opts = @import("options.zig");
 const plain = @import("../../dates/plain.zig");
 const plain_date_time = @import("plain_date_time.zig");
+const plain_month_day = @import("plain_month_day.zig");
 const plain_time = @import("plain_time.zig");
+const plain_year_month = @import("plain_year_month.zig");
 const temporal = @import("../temporal.zig");
 const text = @import("text.zig");
+const time_zone = @import("time_zone.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
+const zoned_date_time = @import("zoned_date_time.zig");
 
 const Date = civil.Date;
 const Error = vm_mod.Error;
@@ -44,10 +48,11 @@ pub fn make(vm: *Vm) Error!Value {
 
     try fields_mod.installDate(vm, proto, need);
     inline for (.{
-        .{ "add", 1, add(1) },               .{ "subtract", 1, add(-1) },         .{ "with", 1, with },
-        .{ "until", 1, difference(.until) }, .{ "since", 1, difference(.since) }, .{ "withCalendar", 1, withCalendar },
-        .{ "equals", 1, equals },            .{ "toString", 0, toString },        .{ "toPlainDateTime", 0, toPlainDateTime },
-        .{ "toJSON", 0, toJson },            .{ "toLocaleString", 0, toJson },
+        .{ "add", 1, add(1) },                      .{ "subtract", 1, add(-1) },                .{ "with", 1, with },
+        .{ "until", 1, difference(.until) },        .{ "since", 1, difference(.since) },        .{ "withCalendar", 1, withCalendar },
+        .{ "equals", 1, equals },                   .{ "toString", 0, toString },               .{ "toPlainDateTime", 0, toPlainDateTime },
+        .{ "toJSON", 0, toJson },                   .{ "toLocaleString", 0, toJson },           .{ "toPlainYearMonth", 0, toPlainYearMonth },
+        .{ "toPlainMonthDay", 0, toPlainMonthDay }, .{ "toZonedDateTime", 1, toZonedDateTime },
     }) |entry| try install_fn.method(vm, proto, entry[0], entry[1], native(entry[2]));
     return .{ .native_fn = ctor };
 }
@@ -78,7 +83,14 @@ fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {
 /// `ToTemporalDate`
 pub fn fromValue(vm: *Vm, val: Value, options: Value) Error!Date {
     if (val.isObjectLike()) {
-        const known: ?Date = if (Slot.of(val)) |state| state.date else if (plain_date_time.Slot.of(val)) |state| state.date_time.date else null;
+        const known: ?Date = if (Slot.of(val)) |state|
+            state.date
+        else if (plain_date_time.Slot.of(val)) |state|
+            state.date_time.date
+        else if (zoned_date_time.Slot.of(val)) |state|
+            state.local().date
+        else
+            null;
         if (known == null) try fields_mod.readCalendar(vm, val);
         const given: Fields = if (known == null) try .read(vm, val, &fields_mod.date_fields) else .{};
         const overflow = try opts.overflow(vm, try opts.object(vm, options));
@@ -150,6 +162,29 @@ fn equals(vm: *Vm, this: Value, args: []const Value) Error!Value {
 fn toPlainDateTime(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const date = try need(vm, this);
     return plain_date_time.create(vm, .{ .date = date, .time = try plain_time.orMidnight(vm, arg(args, 0)) });
+}
+
+/// The day of a year and month is always the first, and the year of a month and day always
+/// the same.
+fn toPlainYearMonth(vm: *Vm, this: Value, _: []const Value) Error!Value {
+    const date = try need(vm, this);
+    return plain_year_month.create(vm, .{ .year = date.year, .month = date.month, .day = 1 });
+}
+
+fn toPlainMonthDay(vm: *Vm, this: Value, _: []const Value) Error!Value {
+    const date = try need(vm, this);
+    return plain_month_day.create(vm, .{ .year = iso_text.reference_year, .month = date.month, .day = date.day });
+}
+
+/// The argument is a time zone, or an object with one and a time.
+fn toZonedDateTime(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    const date = try need(vm, this);
+    const item = arg(args, 0);
+    const named = if (item.isObjectLike()) try vm.getNamed(item, "timeZone") else .undefined;
+    const zone = try time_zone.fromValue(vm, if (named == .undefined) item else named);
+    const time = if (named == .undefined) .undefined else try vm.getNamed(item, "plainTime");
+    const local: plain.DateTime = .{ .date = date, .time = try plain_time.orMidnight(vm, time) };
+    return zoned_date_time.create(vm, zone.instant(local.check() catch return outOfRange(vm)), zone);
 }
 
 fn toString(vm: *Vm, this: Value, args: []const Value) Error!Value {

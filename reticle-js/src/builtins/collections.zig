@@ -22,7 +22,11 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     quick.install(vm.realm.map_proto, "get", quickly(mapGetNow));
     quick.install(vm.realm.map_proto, "set", quickly(mapSetNow));
     quick.install(vm.realm.map_proto, "has", quickly(mapHasNow));
-    try install_fn.species(vm, try install_fn.constructor(vm, "Map", 0, constructors.map, vm.realm.map_proto));
+    try install_fn.method(vm, vm.realm.map_proto, "getOrInsert", 2, common.native(mapGetOrInsert));
+    try install_fn.method(vm, vm.realm.map_proto, "getOrInsertComputed", 2, common.native(mapGetOrInsertComputed));
+    const map_ctor = try install_fn.constructor(vm, "Map", 0, constructors.map, vm.realm.map_proto);
+    try install_fn.species(vm, map_ctor);
+    try install_fn.method(vm, map_ctor.props.?, "groupBy", 2, common.native(groupBy));
 
     // Set
     try install_fn.method(vm, vm.realm.set_proto, "add", 1, setAdd);
@@ -127,6 +131,38 @@ fn mapSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const v = if (args.len > 1) args[1] else .undefined;
     try keyed.put(vm, &this_val.map.entries, .{ .key = k, .val = v }, "Map");
     return this_val;
+}
+
+fn mapGetOrInsert(vm: *Vm, this_val: Value, args: []const Value) vm_mod.Error!Value {
+    if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
+    return try keyed.getOrPut(vm, &this_val.map.entries, common.arg(args, 0), common.arg(args, 1), "Map");
+}
+
+fn mapGetOrInsertComputed(vm: *Vm, this_val: Value, args: []const Value) vm_mod.Error!Value {
+    if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
+    return try keyed.getOrCompute(vm, this_val, &this_val.map.entries, common.arg(args, 0), common.arg(args, 1), "Map");
+}
+
+fn groupBy(vm: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
+    const items = common.arg(args, 0);
+    if (items.isNullish()) return vm.throwJsError("TypeError", "Map.groupBy requires an iterable");
+    const callback = common.arg(args, 1);
+    if (!callback.isCallable()) return vm.throwJsError("TypeError", "Callback is not a function");
+    const out = try vm.heap.newMap();
+    const iteration = try vm.iterateWith(items, try vm.getSymbolProperty(items, vm.sym_iterator));
+    defer iteration.deinit();
+    var i: usize = 0;
+    while (try iteration.next()) |item| : (i += 1) {
+        const key = vm.callValue(callback, .undefined, &.{ item, common.number(i) }) catch |err| return iteration.fail(err);
+        // Script does not have the map yet, so what it holds are arrays.
+        const group = if ((try keyed.find(vm, &out.entries, key)).place) |place| out.entries.items.items[place].val.array else group: {
+            const group = try vm.heap.newArray();
+            try keyed.put(vm, &out.entries, .{ .key = key, .val = .{ .array = group } }, "Map");
+            break :group group;
+        };
+        try vm.appendTo(group, item);
+    }
+    return .{ .map = out };
 }
 
 fn mapHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

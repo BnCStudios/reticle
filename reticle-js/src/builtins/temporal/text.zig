@@ -21,6 +21,22 @@ pub fn writeDate(writer: *Writer, date: civil.Date) Writer.Error!void {
     try writer.print("-{d:0>2}-{d:0>2}", .{ date.month, date.day });
 }
 
+/// Write a part of `date`, or all of it next to a calendar, which could otherwise not tell
+/// what the part means.
+pub fn writePartial(writer: *Writer, date: civil.Date, part: enum { year_month, month_day }, show: opts.ShowCalendar) Writer.Error!void {
+    if (show == .always or show == .critical) {
+        try writeDate(writer, date);
+        return writeCalendar(writer, show);
+    }
+    switch (part) {
+        .year_month => {
+            try writeYear(writer, date.year);
+            try writer.print("-{d:0>2}", .{date.month});
+        },
+        .month_day => try writer.print("{d:0>2}-{d:0>2}", .{ date.month, date.day }),
+    }
+}
+
 /// Write the nanoseconds since midnight as a time.
 pub fn writeTime(writer: *Writer, time: i64, precision: opts.Precision) Writer.Error!void {
     const ns: u64 = @intCast(time);

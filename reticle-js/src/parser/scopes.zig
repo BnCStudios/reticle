@@ -29,6 +29,8 @@ pub const FuncCtx = struct {
 pub const Scope = struct {
     parent: ?*Scope = null,
     is_function: bool = false,
+    /// Not directly in a script or in the cases of a `switch`, which have no end of their own.
+    allows_using: bool = true,
     /// Names of `let`, `const`, `class` and of functions in blocks.
     lexical: std.StringHashMapUnmanaged(enum { binding, function, catch_param }) = .empty,
     /// Names declared by `var` here or in an inner block, and by functions.

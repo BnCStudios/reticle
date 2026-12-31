@@ -56,6 +56,7 @@ pub fn errorProtoIn(realm: *const Realm, name: []const u8) *value.JsObject {
         .{ "ReferenceError", realm.reference_error_proto },
         .{ "SyntaxError", realm.syntax_error_proto },
         .{ "AggregateError", realm.aggregate_error_proto },
+        .{ "SuppressedError", realm.suppressed_error_proto },
         .{ "EvalError", realm.eval_error_proto },
         .{ "URIError", realm.uri_error_proto },
     };

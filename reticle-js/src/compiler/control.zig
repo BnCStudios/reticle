@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
 const compiler = @import("../compiler.zig");
+const using = @import("using.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
@@ -35,6 +36,8 @@ pub const FinallyEntry = struct {
     loop_count: usize,
     /// Whether that is an async iterator.
     is_async: bool = false,
+    /// The variable with the resources, for a block with `using` in the place of a loop.
+    resources: ?[]const u8 = null,
 };
 
 pub fn emitPushEnv(self: *Compiler, cidx: u32) Error!void {
@@ -94,6 +97,8 @@ pub fn emitFinallyBlocks(self: *Compiler, cidx: u32, keep: usize) Error!void {
         cb.loops.items.len = entry.loop_count;
         if (entry.stmts) |stmts| {
             try self.compileFinallyBlock(cidx, stmts);
+        } else if (entry.resources) |name| {
+            try using.dispose(self, cidx, name, entry.is_async);
         } else {
             const above: u32 = @intCast(cb.depths.slots - entry.depths.slots);
             if (entry.is_async) try self.closeAsyncIterator(cidx, above) else try self.emit(cidx, .iter_close_at, above);

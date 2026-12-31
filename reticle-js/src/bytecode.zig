@@ -199,6 +199,13 @@ pub const OpCode = enum(u8) {
     import_meta,
     get_caught, // pushes current caught exception value
 
+    // `using`, with the resources of a block in a variable
+    dispose_start, // stack: [] -> [resources]
+    dispose_add, // operand = 1 for `await using`; stack: [val, resources] -> [val]
+    dispose_next, // disposes until something is to be awaited; stack: [resources] -> [val, whether to await it]
+    dispose_fail, // stack: [exception, resources] -> []
+    dispose_end, // disposes of what is left, and throws what was thrown; stack: [resources] -> []
+
     // Variables in slots of the stack; `compiler/locals.zig` makes all of these
     reserve_locals, // operand = how many slots a call gets
     get_local, // operand = slot
@@ -274,11 +281,11 @@ fn classify(op: OpCode) Metadata {
         .push_const, .push_undef, .push_null, .push_true, .push_false, .push_this => info(op, 1, 1),
         .get_this, .dup, .pick, .tuck3, .get_var, .with_find => info(op, 1, 1),
         .ref_find, .make_array, .make_object, .make_regex, .get_arg, .make_closure => info(op, 1, 1),
-        .get_template, .super_ctor, .get_completion, .iter_open, .iter_step, .iter_rest => info(op, 1, 1),
+        .dispose_start, .dispose_next, .get_template, .super_ctor, .get_completion, .iter_open, .iter_step, .iter_rest => info(op, 1, 1),
         .iter_keys, .iter_async_init, .delete_var, .import_meta, .get_caught, .get_local => info(op, 1, 1),
         .rest_args => info(op, 1, 1),
         .dup2, .iter_async_next, .iter_async_close => info(op, 2, 1),
-        .pop, .define_fname, .define_let, .define_const, .define_var, .define_eval_func => info(op, -1, 1),
+        .dispose_add, .dispose_end, .pop, .define_fname, .define_let, .define_const, .define_var, .define_eval_func => info(op, -1, 1),
         .push_with_env, .ref_set, .ref_set_strict, .array_push, .array_spread, .object_proto => info(op, -1, 1),
         .object_spread, .object_rest, .get_prop, .delete_prop, .get_super_prop, .set_method => info(op, -1, 1),
         .set_static_method, .set_getter, .set_setter, .set_static_getter, .set_static_setter, .set_fields_init => info(op, -1, 1),
@@ -291,7 +298,7 @@ fn classify(op: OpCode) Metadata {
         .init_local => info(op, -1, 1),
         .object_set, .object_accessor, .set_prop, .get_super_ref, .set_computed_method, .set_computed_static_method => info(op, -2, 1),
         .set_computed_getter, .set_computed_setter, .set_computed_static_getter, .set_computed_static_setter, .call_spread, .iter_close => info(op, -2, 1),
-        .iter_abort, .nip2 => info(op, -2, 1),
+        .dispose_fail, .iter_abort, .nip2 => info(op, -2, 1),
         .set_super_ref, .define_field, .add_private => info(op, -3, 1),
         .declare_script, .delete_super, .make_class, .call, .call_eval, .call_method => info(op, null, 1),
         .call_new, .call_super, .typeof_op, .keys_next, .iter_next, .iter_async_check => info(op, null, 1),

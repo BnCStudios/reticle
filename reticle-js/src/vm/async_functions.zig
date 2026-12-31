@@ -57,7 +57,7 @@ pub fn stepAsyncFrame(
         .resume_err => {
             self.thrown = resume_val;
             if (self.takeHandler(&try_stack)) |handler| {
-                self.stack.items.len = handler.stack_height;
+                handler.cutStack(self);
                 env = handler.env;
                 ip = handler.catch_ip;
             } else {
@@ -114,7 +114,7 @@ pub fn stepAsyncFrame(
             if (err == error.JsException) {
                 if (try_stack.items.len > 0) {
                     const handler = try_stack.pop().?;
-                    self.stack.items.len = handler.stack_height;
+                    handler.cutStack(self);
                     env = handler.env;
                     ip = handler.catch_ip;
                     continue;

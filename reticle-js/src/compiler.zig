@@ -37,6 +37,8 @@ const ChunkBuilder = struct {
     consts: std.ArrayListUnmanaged(ConstVal) = .empty,
     loops: std.ArrayListUnmanaged(LoopCtx) = .empty,
     finally_stack: std.ArrayListUnmanaged(FinallyEntry) = .empty,
+    /// The variable with what the innermost block with `using` disposes of.
+    resources: ?[]const u8 = null,
     depths: Depths = .{},
     is_strict: bool = false,
     /// `this` is not known before `super()` returns.

@@ -6,6 +6,7 @@
 //! `Promise` microtask queue draining, `console.log` capture, and host bindings.
 
 const std = @import("std");
+const atomics = @import("builtins/atomics.zig");
 const async_functions = @import("vm/async_functions.zig");
 const async_generators = @import("vm/async_generators.zig");
 const budget_mod = @import("vm/budget.zig");
@@ -78,6 +79,8 @@ pub const Limits = struct {
     text_codec: ?@import("text_codec.zig").TextCodec = null,
     /// Machine code for numeric loops. Without it they run in compiled Zig and give the same.
     code_memory: ?jit.CodeMemory = null,
+    /// Whether script gets `SharedArrayBuffer`. A page only does when it is isolated from others.
+    shared_memory: bool = false,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
 };
@@ -125,7 +128,11 @@ pub const Vm = struct {
     last_result: Value = .undefined,
     /// What is wrong with the code that was parsed last.
     problem: parser.Problem = .{},
+    /// What `Atomics.waitAsync` waits for.
+    waiters: std.ArrayListUnmanaged(atomics.Waiter) = .empty,
     kept_during_job: std.ArrayListUnmanaged(Value) = .empty,
+    /// Another one each time that `kept_during_job` ends.
+    job_number: u64 = 0,
     host: ?collect_mod.Host = null,
     /// Never moves, so that calls can use what lies on it.
     stack: std.ArrayListUnmanaged(Value) = .empty,
@@ -181,6 +188,8 @@ pub const Vm = struct {
     array_string_frame: ?*const ArrayStringFrame = null,
     sym_iterator: *value.JsSymbol,
     sym_async_iterator: *value.JsSymbol,
+    sym_dispose: *value.JsSymbol,
+    sym_async_dispose: *value.JsSymbol,
     sym_to_string_tag: *value.JsSymbol,
     sym_to_primitive: *value.JsSymbol,
     sym_species: *value.JsSymbol,
@@ -363,6 +372,8 @@ pub const Vm = struct {
 
         const sym_iterator = try heap.newSymbol("Symbol.iterator");
         const sym_async_iterator = try heap.newSymbol("Symbol.asyncIterator");
+        const sym_dispose = try heap.newSymbol("Symbol.dispose");
+        const sym_async_dispose = try heap.newSymbol("Symbol.asyncDispose");
         const sym_to_string_tag = try heap.newSymbol("Symbol.toStringTag");
         const sym_to_primitive = try heap.newSymbol("Symbol.toPrimitive");
         const sym_species = try heap.newSymbol("Symbol.species");
@@ -386,6 +397,8 @@ pub const Vm = struct {
             .since_now = .start(limits.clock),
             .sym_iterator = sym_iterator,
             .sym_async_iterator = sym_async_iterator,
+            .sym_dispose = sym_dispose,
+            .sym_async_dispose = sym_async_dispose,
             .sym_to_string_tag = sym_to_string_tag,
             .sym_to_primitive = sym_to_primitive,
             .sym_species = sym_species,
@@ -426,6 +439,7 @@ pub const Vm = struct {
         self.units.deinit();
         realm_mod.deinit(self);
         self.kept_during_job.deinit(self.backing);
+        self.waiters.deinit(self.backing);
         self.heap.deinit();
         self.* = undefined;
     }

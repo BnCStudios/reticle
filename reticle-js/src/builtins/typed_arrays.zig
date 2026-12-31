@@ -161,7 +161,7 @@ pub fn speciesConstructor(vm: *Vm, obj: Value, default: *value.JsNativeFn) Error
     return try common.speciesOf(vm, ctor) orelse .{ .native_fn = default };
 }
 
-fn allocate(vm: *Vm, kind: Kind, len: usize) Error!*JsTypedArray {
+pub fn allocate(vm: *Vm, kind: Kind, len: usize) Error!*JsTypedArray {
     const byte_len = std.math.mul(usize, len, kind.bytesPerElement()) catch return error.ArrayBufferLimitExceeded;
     return try vm.heap.newTypedArray(kind, try vm.heap.newArrayBuffer(byte_len), 0, len);
 }

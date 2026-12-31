@@ -14,6 +14,8 @@ pub const JsArrayBuffer = struct {
     /// Set when the buffer is resizable.
     max_len: ?usize = null,
     detached: bool = false,
+    /// Whether this is a SharedArrayBuffer. Those are never detached, and only grow.
+    is_shared: bool = false,
     props: ?*JsObject = null,
     realm: u16 = 0,
 
@@ -26,6 +28,7 @@ pub const JsArrayBuffer = struct {
     }
 
     pub fn detach(self: *JsArrayBuffer) void {
+        std.debug.assert(!self.is_shared);
         self.bytes = &.{};
         self.detached = true;
         if (self.max_len != null) self.max_len = 0;

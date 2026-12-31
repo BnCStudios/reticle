@@ -11,16 +11,24 @@
 //! used for a place that can be lazy.
 
 const std = @import("std");
+const array_buffers = @import("array_buffers.zig");
+const atomics = @import("atomics.zig");
 const date = @import("date.zig");
+const disposable_stacks = @import("disposable_stacks.zig");
 const duration = @import("temporal/duration.zig");
 const instant = @import("temporal/instant.zig");
+const now = @import("temporal/now.zig");
 const plain_date = @import("temporal/plain_date.zig");
 const plain_date_time = @import("temporal/plain_date_time.zig");
+const plain_month_day = @import("temporal/plain_month_day.zig");
 const plain_time = @import("temporal/plain_time.zig");
+const plain_year_month = @import("temporal/plain_year_month.zig");
 const temporal = @import("temporal.zig");
 const Realm = @import("../realm.zig").Realm;
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
+const weak_references = @import("weak_references.zig");
+const zoned_date_time = @import("temporal/zoned_date_time.zig");
 
 const Error = vm_mod.Error;
 const JsObject = value.JsObject;
@@ -36,13 +44,23 @@ const Vm = vm_mod.Vm;
 ///    `proto`; `instances.instanceProto` does so by itself.
 /// 3. Call `global` or `property` where it was made before.
 pub const Id = enum(u8) {
+    async_disposable_stack,
+    atomics,
     date,
+    disposable_stack,
+    finalization_registry,
+    shared_array_buffer,
     temporal,
     temporal_duration,
     temporal_instant,
+    temporal_now,
     temporal_plain_date,
     temporal_plain_date_time,
+    temporal_plain_month_day,
     temporal_plain_time,
+    temporal_plain_year_month,
+    temporal_zoned_date_time,
+    weak_ref,
     /// Made by the embedder, from the name of its place: `realm.Host.make`.
     host,
     /// An accessor of the embedder: `realm.Host.make_accessor`. Until then its place has
@@ -60,13 +78,23 @@ const Entry = struct {
 
 fn entry(id: Id) Entry {
     return switch (id) {
+        .async_disposable_stack => .{ .make = disposable_stacks.makeAsync, .protos = &.{.async_disposable_stack_proto} },
+        .atomics => .{ .make = atomics.make },
         .date => .{ .make = date.make, .protos = &.{.date_proto} },
+        .disposable_stack => .{ .make = disposable_stacks.make, .protos = &.{.disposable_stack_proto} },
+        .finalization_registry => .{ .make = weak_references.makeRegistry, .protos = &.{.finalization_registry_proto} },
+        .shared_array_buffer => .{ .make = array_buffers.makeShared, .protos = &.{.shared_array_buffer_proto} },
         .temporal => .{ .make = temporal.make },
         .temporal_duration => .{ .make = duration.make, .protos = &.{.temporal_duration_proto} },
         .temporal_instant => .{ .make = instant.make, .protos = &.{.temporal_instant_proto} },
+        .temporal_now => .{ .make = now.make },
         .temporal_plain_date => .{ .make = plain_date.make, .protos = &.{.temporal_plain_date_proto} },
         .temporal_plain_date_time => .{ .make = plain_date_time.make, .protos = &.{.temporal_plain_date_time_proto} },
+        .temporal_plain_month_day => .{ .make = plain_month_day.make, .protos = &.{.temporal_plain_month_day_proto} },
         .temporal_plain_time => .{ .make = plain_time.make, .protos = &.{.temporal_plain_time_proto} },
+        .temporal_plain_year_month => .{ .make = plain_year_month.make, .protos = &.{.temporal_plain_year_month_proto} },
+        .temporal_zoned_date_time => .{ .make = zoned_date_time.make, .protos = &.{.temporal_zoned_date_time_proto} },
+        .weak_ref => .{ .make = weak_references.makeWeakRef, .protos = &.{.weak_ref_proto} },
         .host, .host_accessor => .{ .make = notHere },
     };
 }

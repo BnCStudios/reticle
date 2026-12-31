@@ -99,12 +99,20 @@ pub const Realm = struct {
     typed_array_proto: *value.JsObject,
     /// What `builtins/lazy.zig` made, and the prototypes it sets.
     lazy_made: lazy.Made = .initFill(null),
+    async_disposable_stack_proto: ?*value.JsObject = null,
     date_proto: ?*value.JsObject = null,
+    disposable_stack_proto: ?*value.JsObject = null,
+    finalization_registry_proto: ?*value.JsObject = null,
+    shared_array_buffer_proto: ?*value.JsObject = null,
     temporal_duration_proto: ?*value.JsObject = null,
     temporal_instant_proto: ?*value.JsObject = null,
     temporal_plain_date_proto: ?*value.JsObject = null,
     temporal_plain_date_time_proto: ?*value.JsObject = null,
+    temporal_plain_month_day_proto: ?*value.JsObject = null,
     temporal_plain_time_proto: ?*value.JsObject = null,
+    temporal_plain_year_month_proto: ?*value.JsObject = null,
+    temporal_zoned_date_time_proto: ?*value.JsObject = null,
+    weak_ref_proto: ?*value.JsObject = null,
     object_ctor: *value.JsNativeFn = undefined,
     array_ctor: *value.JsNativeFn = undefined,
     promise_ctor: *value.JsNativeFn = undefined,
@@ -130,6 +138,7 @@ pub const Realm = struct {
     eval_error_proto: *value.JsObject,
     uri_error_proto: *value.JsObject,
     aggregate_error_proto: *value.JsObject,
+    suppressed_error_proto: *value.JsObject,
 
     fn init(heap: *value.Heap, id: Id) Error!Realm {
         const global_env = try heap.newEnv(null);
@@ -172,6 +181,7 @@ pub const Realm = struct {
         const eval_error_proto = try heap.newObject(error_proto);
         const uri_error_proto = try heap.newObject(error_proto);
         const aggregate_error_proto = try heap.newObject(error_proto);
+        const suppressed_error_proto = try heap.newObject(error_proto);
         const throw_type_error = try heap.newBuiltin("", errors_mod.throwRestricted, null, 0);
         return .{
             .id = id,
@@ -214,6 +224,7 @@ pub const Realm = struct {
             .eval_error_proto = eval_error_proto,
             .uri_error_proto = uri_error_proto,
             .aggregate_error_proto = aggregate_error_proto,
+            .suppressed_error_proto = suppressed_error_proto,
             .throw_type_error = throw_type_error,
         };
     }

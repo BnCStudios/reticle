@@ -5,8 +5,15 @@ pub const VarKind = enum {
     let_kind,
     const_kind,
     var_kind,
+    using_kind,
+    await_using_kind,
     /// A parameter of a function, or one of `catch` that is a plain name: `var` can repeat it.
     param_kind,
+
+    /// Whether the value is disposed of at the end of the block.
+    pub fn isUsing(self: VarKind) bool {
+        return self == .using_kind or self == .await_using_kind;
+    }
 };
 
 pub const Pattern = union(enum) {
