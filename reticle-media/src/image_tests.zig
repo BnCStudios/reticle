@@ -109,8 +109,38 @@ test "decodeImage auto-sniffs PNG and JPEG and rejects unknown or truncated inpu
 
     try t.expectError(error.TruncatedInput, media.decodeImage(t.allocator, &.{}, .{}));
     try t.expectError(error.MissingImageData, media.decodeImage(t.allocator, &.{ 0xff, 0xd8 }, .{}));
-    try t.expectError(error.UnsupportedFormat, media.decodeImage(t.allocator, "GIF89a\x01\x00\x01\x00", .{}));
-    try t.expectError(error.UnsupportedFormat, media.decodeImage(t.allocator, "RIFF\x00\x00\x00\x00WEBP", .{}));
+    try t.expectError(error.TruncatedInput, media.decodeImage(t.allocator, "GIF89a\x01\x00\x01\x00", .{}));
+    try t.expectError(error.InvalidWebp, media.decodeImage(t.allocator, "RIFF\x00\x00\x00\x00WEBP", .{}));
+    try t.expectError(error.UnsupportedFormat, media.decodeImage(t.allocator, "RIFF\x04\x00\x00\x00WAVE", .{}));
+}
+
+test "decodeImage, probeHeader and data URIs agree on GIF87a, GIF89a and WebP" {
+    const cases = [_]struct { mime: []const u8, format: media.Format, base64: []const u8, second: [4]u8 }{
+        .{ .mime = "image/gif", .format = .gif, .base64 = "R0lGODdhAgABAIAAAP8AAAAA/ywAAAAAAgABAAACAkQKADs=", .second = .{ 0, 0, 255, 255 } },
+        .{ .mime = "IMAGE/GIF", .format = .gif, .base64 = "R0lGODlhAgABAIAAAP8AAAAA/yH5BAEAAAEALAAAAAACAAEAAAICRAoAOw==", .second = .{ 0, 0, 0, 0 } },
+        .{ .mime = "image/webp", .format = .webp, .base64 = "UklGRjAAAABXRUJQVlA4TCMAAAAvAUAAEB8gEEjaH3qN+Z8IgUCKQxvmYEMHKAkQAEUZieh/DAA=", .second = .{ 255, 0, 17, 164 } },
+    };
+    for (cases) |case| {
+        const decoder = std.base64.standard.Decoder;
+        var buf: [64]u8 = undefined;
+        const bytes = buf[0..try decoder.calcSizeForSlice(case.base64)];
+        try decoder.decode(bytes, case.base64);
+        const header = try media.probeHeader(bytes);
+        try t.expectEqual(case.format, header.format);
+        var decoded = try media.decodeImage(t.allocator, bytes, .{});
+        defer decoded.deinit(t.allocator);
+        try t.expectEqual(header.width, decoded.width);
+        try t.expectEqual(header.height, decoded.height);
+        try t.expectEqual(case.second, decoded.pixelAt(1, 0));
+        const uri = try std.fmt.allocPrint(t.allocator, "data:{s};base64,{s}", .{ case.mime, case.base64 });
+        defer t.allocator.free(uri);
+        var from_uri = try image.decodeDataUriWithAlpha(t.allocator, uri, .{}, .premultiplied);
+        defer from_uri.deinit(t.allocator);
+        decoded.toPremultipliedInPlace();
+        try t.expectEqualSlices(u8, decoded.pixels, from_uri.pixels);
+    }
+    const mismatch = "data:image/webp;base64," ++ cases[0].base64;
+    try t.expectError(error.InvalidSignature, media.decodeDataUri(t.allocator, mismatch, .{}));
 }
 
 test "decodeDataUri decodes base64 PNG and JPEG and enforces MIME, base64, and size bounds" {
