@@ -1,5 +1,6 @@
 const std = @import("std");
 const gif = @import("gif.zig");
+const probe = @import("probe.zig");
 const surface = @import("surface.zig");
 const t = std.testing;
 
@@ -18,7 +19,8 @@ const comment = "\x21\xfe\x03abc\x02de\x00";
 const loop = "\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00";
 const partial = "\x2c\x01\x00\x01\x00\x02\x00\x01\x00\x80" ++ "\x12\x34\x56\x78\x9a\xbc" ++ red_blue;
 const screen = "GIF89a\x04\x00\x03\x00\x80\x01\x00" ++ table;
-const animated = screen ++ loop ++ gce ++ comment ++ partial ++ descriptor ++ red_blue ++ "\x3b";
+const first = screen ++ loop ++ gce ++ comment ++ partial;
+const animated = first ++ descriptor ++ red_blue ++ "\x3b";
 
 test "GIF87a decodes global RGB entries in raster order" {
     var image = try gif.decode(t.allocator, gif87, .{}, .straight);
@@ -26,6 +28,59 @@ test "GIF87a decodes global RGB entries in raster order" {
     try t.expectEqual(2, image.width);
     try t.expectEqual(1, image.height);
     try t.expectEqualSlices(u8, &(red ++ blue), image.pixels);
+}
+
+test "GIF accepts a trailing byte after the engine's lazy image" {
+    // The 1x1 red GIF in reticle-engine/src/tests/frame_pictures.zig.
+    const lazy = "GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\x00\x00\xff\xff\xff" ++
+        origin ++ "\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b";
+    var image = try gif.decode(t.allocator, lazy ++ "\x00", .{}, .straight);
+    defer image.deinit(t.allocator);
+    try t.expectEqualSlices(u8, &red, image.pixels);
+}
+
+test "GIF stops at the first complete image regardless of later blocks or trailer" {
+    const complete = header ++ descriptor ++ red_blue;
+    for ([_][]const u8{
+        complete,
+        complete ++ "\x2c", // truncated second descriptor
+        complete ++ comment ++ comment ++ "\x3b",
+    }) |input| {
+        var image = try gif.decode(t.allocator, input, .{ .max_chunks = 1 }, .straight);
+        defer image.deinit(t.allocator);
+        try t.expectEqualSlices(u8, &(red ++ blue), image.pixels);
+    }
+}
+
+test "GIF accepts disposal 4 and ignores out-of-palette control and background indices" {
+    const body = descriptor ++ red_blue ++ "\x3b";
+    for ([_][]const u8{
+        header ++ "\x21\xf9\x04\x10\x00\x00\x00\x00" ++ body,
+        header ++ "\x21\xf9\x04\x01\x00\x00\x02\x00" ++ body,
+        "GIF89a\x02\x00\x01\x00\x80\x02\x00" ++ table ++ body,
+    }) |input| {
+        var image = try gif.decode(t.allocator, input, .{}, .straight);
+        defer image.deinit(t.allocator);
+        try t.expectEqualSlices(u8, &(red ++ blue), image.pixels);
+    }
+}
+
+test "GIF grows a small or empty logical screen to fit the first image at its offset" {
+    for ([_][]const u8{
+        header ++ partial ++ "\x3b",
+        "GIF89a\x00\x00\x00\x00\x00\x00\x00" ++ partial ++ "\x3b",
+    }) |input| {
+        const size = try probe.probeHeader(input);
+        var image = try gif.decode(t.allocator, input, .{}, .straight);
+        defer image.deinit(t.allocator);
+        try t.expectEqual(3, image.width);
+        try t.expectEqual(2, image.height);
+        try t.expectEqual(size.width, image.width);
+        try t.expectEqual(size.height, image.height);
+        try t.expectEqual(clear, image.pixelAt(0, 0));
+        try t.expectEqual([4]u8{ 0x12, 0x34, 0x56, 255 }, image.pixelAt(1, 1));
+        try t.expectEqual([4]u8{ 0x78, 0x9a, 0xbc, 255 }, image.pixelAt(2, 1));
+    }
 }
 
 test "GIF89a keeps only the first image, preserving control across comments and selecting its local palette" {
@@ -44,11 +99,11 @@ test "GIF89a keeps only the first image, preserving control across comments and 
     }
 }
 
-test "GIF fills uncovered pixels with the global background or transparent black without a global table" {
+test "GIF leaves uncovered pixels transparent with or without a global table" {
     const plain_text = "\x21\x01\x0c\x00\x00\x00\x00\x01\x00\x01\x00\x01\x01\x00\x01\x01A\x00";
     var image = try gif.decode(t.allocator, screen ++ gce ++ plain_text ++ partial ++ "\x3b", .{}, .straight);
     defer image.deinit(t.allocator);
-    try t.expectEqual(blue, image.pixelAt(0, 0));
+    try t.expectEqual(clear, image.pixelAt(0, 0));
     try t.expectEqual([4]u8{ 0x78, 0x9a, 0xbc, 255 }, image.pixelAt(2, 1));
     var local = try gif.decode(t.allocator, "GIF89a\x04\x00\x03\x00\x00\x00\x00" ++ partial ++ "\x3b", .{}, .straight);
     defer local.deinit(t.allocator);
@@ -131,10 +186,11 @@ test "GIF enforces input, logical screen, frame rectangle and block limits befor
     const fail = t.failing_allocator;
     try t.expectError(error.InputTooLarge, gif.decode(fail, gif87, .{ .max_compressed_bytes = gif87.len - 1 }, .straight));
     try t.expectError(error.DimensionsExceedLimit, gif.decode(fail, "GIF89a\xff\xff\xff\xff\x00\x00\x00", .{}, .straight));
-    try t.expectError(error.InvalidDimensions, gif.decode(fail, "GIF89a\x00\x00\x01\x00\x00\x00\x00", .{}, .straight));
+    try t.expectError(error.InvalidDimensions, gif.decode(fail, header ++ origin ++ "\x00\x00\x01\x00\x00", .{}, .straight));
     try t.expectError(error.PixelBudgetExceeded, gif.decode(fail, animated, .{ .max_pixels = 11 }, .straight));
-    try t.expectError(error.TooManyChunks, gif.decode(fail, animated, .{ .max_chunks = 5 }, .straight));
-    try t.expectError(error.InvalidDimensions, gif.decode(fail, header ++ partial ++ "\x3b", .{}, .straight));
+    try t.expectError(error.TooManyChunks, gif.decode(fail, animated, .{ .max_chunks = 3 }, .straight));
+    try t.expectError(error.DimensionsExceedLimit, gif.decode(fail, header ++ partial, .{ .max_width = 2 }, .straight));
+    try t.expectError(error.PixelBudgetExceeded, gif.decode(fail, header ++ partial, .{ .max_pixels = 5 }, .straight));
     try t.expectError(error.OutOfMemory, gif.decode(fail, gif87, .{ .max_compressed_bytes = gif87.len }, .straight));
 }
 
@@ -143,11 +199,9 @@ test "GIF rejects malformed control, palette, image and LZW blocks" {
     for ([_]struct { []const u8, gif.DecodeError }{
         .{ "GIF99a", error.InvalidSignature },
         .{ header ++ "\x3b", error.MissingImageData },
-        .{ gif87 ++ "\x00", error.InvalidGif },
         .{ header ++ "\x21\xf9\x03\x01\x00\x00\x00\x00", error.InvalidGif },
         .{ screen ++ gce ++ gce ++ partial ++ "\x3b", error.InvalidGif },
         .{ "GIF89a\x02\x00\x01\x00\x00\x00\x00" ++ descriptor, error.MissingPalette },
-        .{ "GIF89a\x02\x00\x01\x00\x80\x02\x00" ++ table, error.PaletteIndexOutOfBounds },
         .{ payload ++ "\x02\x02\x84\x0a\x00\x3b", error.PaletteIndexOutOfBounds },
         .{ payload ++ "\x01", error.InvalidLzw },
         .{ payload ++ "\x09", error.InvalidLzw },
@@ -163,17 +217,20 @@ test "GIF rejects malformed control, palette, image and LZW blocks" {
     }
 }
 
-test "GIF truncation at every offset fails and byte mutations remain bounded" {
+test "GIF truncation fails only before the first image is complete and byte mutations remain bounded" {
     const limits: surface.Limits = .{ .max_width = 16, .max_height = 16, .max_pixels = 64 };
-    for ([_][]const u8{ gif87, animated }) |input| {
+    for ([_][]const u8{ gif87, animated }, [_]usize{ gif87.len - 1, first.len }) |input, complete| {
+        var full = try gif.decode(t.allocator, input, limits, .straight);
+        defer full.deinit(t.allocator);
         var bytes: [animated.len]u8 = undefined;
         @memcpy(bytes[0..input.len], input);
         for (0..input.len) |i| {
             if (gif.decode(t.allocator, input[0..i], limits, .straight)) |ok| {
                 var image = ok;
-                image.deinit(t.allocator);
-                return error.TruncatedGifAccepted;
-            } else |_| {}
+                defer image.deinit(t.allocator);
+                try t.expect(i >= complete);
+                try t.expectEqualSlices(u8, full.pixels, image.pixels);
+            } else |_| try t.expect(i < complete);
             for (0..8) |bit| {
                 bytes[i] = input[i] ^ (@as(u8, 1) << @intCast(bit));
                 var image = gif.decode(t.allocator, bytes[0..input.len], limits, .straight) catch continue;

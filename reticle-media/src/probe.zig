@@ -1,9 +1,9 @@
 //! Formats and header sizes, read without decoding.
 //!
-//! The sizes come straight from the header and are not checked against any
-//! `Limits`.
+//! The probe reports dimensions without applying dimension or pixel limits.
 
 const std = @import("std");
+const gif = @import("gif.zig");
 
 pub const Format = enum {
     png,
@@ -66,8 +66,12 @@ fn probePng(bytes: []const u8) ProbeError!ImageHeader {
 
 fn probeGif(bytes: []const u8) ProbeError!ImageHeader {
     if (bytes.len < 10) return error.TruncatedHeader;
-    const width: u32 = std.mem.readInt(u16, bytes[6..8], .little);
-    const height: u32 = std.mem.readInt(u16, bytes[8..10], .little);
+    // Reserve the same canvas as the decoder when the descriptor is available.
+    // A header alone still supplies the logical screen size.
+    const width, const height = gif.firstFrameSize(bytes) catch [2]u32{
+        std.mem.readInt(u16, bytes[6..8], .little),
+        std.mem.readInt(u16, bytes[8..10], .little),
+    };
     if (width == 0 or height == 0) return error.InvalidDimensions;
     return .{ .format = .gif, .width = width, .height = height };
 }

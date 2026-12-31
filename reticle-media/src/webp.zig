@@ -44,8 +44,7 @@ const Chunks = struct {
         const body = self.rest[8..];
         if (n > body.len) return error.TruncatedInput;
         self.rest = body[n..];
-        if (n & 1 != 0) {
-            if (self.rest.len == 0) return error.TruncatedInput;
+        if (n & 1 != 0 and self.rest.len != 0) {
             if (self.rest[0] != 0) return error.InvalidWebp;
             self.rest = self.rest[1..];
         }
@@ -61,13 +60,14 @@ const Frame = struct {
     alpha: ?[]const u8 = null,
     image: ?Chunk = null,
 
-    fn add(self: *Frame, chunk: Chunk, allow_alpha: bool) DecodeError!void {
+    fn add(self: *Frame, chunk: Chunk) DecodeError!void {
         const data = chunk.data;
         if (chunk.is("ALPH")) {
-            if (!allow_alpha or self.image != null or self.alpha != null) return error.InvalidWebp;
+            // Use the plane even when VP8X omits the alpha flag.
+            if (self.image != null or self.alpha != null) return error.InvalidWebp;
             if (data.len < 2) return error.TruncatedInput;
             if (data[0] & 3 > 1 or data[0] & 0x30 > 0x10) return error.InvalidWebp;
-            if (data[0] & 3 == 0 and data.len - 1 != @as(u64, self.width) * self.height) return error.InvalidWebp;
+            if (data[0] & 3 == 0 and data.len - 1 < @as(u64, self.width) * self.height) return error.InvalidWebp;
             self.alpha = data;
         } else if (chunk.is("VP8L") or chunk.is("VP8 ")) {
             if (self.image != null) return error.InvalidWebp;
@@ -88,7 +88,7 @@ const Frame = struct {
         // Other chunks (including ICCP, EXIF and XMP) do not carry pixels.
     }
 
-    fn fromAnimation(data: []const u8, canvas: probe.ImageHeader, budget: *usize, alpha: bool) DecodeError!Frame {
+    fn fromAnimation(data: []const u8, canvas: probe.ImageHeader, budget: *usize) DecodeError!Frame {
         if (data.len < 16) return error.TruncatedInput;
         var f = Frame{
             .x = @as(u32, std.mem.readInt(u24, data[0..3], .little)) * 2,
@@ -98,7 +98,7 @@ const Frame = struct {
         };
         if (f.x + f.width > canvas.width or f.y + f.height > canvas.height) return error.InvalidDimensions;
         var sub = Chunks{ .rest = data[16..], .budget = budget };
-        while (try sub.next()) |chunk| try f.add(chunk, alpha);
+        while (try sub.next()) |chunk| try f.add(chunk);
         if (f.image == null) return error.MissingImageData;
         return f;
     }
@@ -148,32 +148,30 @@ pub fn decode(
     if (bytes.len > limits.max_compressed_bytes) return error.InputTooLarge;
     if (bytes.len < 12) return error.TruncatedInput;
     if (!probe.isWebp(bytes)) return error.InvalidSignature;
-    const size = std.mem.readInt(u32, bytes[4..8], .little);
+    const size: usize = std.mem.readInt(u32, bytes[4..8], .little);
     if (size > bytes.len - 8) return error.TruncatedInput;
-    if (size != bytes.len - 8) return error.InvalidWebp;
+    if (size < 4) return error.InvalidWebp;
     var budget = limits.max_chunks;
-    var chunks = Chunks{ .rest = bytes[12..], .budget = &budget };
+    var chunks = Chunks{ .rest = bytes[12 .. 8 + size], .budget = &budget };
     const first = try chunks.next() orelse return error.MissingImageData;
     const canvas = try first.header();
     const count = try limits.validateDimensions(canvas.width, canvas.height);
     if (count > std.math.maxInt(u32) or count > std.math.maxInt(usize) / 4) return error.PixelBudgetExceeded;
     const extended = first.is("VP8X");
-    const flags = if (extended) first.data[0] else 0;
-    const animated = flags & 2 != 0;
-    const alpha = flags & 0x10 != 0;
+    const animated = extended and first.data[0] & 2 != 0;
     var frame = Frame{ .width = canvas.width, .height = canvas.height };
-    if (!extended) try frame.add(first, false);
+    if (!extended) try frame.add(first);
 
     var got_anim = false;
     while (try chunks.next()) |chunk| {
         if (!animated) {
-            try frame.add(chunk, alpha);
+            try frame.add(chunk);
         } else if (chunk.is("ANIM")) {
             if (got_anim or chunk.data.len != 6) return error.InvalidWebp;
             got_anim = true;
         } else if (chunk.is("ANMF")) {
             if (!got_anim) return error.InvalidWebp;
-            const next = try Frame.fromAnimation(chunk.data, canvas, &budget, alpha);
+            const next = try Frame.fromAnimation(chunk.data, canvas, &budget);
             if (frame.image == null) frame = next;
         } else if (chunk.is("ALPH") or chunk.is("VP8 ") or chunk.is("VP8L") or chunk.is("VP8X")) {
             return error.InvalidWebp;

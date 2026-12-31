@@ -110,6 +110,57 @@ test "WebP compressed ALPH uses the headerless VP8L green channel" {
     try t.expectEqual([4]u8{ 14, 26, 22, 23 }, pic.pixelAt(8, 15));
 }
 
+fn expectSameImage(original: []const u8, variant: []const u8) !void {
+    var expected = try media.decodeImage(t.allocator, original, .{});
+    defer expected.deinit(t.allocator);
+    var actual = try media.decodeImage(t.allocator, variant, .{});
+    defer actual.deinit(t.allocator);
+    try t.expectEqual(expected.width, actual.width);
+    try t.expectEqual(expected.height, actual.height);
+    try t.expectEqualSlices(u8, expected.pixels, actual.pixels);
+}
+
+test "VP8L and compressed ALPH stop at the last pixel even with bytes left in the chunk" {
+    // Extend each odd-sized payload into its pad byte, leaving RIFF intact.
+    var image = lossless.*;
+    image[16] += 1;
+    image[image.len - 1] = 0xa5;
+    try expectSameImage(lossless, &image);
+
+    var alpha = compressed_alpha.*;
+    alpha[34] += 1;
+    alpha[55] = 0xa5;
+    try expectSameImage(compressed_alpha, &alpha);
+}
+
+test "WebP honors ALPH without the VP8X flag and consumes only the required raw samples" {
+    var unflagged = raw_alpha.*;
+    unflagged[20] &= ~@as(u8, 0x10);
+    try expectSameImage(raw_alpha, &unflagged);
+
+    var extra = raw_alpha.*;
+    extra[34] += 1;
+    extra[45] = 0xff;
+    try expectSameImage(raw_alpha, &extra);
+
+    // Remove the final sample and padding, keeping the VP8 chunk aligned.
+    var short = (raw_alpha[0..44] ++ raw_alpha[46..]).*;
+    short[4] -= 2;
+    short[34] -= 1;
+    try t.expectError(error.InvalidWebp, media.decodeImage(t.failing_allocator, &short, .{}));
+}
+
+test "WebP ignores bytes beyond RIFF and permits an unpadded final odd chunk" {
+    try expectSameImage(lossless, lossless ++ "\xff");
+    var unpadded = lossless.*;
+    unpadded[4] -= 1;
+    try expectSameImage(lossless, unpadded[0 .. unpadded.len - 1]);
+
+    // Bytes outside RIFF cannot complete a truncated chunk.
+    unpadded[4] -= 1;
+    try t.expectError(error.TruncatedInput, media.decodeImage(t.failing_allocator, &unpadded, .{}));
+}
+
 test "WebP ANMF renders only the first frame and bounds every nested chunk" {
     var pic = try media.decodeImage(t.allocator, animated, .{ .max_chunks = 6 });
     defer pic.deinit(t.allocator);
@@ -160,9 +211,6 @@ test "WebP rejects every truncated prefix and corrupt chunk and partition length
     try reject(&a);
     a = raw_alpha.*;
     a[45] = 1; // Invalid padding.
-    try reject(&a);
-    a = raw_alpha.*;
-    a[34] = 6; // One raw alpha sample missing.
     try reject(&a);
     var b = lossless.*;
     b[24] |= 0x20; // Lossless version.

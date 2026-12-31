@@ -1,5 +1,5 @@
-//! GIF87a / GIF89a. Decode the first image onto its logical screen. Check
-//! framing through the trailer, but skip later frames without expanding them.
+//! GIF87a / GIF89a. Decode only the first image on a transparent screen,
+//! growing it to fit the image if the logical screen is too small.
 //! The only heap allocation is the RGBA screen.
 
 const std = @import("std");
@@ -51,92 +51,51 @@ const Reader = struct {
 };
 
 const Frame = struct {
-    left: usize,
-    top: usize,
-    width: usize,
-    height: usize,
-    interlaced: bool,
-    table: []const u8,
+    canvas: [2]u32,
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+    flags: u8,
+    global: []const u8,
     transparent: ?u8,
-    min_bits: u8,
-    data: []const u8,
 };
 
-fn readFrame(r: *Reader, width: u32, height: u32, global: []const u8, transparent: ?u8) DecodeError!Frame {
-    const descriptor = try r.take(9);
-    const left: usize = std.mem.readInt(u16, descriptor[0..2], .little);
-    const top: usize = std.mem.readInt(u16, descriptor[2..4], .little);
-    const w: usize = std.mem.readInt(u16, descriptor[4..6], .little);
-    const h: usize = std.mem.readInt(u16, descriptor[6..8], .little);
-    if (w == 0 or h == 0 or left + w > width or top + h > height) return error.InvalidDimensions;
-    const flags = descriptor[8];
-    if (flags & 0x18 != 0) return error.InvalidGif;
-    const local = try r.colorTable(flags);
-    const table = if (local.len != 0) local else global;
-    if (table.len == 0) return error.MissingPalette;
-    if (transparent) |index| {
-        if (index >= table.len / 3) return error.PaletteIndexOutOfBounds;
-    }
-    const min_bits = try r.byte();
-    if (min_bits < 2 or min_bits > 8) return error.InvalidLzw;
-    const data = try r.subBlocks();
-    if (data.len == 1) return error.MissingImageData;
-    return .{
-        .left = left,
-        .top = top,
-        .width = w,
-        .height = h,
-        .interlaced = flags & 0x40 != 0,
-        .table = table,
-        .transparent = transparent,
-        .min_bits = min_bits,
-        .data = data,
-    };
+/// Probe through the first image descriptor without reading its pixel data.
+pub fn firstFrameSize(bytes: []const u8) DecodeError![2]u32 {
+    // Bound the header scan independently of any data after the descriptor.
+    const scan = @min(bytes.len, (surface.Limits{}).max_compressed_bytes);
+    var r: Reader = .{ .rest = bytes[0..scan] };
+    return (try readFrame(&r, null)).canvas;
 }
 
-pub fn decode(
-    allocator: std.mem.Allocator,
-    bytes: []const u8,
-    limits: surface.Limits,
-    alpha_mode: surface.AlphaMode,
-) DecodeError!surface.RgbaSurface {
-    if (bytes.len > limits.max_compressed_bytes) return error.InputTooLarge;
-    var r: Reader = .{ .rest = bytes };
+fn readFrame(r: *Reader, limits: ?surface.Limits) DecodeError!Frame {
+    const budget = limits orelse surface.Limits{};
+    if (r.rest.len > budget.max_compressed_bytes) return error.InputTooLarge;
     const signature = try r.take(6);
     if (!std.mem.eql(u8, signature, "GIF87a") and !std.mem.eql(u8, signature, "GIF89a")) return error.InvalidSignature;
     const screen = try r.take(7);
     const width: u32 = std.mem.readInt(u16, screen[0..2], .little);
     const height: u32 = std.mem.readInt(u16, screen[2..4], .little);
-    const count = try limits.validateDimensions(width, height);
-    if (count > std.math.maxInt(usize) / 4) return error.PixelBudgetExceeded;
+    if (limits != null and width != 0 and height != 0) _ = try budget.validateDimensions(width, height);
     const global = try r.colorTable(screen[4]);
-    const background: usize = screen[5];
-    if (global.len != 0 and background >= global.len / 3) return error.PaletteIndexOutOfBounds;
 
-    var first: ?Frame = null;
     var have_control = false;
     var transparent: ?u8 = null;
     // Count top-level blocks. The 255-byte fragments within each block are
     // bounded by max_compressed_bytes and require no individual allocation.
-    var remaining = limits.max_chunks;
+    var remaining = budget.max_chunks;
     while (true) {
         if (remaining == 0) return error.TooManyChunks;
         remaining -= 1;
         switch (try r.byte()) {
-            0x3b => {
-                if (have_control or r.rest.len != 0) return error.InvalidGif;
-                break;
-            },
-            0x2c => {
-                const frame = try readFrame(&r, width, height, global, transparent);
-                if (first == null) first = frame;
-                have_control = false;
-                transparent = null;
-            },
+            0x3b => return error.MissingImageData,
+            0x2c => break,
             0x21 => switch (try r.byte()) {
                 0xf9 => {
                     const gce = try r.take(6);
-                    if (have_control or gce[0] != 4 or gce[5] != 0 or gce[1] & 0xf0 != 0) return error.InvalidGif;
+                    // Some encoders use disposal method 4. Disposal happens after display.
+                    if (have_control or gce[0] != 4 or gce[5] != 0 or gce[1] >> 2 > 4) return error.InvalidGif;
                     have_control = true;
                     if (gce[1] & 1 != 0) transparent = gce[4];
                 },
@@ -158,19 +117,49 @@ pub fn decode(
         }
     }
 
-    const frame = first orelse return error.MissingImageData;
+    const descriptor = try r.take(9);
+    const left: u32 = std.mem.readInt(u16, descriptor[0..2], .little);
+    const top: u32 = std.mem.readInt(u16, descriptor[2..4], .little);
+    const w: u32 = std.mem.readInt(u16, descriptor[4..6], .little);
+    const h: u32 = std.mem.readInt(u16, descriptor[6..8], .little);
+    if (w == 0 or h == 0) return error.InvalidDimensions;
+    if (descriptor[8] & 0x18 != 0) return error.InvalidGif;
+    return .{
+        .canvas = .{ @max(width, left + w), @max(height, top + h) },
+        .left = left,
+        .top = top,
+        .width = w,
+        .height = h,
+        .flags = descriptor[8],
+        .global = global,
+        .transparent = transparent,
+    };
+}
+
+pub fn decode(
+    allocator: std.mem.Allocator,
+    bytes: []const u8,
+    limits: surface.Limits,
+    alpha_mode: surface.AlphaMode,
+) DecodeError!surface.RgbaSurface {
+    var r: Reader = .{ .rest = bytes };
+    const frame = try readFrame(&r, limits);
+    const width, const height = frame.canvas;
+    const count = try limits.validateDimensions(width, height);
+    if (count > std.math.maxInt(usize) / 4) return error.PixelBudgetExceeded;
+    const local = try r.colorTable(frame.flags);
+    const table = if (local.len != 0) local else frame.global;
+    if (table.len == 0) return error.MissingPalette;
+    const min_bits = try r.byte();
+    if (min_bits < 2 or min_bits > 8) return error.InvalidLzw;
+    const data = try r.subBlocks();
+    if (data.len == 1) return error.MissingImageData;
+
     const pixels = try allocator.alloc(u8, @as(usize, @intCast(count)) * 4);
     errdefer allocator.free(pixels);
-    // A transparent GIF exposes the page behind it. Otherwise, fill the
-    // uncovered part of a partial image with the global background color.
-    var bg: [4]u8 = @splat(0);
-    if (frame.transparent == null and global.len != 0) {
-        bg[0..3].* = global[3 * background ..][0..3].*;
-        bg[3] = 255;
-    }
-    @memset(std.mem.bytesAsSlice([4]u8, pixels), bg);
-    var raster: Raster = .{ .frame = frame, .pixels = pixels, .stride = width };
-    try decodeLzw(&raster);
+    @memset(pixels, 0);
+    var raster: Raster = .{ .frame = frame, .table = table, .pixels = pixels, .stride = width };
+    try decodeLzw(&raster, min_bits, data);
     // Only transparent black and opaque pixels occur, so both alpha modes
     // use exactly the same bytes.
     return .{ .width = width, .height = height, .pixels = pixels, .alpha_mode = alpha_mode };
@@ -178,6 +167,7 @@ pub fn decode(
 
 const Raster = struct {
     frame: Frame,
+    table: []const u8,
     pixels: []u8,
     stride: usize,
     x: usize = 0,
@@ -187,17 +177,17 @@ const Raster = struct {
     fn put(self: *Raster, index: u8) DecodeError!void {
         const frame = &self.frame;
         if (self.y >= frame.height) return error.DecompressionOverflow;
-        if (index >= frame.table.len / 3) return error.PaletteIndexOutOfBounds;
+        if (index >= self.table.len / 3) return error.PaletteIndexOutOfBounds;
         if (index != frame.transparent) {
             const pos = (frame.top + self.y) * self.stride + frame.left + self.x;
             const out = self.pixels[pos * 4 ..][0..4];
-            out[0..3].* = frame.table[@as(usize, index) * 3 ..][0..3].*;
+            out[0..3].* = self.table[@as(usize, index) * 3 ..][0..3].*;
             out[3] = 255;
         }
         self.x += 1;
         if (self.x != frame.width) return;
         self.x = 0;
-        if (!frame.interlaced) {
+        if (frame.flags & 0x40 == 0) {
             self.y += 1;
             return;
         }
@@ -235,9 +225,8 @@ const Codes = struct {
     }
 };
 
-fn decodeLzw(raster: *Raster) DecodeError!void {
-    var codes: Codes = .{ .blocks = .{ .rest = raster.frame.data } };
-    const min_bits = raster.frame.min_bits;
+fn decodeLzw(raster: *Raster, min_bits: u8, data: []const u8) DecodeError!void {
+    var codes: Codes = .{ .blocks = .{ .rest = data } };
     const clear = @as(u16, 1) << @intCast(min_bits);
     const end = clear + 1;
     const initial: u5 = @intCast(min_bits + 1);

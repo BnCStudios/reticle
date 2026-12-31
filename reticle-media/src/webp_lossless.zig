@@ -41,7 +41,6 @@ pub fn decode(allocator: Allocator, data: []const u8, width: u32, height: u32, r
         }
     }
     try readImage(allocator, &input, w, pixels[0 .. w * height], true);
-    if (input.bytes.len != 0) return error.InvalidWebp;
     var remaining = count;
     while (remaining > 0) {
         remaining -= 1;

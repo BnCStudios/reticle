@@ -14,7 +14,7 @@ Pure-Zig, zero-external-dependency bounded image decoder and header sniffer for 
 - **RGBA8 Surface (`src/surface.zig`)**: Straight and premultiplied RGBA8 pixel buffer representation ready for Burin texture upload and raster compositing.
 - **Freestanding Boundary (`src/freestanding.zig`)**: Verifies header probing, fixed-buffer PNG and JPEG decoding, and premultiplication compile cleanly for `aarch64-freestanding`.
 
-GIF and WebP validate container framing through the end of the file. Later animation frames are skipped without decompressing their pixel data. Neither decoder plays animations.
+GIF stops after the first image and leaves uncovered pixels transparent. The canvas grows to fit that image, subject to the same dimension and pixel limits. WebP checks chunk boundaries within the declared RIFF payload and skips later frames without decompressing their pixels. Neither decoder plays animations.
 
 ## Verification
 

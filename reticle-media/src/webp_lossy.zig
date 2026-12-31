@@ -230,6 +230,8 @@ fn readBlock(r: *BoolReader, h: *const Header, plane: usize, q: [2]i32, top: *u8
     for (first..16) |i| {
         const p = &h.probs[plane][bands[i]][context];
         if (!previous_zero and !try r.read(p[0])) break;
+        // Only an immediate EOB clears the neighbor and inner-filter contexts.
+        nonzero = true;
         previous_zero = !try r.read(p[1]);
         if (previous_zero) {
             context = 0;
@@ -237,7 +239,6 @@ fn readBlock(r: *BoolReader, h: *const Header, plane: usize, q: [2]i32, top: *u8
         }
         const v = try magnitude(r, p);
         context = if (v == 1) 1 else 2;
-        nonzero = true;
         block[zigzag[i]] = (if (try r.read(128)) -v else v) * q[@intFromBool(i != 0)];
     }
     top.* = @intFromBool(nonzero);
@@ -316,4 +317,23 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, width: u32, heigh
         if (f.level != 0) frame.filter(i % cols, i / cols, h.simple, f.level, h.sharpness, f.inner);
     }
     frame.writeRgba(rgba);
+}
+
+test "VP8 zero tokens through coefficient 15 set the neighbor contexts and enable filtering" {
+    // With the default plane 3 probabilities, 201 is the first non-EOB
+    // code. Its lower bound followed by zero bits gives 16 zero tokens.
+    const h = Header{};
+    var r = BoolReader{ .bytes = &.{ 201, 0, 0, 0, 0 } };
+    var top: u8 = 0;
+    var side: u8 = 0;
+    var block: [16]i32 = @splat(0);
+    try std.testing.expect(try readBlock(&r, &h, 3, .{ 1, 1 }, &top, &side, &block));
+    for (block) |v| try std.testing.expectEqual(0, v);
+    try std.testing.expectEqual(1, top);
+    try std.testing.expectEqual(1, side);
+
+    // The next block starts with EOB and resets both contexts.
+    try std.testing.expect(!try readBlock(&r, &h, 3, .{ 1, 1 }, &top, &side, &block));
+    try std.testing.expectEqual(0, top);
+    try std.testing.expectEqual(0, side);
 }
