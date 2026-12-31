@@ -31,11 +31,15 @@ pub const Origin = enum(u8) {
 pub const CascadeLevel = enum(u8) {
     ua_normal = 0,
     attribute = 1,
-    author_normal = 2,
-    inline_normal = 3,
-    author_important = 4,
-    inline_important = 5,
-    ua_important = 6,
+    /// What the shadow tree of an element says about it. The tree around the element knows better,
+    /// but for what is important.
+    host_normal = 2,
+    author_normal = 3,
+    inline_normal = 4,
+    author_important = 5,
+    inline_important = 6,
+    host_important = 7,
+    ua_important = 8,
 };
 
 pub const CascadeKey = struct {
@@ -50,7 +54,7 @@ pub const CascadeKey = struct {
             return @backingInt(self.level) > @backingInt(other.level);
         }
         if (self.layer_rank != other.layer_rank) {
-            const is_important = (self.level == .author_important or self.level == .ua_important);
+            const is_important = (self.level == .author_important or self.level == .host_important or self.level == .ua_important);
             if (is_important) {
                 // CSS Cascade Level 5: for `!important`, layered beats unlayered,
                 // and earlier-declared layers (smaller rank) beat later-declared layers.
@@ -78,13 +82,14 @@ pub const CascadeKey = struct {
     }
 };
 
-/// The browser's sheet, what attributes say, then the layers of the author in their order, the rest of the author's
+/// The browser's sheet, what attributes say, the layers and rules of the element's shadow tree, then the layers of the author in their order, the rest of the author's
 /// rules and the inline style. `revert-layer` goes down these steps.
 fn stepOf(key: CascadeKey) u64 {
     return switch (key.level) {
         .ua_normal, .ua_important => 0,
         .attribute => 1,
-        .author_normal, .author_important => if (key.layer_rank) |rank| 2 + @as(u64, rank) else std.math.maxInt(u64) - 1,
+        .host_normal, .host_important => 2 + if (key.layer_rank) |rank| @as(u64, rank) else std.math.maxInt(u32),
+        .author_normal, .author_important => if (key.layer_rank) |rank| (1 << 33) + @as(u64, rank) else std.math.maxInt(u64) - 1,
         .inline_normal, .inline_important => std.math.maxInt(u64),
     };
 }
@@ -102,6 +107,9 @@ const Declared = struct {
 const Declarations = struct {
     cascade: *const Cascade,
     matches: []const Match,
+    /// Those of the shadow tree, which come after `matches`.
+    host: ?HostRules = null,
+    of_host: bool = false,
     attribute_settings: []const Setting,
     inline_settings: []const Setting,
     match: usize = 0,
@@ -109,7 +117,16 @@ const Declarations = struct {
     at: usize = 0,
 
     fn next(self: *Declarations) ?Declared {
-        while (self.match < self.matches.len) : (self.match += 1) {
+        while (true) : (self.match += 1) {
+            if (self.match == self.matches.len) {
+                const host = self.host orelse break;
+                self.host = null;
+                self.of_host = true;
+                self.cascade = host.cascade;
+                self.matches = host.matches;
+                self.match = 0;
+                if (host.matches.len == 0) break;
+            }
             const m = self.matches[self.match];
             const found = &self.cascade.selectors[m.selector];
             const ref = &self.cascade.rules[found.rule];
@@ -122,7 +139,10 @@ const Declarations = struct {
             return .{ .setting = setting, .key = .{
                 .level = switch (ref.origin) {
                     .user_agent => if (setting.important) .ua_important else .ua_normal,
-                    .author => if (setting.important) .author_important else .author_normal,
+                    .author => if (self.of_host)
+                        (if (setting.important) .host_important else .host_normal)
+                    else
+                        (if (setting.important) .author_important else .author_normal),
                 },
                 .layer_rank = ref.layer_rank,
                 .specificity = found.specificity,
@@ -332,12 +352,19 @@ pub fn computeElementStyleWithContainers(
     return computeStyle(allocator, &cascade, found.items, .{ .text = inline_style, .hints = hints.items }, parent_style, .of(elements, index));
 }
 
+/// What `Cascade.matchHost` found in the style sheets of an element's own shadow tree.
+pub const HostRules = struct {
+    cascade: *const Cascade,
+    matches: []const Match,
+};
+
 /// The declarations that an element has on its own.
 pub const Own = struct {
     /// Its style attribute. One that is too large counts as none.
     text: ?[]const u8 = null,
     /// Those of `attribute_hints`.
     hints: []const u8 = "",
+    host: ?HostRules = null,
 };
 
 pub const Role = computed_values.Role;
@@ -369,7 +396,7 @@ pub fn computeStyle(
     else
         &.{}) else &.{};
     const attribute_settings: []const Setting = if (own.hints.len == 0) &.{} else try declarations.settingsOf(sa, try declarations.parseDeclarations(sa, own.hints, limits.max_declarations_per_rule), null);
-    const all: Declarations = .{ .cascade = cascade, .matches = matches, .attribute_settings = attribute_settings, .inline_settings = inline_settings };
+    const all: Declarations = .{ .cascade = cascade, .matches = matches, .host = own.host, .attribute_settings = attribute_settings, .inline_settings = inline_settings };
     var rollback: Rollback = .{ .a = sa, .declarations = all };
     var winners: std.StringHashMapUnmanaged(Declared) = .empty;
     var some_logical = false;

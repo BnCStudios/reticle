@@ -118,6 +118,13 @@ pub const PseudoClass = union(enum) {
     dir: ?Direction,
 };
 
+/// The pseudo-classes that only selectors in style sheets have.
+pub const SheetPseudo = union(enum) {
+    focus_within,
+    /// The host of the shadow tree that the style sheet is in, if it matches the argument.
+    host: ?*const ComplexSelector,
+};
+
 pub const Direction = enum { ltr, rtl };
 
 /// A box that an element has besides its own, with a style of its own.
@@ -132,6 +139,7 @@ pub const CompoundSelector = struct {
     classes: []const []const u8 = &.{},
     attrs: []const AttrMatcher = &.{},
     pseudos: []const PseudoClass = &.{},
+    sheet_pseudos: []const SheetPseudo = &.{},
     /// Only in the last part of a selector.
     pseudo_element: ?PseudoElement = null,
 
@@ -172,7 +180,21 @@ pub const CompoundSelector = struct {
                 else => s.b +|= 1,
             }
         }
+        for (self.sheet_pseudos) |p| {
+            s.b +|= 1;
+            if (p == .host) if (p.host) |arg| {
+                s = s.add(arg.specificity());
+            };
+        }
         return s;
+    }
+
+    /// Whether it can match the host of a shadow tree from inside, where the host has no name,
+    /// attribute or state of its own.
+    pub fn isHost(self: CompoundSelector) bool {
+        if (self.tag != null or self.universal or self.ids.len + self.classes.len + self.attrs.len + self.pseudos.len > 0) return false;
+        for (self.sheet_pseudos) |p| if (p != .host) return false;
+        return self.sheet_pseudos.len > 0;
     }
 };
 
@@ -308,6 +330,8 @@ pub const Ability = enum {
 pub const ElementState = struct {
     hover: bool = false,
     focus: bool = false,
+    /// Whether it or something in it has the focus.
+    focus_within: bool = false,
     ability: Ability = .none,
     checked: bool = false,
 };
@@ -330,6 +354,8 @@ pub const Element = struct {
     /// Set for the root element of a document that is not `html`.
     is_document_element: bool = false,
     parent: ?usize = null,
+    /// The host of the shadow tree that the element is at the top of. It has no parent then.
+    shadow_host: ?usize = null,
     prev_sibling: ?usize = null,
     next_sibling: ?usize = null,
     /// The place among the siblings from 1, from the front and from the back. Zero when nobody
@@ -389,8 +415,17 @@ const TypeContext = struct {
     }
 };
 
-/// The arena lives as long as the snapshot and the selectors matched against it.
+/// Says of each element what follows from those around it: its places among its siblings and whether
+/// the focus is in it. The arena lives as long as the snapshot and the selectors matched against it.
 pub fn numberSiblings(arena: std.mem.Allocator, elements: []Element) !void {
+    for (elements, 0..) |element, i| {
+        if (!element.state.focus) continue;
+        var cur: ?usize = i;
+        while (cur) |at| : (cur = elements[at].parent orelse elements[at].shadow_host) {
+            if (at >= elements.len or elements[at].state.focus_within) break;
+            elements[at].state.focus_within = true;
+        }
+    }
     const Count = struct { first: usize, total: usize };
 
     var counts: std.HashMapUnmanaged(TypeKey, Count, TypeContext, 80) = .empty;

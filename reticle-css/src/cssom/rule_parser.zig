@@ -45,6 +45,24 @@ pub fn parseSheet(a: Allocator, text: []const u8) Error![]const Rule {
     return out.items;
 }
 
+/// The imports of a style sheet and the `@layer a;` between them. Reads nothing behind them.
+pub fn parseImports(a: Allocator, text: []const u8) Error![]const Rule {
+    var tokens = tokensOf(text);
+    var out: std.ArrayList(Rule) = .empty;
+    var len: usize = 0;
+    while (skipTo(&tokens, .sheet)) |start| {
+        tokens.pos = start;
+        const raw = nextRule(&tokens, .sheet) orelse break;
+        // An at-rule that is not known counts for nothing, but one that is ends the imports.
+        const kind = if (raw.name) |name| at_rules.get(try std.ascii.allocLowerString(a, try component.unescape(a, name))) orelse continue else break;
+        if (kind != .import and (kind != .layer_block or raw.body != null)) break;
+        const reader: Reader = .{ .a = a, .namespaces = .{} };
+        try out.append(a, try reader.rule(raw, .top, 0) orelse continue);
+        if (kind == .import) len = out.items.len;
+    }
+    return out.items[0..len];
+}
+
 /// The one rule that `text` is, or null when it is something else. `place` is `.top` for one of a
 /// style sheet itself or of a group outside style rules. In others it can be declarations.
 pub fn parseRule(a: Allocator, text: []const u8, place: Place, namespaces: Namespaces) Error!?Rule {

@@ -34,6 +34,8 @@ pub const Cascade = struct {
     by_name: std.AutoHashMapUnmanaged(u64, []const u32),
     /// The selectors that may match any element.
     others: []const u32,
+    /// The selectors that match only the host of the shadow tree that the style sheets are in.
+    of_host: []const u32,
     /// Those that have a rule.
     pseudo_elements: std.EnumSet(selector.PseudoElement),
     /// The place of a declaration after all of the style sheets.
@@ -73,6 +75,7 @@ pub const Cascade = struct {
         var selectors: std.ArrayList(SelectorRef) = .empty;
         var by_name: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty;
         var others: std.ArrayList(u32) = .empty;
+        var of_host: std.ArrayList(u32) = .empty;
         var order: u32 = 0;
         var pseudo_elements: std.EnumSet(selector.PseudoElement) = .empty;
         for (sheets, 0..) |source, i| {
@@ -89,7 +92,7 @@ pub const Cascade = struct {
                         .pseudo_element = parsed.pseudoElement(),
                     });
                     if (parsed.pseudoElement()) |which| pseudo_elements.insert(which);
-                    const list = if (subjectKey(parsed)) |key| blk: {
+                    const list = if (parsed.parts[parsed.parts.len - 1].compound.isHost()) &of_host else if (subjectKey(parsed)) |key| blk: {
                         const known = try by_name.getOrPutValue(a, key, .empty);
                         break :blk known.value_ptr;
                     } else &others;
@@ -117,6 +120,7 @@ pub const Cascade = struct {
             .selectors = selectors.items,
             .by_name = names,
             .others = others.items,
+            .of_host = of_host.items,
             .pseudo_elements = pseudo_elements,
             .next_order = order,
         };
@@ -148,7 +152,33 @@ pub const Cascade = struct {
         if (element.id) |id| try self.addNamed(allocator, out, .id, id, wanted);
         for (element.classes) |class| try self.addNamed(allocator, out, .class, class, wanted);
         std.mem.sortUnstable(Match, out.items, {}, before);
+        try self.keepMatches(allocator, out, elements, index, containers, false);
+    }
 
+    /// The same for the host of the shadow tree that the style sheets are in.
+    pub fn matchHost(
+        self: *const Cascade,
+        allocator: Allocator,
+        out: *std.ArrayList(Match),
+        elements: []const selector.Element,
+        host: usize,
+        pseudo_element: ?selector.PseudoElement,
+        containers: []const container_query.ContainerContext,
+    ) Allocator.Error!void {
+        out.clearRetainingCapacity();
+        try self.addCandidates(allocator, out, self.of_host, .{ .pseudo_element = pseudo_element, .is_html = elements[host].isHtml(), .ancestors = null });
+        try self.keepMatches(allocator, out, elements, host, containers, true);
+    }
+
+    fn keepMatches(
+        self: *const Cascade,
+        allocator: Allocator,
+        out: *std.ArrayList(Match),
+        elements: []const selector.Element,
+        index: usize,
+        containers: []const container_query.ContainerContext,
+        is_host: bool,
+    ) Allocator.Error!void {
         const candidates = out.items;
         var kept: usize = 0;
         var i: usize = 0;
@@ -156,7 +186,7 @@ pub const Cascade = struct {
             const rule_at = self.selectors[candidates[i].selector].rule;
             const first = i;
             while (i < candidates.len and self.selectors[candidates[i].selector].rule == rule_at) i += 1;
-            if (try self.matchRule(allocator, candidates[first..i], elements, index, containers)) |found| {
+            if (try self.matchRule(allocator, candidates[first..i], elements, index, containers, is_host)) |found| {
                 candidates[kept] = found;
                 kept += 1;
             }
@@ -211,6 +241,7 @@ pub const Cascade = struct {
         elements: []const selector.Element,
         index: usize,
         containers: []const container_query.ContainerContext,
+        is_host: bool,
     ) Allocator.Error!?Match {
         const rule = self.rules[self.selectors[candidates[0].selector].rule].rule;
         if (!rule.matchesContainers(containers)) return null;
@@ -218,6 +249,7 @@ pub const Cascade = struct {
         var scope_root: ?usize = null;
         var proximity: ?u32 = null;
         if (rule.scopes.len > 0) {
+            if (is_host) return null;
             var scratch = std.heap.ArenaAllocator.init(allocator);
             defer scratch.deinit();
             const scope = (try cascade_scope.matchRuleScopes(scratch.allocator(), rule.scopes, elements, index, self.limits.max_not_depth)) orelse return null;
@@ -229,7 +261,11 @@ pub const Cascade = struct {
         for (candidates) |candidate| {
             const ref = &self.selectors[candidate.selector];
             if (best) |b| if (ref.specificity.order(self.selectors[b].specificity) != .gt) continue;
-            if (selector_match.matchesWithScope(ref.selector, elements, index, scope_root, selector_match.default_max_match_work)) {
+            const matches = if (is_host)
+                selector_match.matchesHost(ref.selector, elements, index)
+            else
+                selector_match.matchesWithScope(ref.selector, elements, index, scope_root, selector_match.default_max_match_work);
+            if (matches) {
                 best = candidate.selector;
             }
         }

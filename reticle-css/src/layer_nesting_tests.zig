@@ -481,3 +481,102 @@ test "a style sheet that only names layers sets their order for the others" {
     defer alone.deinit();
     try testing.expectEqualStrings("2px", alone.get("width").?);
 }
+
+test "a style sheet can be put into layers as a whole" {
+    const elems = [_]css.Element{.{ .tag = "div" }};
+    const text = "div { width: 1px; height: 1px !important }";
+    // What is in no layer wins, but for what is important, where the first layer does.
+    for ([_]struct { ?[]const u8, []const u8, []const u8 }{
+        .{ null, "1px", "2px" },
+        .{ "a", "3px", "2px" },
+        .{ "", "3px", "2px" },
+        .{ "a,b.c", "3px", "2px" },
+        .{ "z,a", "3px", "1px" },
+    }) |case| {
+        var cache: css.StyleCache = .init(testing.allocator);
+        defer cache.deinit();
+        var total: usize = 0;
+        const imported = (try cache.acquireImport(text, case[0], .{}, &total)).?;
+        defer cache.release(imported);
+        // The same text in other layers is another style sheet.
+        const other = (try cache.acquireImport(text, "other", .{}, &total)).?;
+        defer cache.release(other);
+        try testing.expect(other != imported);
+        var own = try css.parser.parseStylesheet(testing.allocator, "@layer z { div { width: 2px; height: 2px !important } } div { width: 3px; height: 3px !important }", .{});
+        defer own.deinit();
+        var style = try css.cascade.computeElementStyle(testing.allocator, &elems, 0, &.{ .{ .sheet = &own }, .{ .sheet = &imported.sheet } }, null, null, .{}, .{});
+        defer style.deinit();
+        try testing.expectEqualStrings(case[1], style.get("width").?);
+        try testing.expectEqualStrings(case[2], style.get("height").?);
+    }
+}
+
+test "only what is before the first other rule is an import" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "@import 'a'; @import url(b) screen, print; @import 'c' layer; @import 'd' layer(x.y) supports(display: grid);", "import:a import:b import:c import:d" },
+        .{ "@charset 'x'; @layer p, q; @import 'a'; @layer r; @import 'b'; @layer s;", "layer_statement: import:a layer_statement: import:b" },
+        .{ "@import 'a'; @layer x { } @import 'b';", "import:a" },
+        .{ "@import 'a'; b { } @import 'b';", "import:a" },
+        .{ "@import 'a'; @media all { } @import 'b';", "import:a" },
+        .{ "@import 'a'; @unknown x; @import 'b';", "import:a import:b" },
+        .{ "@layer a;", "" },
+        .{ "@import", "" },
+        .{ "", "" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var out: std.ArrayList(u8) = .empty;
+        for (try css.rules.parseImports(arena.allocator(), case[0])) |rule| {
+            try out.print(arena.allocator(), "{s}{s}:{s}", .{ if (out.items.len > 0) " " else "", @tagName(rule.head.kind), if (rule.head.kind == .import) rule.head.text else "" });
+        }
+        try testing.expectEqualStrings(case[1], out.items);
+    }
+}
+
+test "a shadow tree styles its host under the rules of the page, and as its state says" {
+    const Case = struct { classes: []const []const u8, is_focused: bool = false, page: []const u8 = "", shadow: []const u8, host: []const u8, inside: []const u8 };
+    for ([_]Case{
+        .{ .classes = &.{}, .shadow = ":host { color: red }", .host = "red", .inside = "" },
+        .{ .classes = &.{"on"}, .shadow = ":host(.on) { color: red } :host(.on) p { color: blue }", .host = "red", .inside = "blue" },
+        .{ .classes = &.{}, .shadow = ":host(.on) { color: red } :host(.on) p { color: blue }", .host = "", .inside = "" },
+        .{ .classes = &.{}, .shadow = ":host(:not(.on, :focus-within)) p { color: blue }", .host = "", .inside = "blue" },
+        .{ .classes = &.{}, .is_focused = true, .shadow = ":host(:not(.on, :focus-within)) p { color: blue }", .host = "", .inside = "" },
+        // The page wins, but for what is important.
+        .{ .classes = &.{}, .page = "* { color: green }", .shadow = ":host(x-a) { color: red }", .host = "green", .inside = "" },
+        .{ .classes = &.{}, .page = "* { color: green !important }", .shadow = ":host { color: red !important }", .host = "red", .inside = "" },
+        // No other selector reaches the host, and a page has none.
+        .{ .classes = &.{"on"}, .shadow = "x-a, .on, *, :root { color: red }", .host = "", .inside = "red" },
+        .{ .classes = &.{}, .page = ":host, :host(x-a) { color: green }", .shadow = "", .host = "", .inside = "" },
+    }) |case| {
+        errdefer std.debug.print("page: {s}\nshadow: {s}\n", .{ case.page, case.shadow });
+        const a = testing.allocator;
+        const elems = [_]css.Element{
+            .{ .tag = "x-a", .classes = case.classes, .state = .{ .focus_within = case.is_focused } },
+            .{ .tag = "p", .shadow_host = 0 },
+        };
+        var page_sheet = try css.parser.parseStylesheet(a, case.page, .{});
+        defer page_sheet.deinit();
+        var shadow_sheet = try css.parser.parseStylesheet(a, case.shadow, .{});
+        defer shadow_sheet.deinit();
+        var page = try css.cascade.Cascade.init(a, &.{.{ .sheet = &page_sheet }}, .{}, .{});
+        defer page.deinit();
+        var shadow = try css.cascade.Cascade.init(a, &.{.{ .sheet = &shadow_sheet }}, .{}, .{});
+        defer shadow.deinit();
+
+        var of_page: std.ArrayList(css.cascade.Match) = .empty;
+        defer of_page.deinit(a);
+        var of_shadow: std.ArrayList(css.cascade.Match) = .empty;
+        defer of_shadow.deinit(a);
+        try page.match(a, &of_page, &elems, 0, null, null, &.{});
+        try shadow.matchHost(a, &of_shadow, &elems, 0, null, &.{});
+        var host = try css.cascade.computeStyle(a, &page, of_page.items, .{ .host = .{ .cascade = &shadow, .matches = of_shadow.items } }, null, .of(&elems, 0));
+        defer host.deinit();
+        try testing.expectEqualStrings(case.host, host.get("color") orelse "");
+
+        try shadow.match(a, &of_shadow, &elems, 1, null, null, &.{});
+        var inside = try css.cascade.computeStyle(a, &shadow, of_shadow.items, .{}, null, .of(&elems, 1));
+        defer inside.deinit();
+        try testing.expectEqualStrings(case.inside, inside.get("color") orelse "");
+    }
+}
