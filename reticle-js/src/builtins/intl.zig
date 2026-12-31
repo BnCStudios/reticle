@@ -10,6 +10,7 @@ const instances = @import("../vm/instances.zig");
 const internal = @import("../value/internal.zig");
 const locales = @import("locales.zig");
 const string = @import("string.zig");
+const time_value = @import("../dates/time_value.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -50,11 +51,14 @@ fn Service(comptime T: type, comptime name: []const u8, comptime intrinsic: inst
             try install_fn.method(vm, proto, "resolvedOptions", 0, native(resolvedOptions));
             if (T == Plural) {
                 try install_fn.method(vm, proto, "select", 1, native(select));
+                try install_fn.method(vm, proto, "selectRange", 2, native(selectRange));
             } else if (T == Collator) {
                 try install_fn.getter(vm, proto, "compare", native(bound));
             } else {
                 try install_fn.getter(vm, proto, "format", native(bound));
                 try install_fn.method(vm, proto, "formatToParts", 1, native(formatToParts));
+                try install_fn.method(vm, proto, "formatRange", 2, native(formatRange));
+                try install_fn.method(vm, proto, "formatRangeToParts", 2, native(formatRangeToParts));
             }
         }
 
@@ -86,6 +90,19 @@ fn Service(comptime T: type, comptime name: []const u8, comptime intrinsic: inst
             return .{ .string = try vm.heap.newString(category) };
         }
 
+        fn selectRange(vm: *Vm, this: Value, args: []const Value) Error!Value {
+            const state = try Slot.need(vm, this);
+            if (arg(args, 0) == .undefined or arg(args, 1) == .undefined)
+                return vm.throwJsError("TypeError", "Range endpoints are required");
+            const start = try vm.toNumber(args[0]);
+            const end = try vm.toNumber(args[1]);
+            if (std.math.isNan(start) or std.math.isNan(end))
+                return vm.throwJsError("RangeError", "Invalid range endpoint");
+            const first = state.options.category(start);
+            const last = state.options.category(end);
+            return .{ .string = try vm.heap.newString(if (eq(first, last)) first else "other") };
+        }
+
         fn bound(vm: *Vm, this: Value, _: []const Value) Error!Value {
             const state = try Slot.need(vm, this);
             if (state.bound == null) state.bound = try vm.heap.newClosure("", call, state, if (T == Collator) 2 else 1);
@@ -108,6 +125,55 @@ fn Service(comptime T: type, comptime name: []const u8, comptime intrinsic: inst
             try state.options.format(vm, arg(args, 0), &out);
             return .{ .array = out.parts.? };
         }
+
+        const Endpoint = struct { input: Value, nan: bool };
+
+        fn rangeInput(vm: *Vm, input: Value) Error!Endpoint {
+            if (T == Number) {
+                const primitive = try vm.toPrimitive(input, .number);
+                return .{ .input = primitive, .nan = primitive != .bigint and std.math.isNan(try vm.toNumber(primitive)) };
+            }
+            const ms = time_value.clip(try vm.toNumber(input));
+            return .{ .input = .{ .number = ms }, .nan = std.math.isNan(ms) };
+        }
+
+        fn formatRange(vm: *Vm, this: Value, args: []const Value) Error!Value {
+            return range(vm, this, args, false);
+        }
+
+        fn formatRangeToParts(vm: *Vm, this: Value, args: []const Value) Error!Value {
+            return range(vm, this, args, true);
+        }
+
+        fn range(vm: *Vm, this: Value, args: []const Value, parts: bool) Error!Value {
+            const state = try Slot.need(vm, this);
+            if (arg(args, 0) == .undefined or arg(args, 1) == .undefined)
+                return vm.throwJsError("TypeError", "Range endpoints are required");
+            const start = try rangeInput(vm, args[0]);
+            const end = try rangeInput(vm, args[1]);
+            if (start.nan or end.nan)
+                return vm.throwJsError("RangeError", "Invalid range endpoint");
+            var first: Output = .{ .vm = vm, .parts = if (parts) try vm.heap.newArray() else null, .track_text = true, .source = "startRange" };
+            defer first.text.deinit(vm.backing);
+            var last: Output = .{ .vm = vm, .parts = if (parts) try vm.heap.newArray() else null, .track_text = true, .source = "endRange" };
+            defer last.text.deinit(vm.backing);
+            try state.options.format(vm, start.input, &first);
+            try state.options.format(vm, end.input, &last);
+            if (eq(first.text.items, last.text.items)) {
+                if (first.parts) |items| {
+                    for (items.items.items) |part| try putString(vm, part.object, "source", "shared");
+                }
+            } else {
+                first.source = "shared";
+                try first.add("literal", " \u{2013} ");
+                if (first.parts) |items| {
+                    for (last.parts.?.items.items) |part| try arrays.append(vm, items, part);
+                } else {
+                    try string.appendText(vm, &first.text, last.text.items);
+                }
+            }
+            return if (first.parts) |items| .{ .array = items } else .{ .string = try vm.heap.newString(first.text.items) };
+        }
     };
 }
 
@@ -116,6 +182,8 @@ const Output = struct {
     vm: *Vm,
     text: std.ArrayList(u8) = .empty,
     parts: ?*value.JsArray = null,
+    track_text: bool = false,
+    source: ?[]const u8 = null,
 
     fn add(self: *Output, kind: []const u8, text: []const u8) Error!void {
         const vm = self.vm;
@@ -124,8 +192,10 @@ const Output = struct {
             const part = try vm.heap.newObject(vm.realm.object_proto);
             try putString(vm, part, "type", kind);
             try putString(vm, part, "value", text);
+            if (self.source) |source| try putString(vm, part, "source", source);
             try arrays.append(vm, parts, part.asValue());
-        } else {
+        }
+        if (self.parts == null or self.track_text) {
             try string.appendText(vm, &self.text, text);
         }
     }
@@ -183,20 +253,33 @@ fn stringArray(vm: *Vm, strings: []const []const u8) Error!Value {
     return .{ .array = list };
 }
 
+const units = [_][]const u8{
+    "acre",       "bit",      "byte",    "celsius",     "centimeter", "day",               "degree",     "fahrenheit", "fluid-ounce", "foot",      "gallon",
+    "gigabit",    "gigabyte", "gram",    "hectare",     "hour",       "inch",              "kilobit",    "kilobyte",   "kilogram",    "kilometer", "liter",
+    "megabit",    "megabyte", "meter",   "microsecond", "mile",       "mile-scandinavian", "milliliter", "millimeter", "millisecond", "minute",    "month",
+    "nanosecond", "ounce",    "percent", "petabyte",    "pound",      "second",            "stone",      "terabit",    "terabyte",    "week",      "yard",
+    "year",
+};
+
+fn simpleUnit(unit: []const u8) bool {
+    for (units) |candidate| if (eq(unit, candidate)) return true;
+    return false;
+}
+
+fn validUnit(unit: []const u8) bool {
+    if (simpleUnit(unit)) return true;
+    if (std.mem.indexOf(u8, unit, "-per-")) |at| return simpleUnit(unit[0..at]) and simpleUnit(unit[at + 5 ..]);
+    return false;
+}
+
 fn supportedValuesOf(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const key = (try vm.valueToString(arg(args, 0))).bytes;
-    if (eq(key, "calendar")) return stringArray(vm, &.{"gregory"});
+    if (eq(key, "calendar")) return stringArray(vm, &.{ "gregory", "iso8601" });
     if (eq(key, "collation")) return stringArray(vm, &.{"phonebk"});
     if (eq(key, "currency")) return stringArray(vm, &.{ "AUD", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "JPY", "KRW", "KWD", "USD" });
     if (eq(key, "numberingSystem")) return stringArray(vm, &.{"latn"});
     if (eq(key, "timeZone")) return stringArray(vm, &.{"UTC"});
-    if (eq(key, "unit")) return stringArray(vm, &.{
-        "acre",       "bit",      "byte",    "celsius",     "centimeter", "day",               "degree",     "fahrenheit", "fluid-ounce", "foot",      "gallon",
-        "gigabit",    "gigabyte", "gram",    "hectare",     "hour",       "inch",              "kilobit",    "kilobyte",   "kilogram",    "kilometer", "liter",
-        "megabit",    "megabyte", "meter",   "microsecond", "mile",       "mile-scandinavian", "milliliter", "millimeter", "millisecond", "minute",    "month",
-        "nanosecond", "ounce",    "percent", "petabyte",    "pound",      "second",            "stone",      "terabit",    "terabyte",    "week",      "yard",
-        "year",
-    });
+    if (eq(key, "unit")) return stringArray(vm, &units);
     return vm.throwJsError("RangeError", "Unknown Intl value key");
 }
 
@@ -223,7 +306,7 @@ fn supported(tag: []const u8) bool {
 
 /// Lookup truncates subtags until it reaches one of our available locales.
 fn matchLocale(tag: []const u8) []const u8 {
-    for ([_][]const u8{ "en-GB", "en-US", "de-DE", "fr-FR" }) |known| {
+    for ([_][]const u8{ "en-AU", "en-CA", "en-GB", "en-IE", "en-IN", "en-NZ", "en-US", "de-DE", "fr-FR" }) |known| {
         if (std.mem.startsWith(u8, tag, known) and (tag.len == known.len or tag[known.len] == '-')) return known;
     }
     const lang = std.mem.sliceTo(tag, '-');
@@ -403,12 +486,42 @@ fn extension(locale: []const u8, key: []const u8) ?[]const u8 {
     return null;
 }
 
-/// The fraction digit options and the rounded decimal they describe are shared
-/// with PluralRules. A visible trailing zero can affect the plural category.
+fn enumOption(comptime T: type, vm: *Vm, options: Value, name: []const u8, fallback: T) Error!T {
+    const v = try get(vm, options, name);
+    if (v == .undefined) return fallback;
+    return std.meta.stringToEnum(T, (try vm.valueToString(v)).bytes) orelse vm.throwJsError("RangeError", "Invalid Intl option");
+}
+
+const Notation = enum { standard, scientific, engineering, compact };
+
+const Scale = struct {
+    notation: Notation = .standard,
+    compact_min: isize = 3,
+
+    fn exponent(self: Scale, magnitude: isize) isize {
+        return switch (self.notation) {
+            .standard => 0,
+            .scientific => magnitude,
+            .engineering => @divFloor(magnitude, 3) * 3,
+            .compact => if (magnitude < self.compact_min) 0 else @min(@divFloor(magnitude, 3) * 3, 12),
+        };
+    }
+};
+
+/// NumberFormat and PluralRules share option resolution and decimal rounding.
+/// A visible trailing zero can change the plural category.
 const Digits = struct {
+    const Precision = struct { min: u8, max: u8 };
+    const Mode = enum { ceil, floor, expand, trunc, halfCeil, halfFloor, halfExpand, halfTrunc, halfEven };
+    const Priority = enum { auto, morePrecision, lessPrecision };
+
     min_integer: u8,
-    min_fraction: u8,
-    max_fraction: u8,
+    fraction: ?Precision = null,
+    significant: ?Precision = null,
+    increment: u16,
+    mode: Mode,
+    priority: Priority,
+    strip_zeros: bool,
 
     fn count(vm: *Vm, v: Value, min: u8, max: u8) Error!u8 {
         const n = try vm.toNumber(v);
@@ -417,66 +530,206 @@ const Digits = struct {
         return @intFromFloat(n);
     }
 
-    fn init(vm: *Vm, options: Value, default_min: u8, default_max: u8) Error!Digits {
+    fn roundingIncrement(vm: *Vm, v: Value) Error!u16 {
+        if (v == .undefined) return 1;
+        const n = try vm.toNumber(v);
+        if (n >= 1 and n <= 5000) {
+            const inc: u16 = @intFromFloat(n);
+            switch (inc) {
+                1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000 => return inc,
+                else => {},
+            }
+        }
+        return vm.throwJsError("RangeError", "Invalid rounding increment");
+    }
+
+    fn init(vm: *Vm, options: Value, default_min: u8, default_max: u8, compact: bool) Error!Digits {
         const integer = try get(vm, options, "minimumIntegerDigits");
         const min_integer = if (integer == .undefined) 1 else try count(vm, integer, 1, 21);
+        // Getters run in order, even when significant digits will suppress
+        // coercion of the fraction options.
         const min = try get(vm, options, "minimumFractionDigits");
         const max = try get(vm, options, "maximumFractionDigits");
-        const lo = if (min == .undefined) default_min else try count(vm, min, 0, 100);
-        const hi = if (max == .undefined) @max(lo, default_max) else try count(vm, max, 0, 100);
-        if (min != .undefined and lo > hi) return vm.throwJsError("RangeError", "Inconsistent fraction digits");
-        return .{ .min_integer = min_integer, .min_fraction = @min(lo, hi), .max_fraction = hi };
+        const min_sig = try get(vm, options, "minimumSignificantDigits");
+        const max_sig = try get(vm, options, "maximumSignificantDigits");
+        const increment = try roundingIncrement(vm, try get(vm, options, "roundingIncrement"));
+        const mode = try enumOption(Mode, vm, options, "roundingMode", .halfExpand);
+        const priority = try enumOption(Priority, vm, options, "roundingPriority", .auto);
+        const zeros = try option(vm, options, "trailingZeroDisplay", &.{ "auto", "stripIfInteger" }, "auto");
+        var result: Digits = .{
+            .min_integer = min_integer,
+            .increment = increment,
+            .mode = mode,
+            .priority = priority,
+            .strip_zeros = eq(zeros, "stripIfInteger"),
+        };
+        if (priority != .auto or min_sig != .undefined or max_sig != .undefined) {
+            const lo = if (min_sig == .undefined) 1 else try count(vm, min_sig, 1, 21);
+            const hi = if (max_sig == .undefined) 21 else try count(vm, max_sig, lo, 21);
+            result.significant = .{ .min = lo, .max = hi };
+        }
+        if (priority == .auto and result.significant == null and compact and min == .undefined and max == .undefined) {
+            result.fraction = .{ .min = 0, .max = 0 };
+            result.significant = .{ .min = 1, .max = 2 };
+            result.priority = .morePrecision;
+        } else if (priority != .auto or result.significant == null) {
+            const lo = if (min == .undefined) default_min else try count(vm, min, 0, 100);
+            const fallback = if (increment == 1) default_max else default_min;
+            const hi = if (max == .undefined) @max(lo, fallback) else try count(vm, max, 0, 100);
+            if (min != .undefined and lo > hi) return vm.throwJsError("RangeError", "Inconsistent fraction digits");
+            result.fraction = .{ .min = @min(lo, hi), .max = hi };
+        }
+        if (increment != 1) {
+            if (result.significant != null) return vm.throwJsError("TypeError", "Rounding increments require fraction digits");
+            if (result.fraction.?.min != result.fraction.?.max) return vm.throwJsError("RangeError", "Rounding increments require fixed precision");
+        }
+        return result;
     }
 
     fn resolve(self: Digits, vm: *Vm, obj: *value.JsObject) Error!void {
         try put(vm, obj, "minimumIntegerDigits", common.number(self.min_integer));
-        try put(vm, obj, "minimumFractionDigits", common.number(self.min_fraction));
-        try put(vm, obj, "maximumFractionDigits", common.number(self.max_fraction));
-        try put(vm, obj, "roundingIncrement", common.number(1));
-        try putString(vm, obj, "roundingMode", "halfExpand");
-        try putString(vm, obj, "roundingPriority", "auto");
-        try putString(vm, obj, "trailingZeroDisplay", "auto");
+        if (self.fraction) |f| {
+            try put(vm, obj, "minimumFractionDigits", common.number(f.min));
+            try put(vm, obj, "maximumFractionDigits", common.number(f.max));
+        }
+        if (self.significant) |s| {
+            try put(vm, obj, "minimumSignificantDigits", common.number(s.min));
+            try put(vm, obj, "maximumSignificantDigits", common.number(s.max));
+        }
     }
 
-    const Decimal = struct { integer: []const u8, fraction: []const u8 };
+    fn resolveRounding(self: Digits, vm: *Vm, obj: *value.JsObject) Error!void {
+        try put(vm, obj, "roundingIncrement", common.number(self.increment));
+        try putString(vm, obj, "roundingMode", @tagName(self.mode));
+        try putString(vm, obj, "roundingPriority", @tagName(self.priority));
+        try putString(vm, obj, "trailingZeroDisplay", if (self.strip_zeros) "stripIfInteger" else "auto");
+    }
 
-    /// Round the shortest decimal spelling, as in Number::toString. Moving
-    /// the point for percent here avoids a second rounding or overflow.
-    /// At most 309 whole digits, two for percent, 100 places and one carry.
-    fn round(self: Digits, n: f64, percent: bool, buf: *[412]u8) Decimal {
+    const Decimal = struct { integer: []const u8, fraction: []const u8, exponent: isize = 0 };
+
+    // 309 whole digits, two for percent, one carry and 100 fraction digits.
+    // At the other extreme, 21 integer digits plus 324 places and 21 significant digits also fit.
+    const Buffer = [412]u8;
+
+    fn round(self: Digits, n: f64, percent: bool, scale: Scale, buf: *Buffer) Decimal {
         var scratch: [40]u8 = undefined;
         const text = std.fmt.bufPrint(&scratch, "{e}", .{@abs(n)}) catch unreachable;
         const e = std.mem.indexOfScalar(u8, text, 'e').?;
         const exp = std.fmt.parseInt(isize, text[e + 1 ..], 10) catch unreachable;
-        return self.roundDecimal(text[0..e], exp + @as(isize, if (percent) 3 else 1), buf);
+        return self.roundDecimal(text[0..e], exp + @as(isize, if (percent) 3 else 1), std.math.signbit(n), scale, buf);
     }
 
-    /// The decimal point falls after `point` digits of the unsigned significand.
-    fn roundDecimal(self: Digits, text: []const u8, point: isize, buf: []u8) Decimal {
-        const whole: isize = @max(@as(isize, self.min_integer), point);
+    /// Move the point in the shortest decimal spelling, keeping exact strings
+    /// and BigInts on the same path as Numbers without converting them to f64.
+    fn roundDecimal(self: Digits, input: []const u8, decimal_point: isize, negative: bool, scale: Scale, buf: []u8) Decimal {
+        const text = std.mem.trimStart(u8, input, "0.");
+        var point = decimal_point;
+        for (input[0 .. input.len - text.len]) |c| {
+            if (c == '0') point -= 1;
+        }
+        if (text.len == 0) point = 1;
+        var exponent = scale.exponent(point - 1);
+        var result = self.roundAt(text, point - exponent, negative, buf);
+        // A carry can move 999.5K into the next compact or exponent group.
+        if (scale.notation != .standard) {
+            const whole = std.mem.trimStart(u8, result.integer, "0");
+            if (whole.len != 0) {
+                const next = scale.exponent(exponent + @as(isize, @intCast(whole.len)) - 1);
+                if (next != exponent) {
+                    exponent = next;
+                    result = self.roundAt(text, point - exponent, negative, buf);
+                }
+            }
+        }
+        result.exponent = exponent;
+        return result;
+    }
+
+    fn roundAt(self: Digits, text: []const u8, point: isize, negative: bool, buf: []u8) Decimal {
+        if (self.significant) |s| {
+            const result = self.quantize(text, point, negative, s, true, buf);
+            const f = self.fraction orelse return result.decimal;
+            // Equal precision favors significant digits for morePrecision.
+            const use_significant = if (self.priority == .morePrecision) result.places >= f.max else result.places < f.max;
+            if (use_significant) return result.decimal;
+        }
+        return self.quantize(text, point, negative, self.fraction.?, false, buf).decimal;
+    }
+
+    const Rounded = struct { decimal: Decimal, places: isize };
+
+    /// A negative number of places rounds to the left of the decimal point.
+    /// Keep one discarded digit and whether anything nonzero follows it, so
+    /// ties and directed rounding work even for very long decimal strings.
+    fn quantize(self: Digits, text: []const u8, point: isize, negative: bool, precision: Precision, significant: bool, buf: []u8) Rounded {
+        var places = @as(isize, precision.max) - (if (significant) point else 0);
+        const whole: isize = @max(@as(isize, self.min_integer), point, 4);
         const split: usize = @intCast(1 + whole);
-        var end = split + self.max_fraction;
+        const cut: usize = @intCast(1 + whole + places);
+        var end = @max(split, cut);
         @memset(buf[0..end], '0');
-        var pos: usize = @intCast(1 + whole - point);
+        const first: usize = @intCast(1 + whole - point);
+        var pos = first;
+        var guard: u8 = 0;
+        var sticky = false;
         for (text) |c| {
             if (c == '.') continue;
-            if (pos >= end) {
-                if (pos == end and c >= '5') {
-                    while (buf[pos - 1] == '9') {
-                        pos -= 1;
-                        buf[pos] = '0';
-                    }
-                    buf[pos - 1] += 1;
-                }
+            if (pos < cut) {
+                buf[pos] = c;
+            } else if (pos == cut) {
+                guard = c - '0';
+            } else if (c != '0') {
+                sticky = true;
                 break;
             }
-            buf[pos] = c;
             pos += 1;
         }
-        while (end > split + self.min_fraction and buf[end - 1] == '0') end -= 1;
+
+        // Twice every sanctioned increment divides 100000. The last five
+        // digits therefore give both the remainder and the quotient's parity.
+        var tail: i32 = 0;
+        for (buf[cut -| 5..cut]) |c| tail = tail * 10 + (c - '0');
+        const inc: i32 = self.increment;
+        const remainder = @mod(tail, inc);
+        const discarded = remainder * 10 + guard;
+        if (discarded != 0 or sticky) {
+            const up = switch (self.mode) {
+                .ceil => !negative,
+                .floor => negative,
+                .expand => true,
+                .trunc => false,
+                else => if (discarded != inc * 5 or sticky)
+                    discarded >= inc * 5
+                else switch (self.mode) {
+                    .halfCeil => !negative,
+                    .halfFloor => negative,
+                    .halfExpand => true,
+                    .halfTrunc => false,
+                    .halfEven => @mod(@divTrunc(tail, inc), 2) != 0,
+                    else => unreachable,
+                },
+            };
+            var adjustment = if (up) inc - remainder else -remainder;
+            var i = cut;
+            while (adjustment != 0) {
+                i -= 1;
+                const digit = adjustment + (buf[i] - '0');
+                buf[i] = '0' + @as(u8, @intCast(@mod(digit, 10)));
+                adjustment = @divFloor(digit, 10);
+            }
+        }
+
+        var min_places: usize = precision.min;
+        if (significant) {
+            // A carry from 9.99 to 10 changes both precision and padding.
+            if (buf[first - 1] != '0') places -= 1;
+            min_places = @intCast(@max(0, places - (precision.max - precision.min)));
+        }
+        while (end > split + min_places and buf[end - 1] == '0') end -= 1;
+        if (self.strip_zeros and std.mem.trimStart(u8, buf[split..end], "0").len == 0) end = split;
         var start: usize = 0;
         while (split - start > self.min_integer and buf[start] == '0') start += 1;
-        return .{ .integer = buf[start..split], .fraction = buf[split..end] };
+        return .{ .decimal = .{ .integer = buf[start..split], .fraction = buf[split..end] }, .places = places };
     }
 };
 
@@ -490,7 +743,7 @@ const Plural = struct {
         return .{
             .language = std.mem.sliceTo(matchLocale(locale), '-'),
             .ordinal = eq(kind, "ordinal"),
-            .digits = try Digits.init(vm, options, 0, 3),
+            .digits = try Digits.init(vm, options, 0, 3, false),
         };
     }
 
@@ -506,12 +759,13 @@ const Plural = struct {
         else
             &.{ "one", "other" };
         try put(vm, obj, "pluralCategories", try stringArray(vm, categories));
+        try self.digits.resolveRounding(vm, obj);
     }
 
     fn category(self: *const Plural, n: f64) []const u8 {
         if (!std.math.isFinite(n)) return "other";
-        var buf: [412]u8 = undefined;
-        const rounded = self.digits.round(n, false, &buf);
+        var buf: Digits.Buffer = undefined;
+        const rounded = self.digits.round(n, false, .{}, &buf);
         const whole = std.mem.trimStart(u8, rounded.integer, "0");
         if (!self.ordinal) {
             if (eq(self.language, "fr")) {
@@ -537,6 +791,10 @@ const Number = struct {
     code: [3]u8,
     display: []const u8,
     currency_sign: []const u8,
+    unit: []const u8,
+    unit_display: []const u8,
+    scale: Scale,
+    compact_display: []const u8,
     digits: Digits,
     grouping: []const u8,
     sign: []const u8,
@@ -544,7 +802,7 @@ const Number = struct {
 
     fn init(vm: *Vm, locale: []const u8, options: Value) Error!Number {
         _ = try unicodeOption(vm, options, "numberingSystem");
-        const style = try option(vm, options, "style", &.{ "decimal", "currency", "percent" }, "decimal");
+        const style = try option(vm, options, "style", &.{ "decimal", "currency", "percent", "unit" }, "decimal");
         const currency = try get(vm, options, "currency");
         var code: [3]u8 = @splat(0);
         if (currency != .undefined) {
@@ -557,15 +815,32 @@ const Number = struct {
         } else if (eq(style, "currency")) return vm.throwJsError("TypeError", "Missing currency code");
         const display = try option(vm, options, "currencyDisplay", &.{ "code", "symbol", "narrowSymbol", "name" }, "symbol");
         const currency_sign = try option(vm, options, "currencySign", &.{ "standard", "accounting" }, "standard");
-        const places = if (eq(style, "currency")) minorUnits(&code) else 0;
-        const digits = try Digits.init(vm, options, places, if (eq(style, "decimal")) 3 else places);
-        const grouping = try useGrouping(vm, options);
+        const unit_value = try get(vm, options, "unit");
+        const unit = if (unit_value == .undefined) "" else (try vm.valueToString(unit_value)).bytes;
+        try vm.chargeText(unit.len);
+        if (unit_value != .undefined and !validUnit(unit)) return vm.throwJsError("RangeError", "Invalid unit identifier");
+        if (eq(style, "unit") and unit_value == .undefined) return vm.throwJsError("TypeError", "Missing unit identifier");
+        const unit_display = try option(vm, options, "unitDisplay", &.{ "short", "narrow", "long" }, "short");
+        const notation = try enumOption(Notation, vm, options, "notation", .standard);
+        const currency_places = eq(style, "currency") and notation == .standard;
+        const places = if (currency_places) minorUnits(&code) else 0;
+        const maximum = if (currency_places or eq(style, "percent")) places else 3;
+        const digits = try Digits.init(vm, options, places, maximum, notation == .compact);
+        const compact_display = try option(vm, options, "compactDisplay", &.{ "short", "long" }, "short");
+        const grouping = try useGrouping(vm, options, if (notation == .compact) "min2" else "auto");
         const sign = try option(vm, options, "signDisplay", &.{ "auto", "always", "never", "exceptZero", "negative" }, "auto");
         return .{
             .style = style,
             .code = code,
             .display = display,
             .currency_sign = currency_sign,
+            .unit = unit,
+            .unit_display = unit_display,
+            .scale = .{
+                .notation = notation,
+                .compact_min = if (eq(std.mem.sliceTo(locale, '-'), "de") and eq(compact_display, "short")) 6 else 3,
+            },
+            .compact_display = compact_display,
             .digits = digits,
             .grouping = grouping,
             .sign = sign,
@@ -573,13 +848,13 @@ const Number = struct {
         };
     }
 
-    fn useGrouping(vm: *Vm, options: Value) Error![]const u8 {
+    fn useGrouping(vm: *Vm, options: Value, fallback: []const u8) Error![]const u8 {
         const v = try get(vm, options, "useGrouping");
-        if (v == .undefined) return "auto";
+        if (v == .undefined) return fallback;
         if (!v.isTruthy()) return "";
         if (v == .bool_val) return "always";
         const s = (try vm.valueToString(v)).bytes;
-        if (eq(s, "true") or eq(s, "false")) return "auto";
+        if (eq(s, "true") or eq(s, "false")) return fallback;
         if (eq(s, "auto") or eq(s, "always") or eq(s, "min2")) return s;
         return vm.throwJsError("RangeError", "Invalid useGrouping");
     }
@@ -599,12 +874,18 @@ const Number = struct {
             try putString(vm, obj, "currencyDisplay", self.display);
             try putString(vm, obj, "currencySign", self.currency_sign);
         }
+        if (eq(self.style, "unit")) {
+            try putString(vm, obj, "unit", self.unit);
+            try putString(vm, obj, "unitDisplay", self.unit_display);
+        }
         try self.digits.resolve(vm, obj);
         if (self.grouping.len == 0) {
             try put(vm, obj, "useGrouping", .{ .bool_val = false });
         } else try putString(vm, obj, "useGrouping", self.grouping);
-        try putString(vm, obj, "notation", "standard");
+        try putString(vm, obj, "notation", @tagName(self.scale.notation));
+        if (self.scale.notation == .compact) try putString(vm, obj, "compactDisplay", self.compact_display);
         try putString(vm, obj, "signDisplay", self.sign);
+        try self.digits.resolveRounding(vm, obj);
     }
 
     fn currencyText(self: *const Number, fr: bool, singular: bool) []const u8 {
@@ -652,18 +933,47 @@ const Number = struct {
             } else digits.len > @as(usize, @intFromBool(dot != null));
             if (decimal_string) {
                 const point = (dot orelse digits.len) + @as(usize, if (percent) 2 else 0);
-                const len = @max(self.digits.min_integer, point) + 1 + self.digits.max_fraction;
+                // Input digits cover both long integer parts and leading
+                // fractional zeros. Reserve padding, percent and a carry.
+                const len = digits.len + 21 + 100 + 2 + 1;
                 try vm.chargeElements(digits.len);
                 const buf = try vm.backing.alloc(u8, len);
                 defer vm.backing.free(buf);
-                return self.emit(out, s[0] == '-', self.digits.roundDecimal(digits, @intCast(point), buf), false);
+                return self.emit(out, s[0] == '-', self.digits.roundDecimal(digits, @intCast(point), s[0] == '-', self.scale, buf), false);
             }
         }
         const n = try vm.toNumber(prim);
-        var buf: [412]u8 = undefined;
-        const decimal = if (std.math.isFinite(n)) self.digits.round(n, percent, &buf) else null;
+        var buf: Digits.Buffer = undefined;
+        const decimal = if (std.math.isFinite(n)) self.digits.round(n, percent, self.scale, &buf) else null;
         const nan = std.math.isNan(n);
         return self.emit(out, !nan and std.math.signbit(n), decimal, nan);
+    }
+
+    fn emitScale(self: *const Number, out: *Output, d: Digits.Decimal, de: bool, fr: bool, singular: bool) Error!void {
+        switch (self.scale.notation) {
+            .standard => {},
+            .scientific, .engineering => {
+                try out.add("exponentSeparator", "E");
+                if (d.exponent < 0) try out.add("exponentMinusSign", "-");
+                var digits: [24]u8 = undefined;
+                try out.add("exponentInteger", std.fmt.bufPrint(&digits, "{d}", .{@abs(d.exponent)}) catch unreachable);
+            },
+            .compact => {
+                if (d.exponent == 0) return;
+                const index: usize = @intCast(@divExact(d.exponent, 3) - 1);
+                const long = eq(self.compact_display, "long");
+                const labels: []const []const u8 = if (de)
+                    if (!long) &.{ "", "Mio.", "Mrd.", "Bio." } else if (singular) &.{ "Tausend", "Million", "Milliarde", "Billion" } else &.{ "Tausend", "Millionen", "Milliarden", "Billionen" }
+                else if (fr)
+                    if (!long) &.{ "k", "M", "Md", "Bn" } else if (eq(std.mem.trimStart(u8, d.integer, "0"), "1")) &.{ "millier", "million", "milliard", "billion" } else &.{ "mille", "millions", "milliards", "billions" }
+                else if (long)
+                    &.{ "thousand", "million", "billion", "trillion" }
+                else
+                    &.{ "K", "M", "B", "T" };
+                if (long or de or fr) try out.add("literal", if (long) " " else "\u{a0}");
+                try out.add("compact", labels[index]);
+            },
+        }
     }
 
     fn emit(self: *const Number, out: *Output, negative: bool, decimal: ?Digits.Decimal, nan: bool) Error!void {
@@ -703,6 +1013,7 @@ const Number = struct {
                 try out.add("decimal", if (de or fr) "," else ".");
                 try out.add("fraction", d.fraction);
             }
+            try self.emitScale(out, d, de, fr, singular);
         } else if (nan) {
             try out.add("nan", "NaN");
         } else try out.add("infinity", "\u{221e}");
@@ -714,7 +1025,30 @@ const Number = struct {
             if (de or fr) try out.add("literal", "\u{a0}");
             try out.add("percentSign", "%");
         }
+        if (eq(self.style, "unit")) {
+            const long = eq(self.unit_display, "long");
+            if (long or !eq(self.unit_display, "narrow")) try out.add("literal", " ");
+            var unit_buf: [96]u8 = undefined;
+            const text = if (long) self.unit else if (std.mem.indexOf(u8, self.unit, "-per-")) |at|
+                std.fmt.bufPrint(&unit_buf, "{s}/{s}", .{ shortUnit(self.unit[0..at]), shortUnit(self.unit[at + 5 ..]) }) catch unreachable
+            else
+                shortUnit(self.unit);
+            try out.add("unit", text);
+        }
         if (accounting) try out.add("literal", ")");
+    }
+
+    fn shortUnit(unit: []const u8) []const u8 {
+        const abbreviations = [_]struct { []const u8, []const u8 }{
+            .{ "kilometer", "km" },         .{ "meter", "m" },       .{ "centimeter", "cm" },   .{ "millimeter", "mm" },
+            .{ "kilogram", "kg" },          .{ "gram", "g" },        .{ "liter", "L" },         .{ "milliliter", "mL" },
+            .{ "hour", "hr" },              .{ "minute", "min" },    .{ "second", "sec" },      .{ "millisecond", "ms" },
+            .{ "microsecond", "\u{3bc}s" }, .{ "nanosecond", "ns" }, .{ "celsius", "\u{b0}C" }, .{ "fahrenheit", "\u{b0}F" },
+            .{ "degree", "\u{b0}" },        .{ "percent", "%" },     .{ "mile", "mi" },         .{ "foot", "ft" },
+            .{ "inch", "in" },              .{ "yard", "yd" },       .{ "pound", "lb" },        .{ "ounce", "oz" },
+        };
+        for (abbreviations) |entry| if (eq(unit, entry[0])) return entry[1];
+        return unit;
     }
 };
 
@@ -892,8 +1226,7 @@ const Collator = struct {
 
 /// Gregorian dates on the same clock and fixed-offset zones as Date and Temporal.
 const DateTime = struct {
-    const time_value = @import("../dates/time_value.zig");
-    const Region = enum { us, gb, de, fr };
+    const Region = enum { us, gb, ca, de, fr };
     const Field = enum { weekday, era, year, month, day, dayPeriod, hour, minute, second, fractionalSecondDigits, timeZoneName };
     const Width = enum { omit, numeric, @"2-digit", narrow, short, long, shortOffset, longOffset, shortGeneric, longGeneric };
     const styles: []const []const u8 = &.{ "full", "long", "medium", "short" };
@@ -901,6 +1234,7 @@ const DateTime = struct {
     region: Region,
     offset: i16,
     utc: bool,
+    zone_name: []const u8 = "",
     cycle: []const u8,
     fields: std.EnumArray(Field, Width) = .initFill(.omit),
     fractions: u8 = 0,
@@ -911,13 +1245,19 @@ const DateTime = struct {
         _ = try unicodeOption(vm, options, "calendar");
         _ = try unicodeOption(vm, options, "numberingSystem");
         const language = std.mem.sliceTo(locale, '-');
-        const region: Region = if (eq(language, "de")) .de else if (eq(language, "fr")) .fr else if (eq(matchLocale(locale), "en-GB")) .gb else .us;
+        const matched = matchLocale(locale);
+        const region: Region = if (eq(language, "de")) .de else if (eq(language, "fr")) .fr else if (eq(matched, "en-CA")) .ca else blk: {
+            for ([_][]const u8{ "en-GB", "en-AU", "en-NZ", "en-IE", "en-IN" }) |day_first| {
+                if (eq(matched, day_first)) break :blk .gb;
+            }
+            break :blk .us;
+        };
         const hour12 = try get(vm, options, "hour12");
         const allowed_cycles: []const []const u8 = &.{ "h11", "h12", "h23", "h24" };
         const hc = extension(locale, "hc") orelse "";
         const default_cycle: []const u8 = for (allowed_cycles) |choice| {
             if (eq(choice, hc)) break choice;
-        } else if (region == .us) "h12" else "h23";
+        } else if (region == .us or region == .ca) "h12" else "h23";
         const cycle = try option(vm, options, "hourCycle", allowed_cycles, default_cycle);
         var self: DateTime = .{
             .region = region,
@@ -925,15 +1265,26 @@ const DateTime = struct {
             .offset = vm.limits.time_zone.offset_minutes,
             .utc = vm.limits.time_zone.offset_minutes == 0,
         };
+        const embedder_name = vm.limits.time_zone.name;
+        if (ianaName(embedder_name) and !utcName(embedder_name)) {
+            self.zone_name = try vm.heap.alloc().dupe(u8, embedder_name);
+            self.utc = false;
+        }
         const zone = try get(vm, options, "timeZone");
         if (zone != .undefined) {
             const name = (try vm.valueToString(zone)).bytes;
             try vm.chargeText(name.len);
-            self.utc = for ([_][]const u8{ "UTC", "GMT", "Etc/UTC", "Etc/GMT" }) |alias| {
-                if (std.ascii.eqlIgnoreCase(name, alias)) break true;
-            } else false;
-            self.offset = if (self.utc) 0 else @import("../dates/iso_text.zig").parseOffsetMinutes(name) orelse
-                return vm.throwJsError("RangeError", "Unknown time zone");
+            self.utc = utcName(name);
+            if (self.utc) {
+                self.offset = 0;
+                self.zone_name = "";
+            } else if (self.zone_name.len != 0 and std.ascii.eqlIgnoreCase(name, self.zone_name)) {
+                self.offset = vm.limits.time_zone.offset_minutes;
+            } else {
+                self.offset = @import("../dates/iso_text.zig").parseOffsetMinutes(name) orelse
+                    return vm.throwJsError("RangeError", "Unknown time zone");
+                self.zone_name = "";
+            }
         }
 
         // Read each property once, in the order observable by getters.
@@ -977,7 +1328,8 @@ const DateTime = struct {
             self.fields.set(.month, .numeric);
             self.fields.set(.day, .numeric);
         }
-        if ((region == .gb or region == .fr) and self.fields.get(.month) == .numeric and self.has(.day)) {
+        const numeric_month = self.fields.get(.month) == .numeric or self.fields.get(.month) == .@"2-digit";
+        if ((region == .gb or region == .ca or region == .fr) and numeric_month and self.has(.day)) {
             self.fields.set(.month, .@"2-digit");
             self.fields.set(.day, .@"2-digit");
         }
@@ -985,6 +1337,25 @@ const DateTime = struct {
         if (self.has(.hour) and self.has(.minute)) self.fields.set(.minute, .@"2-digit");
         if (self.has(.minute) and self.has(.second)) self.fields.set(.second, .@"2-digit");
         return self;
+    }
+
+    fn utcName(name: []const u8) bool {
+        for ([_][]const u8{ "UTC", "GMT", "Etc/UTC", "Etc/GMT" }) |alias| {
+            if (std.ascii.eqlIgnoreCase(name, alias)) return true;
+        }
+        return false;
+    }
+
+    fn ianaName(name: []const u8) bool {
+        if (std.mem.indexOfScalar(u8, name, '/') == null) return false;
+        var components = std.mem.splitScalar(u8, name, '/');
+        while (components.next()) |component| {
+            if (component.len == 0) return false;
+            for (component) |c| {
+                if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-' and c != '+') return false;
+            }
+        }
+        return true;
     }
 
     fn has(self: *const DateTime, field: Field) bool {
@@ -1012,7 +1383,7 @@ const DateTime = struct {
         try putString(vm, obj, "calendar", "gregory");
         try putString(vm, obj, "numberingSystem", "latn");
         var buf: [8]u8 = undefined;
-        try putString(vm, obj, "timeZone", if (self.utc) "UTC" else self.offsetText(&buf));
+        try putString(vm, obj, "timeZone", if (self.zone_name.len != 0) self.zone_name else if (self.utc) "UTC" else self.offsetText(&buf));
         if (self.has(.hour)) {
             try putString(vm, obj, "hourCycle", self.cycle);
             try put(vm, obj, "hour12", .{ .bool_val = self.twelve() });
@@ -1058,6 +1429,8 @@ const DateTime = struct {
         var buf: [10]u8 = undefined;
         const text = if (self.fields.get(field) == .@"2-digit")
             std.fmt.bufPrint(&buf, "{d:0>2}", .{n % 100}) catch unreachable
+        else if (field == .year and self.region == .ca and (self.fields.get(.month) == .numeric or self.fields.get(.month) == .@"2-digit"))
+            std.fmt.bufPrint(&buf, "{d:0>4}", .{n}) catch unreachable
         else
             std.fmt.bufPrint(&buf, "{d}", .{n}) catch unreachable;
         try out.add(@tagName(field), text);
@@ -1065,14 +1438,14 @@ const DateTime = struct {
 
     fn formatDate(self: *const DateTime, out: *Output, f: time_value.Fields) Error!void {
         const names: *const Names = switch (self.region) {
-            .us, .gb => &english,
+            .us, .gb, .ca => &english,
             .de => &german,
             .fr => &french,
         };
-        const us = self.region == .us;
+        const us = self.region == .us or self.region == .ca;
         const month = self.fields.get(.month);
         const named = month == .long or month == .short or month == .narrow;
-        const sequence = if (us) [_]Field{ .weekday, .month, .day, .year, .era } else [_]Field{ .weekday, .day, .month, .year, .era };
+        const sequence = if (self.region == .ca and !named) [_]Field{ .weekday, .year, .month, .day, .era } else if (us) [_]Field{ .weekday, .month, .day, .year, .era } else [_]Field{ .weekday, .day, .month, .year, .era };
         var previous: ?Field = null;
         for (sequence) |field| {
             if (!self.has(field)) continue;
@@ -1082,7 +1455,7 @@ const DateTime = struct {
                 else if (field == .era)
                     " "
                 else if (!named)
-                    (if (self.region == .de) "." else "/")
+                    (if (self.region == .de) "." else if (self.region == .ca) "-" else "/")
                 else if (prev == .day and us)
                     ", "
                 else if (prev == .day and self.region == .de)
