@@ -10,11 +10,12 @@ pub const AlphaMode = enum {
 /// Bounds on what a decoder accepts. They are checked before any allocation
 /// whose size comes from the input.
 pub const Limits = struct {
-    max_width: u32 = 4096,
-    max_height: u32 = 4096,
-    max_pixels: u64 = 4096 * 4096,
-    max_compressed_bytes: usize = 16 * 1024 * 1024,
-    max_chunks: usize = 4096,
+    max_width: u32 = 32768,
+    max_height: u32 = 32768,
+    /// Pixels in the decoded surface, after any JPEG reduction.
+    max_pixels: u64 = 64 * 1024 * 1024,
+    max_compressed_bytes: usize = 256 * 1024 * 1024,
+    max_chunks: usize = 65536,
 
     pub const DimensionError = error{
         InvalidDimensions,
@@ -22,10 +23,15 @@ pub const Limits = struct {
         PixelBudgetExceeded,
     };
 
-    /// Returns the pixel count of an image that is within these limits.
-    pub fn validateDimensions(self: Limits, width: u32, height: u32) DimensionError!u64 {
+    /// The axes of the original image must fit even when decoding at a smaller size.
+    pub fn validateSourceDimensions(self: Limits, width: u32, height: u32) DimensionError!void {
         if (width == 0 or height == 0) return error.InvalidDimensions;
         if (width > self.max_width or height > self.max_height) return error.DimensionsExceedLimit;
+    }
+
+    /// Returns the pixel count of an image that is within these limits.
+    pub fn validateDimensions(self: Limits, width: u32, height: u32) DimensionError!u64 {
+        try self.validateSourceDimensions(width, height);
         const pixels: u64 = @as(u64, width) * @as(u64, height);
         if (pixels > self.max_pixels) return error.PixelBudgetExceeded;
         return pixels;

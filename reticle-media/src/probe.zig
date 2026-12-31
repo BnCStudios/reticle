@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const gif = @import("gif.zig");
+const Limits = @import("surface.zig").Limits;
 
 pub const Format = enum {
     png,
@@ -26,7 +27,7 @@ pub const ProbeError = error{
 };
 
 const png_signature = [8]u8{ 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
-const max_jpeg_markers: usize = 4096;
+const max_jpeg_markers = (Limits{}).max_chunks;
 
 pub fn probeHeader(bytes: []const u8) ProbeError!ImageHeader {
     if (bytes.len < 4) return error.TruncatedHeader;

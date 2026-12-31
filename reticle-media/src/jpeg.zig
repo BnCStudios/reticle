@@ -124,6 +124,7 @@ pub const ColorSpace = enum { grayscale, ycbcr, rgb };
 pub const ParsedFrame = struct {
     width: u32 = 0,
     height: u32 = 0,
+    scale: Scale = .full,
     rgba_len: usize = 0,
     num_comp: u8 = 0,
     color_space: ColorSpace = .ycbcr,
@@ -153,11 +154,6 @@ pub const ParsedFrame = struct {
         return true;
     }
 
-    fn outputLen(self: *const ParsedFrame, scale: Scale) usize {
-        // The complete picture already passed the dimension and byte limits.
-        return @as(usize, scale.dimension(self.width)) * scale.dimension(self.height) * 4;
-    }
-
     pub fn mcusX(self: *const ParsedFrame) u32 {
         return std.math.divCeil(u32, self.width, @as(u32, self.max_h) * 8) catch unreachable;
     }
@@ -168,15 +164,15 @@ pub const ParsedFrame = struct {
 };
 
 pub fn inspect(input: []const u8, limits: Limits) JpegError!ParsedFrame {
-    const headers: Headers = try .init(input, limits);
+    const headers: Headers = try .init(input, limits, .full);
     return headers.frame;
 }
 
-/// Whether a reduced decode would produce a smaller grid. A cache can use
-/// this before allocating the output or choosing its key.
+/// Whether the decoder can reduce this JPEG and its smallest output fits.
+/// Larger scales still have to meet the pixel budget.
 pub fn canScale(input: []const u8, limits: Limits) bool {
-    const frame = inspect(input, limits) catch return false;
-    return frame.scalable();
+    const headers = Headers.init(input, limits, .eighth) catch return false;
+    return headers.frame.scale == .eighth;
 }
 
 /// Reads the segments between the scans.
@@ -191,13 +187,21 @@ pub const Headers = struct {
     adobe_transform: ?u8 = null,
 
     /// Reads up to the first scan.
-    fn init(input: []const u8, limits: Limits) JpegError!Headers {
+    fn init(input: []const u8, limits: Limits, requested: Scale) JpegError!Headers {
         if (input.len > limits.max_compressed_bytes) return error.InputTooLarge;
         if (input.len < 2) return error.TruncatedInput;
         if (input[0] != 0xff or input[1] != 0xd8) return error.InvalidSignature;
         var self: Headers = .{ .input = input, .limits = limits };
         if (!try self.next()) return error.MissingImageData;
-        self.frame.color_space = colorSpace(&self.frame, self.has_jfif, self.adobe_transform);
+        const frame = &self.frame;
+        frame.color_space = colorSpace(frame, self.has_jfif, self.adobe_transform);
+        // Only the first scan tells us whether reduction is possible. Full-size
+        // fallbacks must fit before allocating even the coefficient planes.
+        const scale = if (frame.scalable()) requested else Scale.full;
+        const pixels = try limits.validateDimensions(scale.dimension(frame.width), scale.dimension(frame.height));
+        const bytes = std.math.mul(u64, pixels, 4) catch return error.PixelBudgetExceeded;
+        frame.rgba_len = std.math.cast(usize, bytes) orelse return error.PixelBudgetExceeded;
+        frame.scale = scale;
         return self;
     }
 
@@ -284,9 +288,7 @@ pub const Headers = struct {
                     if (precision != 8) return error.UnsupportedFormat;
                     const height: u32 = std.mem.readInt(u16, payload[1..3], .big);
                     const width: u32 = std.mem.readInt(u16, payload[3..5], .big);
-                    const pixels = try self.limits.validateDimensions(width, height);
-                    const rgba_len_u64 = std.math.mul(u64, pixels, 4) catch return error.PixelBudgetExceeded;
-                    const rgba_len = std.math.cast(usize, rgba_len_u64) orelse return error.PixelBudgetExceeded;
+                    try self.limits.validateSourceDimensions(width, height);
 
                     const num_comp = payload[5];
                     if (num_comp != 1 and num_comp != 3) return error.UnsupportedFormat;
@@ -337,7 +339,6 @@ pub const Headers = struct {
                     frame.progressive = marker == 0xc2;
                     frame.width = width;
                     frame.height = height;
-                    frame.rgba_len = rgba_len;
                     frame.num_comp = num_comp;
                     frame.max_h = max_h;
                     frame.max_v = max_v;
@@ -444,15 +445,14 @@ pub fn decodeScaled(
     alpha_mode: AlphaMode,
     requested: Scale,
 ) JpegError!RgbaSurface {
-    var headers: Headers = try .init(input, limits);
+    var headers: Headers = try .init(input, limits, requested);
     if (!headers.frame.whole()) {
         const pixels = try jpeg_scans.decode(allocator, &headers);
-        return finished(&headers.frame, .full, alpha_mode, pixels);
+        return finished(&headers.frame, alpha_mode, pixels);
     }
-    const scale = if (headers.frame.scalable()) requested else Scale.full;
-    const rgba_buf = try allocator.alloc(u8, headers.frame.outputLen(scale));
+    const rgba_buf = try allocator.alloc(u8, headers.frame.rgba_len);
     errdefer allocator.free(rgba_buf);
-    return decodeWithFrame(input, &headers.frame, scale, alpha_mode, rgba_buf);
+    return decodeWithFrame(input, &headers.frame, alpha_mode, rgba_buf);
 }
 
 /// Decodes without allocating into `rgba_out`, whose first `rgba_len` bytes
@@ -476,13 +476,13 @@ pub fn decodeScaledInto(
     requested: Scale,
     rgba_out: []u8,
 ) JpegError!RgbaSurface {
-    const frame = try inspect(input, limits);
+    const headers: Headers = try .init(input, limits, requested);
+    const frame = &headers.frame;
     if (!frame.whole()) return error.UnsupportedFormat;
-    const scale = if (frame.scalable()) requested else Scale.full;
-    const len = frame.outputLen(scale);
+    const len = frame.rgba_len;
     if (rgba_out.len < len) return error.OutputBufferTooSmall;
     if (surface.overlap(input, rgba_out[0..len])) return error.BuffersOverlap;
-    return decodeWithFrame(input, &frame, scale, alpha_mode, rgba_out[0..len]);
+    return decodeWithFrame(input, frame, alpha_mode, rgba_out[0..len]);
 }
 
 /// A subsampled component already covers two source pixels along that
@@ -786,7 +786,6 @@ pub const McuBlocks = struct {
 fn decodeWithFrame(
     input: []const u8,
     frame: *const ParsedFrame,
-    scale: Scale,
     alpha_mode: AlphaMode,
     rgba_out: []u8,
 ) JpegError!RgbaSurface {
@@ -799,12 +798,13 @@ fn decodeWithFrame(
     var mcu_index: u64 = 0;
     var rst_num: u8 = 0;
 
+    const scale = frame.scale;
     var blocks: McuBlocks = .init(frame);
     var reductions: [3]Reduction = @splat(.{});
     for (frame.components[0..frame.num_comp], 0..) |*c, i| {
         reductions[i] = .forComponent(frame, c, scale);
     }
-    const out = finished(frame, scale, alpha_mode, rgba_out);
+    const out = finished(frame, alpha_mode, rgba_out);
 
     for (0..frame.mcusY()) |my| {
         for (0..frame.mcusX()) |mx| {
@@ -847,10 +847,10 @@ fn decodeWithFrame(
     return out;
 }
 
-fn finished(frame: *const ParsedFrame, scale: Scale, alpha_mode: AlphaMode, rgba: []u8) RgbaSurface {
+fn finished(frame: *const ParsedFrame, alpha_mode: AlphaMode, rgba: []u8) RgbaSurface {
     const out: RgbaSurface = .{
-        .width = scale.dimension(frame.width),
-        .height = scale.dimension(frame.height),
+        .width = frame.scale.dimension(frame.width),
+        .height = frame.scale.dimension(frame.height),
         .alpha_mode = alpha_mode,
         .pixels = rgba,
     };

@@ -123,7 +123,7 @@ pub const RenderOptions = struct {
     reduced_motion: css_mod.ReducedMotion = .no_preference,
     medium: css_mod.Medium = .screen,
     max_images: usize = max_images,
-    /// What the pixels may take that are made for the page.
+    /// The page's decoded pixels and live raster decoder scratch together.
     max_image_bytes: usize = 256 << 20,
     /// The element that `:focus` matches, named by an attribute only it has.
     focused: ?css_mod.Attribute = null,

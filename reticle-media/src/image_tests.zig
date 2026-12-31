@@ -92,6 +92,19 @@ test "probeHeader sniffs JPEG SOF0/SOF2, GIF87a/GIF89a, and WebP VP8/VP8L/VP8X" 
     try t.expectError(error.InvalidDimensions, media.probeHeader(&.{ 'G', 'I', 'F', '8', '7', 'a', 0, 0, 10, 0 }));
 }
 
+test "probeHeader counts the JPEG frame header against the default marker limit" {
+    const comment = "\xff\xfe\x00\x02";
+    var jpeg: std.ArrayList(u8) = .empty;
+    defer jpeg.deinit(t.allocator);
+    try jpeg.appendSlice(t.allocator, "\xff\xd8");
+    for (1..(media.Limits{}).max_chunks) |_| try jpeg.appendSlice(t.allocator, comment);
+    try jpeg.appendSlice(t.allocator, "\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00");
+    try t.expectEqual(media.Format.jpeg, (try media.probeHeader(jpeg.items)).format);
+
+    try jpeg.insertSlice(t.allocator, 2, comment);
+    try t.expectError(error.InvalidHeader, media.probeHeader(jpeg.items));
+}
+
 test "decodeImage auto-sniffs PNG and JPEG and rejects unknown or truncated inputs" {
     const png_bytes = support.checker_png;
 

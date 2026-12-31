@@ -40,11 +40,18 @@ pub const Picture = struct {
     /// The same picture can occur at several sizes in one painting.
     surfaces: std.EnumArray(Scale, Cached) = .initFill(.{}),
     scalable: ?bool = null,
+    /// A refused size need not rule out a smaller one.
+    over_pixel_limit: bool = false,
     /// Nothing can be made of it.
     is_broken: bool = false,
 
     fn isJpeg(self: *const Picture) bool {
         return std.mem.startsWith(u8, self.body, "\xff\xd8");
+    }
+
+    fn canScale(self: *Picture) bool {
+        if (self.scalable == null) self.scalable = self.isJpeg() and media_mod.canScaleJpeg(self.body, .{});
+        return self.scalable.?;
     }
 
     fn scaleFor(self: *Picture, size: Size) Scale {
@@ -53,8 +60,7 @@ pub const Picture = struct {
         for ([_]Scale{ .eighth, .quarter, .half }) |scale| {
             if (scale.dimension(self.width) < size.width or scale.dimension(self.height) < size.height) continue;
             // Progressive and other full-only JPEGs share a single cache entry.
-            if (self.scalable == null) self.scalable = media_mod.canScaleJpeg(self.body, .{});
-            return if (self.scalable.?) scale else .full;
+            return if (self.canScale()) scale else .full;
         }
         return .full;
     }
@@ -433,12 +439,13 @@ pub fn preparePair(st: *EngineState, page: *const render_mod.PageContext, part: 
         if (frame_pictures.find(st, wanted.handle) != null) return;
         const picture: *Picture = @ptrCast(@alignCast(wanted.handle));
         if (picture.is_broken or !picture.isJpeg()) return;
-        _ = limits.validateDimensions(picture.width, picture.height) catch return;
+        limits.validateSourceDimensions(picture.width, picture.height) catch return;
         const scale = picture.scaleFor(wanted.size);
+        const pixels = limits.validateDimensions(scale.dimension(picture.width), scale.dimension(picture.height)) catch return;
         slot.* = picture.surfaces.getPtr(scale);
         if (slot.*.surface != null) return;
         job.* = .{ .body = picture.body, .scale = scale, .pixels = undefined };
-        size.* = 4 * @as(usize, scale.dimension(picture.width)) * scale.dimension(picture.height);
+        size.* = @intCast(pixels * 4);
     }
     var needed = sizes[0] + sizes[1];
     for (st.bridge.shared.bridges.items) |bridge| {
@@ -472,42 +479,34 @@ fn pixelsOf(ctx: *anyopaque, handle: *anyopaque, size: Size) error{OutOfMemory}!
     const picture: *Picture = @ptrCast(@alignCast(handle));
     if (picture.is_broken) return null;
     const scale = picture.scaleFor(size);
+    if (scale == .full and picture.over_pixel_limit) return null;
     const cached = picture.surfaces.getPtr(scale);
     const painting = st.page.files.pictures.painting;
     if (cached.painting != painting) {
-        // A new JPEG pays at allocation time, including its temporary
-        // coefficients. Other pictures and retained surfaces pay only RGBA.
         cached.painting = painting;
-        if (cached.surface != null or !picture.isJpeg()) {
-            const bytes = if (cached.surface) |surface| surface.bytes.len else 4 *| @as(usize, picture.width) *| picture.height;
-            if (!try reserve(st, bytes, if (cached.surface != null) 0 else bytes)) {
+        if (cached.surface) |surface| {
+            if (!try reserve(st, surface.bytes.len, 0)) {
                 cached.painting = 0;
                 return null;
             }
-        }
-        if (cached.surface == null) try decode(st, picture, scale);
+        } else decode(st, picture, scale);
     }
     return cached.surface;
 }
 
-/// The multi-scan decoder holds the padded MCU planes and the output at
-/// once. Charge their actual allocations, returning the scratch space as
-/// soon as the decoder frees it. The output belongs to the page allocator.
-const JpegMemory = struct {
+/// Charge the output and live scratch together, including PNG scanlines
+/// and JPEG coefficients. Only the output stays charged after decoding.
+const ImageMemory = struct {
     st: *EngineState,
-    refused: bool = false,
     live: usize = 0,
 
-    fn allocator(self: *JpegMemory) Allocator {
+    fn allocator(self: *ImageMemory) Allocator {
         return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .free = free, .resize = Allocator.noResize, .remap = Allocator.noRemap } };
     }
 
     fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret: usize) ?[*]u8 {
-        const self: *JpegMemory = @ptrCast(@alignCast(ctx));
-        if (!(reserve(self.st, len, self.live +| len) catch return null)) {
-            self.refused = true;
-            return null;
-        }
+        const self: *ImageMemory = @ptrCast(@alignCast(ctx));
+        if (!(reserve(self.st, len, self.live +| len) catch return null)) return null;
         const ptr = self.st.allocator.rawAlloc(len, alignment, ret) orelse {
             self.st.page.files.pictures.painted_bytes -= len;
             return null;
@@ -517,22 +516,30 @@ const JpegMemory = struct {
     }
 
     fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret: usize) void {
-        const self: *JpegMemory = @ptrCast(@alignCast(ctx));
+        const self: *ImageMemory = @ptrCast(@alignCast(ctx));
         self.live -= buf.len;
         self.st.page.files.pictures.painted_bytes -= buf.len;
         self.st.allocator.rawFree(buf, alignment, ret);
     }
 };
 
-fn decode(st: *EngineState, picture: *Picture, scale: Scale) error{OutOfMemory}!void {
-    var memory: JpegMemory = .{ .st = st };
+fn decode(st: *EngineState, picture: *Picture, scale: Scale) void {
+    var memory: ImageMemory = .{ .st = st };
     const result = if (picture.isJpeg())
         media_mod.decodeJpegScaled(memory.allocator(), picture.body, .{}, .straight, scale)
     else
-        media_mod.decodeImage(st.allocator, picture.body, .{});
+        media_mod.decodeImage(memory.allocator(), picture.body, .{});
     const made = result catch |err| {
-        if (memory.refused) return;
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+        // A later painting may have room for this image.
+        if (err == error.OutOfMemory) return;
+        if (err == error.PixelBudgetExceeded) {
+            picture.is_broken = !picture.canScale();
+            if (!picture.over_pixel_limit) {
+                picture.over_pixel_limit = true;
+                st.console.push(.err, "image left out because its decoded size exceeds the pixel limit") catch return;
+            }
+            return;
+        }
         picture.is_broken = true;
         return;
     };
