@@ -5,6 +5,7 @@ const html_mod = @import("html");
 const layout_mod = @import("layout");
 const page_mod = @import("page.zig");
 
+const Allocator = std.mem.Allocator;
 const PageContext = page_mod.PageContext;
 const RenderOptions = page_mod.RenderOptions;
 const RenderError = page_mod.RenderError;
@@ -30,15 +31,7 @@ pub fn loadImageFromSrc(
         const arena = page.text_arena.allocator();
         const key = try arena.dupe(u8, trimmed);
         const cached = try page.data_images.getOrPutValue(arena, key, 0);
-        defer if (cached.value_ptr.* == 0) {
-            page.failed_images += 1;
-        };
-        const surf_opt = media_mod.decodeDataUri(page.allocator, trimmed, .{}) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => null,
-        };
-        const surf = surf_opt orelse return null;
-        const image = try page.addDecoded(&options, surf.width, surf.height, surf.pixels) orelse return null;
+        const image = try addRaster(page, &options, trimmed, media_mod.decodeDataUri) orelse return null;
         cached.value_ptr.* = image.id;
         return image;
     }
@@ -48,13 +41,45 @@ pub fn loadImageFromSrc(
     for (options.resources) |entry| {
         if (!std.mem.eql(u8, entry.url, trimmed)) continue;
         if (isSvg(entry.bytes)) return addSvg(page, &options, entry.bytes, opt_w, opt_h);
-        const surf = media_mod.decodeImage(page.allocator, entry.bytes, .{}) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return null,
-        };
-        return try page.addDecoded(&options, surf.width, surf.height, surf.pixels);
+        return addRaster(page, &options, entry.bytes, media_mod.decodeImage);
     }
     return null;
+}
+
+/// Limit the whole decode, including the buffers that unpack a data URL.
+/// The page allocator owns the pixels that survive it.
+const DecodeMemory = struct {
+    backing: Allocator,
+    left: usize,
+
+    fn allocator(self: *DecodeMemory) Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .free = free, .resize = Allocator.noResize, .remap = Allocator.noRemap } };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret: usize) ?[*]u8 {
+        const self: *DecodeMemory = @ptrCast(@alignCast(ctx));
+        if (len > self.left) return null;
+        const ptr = self.backing.rawAlloc(len, alignment, ret) orelse return null;
+        self.left -= len;
+        return ptr;
+    }
+
+    fn free(ctx: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret: usize) void {
+        const self: *DecodeMemory = @ptrCast(@alignCast(ctx));
+        self.left += buf.len;
+        self.backing.rawFree(buf, alignment, ret);
+    }
+};
+
+fn addRaster(page: *PageContext, options: *const RenderOptions, bytes: []const u8, comptime decode: anytype) RenderError!?DecodedImage {
+    var memory: DecodeMemory = .{ .backing = page.allocator, .left = options.max_image_bytes - page.image_bytes };
+    var limits: media_mod.Limits = .{};
+    limits.max_pixels = @min(limits.max_pixels, memory.left / 4);
+    const surf = decode(memory.allocator(), bytes, limits) catch {
+        page.failed_images += 1;
+        return null;
+    };
+    return page.addDecoded(options, surf.width, surf.height, surf.pixels);
 }
 
 /// What an `<img>` shows whose picture the caller has.

@@ -341,6 +341,39 @@ test "visible JPEGs retain separate pixels and pay the painting budget in order"
     }
 }
 
+test "a scalable JPEG over the full-size pixel budget still paints at a smaller size on the same page" {
+    // Enlarge Grey.middle to 8193 by 8192, four grey blocks per byte.
+    const photo = try testing.allocator.alloc(u8, Grey.header.len + 1025 * 1024 / 4 + 2);
+    defer testing.allocator.free(photo);
+    @memcpy(photo[0..Grey.header.len], Grey.header);
+    const sof = std.mem.find(u8, Grey.header, "\xff\xc0").?;
+    @memcpy(photo[sof + 5 ..][0..4], "\x20\x00\x20\x01");
+    @memset(photo[Grey.header.len .. photo.len - 2], 0);
+    @memcpy(photo[photo.len - 2 ..], "\xff\xd9");
+
+    for ([_]bool{ true, false }) |scalable| {
+        photo[sof + 1] = if (scalable) 0xc0 else 0xc1; // Baseline or extended sequential.
+        var engine = try BrowserEngine.init(testing.allocator, .{
+            .viewport_width = width,
+            .viewport_height = height,
+            .limits = .{ .max_image_bytes = 8193 * 8192 * 4 }, // Only the pixel limit rules out full size.
+            .resources = &.{.{ .url = "photo.jpg", .bytes = photo }},
+        });
+        defer engine.deinit();
+        try engine.navigateHtml("https://site.example/",
+            \\<style>body{margin:0}img{display:block;height:12px}</style>
+            \\<img src=photo.jpg style="width:8193px"><img src=photo.jpg style="width:20px">
+        );
+        const small: u8 = if (scalable) 128 else 255;
+        for (0..2) |_| try expectSpots(&engine, &.{ .{ 10, 6, @splat(255) }, .{ 10, 18, @splat(small) } });
+        const images = engine.state.files.images.values();
+        try testing.expectEqual(2, images.len);
+        try testing.expectEqual(images[0].picture, images[1].picture);
+        try testing.expectEqual(!scalable, images[0].picture.?.is_broken);
+        try testing.expectEqual(1, engine.state.console.len());
+    }
+}
+
 test "the same JPEG can paint at two scales and grow past the viewport" {
     const small = 64 * 64 * 4;
     const budget = small + 512 * 512 * 4;

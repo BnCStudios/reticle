@@ -184,6 +184,25 @@ test "failed SVG attempts consume image slots before another parse" {
     try testing.expectEqual(0, page.images.items.len);
 }
 
+test "preloaded images share the remaining page budget with decoder scratch" {
+    const png = try @import("test_support.zig").makeChecker2x2Png(testing.allocator);
+    defer testing.allocator.free(png);
+    const info = try @import("media").png.inspect(png, .{});
+    const small = try render.encodePng(testing.allocator, 1, 1, &.{ 1, 2, 3, 255 });
+    defer testing.allocator.free(small);
+    // The second checker would fit without its scratch. Its refusal leaves
+    // enough room to decode the smaller picture.
+    var page = try render.buildPage(testing.allocator, "<img src=a><img src=b><img src=c>", .{
+        .resources = &.{ .{ .url = "a", .bytes = png }, .{ .url = "b", .bytes = png }, .{ .url = "c", .bytes = small } },
+        .max_image_bytes = info.idat_len + info.scratch_raw_len + info.rgba_len,
+    });
+    defer page.deinit();
+    try testing.expectEqual(1, page.failed_images);
+    try testing.expectEqual(2, page.images.items.len);
+    try testing.expectEqual(20, page.image_bytes);
+    try testing.expectEqualSlices(u8, &.{ 1, 2, 3, 255 }, page.images.items[1].pixels);
+}
+
 test "data backgrounds remember failures and share pixels even at the image limit" {
     const uri = try @import("test_support.zig").makeSolidPngDataUri(testing.allocator, 1, 2, 3, 255);
     defer testing.allocator.free(uri);

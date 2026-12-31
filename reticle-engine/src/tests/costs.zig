@@ -134,6 +134,7 @@ test "the texts of a document have a limit together" {
 }
 
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const png_scratch = 13 + 6; // IDAT and one filtered row with a spare byte.
 
 const Host = struct {
     file: []const u8,
@@ -165,8 +166,8 @@ test "images are decoded when they are painted, and only as many as fit" {
     try testing.expectEqual(5, pictures.known.count());
     _ = try engine.ensureLayout();
     try testing.expectEqual(0, pictures.pixel_bytes);
-    // Now what is kept is the smaller part.
-    engine.state.options.limits.max_image_bytes = 12;
+    // Three pixels and one decoder's scratch fit together.
+    engine.state.options.limits.max_image_bytes = 12 + png_scratch;
     for (0..2) |_| {
         const pixels = try engine.renderRgba(testing.allocator);
         defer testing.allocator.free(pixels);
@@ -175,6 +176,7 @@ test "images are decoded when they are painted, and only as many as fit" {
             try testing.expectEqual(expected, isWhite(pixels, 20, 4 * i + 2));
         }
         try testing.expectEqual(12, pictures.pixel_bytes);
+        try testing.expectEqual(12, pictures.painted_bytes);
     }
     try testing.expectEqual(1, engine.state.console.len());
     // Those that come into view take the place of those that left it.
@@ -183,6 +185,28 @@ test "images are decoded when they are painted, and only as many as fit" {
     defer testing.allocator.free(pixels);
     try testing.expect(!isWhite(pixels, 20, 38));
     try testing.expect(pictures.pixel_bytes <= 12);
+}
+
+test "a PNG allocation failure skips just that image and releases its charge" {
+    var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+    var engine = try BrowserEngine.init(failing.allocator(), .{ .viewport_width = 40, .viewport_height = 40 });
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, "<!doctype html><body style='margin:0'><img width=40 height=40 src='" ++ png ++ "'>");
+    _ = try engine.ensureLayout();
+    const pictures = &engine.state.files.pictures;
+    // Fail after the decoder has allocated its first scratch buffer.
+    failing.fail_index = failing.alloc_index + 1;
+    const skipped = try engine.renderRgba(testing.allocator);
+    defer testing.allocator.free(skipped);
+    failing.fail_index = std.math.maxInt(usize);
+    try testing.expect(failing.has_induced_failure);
+    try testing.expect(isWhite(skipped, 20, 20));
+    try testing.expectEqual(0, pictures.painted_bytes);
+    try testing.expectEqual(0, pictures.pixel_bytes);
+    const retried = try engine.renderRgba(testing.allocator);
+    defer testing.allocator.free(retried);
+    try testing.expect(!isWhite(retried, 20, 20));
+    try testing.expectEqual(4, pictures.painted_bytes);
 }
 
 test "the files of images have a limit together, whatever window shows them" {
@@ -210,14 +234,18 @@ test "one address with many fragments is one image" {
 
 test "style sheet images share a byte limit and reuse decoded URLs at the limit" {
     var limits: engine_mod.EngineLimits = .{};
-    limits.max_image_bytes = 8;
+    // Two pixels, one PNG decode and its base64 and binary buffers.
+    limits.max_image_bytes = 8 + png_scratch + png["data:image/png;base64,".len..].len + 70;
     const payload = png["data:image/png;".len..];
     var engine = try open(limits, "<!doctype html><style>body { margin: 0 } p { margin: 0; height: 4px; background-image: url(" ++ png ++ ") }" ++
         ".second { background-image: url(data:image/png;name=b;" ++ payload ++ ") }" ++
         ".third { background-image: url(data:image/png;name=c;" ++ payload ++ ") }</style>" ++
         "<p><p class=second><p class=third><p style='top: 4px'>");
     defer engine.deinit();
-    try testing.expectEqual(2, (try engine.ensureLayout()).images.items.len);
+    const page = try engine.ensureLayout();
+    try testing.expectEqual(2, page.images.items.len);
+    try testing.expectEqual(8, page.image_bytes);
+    try testing.expectEqual(1, page.failed_images);
     const pixels = try engine.renderRgba(testing.allocator);
     defer testing.allocator.free(pixels);
     for ([_]bool{ false, false, true, false }, 0..) |expected, i| try testing.expectEqual(expected, isWhite(pixels, 20, 4 * i + 2));

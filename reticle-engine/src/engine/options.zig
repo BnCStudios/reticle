@@ -26,8 +26,8 @@ pub const EngineLimits = struct {
     storage: storage_mod.StorageLimits = .{},
     cache: storage_mod.CacheLimits = .{},
     idb: storage_mod.IdbLimits = .{},
-    /// What the files of images, the pixels of those that one painting shows, and what a layout makes
-    /// of other images may take, each.
+    /// Separate limits for image files, pictures in one painting and images
+    /// decoded during layout. Each decode counts its live scratch alongside the pixels.
     max_image_bytes: usize = 256 << 20,
     max_listeners: usize = 1024,
     max_history: usize = 64,
