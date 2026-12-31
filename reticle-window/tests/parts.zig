@@ -37,6 +37,74 @@ test "the queue keeps every key and click in order, however many there are" {
     try testing.expectEqual(0, queue.take().items.len);
 }
 
+test "a full queue takes in what ends a stuck page and every release, and no more" {
+    const Queue = session_mod.queue.Queue;
+    var queue: Queue = .init(testing.allocator);
+    defer queue.deinit();
+    const press: keys.Press = .{ .at = .{ .x = 1, .y = 1 }, .button = .left };
+    try queue.put(.{ .pointer_down = press });
+    while (queue.events.items.len < Queue.capacity) try queue.put(.{ .key_down = .{ .vk = 'A' } });
+    for ([_]keys.Event{ .{ .key_down = .{ .vk = 'B' } }, .{ .key_up = .{ .vk = 'B' } }, typed('b'), .{ .pointer_down = press }, .{ .move = .{ .at = press.at } } }) |event|
+        try testing.expectError(error.Full, queue.put(event));
+    const escape: keys.Event = .{ .key_down = .{ .vk = vk.escape } };
+    try queue.putUrgent(escape);
+    for (0..Queue.max) |_| queue.putUrgent(escape) catch break else return error.NoBound;
+    for ([_]keys.Event{ .{ .key_up = .{ .vk = 'A' } }, .{ .key_up = .{ .vk = vk.escape } }, .{ .pointer_up = press } }) |event| {
+        try queue.put(event);
+        // Once for each press.
+        try testing.expectError(error.Full, queue.put(event));
+    }
+    try testing.expect(queue.events.items.len <= Queue.max);
+    var events = queue.take();
+    defer events.deinit(testing.allocator);
+    try testing.expectEqual(press.button, events.items[events.items.len - 1].pointer_up.button);
+    try queue.put(.{ .key_down = .{ .vk = 'B' } });
+}
+
+test "the window waits for room once and not with what is urgent" {
+    const Queue = session_mod.queue.Queue;
+    const Intake = session_mod.queue.Intake;
+    const key: keys.Event = .{ .key_down = .{ .vk = 'A' } };
+    var intake: Intake = .init(testing.allocator, testing.io);
+    defer intake.deinit();
+    while (intake.queue.events.items.len < Queue.capacity) intake.give(key, false);
+    intake.patience_ms = 30_000;
+    intake.give(.{ .key_down = .{ .vk = vk.escape } }, true);
+    try testing.expectEqual(Queue.capacity + 1, intake.queue.events.items.len);
+    // What the browser takes meanwhile makes room for the key that waits.
+    const thread = try std.Thread.spawn(.{}, takeWhenStuck, .{&intake});
+    intake.give(key, false);
+    thread.join();
+    try testing.expectEqual(1, intake.queue.events.items.len);
+
+    while (intake.queue.events.items.len < Queue.capacity) intake.give(key, false);
+    intake.patience_ms = 1;
+    intake.give(key, false);
+    // From here on nothing waits.
+    intake.patience_ms = 10_000;
+    const began = std.Io.Timestamp.now(testing.io, .awake);
+    intake.give(key, false);
+    intake.give(typed('a'), false);
+    try testing.expect(began.untilNow(testing.io, .awake).toMilliseconds() < 10_000);
+    var taken = intake.take();
+    defer taken.events.deinit(testing.allocator);
+    try testing.expectEqual(2, taken.refused);
+    try testing.expectEqual(Queue.capacity, taken.events.items.len);
+    try testing.expectEqual(0, intake.take().refused);
+}
+
+fn takeWhenStuck(intake: *session_mod.queue.Intake) void {
+    for (0..10_000) |_| {
+        intake.lock.lockUncancelable(testing.io);
+        const is_stuck = intake.is_stuck;
+        intake.lock.unlock(testing.io);
+        if (is_stuck) break;
+        std.Io.sleep(testing.io, .fromMilliseconds(1), .awake) catch return;
+    }
+    var taken = intake.take();
+    taken.events.deinit(testing.allocator);
+}
+
 test "only moves and turns of the wheel in a row become one" {
     var queue: session_mod.queue.Queue = .init(testing.allocator);
     defer queue.deinit();
@@ -355,6 +423,43 @@ test "a tab row always has the tab on display" {
         const row: Row = .of(700, count, shown, true);
         try testing.expect(row.count > 0 and shown >= row.first and shown < row.first + row.count and row.first + row.count <= count);
         try testing.expect(row.width * row.count <= 700);
+    };
+}
+
+test "a crowded row of loading tabs leaves room for their signs" {
+    const bar_mod = session_mod.bar;
+    // 20 tabs in 1280 pixels: the signs alone take all of the one on display.
+    try testing.expectEqual(61, bar_mod.Row.of(1280, 20, 0, false).width);
+    try testing.expectEqual(0, bar_mod.titleWidth(61, true, true));
+    try testing.expectEqual(15, bar_mod.titleWidth(61, true, false));
+    var bar: bar_mod.Bar = try .init(testing.allocator, .{});
+    defer bar.deinit();
+    var looks: [120]bar_mod.TabLook = undefined;
+    for (&looks, 1..) |*look, number| look.* = .{ .number = number, .title = "A page with a long name", .is_loading = true };
+    for ([_]u32{ 1, 300, 1280 }) |width| for ([_]bool{ false, true }) |needs_controls| {
+        try bar.showControls(needs_controls);
+        for ([_]usize{ 1, 2, 19, 20, 21, 40, looks.len }) |count| {
+            try bar.top.engine.setViewport(width, view.bar_height);
+            try bar.show(&.{
+                .width = width,
+                .tabs = looks[0..count],
+                .shown = count - 1,
+                .url = "",
+                .can_back = false,
+                .can_forward = false,
+                .zoom = 1,
+                .is_editing = false,
+                .hover = .none,
+                .phase = 0,
+                .needs_controls = needs_controls,
+            });
+            var buffer: [32]u8 = undefined;
+            const tab = (try bar.top.engine.elementRectById(try std.fmt.bufPrint(&buffer, "tab-{d}", .{count}))).?;
+            const cross = (try bar.top.engine.elementRectById(try std.fmt.bufPrint(&buffer, "close_tab-{d}", .{count}))).?;
+            // The sign of a page that loads ends 24 pixels into the tab.
+            try testing.expect(cross.x >= tab.x + 24 and cross.x + cross.w <= tab.x + tab.w);
+            if (width == 1280) try testing.expect(tab.x + tab.w <= @as(f32, if (needs_controls) 1280 - 132 else 1280));
+        }
     };
 }
 

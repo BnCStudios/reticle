@@ -92,6 +92,8 @@ pub const Tab = struct {
     pending: ?[]u8 = null,
     /// Which address the next failure is about.
     wanted: ?[]u8 = null,
+    /// The page that stands at `about:blank` for one that could not be shown, and the address of that one.
+    stand_in: ?struct { page: u64, url: []u8 } = null,
     /// What `title` was read from.
     learned: ?struct { document: u64, generation: u64 } = null,
     is_stirred: std.atomic.Value(bool) = .init(true),
@@ -111,6 +113,12 @@ pub const Tab = struct {
     fn mustStop(ctx: *anyopaque) bool {
         const self: *Tab = @ptrCast(@alignCast(ctx));
         return self.shell.options.desk.isStopped(self.shell.options.desk.ctx);
+    }
+
+    /// Whether something has come for the page. Nobody calls `stir` when another tab changes what is stored.
+    fn isStirred(self: *const Tab) bool {
+        const session = &(self.session orelse return false);
+        return self.is_stirred.load(.acquire) or session.page.hasStorageEvents();
     }
 
     pub fn isLoading(self: *const Tab) bool {
@@ -137,6 +145,22 @@ pub const Tab = struct {
         field.* = own;
     }
 
+    /// `html` is shown at `about:blank` in place of `url`.
+    fn standIn(self: *Tab, html: []const u8, url: []const u8) !void {
+        const own = try self.shell.gpa.dupe(u8, url);
+        if (self.stand_in) |old| self.shell.gpa.free(old.url);
+        self.stand_in = .{ .page = std.hash.Wyhash.hash(0, html), .url = own };
+    }
+
+    /// The address that the page on display stands for, or null when it is the page of its own address.
+    fn stoodFor(self: *const Tab) ?[]const u8 {
+        const known = self.stand_in orelse return null;
+        const state = (self.session orelse return null).engine.state;
+        const entry = &state.history.items[state.history_index orelse return null];
+        if (!std.mem.eql(u8, entry.url, "about:blank") or std.hash.Wyhash.hash(0, entry.html) != known.page) return null;
+        return known.url;
+    }
+
     fn destroy(self: *Tab) void {
         const gpa = self.shell.gpa;
         if (self.session) |*session| session.deinit();
@@ -144,6 +168,7 @@ pub const Tab = struct {
         gpa.free(self.title);
         if (self.pending) |text| gpa.free(text);
         if (self.wanted) |text| gpa.free(text);
+        if (self.stand_in) |known| gpa.free(known.url);
         gpa.destroy(self);
     }
 };
@@ -259,6 +284,13 @@ pub const Shell = struct {
     }
 
     // Tabs
+
+    /// Null for one that is gone.
+    fn indexOf(self: *const Shell, number: u64) ?usize {
+        return for (self.tabs.items.items, 0..) |tab, i| {
+            if (tab.number == number) break i;
+        } else null;
+    }
 
     /// The tabs of the last time. Only the one on display loads.
     pub fn restore(self: *Shell, last: profile.Saved) !void {
@@ -425,6 +457,7 @@ pub const Shell = struct {
         engine.navigateHtmlWithHeaders(url, html, .{}) catch |other| {
             if (other == error.OutOfMemory) return other;
             engine.navigateHtmlWithHeaders("about:blank", html, .{}) catch |last| return self.crashed(tab, last);
+            try tab.standIn(html, url);
         };
         if (is_again) try engine.dropPreviousHistoryEntry();
         try tab.keep(&tab.url, url);
@@ -433,14 +466,19 @@ pub const Shell = struct {
     /// Called from any thread.
     fn hearOfFile(ctx: *anyopaque, event: host.DownloadEvent) void {
         const self: *Shell = @ptrCast(@alignCast(ctx));
-        const text = switch (event) {
+        self.tell(switch (event) {
             .begun => |file| std.fmt.allocPrint(self.gpa, "Saving {s}", .{file.name}),
             .progress => |file| switch (file.state) {
                 .in_progress => return,
                 .completed => std.fmt.allocPrint(self.gpa, "Saved {s}", .{std.fs.path.basename(file.path orelse "the file")}),
                 .canceled => self.gpa.dupe(u8, "A file was not saved"),
             },
-        } catch return;
+        });
+    }
+
+    /// Shows a text of `gpa` before the address for a while. From any thread.
+    pub fn tell(self: *Shell, made: error{OutOfMemory}![]u8) void {
+        const text = made catch return;
         self.news.lock.lockUncancelable(self.io);
         if (self.news.text) |old| self.gpa.free(old);
         self.news.text = text;
@@ -456,7 +494,7 @@ pub const Shell = struct {
     }
 
     /// The page cannot go on. What its engine still knows cannot be trusted, so it gets a new one.
-    fn crashed(self: *Shell, tab: *Tab, err: anyerror) error{ OutOfMemory, Canceled, PageLost }!void {
+    pub fn crashed(self: *Shell, tab: *Tab, err: anyerror) error{ OutOfMemory, Canceled, PageLost }!void {
         if (err == error.Canceled) return error.Canceled;
         const html = try pages.failure(self.gpa, tab.url, err);
         defer self.gpa.free(html);
@@ -465,6 +503,7 @@ pub const Shell = struct {
         tab.glide = null;
         tab.learned = null;
         self.begin(tab) catch return error.PageLost;
+        try tab.standIn(html, tab.url);
         tab.session.?.engine.navigateHtmlWithHeaders("about:blank", html, .{}) catch return error.PageLost;
     }
 
@@ -472,9 +511,7 @@ pub const Shell = struct {
     fn learn(self: *Shell, tab: *Tab) !void {
         const engine = tab.session.?.engine;
         if (engine.state.history_index == null) return;
-        const url = engine.currentUrl();
-        // One that was opened empty, or that stands for a page that was lost.
-        if (!std.mem.eql(u8, url, "about:blank") or tab.url.len == 0) try tab.keep(&tab.url, url);
+        try tab.keep(&tab.url, tab.stoodFor() orelse engine.currentUrl());
         const now: @typeInfo(@TypeOf(tab.learned)).optional.child = .{ .document = engine.documentId(), .generation = engine.state.dom.generation };
         if (std.meta.eql(tab.learned, @as(@TypeOf(tab.learned), now))) return;
         const raw = try engine.titleAlloc(self.gpa);
@@ -524,7 +561,6 @@ pub const Shell = struct {
     /// `Desk.stir` can tell.
     pub fn pump(self: *Shell) !?u64 {
         self.reap();
-        var next: ?i64 = null;
         // A page can open and close others while this goes on.
         var i: usize = 0;
         while (i < self.tabs.items.items.len) {
@@ -538,10 +574,14 @@ pub const Shell = struct {
             if (tab.session == null) continue;
             const now = self.nowMs();
             const may_ms = if (is_shown) now else tab.looked_ms + hidden_pause_ms;
-            const is_due = tab.is_stirred.load(.acquire) or (tab.due_ms != null and tab.due_ms.? <= now);
+            const is_due = tab.isStirred() or (tab.due_ms != null and tab.due_ms.? <= now);
             if (is_due and may_ms <= now) try self.advance(tab, if (is_shown) shown_budget_ms else hidden_budget_ms);
-            const wants: ?i64 = if (tab.is_stirred.load(.acquire)) now else tab.due_ms;
-            if (wants) |ms| next = sooner(next, if (is_shown) ms else @max(ms, tab.looked_ms + hidden_pause_ms));
+        }
+        // Only now, as each of them can have stirred those before it.
+        var next: ?i64 = null;
+        for (self.tabs.items.items, 0..) |tab, index| {
+            const wants = if (tab.isStirred()) self.nowMs() else tab.due_ms orelse continue;
+            next = sooner(next, if (index == self.tabs.shown) wants else @max(wants, tab.looked_ms + hidden_pause_ms));
         }
         self.reap();
         const now = self.nowMs();
@@ -714,6 +754,11 @@ pub const Shell = struct {
             .reload => {
                 const session = &tab.session.?;
                 if (std.mem.eql(u8, session.engine.currentUrl(), omnibox.start_page)) return;
+                if (tab.stoodFor()) |lost| {
+                    const url = try self.gpa.dupe(u8, lost);
+                    defer self.gpa.free(url);
+                    return self.go(tab, url);
+                }
                 try tab.note(&tab.wanted, session.engine.currentUrl());
                 session.page.startReload() catch |err| return self.crashed(tab, err);
                 try self.settle(tab);
@@ -940,7 +985,7 @@ pub const Shell = struct {
         if (target != .address) self.leaveAddress();
         if (press.button != .left) return;
         switch (target) {
-            .tab => |i| if (self.tabs.show(i)) try self.shown(),
+            .tab => |number| if (self.indexOf(number)) |i| if (self.tabs.show(i)) try self.shown(),
             .address => if (self.focus == .address) {
                 _ = try session_mod.deliver(&strip.engine, event, false);
             } else {
@@ -965,13 +1010,13 @@ pub const Shell = struct {
 
     fn click(self: *Shell, target: Target, button: keys.Button) !void {
         if (button == .middle) return switch (target) {
-            .tab, .close_tab => |i| self.closeTab(i),
+            .tab, .close_tab => |number| if (self.indexOf(number)) |i| self.closeTab(i),
             else => {},
         };
         if (button != .left) return;
         const desk = &self.options.desk;
         switch (target) {
-            .close_tab => |i| try self.closeTab(i),
+            .close_tab => |number| if (self.indexOf(number)) |i| try self.closeTab(i),
             .new_tab => try self.act(.new_tab),
             .back => try self.act(.back),
             .forward => try self.act(.forward),
@@ -1187,7 +1232,7 @@ pub const Shell = struct {
         const items = self.tabs.items.items;
         const looks = try self.gpa.alloc(bar_mod.TabLook, items.len);
         defer self.gpa.free(looks);
-        for (looks, items) |*look, tab| look.* = .{ .title = nameOf(tab), .is_loading = tab.isLoading() };
+        for (looks, items) |*look, tab| look.* = .{ .number = tab.number, .title = nameOf(tab), .is_loading = tab.isLoading() };
         const tab = self.current();
         const state = if (tab) |one| (if (one.session) |*session| session.engine.state else null) else null;
         const index = if (state) |st| st.history_index else null;

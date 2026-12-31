@@ -2,6 +2,10 @@
 //!
 //! The host gives a frame in points, not in the pixels of a Retina screen, so the scale here is always 1
 //! and the system enlarges what is painted.
+//!
+//! The host reads its shader from the directory that it was started in, with the only call of
+//! `stringWithContentsOfFile:` that it has. The build gives that call another name, and `run` adds the
+//! method to `NSString`. So the shader comes out of the program.
 const std = @import("std");
 const platform = @import("platform.zig");
 const session = @import("session");
@@ -17,6 +21,10 @@ const Selector = opaque {};
 extern "c" fn sel_registerName([*:0]const u8) *Selector;
 extern "c" fn objc_getClass([*:0]const u8) ?*anyopaque;
 extern "c" fn objc_msgSend() void;
+extern "c" fn object_getClass(?*anyopaque) ?*anyopaque;
+extern "c" fn class_addMethod(?*anyopaque, *Selector, *const anyopaque, [*:0]const u8) i8;
+/// From `macos_shader.zig`, with a zero at the end.
+extern const reticle_window_shader: u8;
 extern "c" var _dispatch_main_q: u8;
 extern "c" fn dispatch_async_f(*anyopaque, ?*anyopaque, *const fn (?*anyopaque) callconv(.c) void) void;
 
@@ -50,6 +58,8 @@ pub fn open(config: platform.Config) !void {
 
 pub fn run(wanted: *const platform.Handler) !void {
     handler = wanted;
+    // An object, the selector, and what `shaderOfFile` takes: an object, NSUInteger and a pointer to one.
+    _ = class_addMethod(object_getClass(objc_getClass("NSString")), sel_registerName("reticleShaderOfFile:encoding:error:"), &shaderOfFile, "@@:@Q^@");
     if (burin_macos_host_run(&host_config, &.{ .on_frame = onFrame, .on_input = onInput }) != 0) return error.WindowHostFailed;
 }
 
@@ -105,6 +115,10 @@ fn runErrands(_: ?*anyopaque) callconv(.c) void {
     // Closing calls back into the program.
     errands.lock.unlock(errands.io);
     if (is_closing and window != null) send(window, "close", void, .{});
+}
+
+fn shaderOfFile(_: ?*anyopaque, _: *Selector, _: ?*anyopaque, _: c_ulong, _: ?*?*anyopaque) callconv(.c) ?*anyopaque {
+    return send(objc_getClass("NSString"), "stringWithUTF8String:", ?*anyopaque, .{@as([*:0]const u8, @ptrCast(&reticle_window_shader))});
 }
 
 /// Calls a method of Objective-C.

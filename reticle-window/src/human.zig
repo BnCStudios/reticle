@@ -35,9 +35,9 @@ const Shared = struct {
     is_interrupted: std.atomic.Value(bool) = .init(false),
     /// Since when the browser is busy with one thing, or 0.
     busy_since: std.atomic.Value(i64) = .init(0),
+    intake: session_mod.queue.Intake,
     lock: std.Io.Mutex = .init,
     // Guarded by lock.
-    queue: session_mod.queue.Queue,
     size: ?struct { size: view.Size, scale: f32 } = null,
     is_focused: bool = true,
     picture: []gate.Pixel = &.{},
@@ -76,19 +76,15 @@ fn onFrame(ctx: *anyopaque, frame: platform.Frame) void {
 
 fn onInput(ctx: *anyopaque, input: platform.Input) void {
     const s: *Shared = @ptrCast(@alignCast(ctx));
+    var is_urgent = false;
     if (input.event == .key_down) {
         const key = input.event.key_down;
         const action = session_mod.shortcuts.of(key, builtin.os.tag == .macos);
-        const is_enough = key.vk == keys.vk.escape or (action != null and (action.? == .close_tab or action.? == .quit));
+        is_urgent = key.vk == keys.vk.escape or (action != null and (action.? == .close_tab or action.? == .quit));
         const since = s.busy_since.load(.acquire);
-        if (is_enough and since != 0 and s.nowMs() - since > patience_ms) s.is_interrupted.store(true, .release);
+        if (is_urgent and since != 0 and s.nowMs() - since > patience_ms) s.is_interrupted.store(true, .release);
     }
-    s.lock.lockUncancelable(s.io);
-    defer s.lock.unlock(s.io);
-    s.queue.put(input.event) catch |err| {
-        if (s.failure == null) s.failure = err;
-        s.is_closed.store(true, .release);
-    };
+    s.intake.give(input.event, is_urgent);
     s.stirred.set(s.io);
 }
 
@@ -143,6 +139,9 @@ const Actor = struct {
     input_ms: i64 = 0,
     tabs_ms: i64 = 0,
     store_ms: i64 = 0,
+    /// What has been told of already.
+    tabs_error: ?anyerror = null,
+    store_error: ?anyerror = null,
 
     fn run(self: *Actor) !void {
         const s = self.s;
@@ -152,8 +151,9 @@ const Actor = struct {
             s.lock.lockUncancelable(s.io);
             const size = s.size;
             const is_focused = s.is_focused;
-            var events = s.queue.take();
             s.lock.unlock(s.io);
+            const taken = s.intake.take();
+            var events = taken.events;
             defer events.deinit(self.gpa);
 
             s.busy_since.store(@max(1, s.nowMs()), .release);
@@ -164,8 +164,9 @@ const Actor = struct {
             }
             // Keys that are let go of in another window are not reported to this one.
             if (events.items.len == 0 and !platform.inForeground(is_focused)) self.shell.blur();
+            if (taken.refused > 0) self.shell.tell(std.fmt.allocPrint(self.gpa, "{d} keys and clicks came while the page was stuck and are lost", .{taken.refused}));
             for (events.items) |event| {
-                if (self.shell.is_quitting) break;
+                if (self.shell.is_quitting or s.is_closed.load(.acquire)) break;
                 try self.shell.input(event);
             }
             if (events.items.len > 0) self.input_ms = s.nowMs();
@@ -205,14 +206,23 @@ const Actor = struct {
             if (waited < tabs_pause_ms) return @intCast(tabs_pause_ms - waited);
             if (!is_calm and waited < 5 * tabs_pause_ms) return calm_ms;
             self.tabs_ms = now;
-            self.writeTabs(profile) catch |err| warn("The tabs were not saved", err);
+            self.saveTabs(profile);
         }
         const waited = now - self.store_ms;
         if (waited < store_pause_ms) return @intCast(store_pause_ms - waited);
         if (!is_calm and waited < 5 * store_pause_ms) return calm_ms;
         self.store_ms = now;
-        profile.writeStore(&self.network.context) catch |err| warn("Cookies and storage were not saved", err);
+        self.saveStore(profile);
         return store_pause_ms;
+    }
+
+    fn saveTabs(self: *Actor, profile: *profile_mod.Profile) void {
+        const result = self.writeTabs(profile);
+        warnOnce("The tabs were not saved", result, &self.tabs_error);
+    }
+
+    fn saveStore(self: *Actor, profile: *profile_mod.Profile) void {
+        warnOnce("Cookies and storage were not saved", profile.writeStore(&self.network.context), &self.store_error);
     }
 
     fn writeTabs(self: *Actor, profile: *profile_mod.Profile) !void {
@@ -224,8 +234,8 @@ const Actor = struct {
 
     fn finish(self: *Actor) void {
         const profile = self.profile orelse return;
-        self.writeTabs(profile) catch |err| warn("The tabs were not saved", err);
-        profile.writeStore(&self.network.context) catch |err| warn("Cookies and storage were not saved", err);
+        self.saveTabs(profile);
+        self.saveStore(profile);
     }
 };
 
@@ -237,6 +247,13 @@ fn actorThread(actor: *Actor) void {
 
 fn warn(what: []const u8, err: anyerror) void {
     std.debug.print("reticle-window: {s}: {t}\n", .{ what, err });
+}
+
+/// The same thing fails again every few seconds.
+fn warnOnce(what: []const u8, result: anyerror!void, last: *?anyerror) void {
+    const err: ?anyerror = if (result) null else |err| err;
+    if (err != null and !std.meta.eql(err, last.*)) warn(what, err.?);
+    last.* = err;
 }
 
 /// Until the window is closed.
@@ -261,8 +278,8 @@ pub fn run(init: std.process.Init, wanted: Wanted) !void {
         break :blk null;
     }) orelse .{} else .{};
 
-    var shared: Shared = .{ .io = init.io, .queue = .init(gpa) };
-    defer shared.queue.deinit();
+    var shared: Shared = .{ .io = init.io, .intake = .init(gpa, init.io) };
+    defer shared.intake.deinit();
     defer gpa.free(shared.picture);
     try platform.open(.{ .io = init.io, .title = "Reticle", .width = start_width, .height = start_height });
     var clipboard: Clipboard = .{ .gpa = gpa };

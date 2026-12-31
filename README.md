@@ -137,7 +137,7 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `reticle-host` | pages from the network and from files, for the programs below | net, storage, fetch, engine |
 | `reticle-mcp` | lets agents drive the browser over MCP, with turret | media, storage, dom-runtime, devtools, engine, host |
 | `reticle-cli` | the program `reticle`: pages as HTML, Markdown, pictures and PDF, and a server for Puppeteer, Playwright and agents | media, storage, dom-runtime, render, pdf, engine, host, mcp |
-| `reticle-window` | desktop window on Windows, with Burin | engine, host |
+| `reticle-window` | desktop browser on Linux, macOS and Windows, with Burin | storage, layout, dom-runtime, render, engine, host |
 
 Evidence: `reticle-wpt` (authored cases, not upstream WPT), `reticle-test262` (original Test262 files, ours and Chrome), `reticle-web-tests` (original web platform tests, ours and Chrome), `reticle-paired` (same pages in our engine and a pinned Chrome), `reticle-scorecard` (one table from those reports), `reticle-release-gates` (which gates exist).
 

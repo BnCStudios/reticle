@@ -31,15 +31,19 @@ ends it with exit code 3.
   a tab closes it.
 - What is typed as an address and is none is searched for with DuckDuckGo. Only an absolute path is a file
   there. `localhost`, IP addresses, `name:port` and names that end in `.local` get `http`, all others `https`.
-- Input waits in a queue without a limit and goes to the page that is there when its turn comes. None of it
-  is refused or lost while a page loads, changes or is busy.
+- Input waits in a queue and goes to the page that is there when its turn comes. None of it is refused or
+  lost while a page loads, changes or is busy. The queue holds 65,536 events, about 3 MB. When a page is stuck
+  for longer than that, the window holds back for 0.1 seconds and then drops keys and clicks, and the bar says
+  how many. Closing the window, Esc and the keys that close a tab or quit still work then.
 - The page is laid out for the size of the window divided by the scale of the screen and the zoom, and painted
   at that scale, so text is sharp.
 - Tabs with their zoom, cookies that have a date, and local storage are kept in the profile: in
   `$XDG_CONFIG_HOME/reticle` or `~/.config/reticle`, `~/Library/Application Support/Reticle`, or
   `%LOCALAPPDATA%\Reticle`. Tabs are written about two seconds after a change, the rest every 30 seconds and at
-  the end. Each file replaces the old one only once it is complete on the disk. One that cannot be read is
-  renamed to `*.unreadable`. A tab loads when it is looked at.
+  the end. Each file replaces the old one only once it is complete on the disk, and only if it is small enough
+  to be read again: less than 8 MiB of tabs and 17 MiB of the rest. One that cannot be read is renamed to
+  `*.unreadable`, then `*.unreadable-2` and so on up to 10. Until that works, that file is not written.
+  A tab loads when it is looked at.
 - One browser at a time has a profile. A second one says so on standard error and keeps nothing.
 - Files that are no pages go to `~/Downloads`, `$XDG_DOWNLOAD_DIR` or `%USERPROFILE%\Downloads`.
 - When a script does not let go for a second, Esc or closing the tab ends it.
@@ -64,11 +68,13 @@ Window input and agent commands go to one session.
 - The page has one CSS pixel per physical client pixel at every display scale. It does not get
   larger on a high-DPI display.
 - On Windows a frame counts as shown only when a screen capture of the client area equals it byte for byte.
-  The other systems let no program capture the screen unasked. There a frame counts once the host has painted
-  it, `capture_sha256` is null, and nothing says whether another window covers it.
-  Window input applies only to the frame that was last confirmed when the input was made. Agent
-  commands need a fresh matching capture and the document, revision and node of an observation.
+  Agent commands need a fresh matching capture and the document, revision and node of an observation.
   A refusal is in the `refusal` field of the output line.
+- Linux and macOS let no program capture the screen unasked, so nothing says whether another window covers
+  the page. There every agent command is refused with `frame_not_visible`, also `observe`, and the window
+  takes input from the desktop only. A `painted` line comes in place of `shown`, with no `capture_sha256`.
+- Window input applies only to the frame that was last confirmed when the input was made. On Linux and macOS
+  that is the frame that the host has painted.
 - Input for a frame that has not been confirmed yet is refused, not queued. Very fast typing, or a
   page that never stops changing, can therefore lose input.
 - A press acts only on the page it was made on, moved on by nothing but the press itself: pointer

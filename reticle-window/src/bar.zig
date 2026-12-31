@@ -12,8 +12,9 @@ const view = @import("view.zig");
 /// What can be clicked, by the `id` that it has in the page.
 pub const Target = union(enum) {
     none,
-    tab: usize,
-    close_tab: usize,
+    /// By the number of the tab, as the row can show some that are gone.
+    tab: u64,
+    close_tab: u64,
     new_tab,
     back,
     forward,
@@ -33,14 +34,14 @@ pub const Target = union(enum) {
             if (Payload == void) {
                 if (std.mem.eql(u8, id, name)) return @unionInit(Target, name, {});
             } else if (std.mem.startsWith(u8, id, name ++ "-")) {
-                return @unionInit(Target, name, std.fmt.parseInt(usize, id[name.len + 1 ..], 10) catch return null);
+                return @unionInit(Target, name, std.fmt.parseInt(u64, id[name.len + 1 ..], 10) catch return null);
             }
         }
         return null;
     }
 };
 
-pub const TabLook = struct { title: []const u8, is_loading: bool };
+pub const TabLook = struct { number: u64, title: []const u8, is_loading: bool };
 
 /// All that the bar shows.
 pub const Look = struct {
@@ -82,6 +83,16 @@ pub const Row = struct {
         return .{ .first = @min(shown -| count / 2, tabs - count), .count = count, .width = each };
     }
 };
+
+const tab_gap = 2;
+const tab_padding = 2 * 10;
+const cross_width = 24;
+const sign_width = 20;
+
+/// What is left for the title of a tab, after the signs in it.
+pub fn titleWidth(tab_width: u32, has_close: bool, is_loading: bool) u32 {
+    return tab_width -| (tab_gap + tab_padding + @as(u32, if (has_close) cross_width else 0) + @as(u32, if (is_loading) sign_width else 0));
+}
 
 /// A page of the browser's own, and how it looked when it was painted last.
 const Strip = struct {
@@ -219,13 +230,13 @@ pub const Bar = struct {
         defer html.deinit();
         const out = &html.writer;
         for (look.tabs[row.first..][0..row.count], row.first..) |tab, i| {
-            const class = if (i == look.shown) "tab shown" else if (std.meta.eql(look.hover, Target{ .tab = i }) or std.meta.eql(look.hover, Target{ .close_tab = i })) "tab lit" else "tab";
-            try out.print("<div class=\"{s}\" id=\"tab-{d}\" style=\"width:{d}px\">", .{ class, i, row.width - 2 });
+            const is_cross_lit = std.meta.eql(look.hover, Target{ .close_tab = tab.number });
+            const class = if (i == look.shown) "tab shown" else if (is_cross_lit or std.meta.eql(look.hover, Target{ .tab = tab.number })) "tab lit" else "tab";
+            try out.print("<div class=\"{s}\" id=\"tab-{d}\" style=\"width:{d}px\">", .{ class, tab.number, row.width - tab_gap });
             if (tab.is_loading) try out.print(loading_sign, .{look.phase * 360 / turn});
             const has_close = row.width >= 90 or i == look.shown;
-            const text_width = row.width - 2 - 20 - @as(u32, if (has_close) 24 else 0) - @as(u32, if (tab.is_loading) 20 else 0);
-            try out.print("<span class=\"title\" style=\"width:{d}px\">{f}</span>", .{ text_width, pages.text(cut(tab.title, 200)) });
-            if (has_close) try out.print("<span class=\"cross{s}\" id=\"close_tab-{d}\">" ++ cross_sign ++ "</span>", .{ if (std.meta.eql(look.hover, Target{ .close_tab = i })) " lit" else "", i });
+            try out.print("<span class=\"title\" style=\"width:{d}px\">{f}</span>", .{ titleWidth(row.width, has_close, tab.is_loading), pages.text(cut(tab.title, 200)) });
+            if (has_close) try out.print("<span class=\"cross{s}\" id=\"close_tab-{d}\">" ++ cross_sign ++ "</span>", .{ if (is_cross_lit) " lit" else "", tab.number });
             try out.writeAll("</div>");
         }
         try out.print("<div class=\"plus{s}\" id=\"new_tab\">" ++ plus_sign ++ "</div>", .{if (look.hover == .new_tab) " lit" else ""});

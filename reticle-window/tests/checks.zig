@@ -56,6 +56,57 @@ test "a frame is confirmed only by its exact bytes after it was painted" {
     try testing.expectEqualDeep(next, state.seenAt(210).?);
 }
 
+test "a painted frame takes window input but shows nothing to an agent without a capture" {
+    var fixture: Fixture = try .open("/start");
+    defer fixture.close();
+    const stamp = try fixture.session.stamp();
+    const pixels = try fixture.session.render();
+    defer testing.allocator.free(pixels);
+    var state: gate.Gate = .{};
+    state.publish(stamp);
+    try testing.expectEqual(.hidden, state.look(pixels, null, 100));
+    try testing.expectEqual(null, state.seenAt(100));
+    state.paint();
+    const sight = state.look(pixels, null, 100);
+    try testing.expectEqual(.painted, sight);
+    try testing.expect(!state.waiting());
+
+    const node = fixture.session.engine.dom().getElementById("buy1").?;
+    try testing.expectEqualStrings("frame_not_visible", (try fixture.agent("{{\"method\":\"observe\"}}", .{}, sight == .captured)).refusal orelse "none");
+    try testing.expectEqualStrings("frame_not_visible", (try fixture.agent(Fixture.act_format, .{ stamp.document, stamp.revision, node }, sight == .captured)).refusal orelse "none");
+    try fixture.expectText("bought", "Bought 0");
+    // The person goes on.
+    try testing.expectEqualDeep(stamp, state.seenAt(100).?);
+    try testing.expectEqual(null, try fixture.session.window(state.seenAt(100), .{ .key_down = .{ .vk = keys.vk.tab } }));
+
+    const captured = try testing.allocator.dupe(gate.Pixel, pixels);
+    defer testing.allocator.free(captured);
+    try testing.expectEqual(.captured, state.look(pixels, captured, 200));
+    captured[0][0] ^= 1;
+    try testing.expectEqual(.hidden, state.look(pixels, captured, 200));
+}
+
+test "a window that failed is a failure even when the agent was done first" {
+    const Ending = session_mod.ending.Ending;
+    var ending: Ending = .{};
+    try testing.expectEqual(null, ending.fault());
+    // The agent ends, and then the window closes as it should.
+    ending.is_window_gone = true;
+    try testing.expectEqual(null, ending.failure());
+    ending = .{};
+    ending.failHost(error.WindowHostFailed);
+    ending.failHost(error.Later);
+    ending.is_window_gone = true;
+    try testing.expectEqual(error.WindowHostFailed, ending.failure().?);
+    // The same when the actor heard of it.
+    ending.actor = ending.fault();
+    try testing.expectEqual(error.WindowHostFailed, ending.failure().?);
+    // A window that a person closes under the agent.
+    ending = .{ .is_window_gone = true };
+    ending.actor = ending.fault();
+    try testing.expectEqual(error.WindowClosed, ending.failure().?);
+}
+
 test "message time comparison survives the 32-bit tick wrap" {
     const stamp: Stamp = .{ .document = 1, .revision = 1, .width = 1, .height = 1 };
     const pixels = [_]gate.Pixel{.{ 0, 0, 0, 255 }};

@@ -3,7 +3,8 @@
 //! actor thread owns the session and applies both. Standard output has one JSON object per line.
 //!
 //! On Windows a frame counts as shown once it was read back from the screen. The other systems let no
-//! program do that, so there it counts once the host has painted it.
+//! program do that. There window input goes to the frame that the host has painted last, and every command
+//! of an agent is refused, as nothing shows that the frame is visible.
 const std = @import("std");
 const platform = @import("platform.zig");
 const session_mod = @import("session");
@@ -32,15 +33,13 @@ const Shared = struct {
     pixels: []gate.Pixel = &.{},
     client: ?Size = null,
     inbox: inbox.Inbox = .{},
-    fault: ?anyerror = null,
+    ending: session_mod.ending.Ending = .{},
     is_focused: bool = true,
-    // Written by the actor before it closes the window.
-    failure: ?anyerror = null,
 
-    fn fail(self: *Shared, err: anyerror) void {
+    fn failHost(self: *Shared, err: anyerror) void {
         self.lock.lockUncancelable(self.io);
         defer self.lock.unlock(self.io);
-        if (self.fault == null) self.fault = err;
+        self.ending.failHost(err);
     }
 };
 
@@ -74,7 +73,7 @@ fn onInput(ctx: *anyopaque, input: platform.Input) void {
 
 fn onFail(ctx: *anyopaque, err: anyerror) void {
     const s: *Shared = @ptrCast(@alignCast(ctx));
-    s.fail(err);
+    s.failHost(err);
 }
 
 fn readAgent(s: *Shared) void {
@@ -160,32 +159,32 @@ const Actor = struct {
         return self.s.gate.waiting();
     }
 
-    /// Reads the desktop now and reports whether it shows the newest frame.
+    /// Reads the desktop now, where that is possible, and reports what that says of the newest frame.
     /// Only this thread replaces that frame, so the source bytes cannot change
     /// between the desktop read and the comparison.
-    fn visible(self: *Actor) !bool {
+    fn look(self: *Actor) !gate.Sight {
         self.s.lock.lockUncancelable(self.s.io);
         const painted = self.s.gate.painted;
         self.s.lock.unlock(self.s.io);
-        const stamp = painted orelse return false;
+        const stamp = painted orelse return .hidden;
         const first = self.waiting();
-        self.captures += 1;
         var capture_sha256: ?[64]u8 = null;
-        const matched = if (platform.has_capture) blk: {
+        const sight = if (platform.has_capture) blk: {
+            self.captures += 1;
             const captured = try self.gpa.alloc(gate.Pixel, stamp.pixels());
             defer self.gpa.free(captured);
             platform.capture(stamp.width, stamp.height, session_mod.max_viewport, captured) catch |err| switch (err) {
                 // Minimized or resized since that frame was made, or Windows does
                 // not let anybody read the desktop, for example while it is locked.
-                error.CaptureSize, error.CaptureFailed => return false,
+                error.CaptureSize, error.CaptureFailed => return .hidden,
                 else => return err,
             };
-            const matched = self.confirm(captured);
-            if (matched and first) capture_sha256 = hash(captured);
-            break :blk matched;
-        } else self.confirm(self.s.pixels);
-        if (matched and first) try self.write(.{
-            .kind = "shown",
+            const sight = self.confirm(captured);
+            if (sight == .captured and first) capture_sha256 = hash(captured);
+            break :blk sight;
+        } else self.confirm(null);
+        if (sight != .hidden and first) try self.write(.{
+            .kind = if (sight == .captured) "shown" else "painted",
             .document = stamp.document,
             .revision = stamp.revision,
             .width = stamp.width,
@@ -193,14 +192,14 @@ const Actor = struct {
             .capture_sha256 = if (capture_sha256) |*digest| @as([]const u8, digest) else null,
             .captures = self.captures,
         });
-        return matched;
+        return sight;
     }
 
-    fn confirm(self: *Actor, captured: []const gate.Pixel) bool {
+    fn confirm(self: *Actor, captured: ?[]const gate.Pixel) gate.Sight {
         const now_ms = platform.nowMs();
         self.s.lock.lockUncancelable(self.s.io);
         defer self.s.lock.unlock(self.s.io);
-        return self.s.gate.confirm(self.s.pixels, captured, now_ms);
+        return self.s.gate.look(self.s.pixels, captured, now_ms);
     }
 
     fn writeConsole(self: *Actor) !void {
@@ -265,7 +264,7 @@ const Actor = struct {
             .closed => |failure| return failure orelse false,
             .line => |line| {
                 // Checked just before applying; a cover that arrives in between is missed.
-                const result = try self.session.agent(line.bytes[0..line.len], try self.visible());
+                const result = try self.session.agent(line.bytes[0..line.len], try self.look() == .captured);
                 defer if (result.page) |page| self.gpa.free(page);
                 _ = try self.publish();
                 try self.record(result.operation, "agent", result);
@@ -280,7 +279,7 @@ const Actor = struct {
         var ticked = std.Io.Timestamp.now(self.s.io, .awake);
         while (true) {
             self.s.lock.lockUncancelable(self.s.io);
-            const fault = self.s.fault;
+            const fault = self.s.ending.fault();
             const client = self.s.client;
             const next = self.s.inbox.next();
             self.s.gate.refresh(platform.nowMs());
@@ -313,7 +312,7 @@ const Actor = struct {
                 const changed = try self.publish();
                 if (changed or self.failedNews()) try self.record("timer", "page", .{});
             }
-            if (self.waiting()) _ = try self.visible();
+            if (self.waiting()) _ = try self.look();
         }
     }
 };
@@ -326,7 +325,9 @@ fn hash(pixels: []const gate.Pixel) [64]u8 {
 
 fn actorThread(actor: *Actor) void {
     actor.run() catch |err| {
-        actor.s.failure = err;
+        actor.s.lock.lockUncancelable(actor.s.io);
+        defer actor.s.lock.unlock(actor.s.io);
+        actor.s.ending.actor = err;
     };
     platform.close();
 }
@@ -361,9 +362,14 @@ pub fn run(init: std.process.Init, address: []const u8) !bool {
     const actor_thread = try std.Thread.spawn(.{}, actorThread, .{&actor});
     const host = platform.run(&.{ .ctx = shared, .frame = onFrame, .input = onInput, .fail = onFail });
     // Closing the window by hand ends the actor too, and so does a host without a desktop.
-    host catch |err| shared.fail(err);
-    shared.fail(error.WindowClosed);
+    host catch |err| shared.failHost(err);
+    {
+        shared.lock.lockUncancelable(init.io);
+        defer shared.lock.unlock(init.io);
+        shared.ending.is_window_gone = true;
+    }
     actor_thread.join();
-    if (shared.failure) |err| actor.write(.{ .kind = "failed", .@"error" = @errorName(err) }) catch {};
-    return shared.failure == null;
+    const failure = shared.ending.failure() orelse return true;
+    actor.write(.{ .kind = "failed", .@"error" = @errorName(failure) }) catch {};
+    return false;
 }

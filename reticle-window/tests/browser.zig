@@ -206,6 +206,8 @@ const files = [_]server_mod.File{
     .{ .target = "/slow", .bytes = "<!doctype html><title>Slow</title><input id=i><script>document.getElementById('i').focus()</script>", .delay_ms = 150 },
     .{ .target = "/long", .bytes = "<!doctype html><title>Long</title><body style='margin:0'><div id=box style='height:100px;width:200px;overflow:auto'><div style='height:300px'></div></div><p style='margin:3000px 0 0'>needle</p><p>needle</p>" },
     .{ .target = "/keeps", .bytes = "<!doctype html><title>Keeps</title><body style='margin:0;height:4000px'><script>addEventListener('wheel', e => { e.preventDefault(); document.title = 'wheel ' + e.deltaY }, { passive: false })</script>" },
+    .{ .target = "/hears", .bytes = "<!doctype html><title>Hears</title><script>addEventListener('storage', e => { document.title = e.key + ' ' + e.newValue })</script>" },
+    .{ .target = "/tells", .bytes = "<!doctype html><title>Tells</title><button id=now onclick=\"localStorage.setItem('now', 1)\">now</button><button id=soon onclick=\"setTimeout(() => localStorage.setItem('soon', 2), 20)\">soon</button>" },
     .{ .target = "/file", .bytes = "bytes", .content_type = "application/zip" },
 };
 
@@ -294,6 +296,98 @@ test "a new tab takes an address, and tabs close, come back and switch by keys" 
         try f.tap('W', ctrl);
     }
     try testing.expect(f.shell.is_quitting);
+}
+
+test "a second click on a tab that is gone does nothing" {
+    const f: *Fixture = try .open(&files, .{});
+    defer f.close();
+    for ([_]keys.Button{ .left, .middle }) |button| {
+        try f.visit("/a");
+        try f.visit("/b");
+        const last = f.shell.tabs.items.items.len - 1;
+        var buffer: [32]u8 = undefined;
+        const cross = try f.barMiddle(try std.fmt.bufPrint(&buffer, "close_tab-{d}", .{f.tab().number}));
+        // Nothing is painted in between, so the row still has the tab.
+        for (0..3) |_| try f.click(cross, button, .{});
+        try testing.expectEqual(last, f.shell.tabs.items.items.len);
+        try f.settle();
+        try testing.expectEqualStrings("A", f.tab().title);
+        try testing.expect(!f.shell.is_quitting);
+    }
+    // Nor does it close another one that has taken its place.
+    try f.shell.act(.{ .tab = 0 });
+    const first = try f.barMiddle("close_tab-1");
+    for (0..2) |_| try f.click(first, .left, .{});
+    try f.expectTabs(&.{"A"}, 0);
+}
+
+test "20 tabs load in a window of 1280 pixels" {
+    const f: *Fixture = try .open(&files, .{});
+    defer f.close();
+    try f.shell.resize(.{ .width = 1280, .height = 600 }, 1);
+    const url = try f.at("/slow");
+    defer testing.allocator.free(url);
+    for (0..20) |_| _ = try f.shell.add(f.shell.tabs.items.items.len, false, url, "A page with a long name");
+    try f.shell.shown();
+    try testing.expect(f.tab().isLoading());
+    try testing.expect(try f.shell.draw() != null);
+    try f.settle();
+    try testing.expect(try f.shell.draw() != null);
+}
+
+test "an empty page has its own address, and one that stands for a lost page has the address of that" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const f: *Fixture = try .open(&files, .{});
+    defer f.close();
+    try f.visit("/a");
+    const url = try arena.allocator().dupe(u8, f.tab().url);
+    try f.shell.go(f.tab(), "about:blank");
+    try f.settle();
+    try testing.expectEqualStrings("about:blank", f.tab().address());
+    try testing.expectEqualStrings("about:blank", (try f.shell.saved(arena.allocator())).tabs[0].url);
+    try f.tap(vk.left, .{ .alt = true });
+    try f.settle();
+    try testing.expectEqualStrings(url, f.tab().url);
+
+    try f.shell.crashed(f.tab(), error.Unexpected);
+    try f.settle();
+    try testing.expectEqualStrings("about:blank", f.tab().session.?.engine.currentUrl());
+    try testing.expectEqualStrings(url, f.tab().address());
+    try testing.expectEqualStrings(url, (try f.shell.saved(arena.allocator())).tabs[0].url);
+    // A reload tries the lost page again. The way back leads to what stood for it, and on to an empty page.
+    try f.tap('R', ctrl);
+    try f.settle();
+    try f.expectText("p", "One apple, two Apples");
+    try f.shell.go(f.tab(), "about:blank");
+    try f.settle();
+    try testing.expectEqualStrings("about:blank", f.tab().url);
+    for (0..2) |_| {
+        try f.tap(vk.left, .{ .alt = true });
+        try f.settle();
+        try testing.expectEqualStrings(url, f.tab().url);
+    }
+    try testing.expectEqualStrings("about:blank", f.tab().session.?.engine.currentUrl());
+}
+
+test "a tab at rest hears what another one stores" {
+    const f: *Fixture = try .open(&files, .{});
+    defer f.close();
+    try f.visit("/hears");
+    try f.visit("/tells");
+    for ([_][]const u8{ "now", "soon" }, [_][]const u8{ "now 1", "soon 2" }) |button, title| {
+        while (try f.shell.pump() != null) try std.Io.sleep(testing.io, .fromMilliseconds(1), .awake);
+        try f.click(try f.middle(button), .left, .{});
+        const hears = f.shell.tabs.items.items[0];
+        while (!std.mem.eql(u8, title, hears.title)) {
+            // As the window does it: when nothing is due, nobody looks again.
+            const wait_ms = try f.shell.pump() orelse {
+                if (std.mem.eql(u8, title, hears.title)) break;
+                return error.NobodyLooksAgain;
+            };
+            try std.Io.sleep(testing.io, .fromMilliseconds(@intCast(@min(wait_ms, 1000))), .awake);
+        }
+    }
 }
 
 test "links open tabs of their own, in front or behind" {

@@ -103,6 +103,74 @@ test "a file that makes no sense is put aside and not written over" {
     try testing.expectEqualDeep(two_tabs, (try profile.readTabs(arena.allocator())).?);
 }
 
+test "a file that could not be read again does not take the place of the last good one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var place: Place = try .make();
+    defer place.remove();
+    var profile = try place.open();
+    defer profile.close();
+    try profile.writeTabs(two_tabs);
+    const title = try arena.allocator().alloc(u8, profile.tabs.max);
+    @memset(title, 'x');
+    try testing.expectError(error.ProfileTooLarge, profile.writeTabs(.{ .tabs = &.{.{ .url = "https://a.example/", .title = title }} }));
+    try testing.expectEqualDeep(two_tabs, (try profile.readTabs(arena.allocator())).?);
+
+    // The largest one that is written is read, and one byte more is not written.
+    const around = (try std.json.Stringify.valueAlloc(arena.allocator(), profile_mod.Saved{ .tabs = &.{.{ .url = "u" }} }, .{ .whitespace = .indent_2 })).len;
+    const largest: profile_mod.Saved = .{ .tabs = &.{.{ .url = "u", .title = title[0 .. profile.tabs.max - 1 - around] }} };
+    try profile.writeTabs(largest);
+    try testing.expectEqualDeep(largest, (try profile.readTabs(arena.allocator())).?);
+    try testing.expectError(error.ProfileTooLarge, profile.writeTabs(.{ .tabs = &.{.{ .url = "u", .title = title[0 .. profile.tabs.max - around] }} }));
+    try testing.expectEqualStrings("lock session.json", try place.names(arena.allocator()));
+}
+
+test "a file that was not read is not written over until it is out of the way" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var place: Place = try .make();
+    defer place.remove();
+    var profile = try place.open();
+    defer profile.close();
+    const lost = "{\"tabs\":[{\"url\":";
+    try profile.dir.writeFile(io, .{ .sub_path = "session.json", .data = lost });
+    // No name is left for it.
+    for (1..profile_mod.max_unreadable + 1) |i| {
+        var buffer: [64]u8 = undefined;
+        const name = if (i == 1) "session.json.unreadable" else try std.fmt.bufPrint(&buffer, "session.json.unreadable-{d}", .{i});
+        try profile.dir.writeFile(io, .{ .sub_path = name, .data = "older" });
+    }
+    try testing.expectError(error.TooManyUnreadableFiles, profile.readTabs(arena.allocator()));
+    for (0..2) |_| try testing.expectError(error.TooManyUnreadableFiles, profile.writeTabs(two_tabs));
+    try testing.expectEqualStrings(lost, try profile.dir.readFileAlloc(io, "session.json", arena.allocator(), .limited(100)));
+    // The other file has nothing to do with it.
+    const network: *session_mod.Network = try .create(testing.allocator, io, .{});
+    defer network.destroy();
+    try profile.readStore(&network.context);
+    try profile.writeStore(&network.context);
+    try profile.dir.access(io, "storage.bin", .{});
+
+    try profile.dir.deleteFile(io, "session.json.unreadable-3");
+    try profile.writeTabs(two_tabs);
+    try testing.expectEqualStrings(lost, try profile.dir.readFileAlloc(io, "session.json.unreadable-3", arena.allocator(), .limited(100)));
+    try testing.expectEqualStrings("older", try profile.dir.readFileAlloc(io, "session.json.unreadable", arena.allocator(), .limited(100)));
+    try testing.expectEqualDeep(two_tabs, (try profile.readTabs(arena.allocator())).?);
+}
+
+test "what cannot even be opened as a file is kept as well" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var place: Place = try .make();
+    defer place.remove();
+    var profile = try place.open();
+    defer profile.close();
+    try profile.dir.createDir(io, "session.json", .default_dir);
+    try testing.expectError(error.IsDir, profile.readTabs(arena.allocator()));
+    try profile.writeTabs(two_tabs);
+    try testing.expectEqualStrings("lock session.json session.json.unreadable", try place.names(arena.allocator()));
+    try testing.expectEqualDeep(two_tabs, (try profile.readTabs(arena.allocator())).?);
+}
+
 test "cookies with a date and storage come back" {
     var place: Place = try .make();
     defer place.remove();

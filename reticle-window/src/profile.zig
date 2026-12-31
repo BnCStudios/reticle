@@ -5,12 +5,19 @@ const builtin = @import("builtin");
 const storage = @import("storage");
 const host = @import("host");
 
-const tabs_file = "session.json";
-const store_file = "storage.bin";
 const lock_file = "lock";
-const max_tabs_bytes = 8 << 20;
-/// More than `storage` writes.
-const max_store_bytes = 17 << 20;
+/// So many files of each kind are kept because they could not be read.
+pub const max_unreadable = 10;
+
+const File = struct {
+    name: []const u8,
+    /// One that has so many bytes is not read, so none is written.
+    max: usize,
+    /// Of what is in it.
+    hash: u64 = 0,
+    /// It has something that nobody has read, so it may not be written over.
+    is_unread: bool = false,
+};
 
 pub const SavedTab = struct {
     url: []const u8,
@@ -59,9 +66,9 @@ pub const Profile = struct {
     dir: std.Io.Dir,
     /// Held as long as the browser runs.
     lock: std.Io.File,
-    /// Of what is in the file.
-    tabs_hash: u64 = 0,
-    store_hash: u64 = 0,
+    tabs: File = .{ .name = "session.json", .max = 8 << 20 },
+    /// More than `storage` writes.
+    store: File = .{ .name = "storage.bin", .max = 17 << 20 },
 
     /// Fails with `ProfileInUse` while another browser has it.
     pub fn open(gpa: std.mem.Allocator, io: std.Io, path: []const u8) !Profile {
@@ -80,34 +87,36 @@ pub const Profile = struct {
 
     /// The tabs of the last time, in `arena`. Null when there are none or the file makes no sense.
     pub fn readTabs(self: *Profile, arena: std.mem.Allocator) !?Saved {
-        const bytes = try self.read(tabs_file, arena, max_tabs_bytes) orelse return null;
+        const bytes = try self.read(&self.tabs, arena) orelse return null;
         const saved = std.json.parseFromSliceLeaky(Saved, arena, bytes, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
-            self.setAside(tabs_file);
+            try self.setAside(&self.tabs);
             return null;
         };
-        self.tabs_hash = std.hash.Wyhash.hash(0, bytes);
+        self.tabs.is_unread = false;
+        self.tabs.hash = std.hash.Wyhash.hash(0, bytes);
         return saved;
     }
 
     pub fn writeTabs(self: *Profile, saved: Saved) !void {
         const bytes = try std.json.Stringify.valueAlloc(self.gpa, saved, .{ .whitespace = .indent_2 });
         defer self.gpa.free(bytes);
-        try self.write(tabs_file, bytes, &self.tabs_hash);
+        try self.write(&self.tabs, bytes);
     }
 
     /// Gives `context` the cookies and storage of the last time. No page may use it yet.
     pub fn readStore(self: *Profile, context: *host.Context) !void {
-        const bytes = try self.read(store_file, self.gpa, max_store_bytes) orelse return;
+        const bytes = try self.read(&self.store, self.gpa) orelse return;
         defer self.gpa.free(bytes);
         var snapshot = storage.ProfileSnapshot.deserialize(self.gpa, bytes, .{}, .{}) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
-            return self.setAside(store_file);
+            return self.setAside(&self.store);
         };
         std.mem.swap(storage.CookieJar, &snapshot.cookies, &context.cookies);
         std.mem.swap(storage.StorageManager, &snapshot.storage, &context.storage);
         snapshot.deinit();
-        self.store_hash = std.hash.Wyhash.hash(0, bytes);
+        self.store.is_unread = false;
+        self.store.hash = std.hash.Wyhash.hash(0, bytes);
     }
 
     /// Cookies without a date end with the browser, so they are left out.
@@ -116,37 +125,56 @@ pub const Profile = struct {
         const snapshot: storage.ProfileSnapshot = .{ .allocator = self.gpa, .cookies = context.cookies, .storage = context.storage };
         const bytes = try snapshot.serialize(self.gpa);
         defer self.gpa.free(bytes);
-        try self.write(store_file, bytes, &self.store_hash);
+        try self.write(&self.store, bytes);
     }
 
-    fn read(self: *Profile, name: []const u8, gpa: std.mem.Allocator, max: usize) !?[]u8 {
-        return self.dir.readFileAlloc(self.io, name, gpa, .limited(max)) catch |err| switch (err) {
-            error.FileNotFound => null,
+    /// The file is unread until the caller has made sense of it.
+    fn read(self: *Profile, file: *File, gpa: std.mem.Allocator) !?[]u8 {
+        file.is_unread = true;
+        return self.dir.readFileAlloc(self.io, file.name, gpa, .limited(file.max)) catch |err| switch (err) {
+            error.FileNotFound => {
+                file.is_unread = false;
+                return null;
+            },
             error.StreamTooLong => {
-                self.setAside(name);
+                try self.setAside(file);
                 return null;
             },
             else => err,
         };
     }
 
-    /// Nothing that cannot be read is written over: it may be worth something to its user.
-    fn setAside(self: *Profile, name: []const u8) void {
-        var buffer: [64]u8 = undefined;
-        const other = std.fmt.bufPrint(&buffer, "{s}.unreadable", .{name}) catch unreachable;
-        self.dir.rename(name, self.dir, other, self.io) catch {};
+    /// Nothing that cannot be read is written over: it may be worth something to its user. That goes for
+    /// those that were put aside before, too.
+    fn setAside(self: *Profile, file: *File) !void {
+        for (1..max_unreadable + 1) |i| {
+            var buffer: [64]u8 = undefined;
+            const other = (if (i == 1)
+                std.fmt.bufPrint(&buffer, "{s}.unreadable", .{file.name})
+            else
+                std.fmt.bufPrint(&buffer, "{s}.unreadable-{d}", .{ file.name, i })) catch unreachable;
+            if (self.dir.access(self.io, other, .{})) continue else |err| if (err != error.FileNotFound) return err;
+            self.dir.rename(file.name, self.dir, other, self.io) catch |err| if (err != error.FileNotFound) return err;
+            file.is_unread = false;
+            file.hash = 0;
+            return;
+        }
+        return error.TooManyUnreadableFiles;
     }
 
-    fn write(self: *Profile, name: []const u8, bytes: []const u8, hash: *u64) !void {
+    /// Leaves the old file where it is when the new one could not be read again.
+    fn write(self: *Profile, file: *File, bytes: []const u8) !void {
+        if (bytes.len >= file.max) return error.ProfileTooLarge;
+        if (file.is_unread) try self.setAside(file);
         const new_hash = std.hash.Wyhash.hash(0, bytes);
-        if (new_hash == hash.*) return;
-        var atomic = try self.dir.createFileAtomic(self.io, name, .{ .replace = true, .permissions = private(false) });
+        if (new_hash == file.hash) return;
+        var atomic = try self.dir.createFileAtomic(self.io, file.name, .{ .replace = true, .permissions = private(false) });
         defer atomic.deinit(self.io);
         try atomic.file.writeStreamingAll(self.io, bytes);
         // Before the new name is on the disk, all that it stands for has to be.
         try atomic.file.sync(self.io);
         try atomic.replace(self.io);
-        hash.* = new_hash;
+        file.hash = new_hash;
     }
 };
 

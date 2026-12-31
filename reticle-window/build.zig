@@ -95,17 +95,14 @@ fn hostedModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
     const program = programModule(b, target, optimize);
     program.addIncludePath(burin.path("include"));
     program.addIncludePath(burin.path(host));
-    program.addCSourceFiles(.{ .root = burin.path(host), .files = switch (target.result.os.tag) {
-        .windows => &.{ "burin_win32_host.c", "burin_win32_tray.c", "burin_win32_uia.c" },
-        .linux => &.{"burin_linux_tray.c"},
-        else => &.{"burin_macos.m"},
-    }, .flags = switch (target.result.os.tag) {
-        .windows => &.{ "-std=c11", "-DBURIN_WIN32_SEPARATE_TUS" },
-        .linux => &.{ "-std=c11", "-DBURIN_LINUX_SEPARATE_TUS" },
-        else => &.{ "-fobjc-arc", "-DBURIN_MACOS_HOST_NO_MAIN" },
-    } });
     switch (target.result.os.tag) {
+        .windows => program.addCSourceFiles(.{
+            .root = burin.path(host),
+            .files = &.{ "burin_win32_host.c", "burin_win32_tray.c", "burin_win32_uia.c" },
+            .flags = &.{ "-std=c11", "-DBURIN_WIN32_SEPARATE_TUS" },
+        }),
         .linux => {
+            program.addCSourceFile(.{ .file = burin.path("hosts/linux/burin_linux_tray.c"), .flags = &.{ "-std=c11", "-DBURIN_LINUX_SEPARATE_TUS" } });
             // `platform_linux.zig` says why its host looks up symbols there.
             program.addCSourceFile(.{ .file = burin.path("hosts/linux/burin_wayland.c"), .flags = &.{
                 "-std=c11", "-DBURIN_LINUX_SEPARATE_TUS", "-DBURIN_LINUX_HOST_NO_MAIN", "-Ddlsym=reticle_window_find_symbol",
@@ -113,10 +110,17 @@ fn hostedModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
             inline for (.{ "dl", "m", "pthread" }) |name| program.linkSystemLibrary(name, .{});
         },
         .macos => {
+            // `platform_macos.zig` has this method, which gives the host its shader.
+            program.addCSourceFile(.{ .file = burin.path("hosts/macos/burin_macos.m"), .flags = &.{
+                "-fobjc-arc", "-DBURIN_MACOS_HOST_NO_MAIN", "-DstringWithContentsOfFile=reticleShaderOfFile",
+            } });
+            const shader = b.createModule(.{ .root_source_file = b.path("src/macos_shader.zig"), .target = target, .optimize = optimize });
+            shader.addAnonymousImport("uber.metal", .{ .root_source_file = burin.path("shaders/uber.metal") });
+            program.addObject(b.addObject(.{ .name = "macos-shader", .root_module = shader }));
             inline for (.{ "Cocoa", "Metal", "MetalKit", "QuartzCore", "CoreText", "CoreGraphics", "Foundation" }) |name| program.linkFramework(name, .{});
             program.linkSystemLibrary("objc", .{});
         },
-        else => {},
+        else => unreachable,
     }
     // The host calls into it. It also brings DejaVu Sans Bold outlines into the program; see the README.
     program.linkLibrary(burin.artifact("burin"));
