@@ -15,12 +15,20 @@ const Allocator = std.mem.Allocator;
 const BrowserEngine = engine_mod.BrowserEngine;
 const EngineState = @import("state.zig").EngineState;
 const NodeId = dom_runtime_mod.NodeId;
+const Scale = media_mod.JpegScale;
+const Size = render_mod.Loader.Size;
 
 const spaces = " \t\r\n\x0c";
 /// How far below the screen a lazy image loads, as in Chrome on a fast connection.
 const lazy_distance_px = 1250;
 /// What it costs to work out what an image shows, in elements of a budget.
 const update_cost = 256;
+
+const Cached = struct {
+    surface: ?render_mod.Pixels = null,
+    /// The last painting that used these pixels.
+    painting: u64 = 0,
+};
 
 pub const Picture = struct {
     body: []u8,
@@ -29,16 +37,33 @@ pub const Picture = struct {
     is_svg: bool,
     /// Of `body`.
     hash: u64,
-    /// Made when it is painted.
-    surface: ?render_mod.Pixels = null,
+    /// The same picture can occur at several sizes in one painting.
+    surfaces: std.EnumArray(Scale, Cached) = .initFill(.{}),
+    scalable: ?bool = null,
     /// Nothing can be made of it.
     is_broken: bool = false,
-    /// The last painting that it was a part of.
-    painting: u64 = 0,
+
+    fn isJpeg(self: *const Picture) bool {
+        return std.mem.startsWith(u8, self.body, "\xff\xd8");
+    }
+
+    fn scaleFor(self: *Picture, size: Size) Scale {
+        // A one-pixel image also rounds up to one at every reduced scale.
+        if ((size.width == self.width and size.height == self.height) or !self.isJpeg()) return .full;
+        for ([_]Scale{ .eighth, .quarter, .half }) |scale| {
+            if (scale.dimension(self.width) < size.width or scale.dimension(self.height) < size.height) continue;
+            // Progressive and other full-only JPEGs share a single cache entry.
+            if (self.scalable == null) self.scalable = media_mod.canScaleJpeg(self.body, .{});
+            return if (self.scalable.?) scale else .full;
+        }
+        return .full;
+    }
 
     fn deinit(self: *Picture, allocator: Allocator) void {
         allocator.free(self.body);
-        if (self.surface) |surface| allocator.free(surface.bytes);
+        for (self.surfaces.values) |cached| {
+            if (cached.surface) |surface| allocator.free(surface.bytes);
+        }
         self.* = undefined;
     }
 };
@@ -68,11 +93,14 @@ pub const Pictures = struct {
         self.is_told = false;
     }
 
-    fn dropPixels(self: *Pictures, allocator: Allocator, picture: *Picture) void {
-        const surface = picture.surface orelse return;
-        self.pixel_bytes -= surface.bytes.len;
-        allocator.free(surface.bytes);
-        picture.surface = null;
+    fn dropPixels(self: *Pictures, allocator: Allocator, picture: *Picture, keep_painting: ?u64) void {
+        for (&picture.surfaces.values) |*cached| {
+            if (cached.painting == keep_painting) continue;
+            const surface = cached.surface orelse continue;
+            self.pixel_bytes -= surface.bytes.len;
+            allocator.free(surface.bytes);
+            cached.* = .{};
+        }
     }
 
     pub fn deinit(self: *Pictures, allocator: Allocator) void {
@@ -296,7 +324,7 @@ fn dropUnused(self: *BrowserEngine) void {
         } else false;
         if (is_used) continue;
         pictures.body_bytes -= picture.body.len;
-        pictures.dropPixels(st.allocator, picture);
+        pictures.dropPixels(st.allocator, picture, null);
         const key = entry.key_ptr.*;
         pictures.known.removeByPtr(entry.key_ptr);
         Pictures.drop(st.allocator, key, picture);
@@ -334,7 +362,7 @@ pub fn shownPictures(self: *BrowserEngine) !Shown {
 }
 
 pub fn loader(st: *EngineState) render_mod.Loader {
-    return .{ .ctx = st, .load = pixelsOf };
+    return .{ .ctx = st, .load = fullPixels, .loadSized = pixelsOf };
 }
 
 pub fn beginPainting(st: *EngineState) void {
@@ -370,7 +398,7 @@ fn reserve(st: *EngineState, bytes: usize, extra: usize) error{OutOfMemory}!bool
     for (windows) |bridge| {
         const files = &EngineState.of(bridge).files;
         var all = files.pictures.known.valueIterator();
-        while (all.next()) |other| if (other.*.painting != pictures.painting) files.pictures.dropPixels(st.allocator, other.*);
+        while (all.next()) |other| files.pictures.dropPixels(st.allocator, other.*, pictures.painting);
         files.frame_pictures.dropUnpainted(st.allocator, pictures.painting);
     }
     return true;
@@ -381,12 +409,13 @@ fn reserve(st: *EngineState, bytes: usize, extra: usize) error{OutOfMemory}!bool
 /// No allocator, browser state or mutable DOM storage crosses threads.
 const Decode = struct {
     body: []const u8,
+    scale: Scale,
     pixels: []u8,
-    ready: bool = false,
+    ready: ?render_mod.Pixels = null,
 
     fn run(self: *Decode) void {
-        const image = media_mod.decodeJpegInto(self.body, .{}, .straight, self.pixels) catch return;
-        self.ready = image.pixels.len == self.pixels.len;
+        const image = media_mod.decodeJpegScaledInto(self.body, .{}, .straight, self.scale, self.pixels) catch return;
+        if (image.pixels.len == self.pixels.len) self.ready = .{ .width = image.width, .height = image.height, .bytes = self.pixels };
     }
 };
 
@@ -395,16 +424,21 @@ const Decode = struct {
 pub fn preparePair(st: *EngineState, page: *const render_mod.PageContext, part: render_mod.picture.Part) void {
     const builtin = @import("builtin");
     if (builtin.single_threaded or builtin.os.tag == .freestanding) return;
-    const handles = render_mod.picture.visiblePair(page, part, 512 * 512) orelse return;
-    var pair: [2]*Picture = undefined;
+    const requests = render_mod.picture.visiblePair(page, part, 512 * 512) orelse return;
+    var slots: [2]*Cached = undefined;
+    var jobs: [2]Decode = undefined;
     var sizes: [2]usize = undefined;
     const limits: media_mod.Limits = .{};
-    for (handles, &pair, &sizes) |handle, *slot, *size| {
-        if (frame_pictures.find(st, handle) != null) return;
-        const picture: *Picture = @ptrCast(@alignCast(handle));
-        if (picture.surface != null or picture.is_broken or !std.mem.startsWith(u8, picture.body, "\xff\xd8")) return;
-        slot.* = picture;
-        size.* = @intCast(4 * (limits.validateDimensions(picture.width, picture.height) catch return));
+    for (requests, &slots, &jobs, &sizes) |wanted, *slot, *job, *size| {
+        if (frame_pictures.find(st, wanted.handle) != null) return;
+        const picture: *Picture = @ptrCast(@alignCast(wanted.handle));
+        if (picture.is_broken or !picture.isJpeg()) return;
+        _ = limits.validateDimensions(picture.width, picture.height) catch return;
+        const scale = picture.scaleFor(wanted.size);
+        slot.* = picture.surfaces.getPtr(scale);
+        if (slot.*.surface != null) return;
+        job.* = .{ .body = picture.body, .scale = scale, .pixels = undefined };
+        size.* = 4 * @as(usize, scale.dimension(picture.width)) * scale.dimension(picture.height);
     }
     var needed = sizes[0] + sizes[1];
     for (st.bridge.shared.bridges.items) |bridge| {
@@ -413,44 +447,47 @@ pub fn preparePair(st: *EngineState, page: *const render_mod.PageContext, part: 
     }
     if (needed > st.options.limits.max_image_bytes) return;
 
-    var jobs: [2]Decode = undefined;
     const allocator = st.allocator;
-    jobs[0] = .{ .body = pair[0].body, .pixels = allocator.alloc(u8, sizes[0]) catch return };
-    defer if (!jobs[0].ready) allocator.free(jobs[0].pixels);
-    jobs[1] = .{ .body = pair[1].body, .pixels = allocator.alloc(u8, sizes[1]) catch return };
-    defer if (!jobs[1].ready) allocator.free(jobs[1].pixels);
+    jobs[0].pixels = allocator.alloc(u8, sizes[0]) catch return;
+    defer if (jobs[0].ready == null) allocator.free(jobs[0].pixels);
+    jobs[1].pixels = allocator.alloc(u8, sizes[1]) catch return;
+    defer if (jobs[1].ready == null) allocator.free(jobs[1].pixels);
     const worker = std.Thread.spawn(.{}, Decode.run, .{&jobs[1]}) catch return;
     jobs[0].run();
     worker.join();
-    for (pair, jobs) |picture, job| {
+    for (slots, jobs) |slot, job| {
         // Progressive or invalid JPEGs go through the ordinary decoder.
-        if (!job.ready) continue;
-        picture.surface = .{ .width = picture.width, .height = picture.height, .bytes = job.pixels };
+        slot.surface = job.ready orelse continue;
         st.files.pictures.pixel_bytes += job.pixels.len;
     }
 }
 
-fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.Pixels {
+fn fullPixels(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.Pixels {
+    return pixelsOf(ctx, handle, .{ .width = std.math.maxInt(u32), .height = std.math.maxInt(u32) });
+}
+
+fn pixelsOf(ctx: *anyopaque, handle: *anyopaque, size: Size) error{OutOfMemory}!?render_mod.Pixels {
     const st: *EngineState = @ptrCast(@alignCast(ctx));
     if (frame_pictures.find(st, handle)) |frame| return frame_pictures.pixelsOf(st, frame);
     const picture: *Picture = @ptrCast(@alignCast(handle));
     if (picture.is_broken) return null;
+    const scale = picture.scaleFor(size);
+    const cached = picture.surfaces.getPtr(scale);
     const painting = st.page.files.pictures.painting;
-    if (picture.painting != painting) {
-        const jpeg = std.mem.startsWith(u8, picture.body, "\xff\xd8");
+    if (cached.painting != painting) {
         // A new JPEG pays at allocation time, including its temporary
         // coefficients. Other pictures and retained surfaces pay only RGBA.
-        picture.painting = painting;
-        if (picture.surface != null or !jpeg) {
-            const bytes = 4 *| @as(usize, picture.width) *| picture.height;
-            if (!try reserve(st, bytes, if (picture.surface != null) 0 else bytes)) {
-                picture.painting = 0;
+        cached.painting = painting;
+        if (cached.surface != null or !picture.isJpeg()) {
+            const bytes = if (cached.surface) |surface| surface.bytes.len else 4 *| @as(usize, picture.width) *| picture.height;
+            if (!try reserve(st, bytes, if (cached.surface != null) 0 else bytes)) {
+                cached.painting = 0;
                 return null;
             }
         }
-        if (picture.surface == null) try decode(st, picture, jpeg);
+        if (cached.surface == null) try decode(st, picture, scale);
     }
-    return picture.surface;
+    return cached.surface;
 }
 
 /// The multi-scan decoder holds the padded MCU planes and the output at
@@ -487,15 +524,19 @@ const JpegMemory = struct {
     }
 };
 
-fn decode(st: *EngineState, picture: *Picture, jpeg: bool) error{OutOfMemory}!void {
+fn decode(st: *EngineState, picture: *Picture, scale: Scale) error{OutOfMemory}!void {
     var memory: JpegMemory = .{ .st = st };
-    const made = media_mod.decodeImage(if (jpeg) memory.allocator() else st.allocator, picture.body, .{}) catch |err| {
+    const result = if (picture.isJpeg())
+        media_mod.decodeJpegScaled(memory.allocator(), picture.body, .{}, .straight, scale)
+    else
+        media_mod.decodeImage(st.allocator, picture.body, .{});
+    const made = result catch |err| {
         if (memory.refused) return;
         if (err == error.OutOfMemory) return error.OutOfMemory;
         picture.is_broken = true;
         return;
     };
-    picture.surface = .{ .width = made.width, .height = made.height, .bytes = made.pixels };
+    picture.surfaces.getPtr(scale).surface = .{ .width = made.width, .height = made.height, .bytes = made.pixels };
     st.files.pictures.pixel_bytes += made.pixels.len;
 }
 

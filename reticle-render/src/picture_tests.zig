@@ -88,13 +88,15 @@ test "visible pair skips duplicate pictures and respects nested clips" {
     var page = try render.buildPage(testing.allocator,
         \\<style>body{margin:0}img{width:8px;height:8px;display:block}
         \\div{width:5px;height:5px;overflow:hidden}div img{margin-left:10px}</style>
-        \\<img data-p=0><img data-p=0><div><img data-p=1></div><img data-p=2>
+        \\<img data-p=0><img data-p=0 style="width:17px"><div><img data-p=1></div><img data-p=2 style="width:12px;object-fit:cover">
     , .{ .viewport_width = 40, .viewport_height = 30, .pictures = .{ .attribute = "data-p", .items = &pictures } });
     defer page.deinit();
     var part: render.picture.Part = .{ .x = 0, .y = 0, .width = 40, .height = 30 };
     const pair = render.picture.visiblePair(&page, part, 512 * 512) orelse return error.NoPair;
-    try testing.expect(pair[0] == @as(*anyopaque, &handles[0]));
-    try testing.expect(pair[1] == @as(*anyopaque, &handles[2]));
+    try testing.expect(pair[0].handle == @as(*anyopaque, &handles[0]));
+    try testing.expect(pair[1].handle == @as(*anyopaque, &handles[2]));
+    try testing.expectEqual(render.Loader.Size{ .width = 8, .height = 8 }, pair[0].size);
+    try testing.expectEqual(render.Loader.Size{ .width = 12, .height = 12 }, pair[1].size);
     try testing.expect(render.picture.visiblePair(&page, part, 512 * 512 + 1) == null);
     part.height = 21;
     try testing.expect(render.picture.visiblePair(&page, part, 1) == null);

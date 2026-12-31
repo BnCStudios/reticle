@@ -4,6 +4,7 @@ const std = @import("std");
 const layout_mod = @import("layout");
 const framebuffer = @import("framebuffer.zig");
 const page_mod = @import("page.zig");
+const Placement = @import("paint_image.zig").Placement;
 const png_encode = @import("png_encode.zig");
 const raster = @import("raster.zig");
 
@@ -19,17 +20,19 @@ pub const encodeStored = png_encode.encodeStored;
 pub const max_dim = png_encode.max_png_dim;
 pub const max_pixels = png_encode.max_png_pixels;
 
+pub const Request = struct { handle: *anyopaque, size: page_mod.Loader.Size };
+
 /// Two distinct deferred images whose pixels the next viewport paint will
 /// request. Only predict visibility for a single tile and simple clips.
 /// Transforms and opacity groups stay on the ordinary demand path.
-pub fn visiblePair(page: *const PageContext, part: Part, min_pixels: usize) ?[2]*anyopaque {
+pub fn visiblePair(page: *const PageContext, part: Part, min_pixels: usize) ?[2]Request {
     if (page.images.items.len < 2 or part.x != 0 or part.y != 0 or part.width > tile_size or part.height > tile_size) return null;
     const Clip = @import("clip_state.zig").IntClip;
     const snap = @import("paint_fill.zig").snapToPixels;
     var clips: [raster.max_clip_depth]Clip = undefined;
     clips[0] = .full(part.width, part.height);
     var depth: usize = 1;
-    var first: ?*anyopaque = null;
+    var first: ?Request = null;
     for (page.render_list.commands.items) |cmd| switch (cmd.kind) {
         .push_layer, .push_transform => return null,
         .push_clip => {
@@ -46,9 +49,14 @@ pub fn visiblePair(page: *const PageContext, part: Part, min_pixels: usize) ?[2]
             const image = page.findImage(cmd.image_id) orelse continue;
             const later = image.later orelse continue;
             if (@as(usize, image.width) *| image.height < min_pixels) continue;
-            if (first) |handle| {
-                if (later.handle != handle) return .{ handle, later.handle };
-            } else first = later.handle;
+            // Warm exactly the first draw of each picture. A repeated
+            // handle at another scale will request its own pixels later.
+            if (first != null and first.?.handle == later.handle) continue;
+            const placement = Placement.of(image, box, page.nodeExtra(cmd.node_id));
+            if (placement.content.w <= 1e-4 or placement.content.h <= 1e-4) continue;
+            const next: Request = .{ .handle = later.handle, .size = placement.size(image, .identity) };
+            if (first) |one| return .{ one, next };
+            first = next;
         },
         else => {},
     };

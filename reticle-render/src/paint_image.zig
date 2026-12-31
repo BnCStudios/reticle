@@ -51,32 +51,67 @@ fn sampleImageResampled(
 }
 
 /// Which pixels an image in `rect` can change.
-pub fn imageBounds(rect: layout_mod.Rect, clip_state: ClipState, xf: TransformEntry) IntClip {
+fn imageBounds(rect: layout_mod.Rect, clip_state: ClipState, xf: TransformEntry) IntClip {
     const bounds = if (xf.is_identity) IntClip.fromRect(rect) else IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1);
     return bounds.intersect(clip_state.bounds());
 }
 
+/// Fit the intrinsic image once. Rounding a reduced decode to whole samples
+/// can change its aspect ratio, but must not move the painted edges.
+pub const Placement = struct {
+    content: layout_mod.Rect,
+    rendering: image_fit.ImageRendering,
+
+    pub fn of(img: *const page.DecodedImage, box: layout_mod.Rect, extra: ?*const page.NodePaintExtra) Placement {
+        const fit = if (extra) |ex| ex.object_fit else image_fit.ObjectFit.fill;
+        const pos = if (extra) |ex| ex.object_position else image_fit.Position2D.center;
+        return .{
+            .content = image_fit.placeObjectFit(box, @floatFromInt(img.width), @floatFromInt(img.height), fit, pos),
+            .rendering = if (extra) |ex| ex.image_rendering else .auto,
+        };
+    }
+
+    pub fn size(self: Placement, img: *const page.DecodedImage, mat: transform.Affine2D) page.Loader.Size {
+        // Nearest-neighbour rendering selects individual source pixels.
+        if (self.rendering.isNearest()) return .{ .width = img.width, .height = img.height };
+        // Measure along the image axes even when they are rotated.
+        return .{
+            .width = std.math.lossyCast(u32, @ceil(self.content.w * std.math.hypot(mat.a, mat.b))),
+            .height = std.math.lossyCast(u32, @ceil(self.content.h * std.math.hypot(mat.c, mat.d))),
+        };
+    }
+};
+
 pub fn drawImageEnhanced(
     allocator: std.mem.Allocator,
     target: RenderTarget,
-    img: *const page.DecodedImage,
+    source: *const page.DecodedImage,
+    loader: ?page.Loader,
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
-    rendering: image_fit.ImageRendering,
-    fit: image_fit.ObjectFit,
-    pos: image_fit.Position2D,
+    extra: ?*const page.NodePaintExtra,
     opacity: f32,
     clip_state: ClipState,
     xf: TransformEntry,
 ) error{OutOfMemory}!void {
-    if (img.width == 0 or img.height == 0 or rect.w <= 0 or rect.h <= 0) return;
+    if (rect.w <= 0 or rect.h <= 0) return;
     const inv = xf.inv orelse return;
 
     const bounds = imageBounds(rect, clip_state, xf);
     if (bounds.isEmpty()) return;
 
-    const content_rect = image_fit.placeObjectFit(rect, @floatFromInt(img.width), @floatFromInt(img.height), fit, pos);
+    const placement = Placement.of(source, rect, extra);
+    const content_rect = placement.content;
     if (content_rect.w <= 1e-4 or content_rect.h <= 1e-4) return;
+    var img = source.*;
+    if (source.later) |later| {
+        const provider = loader orelse return;
+        const pixels = try provider.loadFor(later.handle, placement.size(source, xf.mat)) orelse return;
+        img.width = pixels.width;
+        img.height = pixels.height;
+        img.pixels = pixels.bytes;
+    }
+    if (img.width == 0 or img.height == 0) return;
 
     const has_radii = !radii.isZero();
     // The corners are smoothed as Chrome does it, unless they are turned or scaled.
@@ -116,7 +151,7 @@ pub fn drawImageEnhanced(
             const v = (pt.y - content_rect.y) / content_rect.h;
             if (u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0) continue;
 
-            const col = sampleImageResampled(img, u, v, rendering);
+            const col = sampleImageResampled(&img, u, v, placement.rendering);
             if (col.a > 0) {
                 target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
             }
