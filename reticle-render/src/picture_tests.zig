@@ -76,3 +76,29 @@ test "a picture that would be too large is refused" {
         try testing.expectError(error.InvalidDimensions, render.picture.paint(testing.allocator, &page.page, .{ .x = 0, .y = 0, .width = size[0], .height = size[1] }, options.background));
     }
 }
+
+test "visible pair skips duplicate pictures and respects nested clips" {
+    var handles: [3]u8 = .{ 0, 1, 2 };
+    var pictures: [3]render.Picture = undefined;
+    for (&pictures, &handles) |*image, *handle| image.* = .{ .later = .{
+        .width = 512,
+        .height = 512,
+        .picture = .{ .handle = handle, .hash = handle.* },
+    } };
+    var page = try render.buildPage(testing.allocator,
+        \\<style>body{margin:0}img{width:8px;height:8px;display:block}
+        \\div{width:5px;height:5px;overflow:hidden}div img{margin-left:10px}</style>
+        \\<img data-p=0><img data-p=0><div><img data-p=1></div><img data-p=2>
+    , .{ .viewport_width = 40, .viewport_height = 30, .pictures = .{ .attribute = "data-p", .items = &pictures } });
+    defer page.deinit();
+    var part: render.picture.Part = .{ .x = 0, .y = 0, .width = 40, .height = 30 };
+    const pair = render.picture.visiblePair(&page, part, 512 * 512) orelse return error.NoPair;
+    try testing.expect(pair[0] == @as(*anyopaque, &handles[0]));
+    try testing.expect(pair[1] == @as(*anyopaque, &handles[2]));
+    try testing.expect(render.picture.visiblePair(&page, part, 512 * 512 + 1) == null);
+    part.height = 21;
+    try testing.expect(render.picture.visiblePair(&page, part, 1) == null);
+    part.height = 30;
+    part.y = 1;
+    try testing.expect(render.picture.visiblePair(&page, part, 1) == null);
+}

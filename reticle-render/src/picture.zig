@@ -19,6 +19,42 @@ pub const encodeStored = png_encode.encodeStored;
 pub const max_dim = png_encode.max_png_dim;
 pub const max_pixels = png_encode.max_png_pixels;
 
+/// Two distinct deferred images whose pixels the next viewport paint will
+/// request. Only predict visibility for a single tile and simple clips.
+/// Transforms and opacity groups stay on the ordinary demand path.
+pub fn visiblePair(page: *const PageContext, part: Part, min_pixels: usize) ?[2]*anyopaque {
+    if (page.images.items.len < 2 or part.x != 0 or part.y != 0 or part.width > tile_size or part.height > tile_size) return null;
+    const Clip = @import("clip_state.zig").IntClip;
+    const snap = @import("paint_fill.zig").snapToPixels;
+    var clips: [raster.max_clip_depth]Clip = undefined;
+    clips[0] = .full(part.width, part.height);
+    var depth: usize = 1;
+    var first: ?*anyopaque = null;
+    for (page.render_list.commands.items) |cmd| switch (cmd.kind) {
+        .push_layer, .push_transform => return null,
+        .push_clip => {
+            if (depth == clips.len) return null;
+            clips[depth] = clips[depth - 1].intersect(.fromRect(snap(cmd.rect)));
+            depth += 1;
+        },
+        .pop_clip => if (depth > 1) {
+            depth -= 1;
+        },
+        .draw_image => {
+            const box = snap(cmd.rect);
+            if (box.w <= 0 or box.h <= 0 or clips[depth - 1].intersect(.fromRect(box)).isEmpty()) continue;
+            const image = page.findImage(cmd.image_id) orelse continue;
+            const later = image.later orelse continue;
+            if (@as(usize, image.width) *| image.height < min_pixels) continue;
+            if (first) |handle| {
+                if (later.handle != handle) return .{ handle, later.handle };
+            } else first = later.handle;
+        },
+        else => {},
+    };
+    return null;
+}
+
 /// The pixels, four bytes each. `part` counts from the top left corner of what the window shows.
 pub fn paint(allocator: std.mem.Allocator, page: *const PageContext, part: Part, background: layout_mod.Color) ![]u8 {
     if (part.width == 0 or part.height == 0 or part.width > max_dim or part.height > max_dim) return error.InvalidDimensions;

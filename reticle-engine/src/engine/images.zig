@@ -47,6 +47,7 @@ pub const Picture = struct {
 pub const Pictures = struct {
     /// By the way that it was asked for and its address.
     known: std.StringHashMapUnmanaged(*Picture) = .empty,
+    viewport: ?render_mod.Framebuffer = null,
     body_bytes: usize = 0,
     pixel_bytes: usize = 0,
     /// Counts how often the page was painted. This and what follows is that of the page for its frames too.
@@ -60,6 +61,8 @@ pub const Pictures = struct {
         var entries = self.known.iterator();
         while (entries.next()) |entry| drop(allocator, entry.key_ptr.*, entry.value_ptr.*);
         self.known.clearRetainingCapacity();
+        if (self.viewport) |*fb| fb.deinit();
+        self.viewport = null;
         self.body_bytes = 0;
         self.pixel_bytes = 0;
         self.is_told = false;
@@ -343,11 +346,12 @@ pub fn beginPainting(st: *EngineState) void {
 /// Makes room for a picture of the page or a frame that is about to be painted. Returns false when it
 /// would take more than `max_image_bytes` together with those that were painted before it.
 pub fn takeRoom(st: *EngineState, bytes: usize) error{OutOfMemory}!bool {
-    return reserve(st, bytes, 0);
+    return reserve(st, bytes, bytes);
 }
 
-/// Scratch already charged to the painting but not in any retained surface.
-fn reserve(st: *EngineState, bytes: usize, scratch: usize) error{OutOfMemory}!bool {
+/// Charge this paint in display order. Only bytes outside the retained
+/// surfaces need extra room, including any live decoder scratch.
+fn reserve(st: *EngineState, bytes: usize, extra: usize) error{OutOfMemory}!bool {
     const max = st.options.limits.max_image_bytes;
     const pictures = &st.page.files.pictures;
     if (pictures.painted_bytes +| bytes > max) {
@@ -356,13 +360,13 @@ fn reserve(st: *EngineState, bytes: usize, scratch: usize) error{OutOfMemory}!bo
         return false;
     }
     pictures.painted_bytes += bytes;
-    var kept: usize = scratch;
+    var kept: usize = 0;
     const windows = st.bridge.shared.bridges.items;
     for (windows) |bridge| {
         const files = &EngineState.of(bridge).files;
         kept +|= files.pictures.pixel_bytes +| files.frame_pictures.pixelBytes();
     }
-    if (kept +| bytes <= max) return true;
+    if (kept +| extra <= max) return true;
     for (windows) |bridge| {
         const files = &EngineState.of(bridge).files;
         var all = files.pictures.known.valueIterator();
@@ -370,6 +374,60 @@ fn reserve(st: *EngineState, bytes: usize, scratch: usize) error{OutOfMemory}!bo
         files.frame_pictures.dropUnpainted(st.allocator, pictures.painting);
     }
     return true;
+}
+
+/// The decoder for a single scan needs only its output buffer. Allocate
+/// both on the calling thread and let one worker fill the second buffer.
+/// No allocator, browser state or mutable DOM storage crosses threads.
+const Decode = struct {
+    body: []const u8,
+    pixels: []u8,
+    ready: bool = false,
+
+    fn run(self: *Decode) void {
+        const image = media_mod.decodeJpegInto(self.body, .{}, .straight, self.pixels) catch return;
+        self.ready = image.pixels.len == self.pixels.len;
+    }
+};
+
+/// Warm the existing surface cache only when both outputs fit without
+/// eviction. pixelsOf still charges the painting in display list order.
+pub fn preparePair(st: *EngineState, page: *const render_mod.PageContext, part: render_mod.picture.Part) void {
+    const builtin = @import("builtin");
+    if (builtin.single_threaded or builtin.os.tag == .freestanding) return;
+    const handles = render_mod.picture.visiblePair(page, part, 512 * 512) orelse return;
+    var pair: [2]*Picture = undefined;
+    var sizes: [2]usize = undefined;
+    const limits: media_mod.Limits = .{};
+    for (handles, &pair, &sizes) |handle, *slot, *size| {
+        if (frame_pictures.find(st, handle) != null) return;
+        const picture: *Picture = @ptrCast(@alignCast(handle));
+        if (picture.surface != null or picture.is_broken or !std.mem.startsWith(u8, picture.body, "\xff\xd8")) return;
+        slot.* = picture;
+        size.* = @intCast(4 * (limits.validateDimensions(picture.width, picture.height) catch return));
+    }
+    var needed = sizes[0] + sizes[1];
+    for (st.bridge.shared.bridges.items) |bridge| {
+        const files = &EngineState.of(bridge).files;
+        needed +|= files.pictures.pixel_bytes +| files.frame_pictures.pixelBytes();
+    }
+    if (needed > st.options.limits.max_image_bytes) return;
+
+    var jobs: [2]Decode = undefined;
+    const allocator = st.allocator;
+    jobs[0] = .{ .body = pair[0].body, .pixels = allocator.alloc(u8, sizes[0]) catch return };
+    defer if (!jobs[0].ready) allocator.free(jobs[0].pixels);
+    jobs[1] = .{ .body = pair[1].body, .pixels = allocator.alloc(u8, sizes[1]) catch return };
+    defer if (!jobs[1].ready) allocator.free(jobs[1].pixels);
+    const worker = std.Thread.spawn(.{}, Decode.run, .{&jobs[1]}) catch return;
+    jobs[0].run();
+    worker.join();
+    for (pair, jobs) |picture, job| {
+        // Progressive or invalid JPEGs go through the ordinary decoder.
+        if (!job.ready) continue;
+        picture.surface = .{ .width = picture.width, .height = picture.height, .bytes = job.pixels };
+        st.files.pictures.pixel_bytes += job.pixels.len;
+    }
 }
 
 fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.Pixels {
@@ -384,7 +442,8 @@ fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.
         // coefficients. Other pictures and retained surfaces pay only RGBA.
         picture.painting = painting;
         if (picture.surface != null or !jpeg) {
-            if (!try takeRoom(st, 4 *| @as(usize, picture.width) *| picture.height)) {
+            const bytes = 4 *| @as(usize, picture.width) *| picture.height;
+            if (!try reserve(st, bytes, if (picture.surface != null) 0 else bytes)) {
                 picture.painting = 0;
                 return null;
             }
@@ -408,7 +467,7 @@ const JpegMemory = struct {
 
     fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret: usize) ?[*]u8 {
         const self: *JpegMemory = @ptrCast(@alignCast(ctx));
-        if (!(reserve(self.st, len, self.live) catch return null)) {
+        if (!(reserve(self.st, len, self.live +| len) catch return null)) {
             self.refused = true;
             return null;
         }

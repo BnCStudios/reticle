@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const engine_mod = @import("engine");
+const render = @import("render");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const testing = std.testing;
@@ -194,4 +195,171 @@ test "running out of memory while frames are painted leaves the page usable" {
     }
     // Three layouts and three pictures.
     try testing.expect(step > 60);
+}
+
+/// Run both layout paths on the same live nodes. These trees need no HTML
+/// parser repairs and use names that are already in their canonical case.
+fn compareProjection(engine: *BrowserEngine) !void {
+    const allocator = testing.allocator;
+    const expected = try engine.renderRgba(allocator);
+    defer allocator.free(expected);
+    const st = engine.state;
+    var reference = st.cached_page.?;
+    st.cached_page = null;
+    defer reference.deinit();
+
+    // Select render_document.make without reparsing the source as XML.
+    st.dom.page_type = .xhtml;
+    defer st.dom.page_type = .html;
+    const actual = try engine.renderRgba(allocator);
+    defer allocator.free(actual);
+    const direct = &st.cached_page.?;
+    try testing.expect(!reference.doc.has_exact_names);
+    try testing.expect(direct.doc.has_exact_names);
+    try testing.expectEqual(reference.doc.html_id, direct.doc.html_id);
+    try testing.expectEqual(reference.doc.head_id, direct.doc.head_id);
+    try testing.expectEqual(reference.doc.body_id, direct.doc.body_id);
+    try testing.expectEqualDeep(reference.doc.nodes.items, direct.doc.nodes.items);
+    try testing.expectEqualSlices(u32, reference.layout_to_dom.items, direct.layout_to_dom.items);
+    try testing.expectEqual(reference.boxes.count(), direct.boxes.count());
+    var boxes = reference.boxes.iterator();
+    while (boxes.next()) |entry| try testing.expectEqual(entry.value_ptr.*, direct.boxes.get(entry.key_ptr.*).?);
+    for (reference.tree.nodes.items, direct.tree.nodes.items) |a, b| try testing.expectEqualDeep(a.geom, b.geom);
+    try testing.expectEqualSlices(u8, expected, actual);
+}
+
+fn projectionPage(body: []const u8) !BrowserEngine {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 200 });
+    errdefer engine.deinit();
+    try engine.navigateHtml("https://site.example/", body);
+    return engine;
+}
+
+test "render projection preserves element identity, whitespace and live control values" {
+    var engine = try projectionPage(
+        \\<pre>
+        \\
+        \\a&amp;b<!-- hidden -->cd</pre>
+        \\<input id=i value="&quot;&amp;" data-zbe-nid=99><input type=checkbox id=c checked>
+        \\<textarea id=t>old</textarea>
+    );
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\document.getElementById('i').value = 'a&<"';
+        \\document.getElementById('c').checked = false;
+        \\document.getElementById('t').value = '\n&lt;\n';
+    );
+    try compareProjection(&engine);
+}
+
+test "render projection preserves HTML and foreign names and shadow hosts" {
+    var engine = try projectionPage(
+        \\<div><template shadowrootmode=open><slot></slot></template> light</div>
+        \\<svg viewBox="0 0 15 15"><linearGradient id=g></linearGradient><foreignObject><b>HI</b></foreignObject></svg>
+        \\<math><mi>x</mi></math>
+    );
+    defer engine.deinit();
+    try compareProjection(&engine);
+}
+
+// A 512 by 512 greyscale JPEG. After the first DC difference, each
+// eight-by-eight block repeats the same value (zero difference and EOB).
+const Grey = struct {
+    const header = "\xff\xd8" ++
+        "\xff\xdb\x00\x43\x00" ++ @as([64]u8, @splat(1)) ++
+        "\xff\xc0\x00\x0b\x08\x02\x00\x02\x00\x01\x01\x11\x00" ++
+        "\xff\xc4\x00\x27\x00\x01\x01" ++ @as([14]u8, @splat(0)) ++ "\x00\x0a" ++
+        "\x10\x01" ++ @as([16]u8, @splat(0)) ++
+        "\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00";
+    const middle = header ++ @as([1024]u8, @splat(0)) ++ "\xff\xd9";
+    const light = header ++ "\xa0" ++ @as([1024]u8, @splat(0)) ++ "\x07\xff\xd9";
+
+    fn load(_: ?*anyopaque, request: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
+        return .{ .answer = .{ .body = if (std.mem.endsWith(u8, request.url, "light")) light else middle } };
+    }
+};
+
+// The first load comes after preparePair. Check again before light can be
+// decoded on demand, since the allocator could reuse an evicted buffer.
+const WatchLight = struct {
+    loader: render.Loader,
+    surface: *const ?render.Pixels,
+    before: ?[*]const u8 = null,
+    after_middle: ?[*]const u8 = null,
+    first: bool = true,
+
+    fn pointer(self: *const WatchLight) ?[*]const u8 {
+        return if (self.surface.*) |pixels| pixels.bytes.ptr else null;
+    }
+
+    fn load(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render.Pixels {
+        const self: *WatchLight = @ptrCast(@alignCast(ctx));
+        if (!self.first) return self.loader.load(self.loader.ctx, handle);
+        self.first = false;
+        self.before = self.pointer();
+        const pixels = try self.loader.load(self.loader.ctx, handle);
+        self.after_middle = self.pointer();
+        return pixels;
+    }
+};
+
+test "visible JPEGs retain separate pixels and pay the painting budget in order" {
+    const size = 512 * 512 * 4;
+    for ([_]usize{ size, 2 * size, 3 * size }) |budget| {
+        var engine = try BrowserEngine.init(testing.allocator, .{
+            .viewport_width = width,
+            .viewport_height = height,
+            .limits = .{ .max_image_bytes = budget },
+            .loader = .{ .load = Grey.load },
+        });
+        defer engine.deinit();
+        try engine.navigateHtml("https://site.example/",
+            \\<style>body{margin:0}img{display:block;width:20px;height:12px}</style>
+            \\<img src=middle><img src=middle><img id=light src=light><img style="position:absolute;top:100px" src=far>
+        );
+        const pictures = &engine.state.files.pictures;
+        const page = try engine.ensureLayout();
+        try testing.expectEqual(0, pictures.pixel_bytes);
+        const light = engine.state.files.images.get(engine.dom().getElementById("light").?).?.picture.?;
+        var watch: WatchLight = .{ .loader = page.loader.?, .surface = &light.surface };
+        page.loader = .{ .ctx = &watch, .load = WatchLight.load };
+        const used = @min(budget, 2 * size);
+        for (0..2) |_| {
+            const last: u8 = if (budget == size) 255 else 192;
+            try expectSpots(&engine, &.{ .{ 10, 6, @splat(128) }, .{ 10, 18, @splat(128) }, .{ 10, 30, @splat(last) } });
+            try testing.expectEqual(used, pictures.painted_bytes);
+            try testing.expectEqual(used, pictures.pixel_bytes);
+            try testing.expectEqual(budget >= 2 * size, watch.before != null);
+            try testing.expectEqual(watch.before, watch.after_middle);
+            try testing.expectEqual(watch.before, watch.pointer());
+        }
+    }
+}
+
+fn expectViewport(engine: *BrowserEngine) !void {
+    const allocator = testing.allocator;
+    const png = try engine.renderPng(allocator);
+    defer allocator.free(png);
+    const decoded = try @import("media").decodeImage(allocator, png, .{});
+    defer allocator.free(decoded.pixels);
+    const fresh = try engine.renderRgba(allocator);
+    defer allocator.free(fresh);
+    try testing.expectEqual(engine.state.options.viewport_width, decoded.width);
+    try testing.expectEqual(engine.state.options.viewport_height, decoded.height);
+    try testing.expectEqualSlices(u8, fresh, decoded.pixels);
+}
+
+test "viewport PNG repaints reused storage and releases it on navigation" {
+    var engine = try open(testing.allocator, .{}, "<div style='background:red;height:20px'></div>");
+    defer engine.deinit();
+    const pictures = &engine.state.files.pictures;
+    try expectViewport(&engine);
+    const before = pictures.viewport.?.pixels.ptr;
+    _ = try engine.evalJs("document.querySelector('div').remove()");
+    try expectViewport(&engine);
+    try testing.expectEqual(before, pictures.viewport.?.pixels.ptr);
+    try engine.setViewport(70, 90);
+    try expectViewport(&engine);
+    try engine.navigateHtml("https://site.example/next", "<body>next</body>");
+    try testing.expect(pictures.viewport == null);
 }

@@ -301,6 +301,24 @@ pub fn capture(self: *BrowserEngine, request: Capture) ![]u8 {
         part.x = @intFromFloat(st.scroll_x);
         part.y = @intFromFloat(st.scroll_y);
     }
+    if (!request.beyond_viewport) images_mod.preparePair(st, page, part);
+    // PNG owns its encoded bytes. Keep at most one small viewport's
+    // working storage across layout rebuilds, never a previous rendering.
+    if (request.format == .png and request.clip == null and !request.beyond_viewport) {
+        const pictures = &st.files.pictures;
+        if (pictures.viewport) |*fb| {
+            if (fb.width != part.width or fb.height != part.height) {
+                fb.deinit();
+                pictures.viewport = null;
+            }
+        }
+        if (@as(u64, part.width) * part.height <= 1024 * 1024) {
+            if (pictures.viewport == null) pictures.viewport = try .uninitialized(st.allocator, part.width, part.height);
+            const fb = &pictures.viewport.?;
+            try render_mod.rasterize(page, fb, st.options.background);
+            return render_mod.encodePng(allocator, part.width, part.height, fb.pixels);
+        }
+    }
     const pixels = if (request.beyond_viewport) document: {
         errdefer st.layout_dirty = true;
         break :document try render_mod.picture.paintDocument(allocator, page, part, st.options.background);
