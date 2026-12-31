@@ -582,6 +582,18 @@ test "a style sheet has the rules of what it imports before its own" {
     }
 }
 
+test "removing a subtree releases its style imports" {
+    var files: Files = .{};
+    defer files.deinit();
+    var engine = try files.open("<div id=holder><style>@import 'wide.css';</style></div>", .{});
+    defer engine.deinit();
+    const imports = &engine.state.bridge.imports;
+    try std.testing.expectEqual(Files.all.get("wide.css").?.len, imports.bytes);
+    _ = try engine.evalJs("document.getElementById('holder').remove()");
+    try std.testing.expectEqual(0, imports.of.count());
+    try std.testing.expectEqual(0, imports.bytes);
+}
+
 test "a script waits for what the style sheets before it import, and a page forbids imports like other files" {
     var files: Files = .{ .waits = true };
     defer files.deinit();

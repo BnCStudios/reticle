@@ -781,6 +781,29 @@ test "atob and btoa turn bytes into base64 and back" {
     }
 }
 
+test "a closed select draws the live selectedIndex" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/",
+        \\<select id=s><option selected>Auto</option><optgroup label="Theme"><option>Dark</option></optgroup></select>
+        \\<script>const s = document.getElementById('s'), o = document.createElement('option');
+        \\o.text = 'Light'; o.selected = true; s.add(o);</script>
+    );
+    for ([_][2][]const u8{
+        .{ "s.selectedIndex", "Light" },
+        .{ "s.selectedIndex = 1", "Dark" },
+        .{ "s.selectedIndex = -1", "" },
+        .{ "s.options[0].selected = true", "Auto" },
+    }) |case| {
+        _ = try engine.evalJs(case[0]);
+        const page = try engine.ensureLayout();
+        var drawn: std.ArrayList(u8) = .empty;
+        defer drawn.deinit(std.testing.allocator);
+        for (page.render_list.commands.items) |cmd| try drawn.appendSlice(std.testing.allocator, cmd.text);
+        try std.testing.expectEqualStrings(case[1], drawn.items);
+    }
+}
+
 test "add and remove change the options of a select and keep its choice" {
     var engine = try BrowserEngine.init(std.testing.allocator, .{});
     defer engine.deinit();

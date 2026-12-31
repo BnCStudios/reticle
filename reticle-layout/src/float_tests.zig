@@ -206,6 +206,37 @@ test "a float without room beside its line goes below it" {
     try expectBeside("aa01 bb", &.{ floating(.right, 10, 30), clearing }, false, &.{ .{ 90, 0 }, .{ 90, 30 } }, "aa@0,0  bb@20,0 ");
 }
 
+test "a blocked float measures a nowrap line only a bounded number of times" {
+    const Meter = struct {
+        bytes: usize = 0,
+
+        fn measure(ctx: *const anyopaque, text: []const u8, font: layout.TextFont) layout.TextMetrics {
+            const self: *@This() = @ptrCast(@alignCast(@constCast(ctx)));
+            self.bytes += text.len;
+            return letters.measurer().measure(text, font);
+        }
+
+        fn cluster(_: *const anyopaque, text: []const u8, font: layout.TextFont, query: layout.ClusterQuery) layout.ClusterPosition {
+            const m = letters.measurer();
+            return m.cluster_fn(m.ctx, text, font, query);
+        }
+    };
+    var tree = LayoutTree.init(std.testing.allocator, 100, 400);
+    defer tree.deinit();
+    const style: layout.LayoutStyle = .{ .white_space = .nowrap, .line_height = 20, .font_size = 10 };
+    const root = try tree.addNode(.document, style);
+    try tree.appendChild(root, try tree.addText("a", style));
+    const wide = try tree.addNode(.element, floating(.left, 200, 20));
+    try tree.appendChild(root, wide);
+    var tail: [1024]u8 = undefined;
+    for (&tail, 0..) |*byte, i| byte.* = if (i % 2 == 0) ' ' else 'a';
+    try tree.appendChild(root, try tree.addText(&tail, style));
+    var meter: Meter = .{};
+    try layout.layoutTree(&tree, .{ .ctx = &meter, .measure_fn = Meter.measure, .cluster_fn = Meter.cluster });
+    try std.testing.expectEqual(@as(f32, 20), tree.getNode(wide).?.geom.margin.y);
+    try std.testing.expect(meter.bytes < 10 * tail.len);
+}
+
 test "a word around a float is not parted" {
     try expectBeside("aaaa bb0bb", &.{floating(.right, 20, 20)}, false, &.{.{ 80, 20 }}, "aaaa bb@0,0 bb@70,0 ");
     try expectBeside("aaaaa0bbbb", &.{floating(.right, 40, 20)}, false, &.{.{ 60, 0 }}, "aaaaa@0,0 bbbb@50,0 ");

@@ -457,6 +457,7 @@ pub fn flushInlineLine(
         // Relative to the text of the line, which starts after the indent.
         var avail_w = line_avail_w - indent;
         line_items.clearRetainingCapacity();
+        var float_blocked = false;
         const first = idx;
         // Whether a word that is too wide has the line for itself.
         var one_word = true;
@@ -466,7 +467,7 @@ pub fn flushInlineLine(
 
         while (idx < items.items.len) {
             var it = items.items[idx];
-            if (floats) |f| if (line_items.items.len > 0 and f.done < it.floats_before) {
+            if (floats) |f| if (!float_blocked and line_items.items.len > 0 and f.done < it.floats_before) {
                 // The rest of a word around a float has to fit too, if the word could go to the next line.
                 const rest = if (it.glued and !one_word) it.width + bidi_order.gluedWidth(items.items[idx..]) else 0;
                 if (try f.placeBeside(it.floats_before, cur_y, min_lh, indent + measured.width() - spaceAtEnd(tree, line_items.items) + rest)) {
@@ -474,6 +475,8 @@ pub fn flushInlineLine(
                     line_x = span.left_x;
                     avail_w = span.right_x - span.left_x - indent;
                 }
+                // Some may have fit before the first that has to wait for the next line.
+                float_blocked = f.done < it.floats_before;
             };
             if (it.is_hard_break) {
                 idx += 1;
@@ -518,7 +521,7 @@ pub fn flushInlineLine(
         }
 
         trimEnd(tree, &line_items, rtl);
-        if (floats) |f| if (hard_break == null and idx >= items.items.len and line_items.items.len > 0) {
+        if (floats) |f| if (!float_blocked and hard_break == null and idx >= items.items.len and line_items.items.len > 0) {
             var taken_w = indent;
             for (line_items.items) |*it| taken_w += if (it.trails) 0 else it.width;
             if (try f.placeBeside(f.ids.items.len, cur_y, min_lh, taken_w)) {

@@ -5,6 +5,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const nodes = @import("nodes.zig");
+const chargeSelect = @import("option_element.zig").chargeSelect;
 
 const Call = members.Call;
 const NodeId = dom_runtime_mod.NodeId;
@@ -101,13 +102,20 @@ fn insert(it: *Call, select: NodeId) !Value {
 /// What the second argument of `add` stands for, or none for the end.
 fn placeOf(it: *Call, select: NodeId) !NodeId {
     const given = it.arg(1);
-    if (given.isNullish()) return none;
-    if (it.optionalNode(1)) |id| if (it.dom().get(id).?.kind == .element) return id;
-    return optionAt(it, select, (Value{ .number = try it.vm.toNumber(given) }).toInt32()) orelse none;
+    const before = it.optionalNode(1);
+    if (given.isNullish() or (before != null and it.dom().get(before.?).?.kind == .element)) {
+        try chargeSelect(it, select);
+        return before orelse none;
+    }
+    // Converting the index can itself change the options.
+    const index = (Value{ .number = try it.vm.toNumber(given) }).toInt32();
+    try chargeSelect(it, select);
+    return optionAt(it, select, index) orelse none;
 }
 
 fn removeAt(it: *Call, select: NodeId) !Value {
     const index = (Value{ .number = try it.vm.toNumber(it.arg(0)) }).toInt32();
+    try chargeSelect(it, select);
     const old = optionAt(it, select, index) orelse return .undefined;
     const chosen = forms.nextChosen(it.dom(), select, null);
     try nodes.detach(it, old);

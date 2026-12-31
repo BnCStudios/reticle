@@ -59,6 +59,10 @@ fn form(it: *Call) !Value {
 /// Finding out its place takes a look at the options before it.
 fn chargeOptions(it: *Call) !void {
     const select = forms.selectOf(it.dom(), it.id) orelse return;
+    try chargeSelect(it, select);
+}
+
+pub fn chargeSelect(it: *Call, select: dom_runtime_mod.NodeId) !void {
     var count: usize = 0;
     var next = forms.nextOption(it.dom(), select, null);
     while (next) |id| : (next = forms.nextOption(it.dom(), select, id)) count += 1;

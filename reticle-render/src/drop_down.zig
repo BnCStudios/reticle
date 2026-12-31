@@ -66,6 +66,7 @@ const Options = struct {
 /// HTML, "ask for a reset": the last that is chosen, or the first that can be. A live page says `checked`
 /// of the option that a person or script chose.
 fn chosen(doc: *const Document, select: DomId) ?DomId {
+    if (doc.hasAttr(select, "data-zbe-no-choice")) return null;
     var by_choice: ?DomId = null;
     var by_markup: ?DomId = null;
     var first: ?DomId = null;

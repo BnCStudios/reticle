@@ -27,11 +27,11 @@ fn isCssType(text: []const u8) bool {
 pub fn updateStyle(self: *BrowserEngine, id: NodeId, order: files_mod.Order) !void {
     const st = self.state;
     const given = st.dom.getAttribute(id, "type") orelse "";
+    st.bridge.imports.drop(st.allocator, id);
     if (!st.dom.isConnected(id) or (given.len > 0 and !std.ascii.eqlIgnoreCase(given, "text/css"))) return files_mod.dropOpen(self, id);
     const text = try st.dom.getChildText(st.allocator, id);
     defer st.allocator.free(text);
     const applies = text.len == 0 or computed_style.styleApplies(try self.styleDecisions(), id);
-    st.bridge.imports.drop(st.allocator, id);
     if (applies and mayImport(text)) {
         files_mod.dropOpen(self, id);
         if (try import(self, id, order)) return;
@@ -137,7 +137,7 @@ fn keepImport(self: *BrowserEngine, id: NodeId, url: []const u8, response: ?*con
     const st = self.state;
     const table = &st.bridge.imports;
     const answer = response orelse return table.put(id, url, url, null);
-    if (!answer.isOk() or !try isSheetType(self, answer)) return table.put(id, url, url, null);
+    if (!answer.isOk() or !try isSheetType(self, answer) or !table.fits(id, answer.body.len)) return table.put(id, url, url, null);
     const read: FileText = try .of(st.allocator, answer, .sheet, null, st.bridge.encoding);
     defer read.deinit(st.allocator);
     try table.put(id, url, answer.url, read.text);
@@ -219,7 +219,6 @@ fn sheetReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
 fn accept(self: *BrowserEngine, id: NodeId, response: ?*const loads_mod.Response) !bool {
     const st = self.state;
     try dropSheet(self, id);
-    st.bridge.imports.drop(st.allocator, id);
     const answer = response orelse return false;
     if (!answer.isOk() or !try isSheetType(self, answer) or !try hasIntegrity(self, id, answer)) return false;
     const read: FileText = try .of(st.allocator, answer, .sheet, st.dom.getAttribute(id, "charset"), st.bridge.encoding);
@@ -249,6 +248,7 @@ fn hasIntegrity(self: *BrowserEngine, id: NodeId, response: *const loads_mod.Res
 }
 
 pub fn dropSheet(self: *BrowserEngine, id: NodeId) !void {
+    self.state.bridge.imports.drop(self.state.allocator, id);
     const sheet = self.state.dom.get(id).?.sheet orelse return;
     if (sheet.linked != null) try self.state.dom.setLinkedSheet(id, null);
 }

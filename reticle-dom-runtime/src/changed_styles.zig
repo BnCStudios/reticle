@@ -99,24 +99,37 @@ pub fn noteMetaChange(self: *Dom, id: NodeId) void {
 
 /// Notes every `<style>`, `<script>` and `<meta>` in a subtree that was inserted, shadow trees included.
 pub fn noteInsertedStyles(self: *Dom, id: NodeId) void {
+    noteTree(self, id, true);
+}
+
+/// The host has to let go of the files of sheets that left, even inside a removed subtree.
+pub fn noteRemovedSheets(self: *Dom, id: NodeId) void {
+    noteTree(self, id, false);
+}
+
+fn noteTree(self: *Dom, id: NodeId, comptime inserted: bool) void {
     // An insertion is refused when the result is deeper than this. The parser and
     // `setTextContent` can put a text one level below.
     var walk = self.nodes.walk();
     const n = walk.get(id) orelse return;
-    noteInsertedStylesTo(self, &walk, id, n, self.limits.max_depth + 1);
+    noteTreeTo(self, &walk, id, n, self.limits.max_depth + 1, inserted);
 }
 
-fn noteInsertedStylesTo(self: *Dom, walk: *NodeTable.Walk, id: NodeId, n: *const node_mod.Node, levels: usize) void {
+fn noteTreeTo(self: *Dom, walk: *NodeTable.Walk, id: NodeId, n: *const node_mod.Node, levels: usize, comptime inserted: bool) void {
     if (isWatched(n)) {
-        noteStyleChange(self, id);
-        noteMetaChange(self, id);
-        changed_files.noteInserted(self, id);
+        if (inserted) {
+            noteStyleChange(self, id);
+            noteMetaChange(self, id);
+            changed_files.noteInserted(self, id);
+        } else if (n.sheet != null or std.mem.eql(u8, n.tag, "style")) {
+            changed_files.noteRemovedSheet(self, id);
+        }
     }
     if (levels == 0 or (n.first_child == none and n.shadow_root == none)) return;
-    if (walk.get(n.shadow_root)) |shadow| noteInsertedStylesTo(self, walk, n.shadow_root, shadow, levels - 1);
+    if (walk.get(n.shadow_root)) |shadow| noteTreeTo(self, walk, n.shadow_root, shadow, levels - 1, inserted);
     var child = n.first_child;
     while (walk.get(child)) |c| : (child = c.next_sibling) {
         if (c.kind == .text or c.kind == .comment) continue;
-        noteInsertedStylesTo(self, walk, child, c, levels - 1);
+        noteTreeTo(self, walk, child, c, levels - 1, inserted);
     }
 }
