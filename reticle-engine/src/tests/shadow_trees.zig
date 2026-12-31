@@ -1,12 +1,10 @@
 //! Shadow trees that are shown: their boxes, what they take from slots and style sheets, and clicks.
 
-const std = @import("std");
 const engine_mod = @import("engine");
 const support = @import("input_support.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const expectJs = support.expectJs;
-const testing = std.testing;
 
 /// `box` is a box as `x,y,width,height`.
 const start =
