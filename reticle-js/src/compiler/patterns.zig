@@ -177,6 +177,7 @@ fn assignKeyed(self: *Compiler, cidx: u32, target: *const ast.Expr, is_computed:
 
 /// Consumes top-of-stack value and binds (if `kind != null`) or assigns (if `kind == null`) to `pat`.
 pub fn compilePatternBind(self: *Compiler, cidx: u32, pat: *const ast.Pattern, kind: ?ast.VarKind) Error!void {
+    try self.checkStack();
     const finds = kind == null or kind == .var_kind;
     switch (pat.*) {
         .ident => |name| {
@@ -259,6 +260,7 @@ pub fn compilePatternBind(self: *Compiler, cidx: u32, pat: *const ast.Pattern, k
 
 /// Consumes top-of-stack value and assigns it into a destructuring assignment target expression.
 pub fn compileExprDestructureAssign(self: *Compiler, cidx: u32, target: *const ast.Expr) Error!void {
+    try self.checkStack();
     switch (target.*) {
         .ident => |name| try self.storeTop(cidx, name),
         .member => |m| {

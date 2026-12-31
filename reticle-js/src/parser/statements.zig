@@ -261,19 +261,26 @@ fn parseVarDecls(self: *Parser, kind: VarKind, first: *Pattern) Error!*Stmt {
     });
 }
 
+/// A chain of `else if` is no nesting, however long it is. Minified code has some of hundreds.
 fn parseIfStmt(self: *Parser) Error!*Stmt {
-    _ = self.advance(); // if
-    _ = try self.expect(.l_paren);
-    const cond = try self.parseExpr();
-    _ = try self.expect(.r_paren);
-    const then_b = try parseBody(self, true);
-    var else_b: ?*Stmt = null;
-    if (self.match(.kw_else)) {
-        else_b = try parseBody(self, true);
+    var first: ?*Stmt = null;
+    var place: *?*Stmt = &first;
+    while (true) {
+        _ = self.advance(); // if
+        _ = try self.expect(.l_paren);
+        const cond = try self.parseExpr();
+        _ = try self.expect(.r_paren);
+        const then_b = try parseBody(self, true);
+        const stmt = try self.newStmt(.{ .if_stmt = .{ .cond = cond, .then_branch = then_b, .else_branch = null } });
+        place.* = stmt;
+        if (!self.match(.kw_else)) break;
+        place = &stmt.if_stmt.else_branch;
+        if (self.peek().kind != .kw_if) {
+            place.* = try parseBody(self, true);
+            break;
+        }
     }
-    return try self.newStmt(.{
-        .if_stmt = .{ .cond = cond, .then_branch = then_b, .else_branch = else_b },
-    });
+    return first.?;
 }
 
 fn parseWhileStmt(self: *Parser) Error!*Stmt {

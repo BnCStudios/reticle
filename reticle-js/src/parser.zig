@@ -23,7 +23,10 @@ const Stmt = ast.Stmt;
 
 pub const Limits = struct {
     max_ast_nodes: usize = 1_000_000,
-    max_depth: usize = 128,
+    /// Every statement, operand and pair of parentheses counts, so code needs several for what looks like one.
+    max_depth: usize = 1024,
+    /// Of the native stack, in bytes. The caller may itself be called by nested native code.
+    max_stack: usize = 1 << 20,
     lexer: lexer.Limits = .{},
     /// Where to say what is wrong with code that is refused.
     problem: ?*Problem = null,
@@ -85,7 +88,7 @@ pub fn parseIn(allocator: std.mem.Allocator, src: []const u8, limits: Limits, co
 fn startParser(a: std.mem.Allocator, src: []const u8, limits: Limits) Error!Parser {
     if (limits.problem) |problem| problem.* = .{};
     var lex = try lexer.Lexer.init(a, src, limits.lexer);
-    return .{ .alloc = a, .tokens = try lex.tokenizeAll(), .limits = limits };
+    return .{ .alloc = a, .tokens = try lex.tokenizeAll(), .limits = limits, .stack_base = @frameAddress() };
 }
 
 /// The text of a function made by `Function` or one of its relatives.
@@ -133,6 +136,7 @@ pub const Parser = struct {
     tokens: []const lexer.Token,
     pos: usize = 0,
     limits: Limits,
+    stack_base: usize,
     node_count: usize = 0,
     depth: usize = 0,
     in_async: bool = false,
@@ -203,7 +207,7 @@ pub const Parser = struct {
     pub const parseTemplateParts = literals.parseTemplateParts;
 
     pub fn enter(self: *Parser) Error!void {
-        if (self.depth >= self.limits.max_depth) return error.MaxDepthExceeded;
+        if (self.depth >= self.limits.max_depth or self.stack_base -| @frameAddress() > self.limits.max_stack) return error.MaxDepthExceeded;
         self.depth += 1;
     }
 

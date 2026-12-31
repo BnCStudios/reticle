@@ -39,6 +39,7 @@ pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt) Error!void {
 }
 
 pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
+    try self.checkStack();
     const labels = try self.takeLabels();
     switch (stmt.*) {
         .empty => {},
@@ -93,19 +94,25 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 try self.compilePatternBind(cidx, d.pattern, vd.kind);
             }
         },
-        .if_stmt => |is| {
-            try self.clearCompletion(cidx);
-            try self.compileExpr(cidx, is.cond);
-            const else_jmp = try self.emitJump(cidx, .jump_if_false);
-            try compileStmt(self, cidx, is.then_branch);
-            if (is.else_branch) |eb| {
-                const end_jmp = try self.emitJump(cidx, .jump);
+        .if_stmt => {
+            var end_jumps: std.ArrayList(usize) = .empty;
+            defer end_jumps.deinit(self.alloc);
+            var next = stmt;
+            // Each `else if` of a chain is the only statement in the `else` before it.
+            while (true) {
+                const is = &next.if_stmt;
+                try self.clearCompletion(cidx);
+                try self.compileExpr(cidx, is.cond);
+                const else_jmp = try self.emitJump(cidx, .jump_if_false);
+                try compileStmt(self, cidx, is.then_branch);
+                if (is.else_branch != null) try end_jumps.append(self.alloc, try self.emitJump(cidx, .jump));
                 self.patchJump(cidx, else_jmp);
-                try compileStmt(self, cidx, eb);
-                self.patchJump(cidx, end_jmp);
-            } else {
-                self.patchJump(cidx, else_jmp);
+                next = is.else_branch orelse break;
+                if (next.* == .if_stmt) continue;
+                try compileStmt(self, cidx, next);
+                break;
             }
+            for (end_jumps.items) |jump| self.patchJump(cidx, jump);
         },
         .while_stmt => |ws| {
             try self.clearCompletion(cidx);
