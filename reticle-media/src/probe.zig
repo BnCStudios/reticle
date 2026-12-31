@@ -1,9 +1,9 @@
 //! Formats and header sizes, read without decoding.
 //!
-//! The sizes come straight from the header and are not checked against any
-//! `Limits`. GIF and WebP are recognised here but have no decoder.
+//! The probe reports dimensions without applying dimension or pixel limits.
 
 const std = @import("std");
+const gif = @import("gif.zig");
 
 pub const Format = enum {
     png,
@@ -37,13 +37,21 @@ pub fn probeHeader(bytes: []const u8) ProbeError!ImageHeader {
     if (bytes[0] == 0xff and bytes[1] == 0xd8) {
         return probeJpeg(bytes);
     }
-    if (bytes.len >= 6 and (std.mem.eql(u8, bytes[0..6], "GIF87a") or std.mem.eql(u8, bytes[0..6], "GIF89a"))) {
+    if (isGif(bytes)) {
         return probeGif(bytes);
     }
-    if (bytes.len >= 12 and std.mem.eql(u8, bytes[0..4], "RIFF") and std.mem.eql(u8, bytes[8..12], "WEBP")) {
+    if (isWebp(bytes)) {
         return probeWebp(bytes);
     }
     return error.UnsupportedFormat;
+}
+
+pub fn isGif(bytes: []const u8) bool {
+    return std.mem.startsWith(u8, bytes, "GIF87a") or std.mem.startsWith(u8, bytes, "GIF89a");
+}
+
+pub fn isWebp(bytes: []const u8) bool {
+    return bytes.len >= 12 and std.mem.eql(u8, bytes[0..4], "RIFF") and std.mem.eql(u8, bytes[8..12], "WEBP");
 }
 
 fn probePng(bytes: []const u8) ProbeError!ImageHeader {
@@ -58,8 +66,12 @@ fn probePng(bytes: []const u8) ProbeError!ImageHeader {
 
 fn probeGif(bytes: []const u8) ProbeError!ImageHeader {
     if (bytes.len < 10) return error.TruncatedHeader;
-    const width: u32 = std.mem.readInt(u16, bytes[6..8], .little);
-    const height: u32 = std.mem.readInt(u16, bytes[8..10], .little);
+    // Reserve the same canvas as the decoder when the descriptor is available.
+    // A header alone still supplies the logical screen size.
+    const width, const height = gif.firstFrameSize(bytes) catch [2]u32{
+        std.mem.readInt(u16, bytes[6..8], .little),
+        std.mem.readInt(u16, bytes[8..10], .little),
+    };
     if (width == 0 or height == 0) return error.InvalidDimensions;
     return .{ .format = .gif, .width = width, .height = height };
 }
@@ -106,11 +118,13 @@ fn probeWebp(bytes: []const u8) ProbeError!ImageHeader {
     if (bytes.len < 20) return error.TruncatedHeader;
     const chunk_tag = bytes[12..16];
     const chunk_size = std.mem.readInt(u32, bytes[16..20], .little);
-    const payload_start: usize = 20;
+    const available = @min(bytes.len - 20, chunk_size);
+    return webpChunkHeader(chunk_tag, bytes[20..][0..available]);
+}
 
+pub fn webpChunkHeader(chunk_tag: []const u8, p: []const u8) ProbeError!ImageHeader {
     if (std.mem.eql(u8, chunk_tag, "VP8 ")) {
-        if (chunk_size < 10 or bytes.len < payload_start + 10) return error.TruncatedHeader;
-        const p = bytes[payload_start..];
+        if (p.len < 10) return error.TruncatedHeader;
         if ((p[0] & 0x01) != 0) return error.InvalidHeader;
         if (p[3] != 0x9d or p[4] != 0x01 or p[5] != 0x2a) return error.InvalidHeader;
         const raw_w = std.mem.readInt(u16, p[6..8], .little);
@@ -122,8 +136,7 @@ fn probeWebp(bytes: []const u8) ProbeError!ImageHeader {
     }
 
     if (std.mem.eql(u8, chunk_tag, "VP8L")) {
-        if (chunk_size < 5 or bytes.len < payload_start + 5) return error.TruncatedHeader;
-        const p = bytes[payload_start..];
+        if (p.len < 5) return error.TruncatedHeader;
         if (p[0] != 0x2f) return error.InvalidHeader;
         const bits = std.mem.readInt(u32, p[1..5], .little);
         const width: u32 = (bits & 0x3fff) + 1;
@@ -132,8 +145,7 @@ fn probeWebp(bytes: []const u8) ProbeError!ImageHeader {
     }
 
     if (std.mem.eql(u8, chunk_tag, "VP8X")) {
-        if (chunk_size < 10 or bytes.len < payload_start + 10) return error.TruncatedHeader;
-        const p = bytes[payload_start..];
+        if (p.len < 10) return error.TruncatedHeader;
         const width: u32 = (@as(u32, p[4]) | (@as(u32, p[5]) << 8) | (@as(u32, p[6]) << 16)) + 1;
         const height: u32 = (@as(u32, p[7]) | (@as(u32, p[8]) << 8) | (@as(u32, p[9]) << 16)) + 1;
         return .{ .format = .webp, .width = width, .height = height };
