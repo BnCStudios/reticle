@@ -44,7 +44,7 @@ pub fn namespaceOf(vm: *Vm, module: *Module) Error!*JsObject {
                 break :getter try vm.heap.newClosure("", readVariable, reference, 0);
             },
         };
-        try ns.append(alloc, .{ .key = try alloc.dupe(u8, name), .getter = .{ .native_fn = getter }, .configurable = false });
+        try ns.append(alloc, try .from(alloc, .{ .key = try alloc.dupe(u8, name), .getter = .{ .native_fn = getter }, .configurable = false }));
     }
     const tag: Value = .{ .string = try vm.heap.newString("Module") };
     _ = try ns.defineSymbolProperty(alloc, vm.sym_to_string_tag, .constant(tag));

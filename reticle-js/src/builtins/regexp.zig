@@ -59,9 +59,9 @@ pub fn isPlain(vm: *Vm, val: Value) bool {
     if (own.proto != proto or own.props.items.len != 1 or own.symbol_props.items.len != 0) return false;
     const props = proto.props.items;
     if (props.len < flag_getters.len + 3) return false;
-    if (!isNative(props[0].val, native(exec)) or !isNative(props[1].getter, native(getFlags))) return false;
-    for (props[2..][0..flag_getters.len], flag_getters) |prop, getter| {
-        if (!isNative(prop.getter, getter[2])) return false;
+    if (!isNative(props[0].val, native(exec)) or !isNative(props[1].getter(), native(getFlags))) return false;
+    for (props[2..][0..flag_getters.len], flag_getters) |*prop, getter| {
+        if (!isNative(prop.getter(), getter[2])) return false;
     }
     const ctor = props[flag_getters.len + 2];
     if (ctor.val != .native_fn or ctor.val.native_fn != vm.realm.regexp_ctor) return false;

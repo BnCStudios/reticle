@@ -22,6 +22,28 @@ test "small record enumeration skips hidden properties and observes getters" {
     , "abcd,abcde,bbcde|1,3,4|abcd,1,abcde,3,bbcde,4|1|2,10,z");
 }
 
+test "a property turns from a value into an accessor and back" {
+    try evalStr(gpa,
+        \\const o = { a: 1, x: 2, b: 3 }, log = [], get = () => 7, set = (v) => log.push(v);
+        \\const show = () => { const d = Object.getOwnPropertyDescriptor(o, "x"); return Object.keys(d).map((k) => k[0] + (d[k] === get ? "G" : d[k] === set ? "S" : d[k])).join() + ":" + Object.keys(o).join(""); };
+        \\const define = (d) => { Object.defineProperty(o, "x", d); log.push(show()); };
+        \\define({ get }); define({ set }); define({ enumerable: false }); o.x = 5; log.push(o.x);
+        \\define({ get: undefined }); log.push(o.x); define({ set: undefined }); define({ value: 4 }); define({ writable: true, enumerable: true }); o.x = 6; log.push(o.x);
+        \\define({ get, configurable: false });
+        \\for (const d of [{ value: 1 }, { get: set }, { set }, { enumerable: false }, { configurable: true }, { get, set: undefined }]) log.push(Reflect.defineProperty(o, "x", d));
+        \\log.push(show(), delete o.x, Reflect.ownKeys(o).join("")); log.join("|")
+    , "gG,sundefined,etrue,ctrue:axb|gG,sS,etrue,ctrue:axb|gG,sS,efalse,ctrue:ab|5|7|gundefined,sS,efalse,ctrue:ab||gundefined,sundefined,efalse,ctrue:ab|v4,wfalse,efalse,ctrue:ab|v4,wtrue,etrue,ctrue:axb|6|gG,sundefined,etrue,cfalse:axb|false|false|false|false|false|true|gG,sundefined,etrue,cfalse:axb|false|axb");
+}
+
+test "copies, spreads and integrity levels of accessors" {
+    try evalStr(gpa,
+        \\let n = 0; const o = { get g() { return ++n; }, set s(v) { n = v; }, d: 1 };
+        \\const c = { ...o }, a = Object.assign({}, o), f = Object.freeze(Object.create(null, Object.getOwnPropertyDescriptors(o))), kind = (x, k) => "get" in Object.getOwnPropertyDescriptor(x, k);
+        \\f.s = 40; const e = Object.seal({ get q() { return 1; }, r: 2 }); e.r = 3;
+        \\[c.g, a.g, "s" in c, c.s, kind(c, "g"), kind(f, "g"), f.g, Object.isFrozen(f), Object.isFrozen(e), e.q + e.r, JSON.stringify(o), Object.entries(o).join(";"), Object.values(f).length].join()
+    , "1,2,true,,false,true,41,true,false,4,{\"g\":42,\"d\":1},g,43;s,;d,1,3");
+}
+
 test "every kind of object takes properties and prototypes" {
     try evalStr(gpa, kinds ++
         \\const s = Symbol(), proto = { inherited: 7 };

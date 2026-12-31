@@ -145,12 +145,12 @@ pub fn getResponseHeader(it: *Call) !Value {
 pub fn getAllResponseHeaders(it: *Call) !Value {
     const headers = stateOf(it).response.headers orelse return try it.shared("");
     const allocator = it.bridge.allocator;
-    const sorted = try allocator.dupe(js_mod.value.Property, headers.props.items);
+    const sorted = try allocator.dupe(js_mod.value.StoredProperty, headers.props.items);
     defer allocator.free(sorted);
     try it.vm.chargeElements(8 * sorted.len);
     // In the order that the names have in capital letters.
-    std.sort.block(js_mod.value.Property, sorted, {}, struct {
-        fn isBefore(_: void, a: js_mod.value.Property, b: js_mod.value.Property) bool {
+    std.sort.block(js_mod.value.StoredProperty, sorted, {}, struct {
+        fn isBefore(_: void, a: js_mod.value.StoredProperty, b: js_mod.value.StoredProperty) bool {
             const shared = @min(a.key.len, b.key.len);
             for (a.key[0..shared], b.key[0..shared]) |x, y| if (x != y) return std.ascii.toUpper(x) < std.ascii.toUpper(y);
             return a.key.len < b.key.len;

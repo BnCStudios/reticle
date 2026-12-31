@@ -12,7 +12,7 @@ const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Error = vm_mod.Error;
-const Property = value.Property;
+const StoredProperty = value.StoredProperty;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
@@ -46,7 +46,7 @@ pub fn install(vm: *Vm) Error!void {
 
 /// The own property `name` of the global object, which can be one that was not
 /// made yet (`builtins/lazy.zig`). Valid until properties are added or removed.
-pub fn findOwn(vm: *Vm, name: []const u8) Error!?*Property {
+pub fn findOwn(vm: *Vm, name: []const u8) Error!?*StoredProperty {
     const items = vm.realm.global_object.props.items;
     const hint = vm.realm.global_hints.of(name);
     if (name.len > budget_mod.key_piece) try vm.chargeSearch(1, name.len);
@@ -56,7 +56,7 @@ pub fn findOwn(vm: *Vm, name: []const u8) Error!?*Property {
     vm.realm.global_hints.searched +|= compared;
     try vm.chargeCompared(compared);
     const p = found orelse return null;
-    hint.* = @intCast((@intFromPtr(p) - @intFromPtr(items.ptr)) / @sizeOf(Property));
+    hint.* = @intCast((@intFromPtr(p) - @intFromPtr(items.ptr)) / @sizeOf(StoredProperty));
     return &items[hint.*];
 }
 
@@ -66,14 +66,14 @@ pub noinline fn get(vm: *Vm, name: []const u8) Error!?Value {
     const place = vm.realm.global_hints.of(name).*;
     if (place < items.len and name.len <= budget_mod.key_piece) {
         const p = &items[place];
-        if (p.getter == null and p.lazy == null and std.mem.eql(u8, p.key, name)) return p.val;
+        if (p.accessor == null and p.lazy == null and std.mem.eql(u8, p.key, name)) return p.val;
     }
     return try getSlowly(vm, name);
 }
 
 fn getSlowly(vm: *Vm, name: []const u8) Error!?Value {
     if (try findOwn(vm, name)) |p| {
-        const made = if (p.lazy) |id| try lazy.fillProperty(vm, vm.realm.global_object, name, id) else p.*;
+        const made = if (p.lazy) |id| try lazy.fillProperty(vm, vm.realm.global_object, name, id) else p.whole();
         return if (made.getter) |getter| try vm.callValue(getter, .{ .object = vm.realm.global_object }, &.{}) else made.val;
     }
     const proto = vm.realm.global_object.proto orelse return null;
@@ -137,7 +137,7 @@ pub noinline fn defineFunction(vm: *Vm, name: []const u8, func: Value, is_deleta
     putFunction(p, func, is_deletable);
 }
 
-fn putFunction(p: *Property, func: Value, is_deletable: bool) void {
+fn putFunction(p: *StoredProperty, func: Value, is_deletable: bool) void {
     if (p.configurable) {
         p.* = .{ .key = p.key, .val = func, .configurable = is_deletable };
     } else {
