@@ -6,6 +6,8 @@ const logical = @import("logical.zig");
 const property_table = @import("property_table.zig");
 const specified = @import("specified/specified.zig");
 
+const grammar = @import("properties/grammar.zig");
+
 const Limits = stylesheet.Limits;
 const ParseError = stylesheet.ParseError;
 const Declaration = stylesheet.Declaration;
@@ -33,12 +35,12 @@ pub fn parseDeclarations(allocator: std.mem.Allocator, raw: []const u8, max_decl
         const at_end = (i == raw.len);
         if (!at_end) {
             const c = raw[i];
+            if (c == '\\' and i + 1 < raw.len) {
+                i += 1;
+                continue;
+            }
             if (quote != 0) {
-                if (c == '\\' and i + 1 < raw.len) {
-                    i += 1;
-                } else if (c == quote) {
-                    quote = 0;
-                }
+                if (c == quote) quote = 0;
                 continue;
             }
             if (c == '/' and i + 1 < raw.len and raw[i + 1] == '*') {
@@ -67,6 +69,10 @@ pub fn parseDeclarations(allocator: std.mem.Allocator, raw: []const u8, max_decl
                 bracket_depth -= 1;
                 continue;
             }
+            if (c == '{') {
+                i = source_text.findBalancedBrace(raw, i) orelse raw.len - 1;
+                continue;
+            }
             if (c != ';' or paren_depth > 0 or bracket_depth > 0) continue;
         }
 
@@ -87,16 +93,27 @@ pub fn parseDeclarations(allocator: std.mem.Allocator, raw: []const u8, max_decl
 pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration, answers: ?*specified.Answers) std.mem.Allocator.Error![]const Setting {
     var out: std.ArrayList(Setting) = .empty;
     try out.ensureTotalCapacity(allocator, decls.len);
-    for (decls) |decl| {
+    for (decls) |written| {
+        var decl = written;
         const custom = std.mem.startsWith(u8, decl.property, "--");
+        if (!custom) decl.value = trimCss(try source_text.withoutComments(allocator, decl.value, " "));
         const has_var = containsVarCall(decl.value);
         const known = if (custom) null else property_table.find(decl.property);
-        if (known) |p| if (!has_var) {
+        // The parser of fonts tells both at once.
+        if (known) |p| if (!has_var and !isFont(p)) {
             const counts = if (answers) |all| all.accepts(allocator, p, decl.value) else specified.accepts(allocator, p.name, decl.value);
             if (!try counts) continue;
         };
+        if (known) |p| if (std.mem.eql(u8, p.name, "all")) {
+            for (property_table.all_longhands) |name| {
+                // The logical ones are the same sides under other names.
+                if (logical.find(name) != null) continue;
+                try out.append(allocator, .{ .property = name, .value = decl.value, .important = decl.important, .has_var = has_var, .shorthand = if (has_var) p.name else null });
+            }
+            continue;
+        };
         if (known != null and !has_var) {
-            if (try property_table.expandShorthand(allocator, known.?.name, decl.value)) |parts| {
+            if (try longhandsOf(allocator, known.?, decl.value)) |parts| {
                 for (parts) |part| try out.append(allocator, .{
                     .property = part.property,
                     .value = try part.text(allocator),
@@ -105,6 +122,7 @@ pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration, answ
                 });
                 continue;
             }
+            if (isFont(known.?)) continue;
         }
         if (known) |p| if (has_var and p.expand != null) {
             for (p.longhands) |name| try out.append(allocator, .{
@@ -132,6 +150,34 @@ pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration, answ
     return out.toOwnedSlice(allocator);
 }
 
+/// What a value of a shorthand sets. Null when the property is none, and for some values that are not valid.
+pub fn longhandsOf(a: std.mem.Allocator, property: *const property_table.Property, value: []const u8) std.mem.Allocator.Error!?[]const property_table.PropertyDecl {
+    if (property.expand == null) return null;
+    // The parser of the table is quick, but guesses at fonts and does not know all units and colours.
+    if (!isFont(property) or grammar.isCssWideKeyword(value)) {
+        if (try property_table.expandShorthand(a, property.name, value)) |parts| return parts;
+    }
+    // Little of what parsing needs stays.
+    var room: [16384]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&room);
+    const whole = (specified.parse(fixed.allocator(), property.name, value) catch try specified.parse(a, property.name, value)) orelse return null;
+    if (whole.pending != null) return try property_table.expandShorthand(a, property.name, value);
+    var out: std.ArrayList(property_table.PropertyDecl) = try .initCapacity(a, whole.parts.len);
+    for (whole.parts) |part| {
+        // What a font has besides is not painted, so it is only kept when it says something.
+        const is_known = for (property.longhands) |name| {
+            if (std.mem.eql(u8, name, part.name)) break true;
+        } else !std.mem.eql(u8, part.value, property_table.initialValue(part.name) orelse "");
+        if (!is_known) continue;
+        out.appendAssumeCapacity(.{ .property = part.name, .value = if (fixed.ownsSlice(@constCast(part.value))) try a.dupe(u8, part.value) else part.value });
+    }
+    return out.items;
+}
+
+fn isFont(property: *const property_table.Property) bool {
+    return std.mem.eql(u8, property.name, "font");
+}
+
 pub fn containsVarCall(s: []const u8) bool {
     var from: usize = 0;
     while (std.mem.indexOfScalarPos(u8, s, from, '(')) |at| : (from = at + 1) {
@@ -147,14 +193,13 @@ pub fn parseSingleDeclaration(chunk: []const u8) ?Declaration {
     if (!isValidPropertyName(prop)) return null;
 
     var val = trimCss(chunk[colon_idx + 1 ..]);
-    if (val.len == 0) return null;
-
     var important = false;
     if (stripImportant(val)) |stripped| {
         val = stripped;
         important = true;
     }
-    if (val.len == 0) return null;
+    // Only a custom property can be empty.
+    if (val.len == 0 and !std.mem.startsWith(u8, prop, "--")) return null;
     return .{
         .property = prop,
         .value = val,

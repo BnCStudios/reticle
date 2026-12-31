@@ -3,6 +3,7 @@ const media_query = @import("media_query.zig");
 const container_query = @import("container_query.zig");
 const animation = @import("animation.zig");
 const selector = @import("selector.zig");
+const Registration = @import("registered_property.zig").Registration;
 
 const MediaQuery = media_query.MediaQuery;
 const ContainerQuery = container_query.ContainerQuery;
@@ -15,15 +16,16 @@ pub const Limits = struct {
     max_rules: usize = 65_536,
     /// In all rules together.
     max_selectors: usize = 262_144,
-    max_selectors_per_rule: usize = 64,
-    max_declarations_per_rule: usize = 256,
-    max_media_depth: u8 = 4,
+    max_selectors_per_rule: usize = 4_096,
+    max_declarations_per_rule: usize = 8_192,
+    max_media_depth: u8 = 16,
     max_container_depth: u8 = 4,
     max_scope_depth: u8 = 4,
     max_nesting_depth: u8 = 8,
     max_layers: usize = 256,
     max_layer_depth: u8 = 8,
     max_keyframes: usize = 256,
+    max_registrations: usize = 4_096,
     max_keyframe_stops: usize = 128,
     max_not_depth: u8 = 4,
     max_var_depth: u8 = 16,
@@ -50,8 +52,10 @@ pub const Setting = struct {
 };
 
 pub const ScopeRule = struct {
-    root_selectors: []const []const u8 = &.{},
-    limit_selectors: []const []const u8 = &.{},
+    /// What a scope begins at. The root of the document when nothing says it.
+    roots: ?[]const selector.ComplexSelector = null,
+    /// What is no longer in it, with all below that.
+    limits: []const selector.ComplexSelector = &.{},
 };
 
 pub const Rule = struct {
@@ -87,6 +91,7 @@ pub const StyleSheet = struct {
     layer_declarations: []const []const []const u8 = &.{},
     has_layers: bool,
     keyframes: []animation.KeyframeRule = &.{},
+    registrations: []const Registration = &.{},
     arena: std.heap.ArenaAllocator,
 
     pub fn deinit(self: *StyleSheet) void {

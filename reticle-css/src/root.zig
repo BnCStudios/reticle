@@ -7,7 +7,7 @@
 //! - property_table, properties/: one file per family. A new property goes into its family file; a new
 //!   family into property_table too.
 //! - specified/: values as authors write them; cssom/: style sheets as scripts read them
-//! - length_value, math, variables, color*, animation: kinds of values
+//! - length_value, math, variables, custom_properties, color*, animation: kinds of values
 
 const selector_mod = @import("selector.zig");
 const parser_mod = @import("parser.zig");

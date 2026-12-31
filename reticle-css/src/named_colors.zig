@@ -1,5 +1,6 @@
 const std = @import("std");
 const color_mod = @import("color.zig");
+const media_query = @import("media_query.zig");
 
 const Color = color_mod.Color;
 
@@ -161,4 +162,69 @@ pub fn lookupNamedColor(name: []const u8) ?Color {
         if (std.ascii.eqlIgnoreCase(name, entry.name)) return entry.color;
     }
     return null;
+}
+
+/// What a colour of the system is in light and in dark.
+const Pair = struct { u24, u24 };
+const canvas: Pair = .{ 0xffffff, 0x121212 };
+const canvas_text: Pair = .{ 0x000000, 0xffffff };
+const button_face: Pair = .{ 0xefefef, 0x6b6b6b };
+const button_border: Pair = .{ 0x767676, 0x858585 };
+const gray_text: Pair = .{ 0x808080, 0x808080 };
+const link_text: Pair = .{ 0x0000ee, 0x9e9eff };
+const active_text: Pair = .{ 0xff0000, 0xff9e9e };
+
+/// The old names stand for new ones (CSS Color 4, appendix A).
+const system_colors = std.StaticStringMapWithEql(Pair, std.ascii.eqlIgnoreCase).initComptime(.{
+    .{ "accentcolor", Pair{ 0x0075ff, 0x99c8ff } },
+    .{ "accentcolortext", canvas },
+    .{ "activetext", active_text },
+    .{ "buttonborder", button_border },
+    .{ "buttonface", button_face },
+    .{ "buttontext", canvas_text },
+    .{ "canvas", canvas },
+    .{ "canvastext", canvas_text },
+    .{ "field", Pair{ 0xffffff, 0x3b3b3b } },
+    .{ "fieldtext", canvas_text },
+    .{ "graytext", gray_text },
+    .{ "highlight", Pair{ 0xb5d5ff, 0x2f5c9e } },
+    .{ "highlighttext", canvas_text },
+    .{ "linktext", link_text },
+    .{ "mark", Pair{ 0xffff00, 0xffff00 } },
+    .{ "marktext", Pair{ 0x000000, 0x000000 } },
+    .{ "selecteditem", Pair{ 0x1967d2, 0x99c8ff } },
+    .{ "selecteditemtext", Pair{ 0xffffff, 0x3b3b3b } },
+    .{ "visitedtext", Pair{ 0x551a8b, 0xd0adf0 } },
+    .{ "-webkit-link", link_text },
+    .{ "-webkit-activelink", active_text },
+    .{ "-webkit-focus-ring-color", Pair{ 0x101010, 0xffffff } },
+    .{ "activeborder", button_border },
+    .{ "inactiveborder", button_border },
+    .{ "threeddarkshadow", button_border },
+    .{ "threedhighlight", button_border },
+    .{ "threedlightshadow", button_border },
+    .{ "threedshadow", button_border },
+    .{ "windowframe", button_border },
+    .{ "buttonhighlight", button_face },
+    .{ "buttonshadow", button_face },
+    .{ "threedface", button_face },
+    .{ "activecaption", canvas },
+    .{ "appworkspace", canvas },
+    .{ "background", canvas },
+    .{ "inactivecaption", canvas },
+    .{ "infobackground", canvas },
+    .{ "menu", canvas },
+    .{ "scrollbar", canvas },
+    .{ "window", canvas },
+    .{ "captiontext", canvas_text },
+    .{ "infotext", canvas_text },
+    .{ "menutext", canvas_text },
+    .{ "windowtext", canvas_text },
+    .{ "inactivecaptiontext", gray_text },
+});
+
+pub fn lookupSystemColor(name: []const u8, scheme: media_query.ColorScheme) ?Color {
+    const pair = system_colors.get(name) orelse return null;
+    const rgb = if (scheme == .dark) pair[1] else pair[0];
+    return .{ .r = @truncate(rgb >> 16), .g = @truncate(rgb >> 8), .b = @truncate(rgb) };
 }

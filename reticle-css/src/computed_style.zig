@@ -8,10 +8,19 @@ const property_table = @import("property_table.zig");
 pub const ComputedStyle = struct {
     properties: std.StringHashMapUnmanaged([]const u8),
     custom_props: std.StringHashMapUnmanaged([]const u8),
+    /// The values in `properties` that `currentcolor` is part of, as they were before the colour of this element came
+    /// into them. Who inherits one has another colour.
+    unmixed: std.StringHashMapUnmanaged([]const u8) = .empty,
     color_scheme: media_query.ColorScheme = .light,
     /// Pixels of `1em` and `1rem`.
     font_size: f32 = 16,
     root_font_size: f32 = 16,
+    /// Pixels of `1lh` and `1rlh`.
+    line_height: f32 = 19.2,
+    root_line_height: f32 = 19.2,
+    /// The size of the nearest container for what is in this element, as far as its style says it.
+    container_width: ?f32 = null,
+    container_height: ?f32 = null,
     /// The font size does not go back to the default one, so it does not follow the font family.
     fixed_font_size: bool = false,
     monospace: bool = false,
@@ -61,6 +70,8 @@ pub const ComputedStyle = struct {
             .viewport_width = media.viewport_width,
             .viewport_height = media.viewport_height,
             .percent_base = self.font_size,
+            .line_px = self.line_height,
+            .root_line_px = self.root_line_height,
         };
     }
 

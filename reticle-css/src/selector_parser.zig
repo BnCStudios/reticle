@@ -2,6 +2,7 @@ const std = @import("std");
 const selector = @import("selector.zig");
 const source_text = @import("source_text.zig");
 const tokenizer = @import("tokenizer.zig");
+const component = @import("specified/component.zig");
 
 const SelectorError = selector.SelectorError;
 const ComplexSelector = selector.ComplexSelector;
@@ -117,32 +118,32 @@ fn parseCompound(
         const c = s[i.*];
         if (tokenizer.isWhitespace(c) or c == '>' or c == '+' or c == '~' or c == ',' or c == ')') break;
 
-        if (c == '*' or c == '|' or isSelectorIdentStart(c)) {
+        if (c == '*' or c == '|' or tokenizer.isIdentStart(s, i.*)) {
             if (consumed_any) return error.InvalidSelector;
-            namespace = if (readPrefix(s, i)) |prefix| try namespaceOf(prefix, context.namespaces) else context.namespaces.default;
+            namespace = if (try readPrefix(allocator, s, i)) |prefix| try namespaceOf(prefix, context.namespaces) else context.namespaces.default;
             if (i.* < s.len and s[i.*] == '*') {
                 universal = true;
                 i.* += 1;
             } else {
-                const name = readIdent(s, i);
+                const name = try readIdent(allocator, s, i);
                 if (name.len == 0) return error.InvalidSelector;
                 tag = name;
             }
             consumed_any = true;
         } else if (c == '#') {
             i.* += 1;
-            const name = readIdent(s, i);
+            const name = try readIdent(allocator, s, i);
             if (name.len == 0) return error.InvalidSelector;
             try ids.append(allocator, name);
             consumed_any = true;
         } else if (c == '.') {
             i.* += 1;
-            const name = readIdent(s, i);
+            const name = try readIdent(allocator, s, i);
             if (name.len == 0) return error.InvalidSelector;
             try classes.append(allocator, name);
             consumed_any = true;
         } else if (c == '[') {
-            const matcher = try parseAttrMatcher(s, i, context.namespaces);
+            const matcher = try parseAttrMatcher(allocator, s, i, context.namespaces);
             try attrs.append(allocator, matcher);
             consumed_any = true;
         } else if (c == ':') {
@@ -179,7 +180,7 @@ fn parseCompound(
 fn readPseudoElement(s: []const u8, i: *usize) ?selector.PseudoElement {
     var end = i.* + 1;
     if (end < s.len and s[end] == ':') end += 1;
-    const name = readIdent(s, &end);
+    const name = readRawIdent(s, &end);
     for (std.enums.values(selector.PseudoElement)) |which| {
         if (!std.ascii.eqlIgnoreCase(name, @tagName(which))) continue;
         i.* = end;
@@ -190,14 +191,14 @@ fn readPseudoElement(s: []const u8, i: *usize) ?selector.PseudoElement {
 
 /// The prefix before the name of an element or an attribute, `*` for any namespace. Null when
 /// there is none, which is not the same as an empty one.
-fn readPrefix(s: []const u8, i: *usize) ?[]const u8 {
+fn readPrefix(a: std.mem.Allocator, s: []const u8, i: *usize) error{OutOfMemory}!?[]const u8 {
     const start = i.*;
     var end = start;
-    if (end < s.len and s[end] == '*') end += 1 else _ = readIdent(s, &end);
+    if (end < s.len and s[end] == '*') end += 1 else _ = readRawIdent(s, &end);
     // `[a|=b]` has no prefix.
-    if (end + 1 >= s.len or s[end] != '|' or (s[end + 1] != '*' and !isSelectorIdentStart(s[end + 1]))) return null;
+    if (end + 1 >= s.len or s[end] != '|' or (s[end + 1] != '*' and !tokenizer.isIdentStart(s, end + 1))) return null;
     i.* = end + 1;
-    return s[start..end];
+    return try component.unescape(a, s[start..end]);
 }
 
 fn namespaceOf(prefix: []const u8, namespaces: *const Namespaces) SelectorError!?[]const u8 {
@@ -206,12 +207,12 @@ fn namespaceOf(prefix: []const u8, namespaces: *const Namespaces) SelectorError!
     return namespaces.prefixes.get(prefix) orelse error.UnknownPrefix;
 }
 
-fn parseAttrMatcher(s: []const u8, i: *usize, namespaces: *const Namespaces) SelectorError!AttrMatcher {
+fn parseAttrMatcher(allocator: std.mem.Allocator, s: []const u8, i: *usize, namespaces: *const Namespaces) SelectorError!AttrMatcher {
     i.* += 1;
     _ = skipWs(s, i);
     // The default namespace is not for attributes.
-    const namespace: ?[]const u8 = if (readPrefix(s, i)) |prefix| try namespaceOf(prefix, namespaces) else "";
-    const name = readIdent(s, i);
+    const namespace: ?[]const u8 = if (try readPrefix(allocator, s, i)) |prefix| try namespaceOf(prefix, namespaces) else "";
+    const name = try readIdent(allocator, s, i);
     if (name.len == 0) return error.InvalidSelector;
     _ = skipWs(s, i);
 
@@ -251,21 +252,21 @@ fn parseAttrMatcher(s: []const u8, i: *usize, namespaces: *const Namespaces) Sel
             if (s[i.*] == '\\' and i.* + 1 < s.len) i.* += 2 else i.* += 1;
         }
         if (i.* >= s.len) return error.InvalidSelector;
-        value = s[start..i.*];
+        value = try component.unescape(allocator, s[start..i.*]);
         i.* += 1;
     } else {
-        const start = i.*;
-        while (i.* < s.len and s[i.*] != ']' and !tokenizer.isWhitespace(s[i.*])) : (i.* += 1) {}
-        value = s[start..i.*];
+        value = try readIdent(allocator, s, i);
+        if (value.len == 0) return error.InvalidSelector;
     }
 
     _ = skipWs(s, i);
-    var case_insensitive = false;
+    var letter_case: AttrMatcher.LetterCase = .of_name;
     if (i.* < s.len and (s[i.*] == 'i' or s[i.*] == 'I')) {
-        case_insensitive = true;
+        letter_case = .ignored;
         i.* += 1;
         _ = skipWs(s, i);
     } else if (i.* < s.len and (s[i.*] == 's' or s[i.*] == 'S')) {
+        letter_case = .exact;
         i.* += 1;
         _ = skipWs(s, i);
     }
@@ -277,8 +278,47 @@ fn parseAttrMatcher(s: []const u8, i: *usize, namespaces: *const Namespaces) Sel
         .namespace = namespace,
         .op = op,
         .value = value,
-        .case_insensitive = case_insensitive,
+        .letter_case = letter_case,
     };
+}
+
+const sheet_states = std.StaticStringMapWithEql(selector.SheetPseudo, std.ascii.eqlIgnoreCase).initComptime(.{
+    .{ "focus-within", .focus_within },
+    .{ "link", .link },
+    .{ "any-link", .link },
+    .{ "-webkit-any-link", .link },
+    .{ "required", .required },
+    .{ "optional", .optional },
+    .{ "read-only", .read_only },
+    .{ "read-write", .read_write },
+    .{ "placeholder-shown", .placeholder_shown },
+    .{ "indeterminate", .indeterminate },
+    .{ "open", .open },
+    .{ "defined", .defined },
+    .{ "visited", .never },
+    .{ "active", .never },
+    .{ "target", .never },
+    .{ "fullscreen", .never },
+    .{ "-webkit-full-screen", .never },
+    .{ "modal", .never },
+    .{ "popover-open", .never },
+    .{ "picture-in-picture", .never },
+    .{ "autofill", .never },
+    .{ "-webkit-autofill", .never },
+    .{ "user-valid", .never },
+    .{ "user-invalid", .never },
+});
+
+/// Identifiers or strings with commas between them.
+fn parseLanguages(allocator: std.mem.Allocator, inner: []const u8) SelectorError![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (try component.parse(allocator, inner) orelse return error.InvalidSelector, 0..) |item, at| {
+        const is_range = item.kind == .ident or item.kind == .string;
+        if (is_range != (at % 2 == 0) or (!is_range and item.kind != .comma)) return error.InvalidSelector;
+        if (is_range) try out.append(allocator, item.text);
+    }
+    if (out.items.len == 0 or inner[inner.len - 1] == ',') return error.InvalidSelector;
+    return out.items;
 }
 
 /// Null, with nothing read, when something else follows.
@@ -291,11 +331,17 @@ fn parseSheetPseudo(
 ) SelectorError!?selector.SheetPseudo {
     if (!context.in_sheet) return null;
     var end = i.* + 1;
-    const name = readIdent(s, &end);
-    const is_host = std.ascii.eqlIgnoreCase(name, "host");
-    if (!is_host and !std.ascii.eqlIgnoreCase(name, "focus-within")) return null;
+    const name = readRawIdent(s, &end);
+    if (sheet_states.get(name)) |state| {
+        i.* = end;
+        return state;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "lang")) {
+        i.* = end;
+        return .{ .lang = try parseLanguages(allocator, try readParenContent(s, i)) };
+    }
+    if (!std.ascii.eqlIgnoreCase(name, "host")) return null;
     i.* = end;
-    if (!is_host) return .focus_within;
     if (end >= s.len or s[end] != '(') return .{ .host = null };
     if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
     const args = try parseStrictSelectorList(allocator, try readParenContent(s, i), depth + 1, context);
@@ -311,8 +357,7 @@ fn parsePseudoClass(
     context: Context,
 ) SelectorError!PseudoClass {
     i.* += 1;
-    if (i.* < s.len and s[i.*] == ':') i.* += 1;
-    const name = readIdent(s, i);
+    const name = try readIdent(allocator, s, i);
     if (name.len == 0) return error.InvalidSelector;
 
     if (std.ascii.eqlIgnoreCase(name, "root")) return .root;
@@ -325,13 +370,15 @@ fn parsePseudoClass(
     if (std.ascii.eqlIgnoreCase(name, "only-of-type")) return .only_of_type;
     if (std.ascii.eqlIgnoreCase(name, "hover")) return .hover;
     if (std.ascii.eqlIgnoreCase(name, "focus")) return .focus;
+    // Nothing tells what gave an element its focus.
+    if (context.in_sheet and std.ascii.eqlIgnoreCase(name, "focus-visible")) return .focus;
     if (std.ascii.eqlIgnoreCase(name, "enabled")) return .enabled;
     if (std.ascii.eqlIgnoreCase(name, "disabled")) return .disabled;
     if (std.ascii.eqlIgnoreCase(name, "checked")) return .checked;
     if (context.in_sheet and std.ascii.eqlIgnoreCase(name, "dir")) {
         const inner = std.mem.trim(u8, try readParenContent(s, i), " \t\r\n\x0c");
         var end: usize = 0;
-        if (readIdent(inner, &end).len == 0 or end != inner.len) return error.InvalidSelector;
+        if (readRawIdent(inner, &end).len == 0 or end != inner.len) return error.InvalidSelector;
         if (std.ascii.eqlIgnoreCase(inner, "ltr")) return .{ .dir = .ltr };
         return .{ .dir = if (std.ascii.eqlIgnoreCase(inner, "rtl")) .rtl else null };
     }
@@ -366,7 +413,7 @@ fn parsePseudoClass(
         return .{ .not_selector = args };
     }
 
-    if (std.ascii.eqlIgnoreCase(name, "is")) {
+    if (std.ascii.eqlIgnoreCase(name, "is") or std.ascii.eqlIgnoreCase(name, "-webkit-any")) {
         if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
         const inner = try readParenContent(s, i);
         const args = try parseForgivingSelectorList(allocator, inner, depth + 1, context);
@@ -404,12 +451,12 @@ fn splitNthOf(inner: []const u8) ?NthOfSplit {
     var i: usize = 0;
     while (i < inner.len) : (i += 1) {
         const c = inner[i];
+        if (c == '\\' and i + 1 < inner.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < inner.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -460,49 +507,8 @@ fn parseStrictSelectorList(
     var args: std.ArrayList(ComplexSelector) = .empty;
     errdefer args.deinit(allocator);
 
-    var pos: usize = 0;
-    var seg_start: usize = 0;
-    var paren_depth: usize = 0;
-    var bracket_depth: usize = 0;
-    var quote: u8 = 0;
-
-    while (pos <= trimmed.len) : (pos += 1) {
-        const at_end = (pos == trimmed.len);
-        if (!at_end) {
-            const c = trimmed[pos];
-            if (quote != 0) {
-                if (c == '\\' and pos + 1 < trimmed.len) {
-                    pos += 1;
-                } else if (c == quote) {
-                    quote = 0;
-                }
-                continue;
-            }
-            if (c == '"' or c == '\'') {
-                quote = c;
-                continue;
-            }
-            if (c == '(') {
-                paren_depth += 1;
-                continue;
-            }
-            if (c == ')' and paren_depth > 0) {
-                paren_depth -= 1;
-                continue;
-            }
-            if (c == '[') {
-                bracket_depth += 1;
-                continue;
-            }
-            if (c == ']' and bracket_depth > 0) {
-                bracket_depth -= 1;
-                continue;
-            }
-            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
-        }
-
-        const item = source_text.trimCss(trimmed[seg_start..pos]);
-        seg_start = pos + 1;
+    var items: source_text.ListItems = .{ .text = trimmed };
+    while (items.next()) |item| {
         if (item.len == 0) return error.InvalidSelector;
 
         const parsed = try parseSelectorAtDepth(allocator, item, depth, context);
@@ -519,54 +525,11 @@ fn parseForgivingSelectorList(
     depth: u8,
     context: Context,
 ) SelectorError![]const ComplexSelector {
-    if (inner.len == 0) return error.InvalidSelector;
-
     var args: std.ArrayList(ComplexSelector) = .empty;
     errdefer args.deinit(allocator);
 
-    var pos: usize = 0;
-    var seg_start: usize = 0;
-    var paren_depth: usize = 0;
-    var bracket_depth: usize = 0;
-    var quote: u8 = 0;
-
-    while (pos <= inner.len) : (pos += 1) {
-        const at_end = (pos == inner.len);
-        if (!at_end) {
-            const c = inner[pos];
-            if (quote != 0) {
-                if (c == '\\' and pos + 1 < inner.len) {
-                    pos += 1;
-                } else if (c == quote) {
-                    quote = 0;
-                }
-                continue;
-            }
-            if (c == '"' or c == '\'') {
-                quote = c;
-                continue;
-            }
-            if (c == '(') {
-                paren_depth += 1;
-                continue;
-            }
-            if (c == ')' and paren_depth > 0) {
-                paren_depth -= 1;
-                continue;
-            }
-            if (c == '[') {
-                bracket_depth += 1;
-                continue;
-            }
-            if (c == ']' and bracket_depth > 0) {
-                bracket_depth -= 1;
-                continue;
-            }
-            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
-        }
-
-        const item = source_text.trimCss(inner[seg_start..pos]);
-        seg_start = pos + 1;
+    var items: source_text.ListItems = .{ .text = inner };
+    while (items.next()) |item| {
         if (item.len == 0) continue;
 
         const parsed = parseSelectorAtDepth(allocator, item, depth, context) catch |err| switch (err) {
@@ -591,49 +554,8 @@ fn parseRelativeSelectorList(
     var args: std.ArrayList(RelativeSelector) = .empty;
     errdefer args.deinit(allocator);
 
-    var pos: usize = 0;
-    var seg_start: usize = 0;
-    var paren_depth: usize = 0;
-    var bracket_depth: usize = 0;
-    var quote: u8 = 0;
-
-    while (pos <= trimmed.len) : (pos += 1) {
-        const at_end = (pos == trimmed.len);
-        if (!at_end) {
-            const c = trimmed[pos];
-            if (quote != 0) {
-                if (c == '\\' and pos + 1 < trimmed.len) {
-                    pos += 1;
-                } else if (c == quote) {
-                    quote = 0;
-                }
-                continue;
-            }
-            if (c == '"' or c == '\'') {
-                quote = c;
-                continue;
-            }
-            if (c == '(') {
-                paren_depth += 1;
-                continue;
-            }
-            if (c == ')' and paren_depth > 0) {
-                paren_depth -= 1;
-                continue;
-            }
-            if (c == '[') {
-                bracket_depth += 1;
-                continue;
-            }
-            if (c == ']' and bracket_depth > 0) {
-                bracket_depth -= 1;
-                continue;
-            }
-            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
-        }
-
-        const item = source_text.trimCss(trimmed[seg_start..pos]);
-        seg_start = pos + 1;
+    var items: source_text.ListItems = .{ .text = trimmed };
+    while (items.next()) |item| {
         if (item.len == 0) return error.InvalidSelector;
 
         var leading: Combinator = .descendant;
@@ -668,12 +590,12 @@ fn readParenContent(s: []const u8, i: *usize) SelectorError![]const u8 {
     var quote: u8 = 0;
     while (i.* < s.len and depth > 0) : (i.* += 1) {
         const c = s[i.*];
+        if (c == '\\' and i.* + 1 < s.len) {
+            i.* += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i.* + 1 < s.len) {
-                i.* += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -750,19 +672,13 @@ fn skipWs(s: []const u8, i: *usize) bool {
     return i.* > start;
 }
 
-fn isSelectorIdentStart(c: u8) bool {
-    return std.ascii.isAlphabetic(c) or c == '_' or c == '-' or c >= 0x80;
+/// The name of an identifier at `i`, without its escapes. Empty when none is there.
+fn readIdent(a: std.mem.Allocator, s: []const u8, i: *usize) error{OutOfMemory}![]const u8 {
+    return component.unescape(a, readRawIdent(s, i));
 }
 
-fn readIdent(s: []const u8, i: *usize) []const u8 {
+fn readRawIdent(s: []const u8, i: *usize) []const u8 {
     const start = i.*;
-    while (i.* < s.len) {
-        const c = s[i.*];
-        if (std.ascii.isAlphanumeric(c) or c == '-' or c == '_' or c >= 0x80) {
-            i.* += 1;
-        } else {
-            break;
-        }
-    }
+    if (tokenizer.isIdentStart(s, start)) i.* = tokenizer.identEnd(s, start);
     return s[start..i.*];
 }

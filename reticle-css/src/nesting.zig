@@ -4,6 +4,14 @@ const stylesheet = @import("stylesheet.zig");
 
 const isWhitespace = tokenizer.isWhitespace;
 const ParseError = stylesheet.ParseError;
+const max_nested_bytes = 4 << 20;
+
+/// Whether an escape at the end would take the next space or digit to itself.
+fn endsInOpenEscape(s: []const u8) bool {
+    var i = s.len;
+    while (i > 0 and s.len - i < 6 and std.ascii.isHex(s[i - 1])) i -= 1;
+    return i < s.len and i > 0 and s[i - 1] == '\\';
+}
 
 fn isSingleCompoundSelector(s: []const u8) bool {
     var pdepth: usize = 0;
@@ -12,12 +20,12 @@ fn isSingleCompoundSelector(s: []const u8) bool {
     var i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -47,91 +55,127 @@ fn isSingleCompoundSelector(s: []const u8) bool {
     return true;
 }
 
+/// What `&` stands for.
+const Parent = struct {
+    selectors: []const []const u8,
+    /// Several or a complex one need `:is()` around them, and so does a type after something else.
+    is_wrapped: bool,
+    starts_with_tag: bool,
+
+    fn init(selectors: []const []const u8) Parent {
+        const is_wrapped = selectors.len != 1 or !isSingleCompoundSelector(selectors[0]);
+        const first = if (is_wrapped) ":" else selectors[0];
+        return .{
+            .selectors = selectors,
+            .is_wrapped = is_wrapped,
+            .starts_with_tag = first.len > 0 and (first[0] == '*' or first[0] == '|' or tokenizer.isIdentStart(first, 0)),
+        };
+    }
+
+    fn write(self: Parent, out: *Output, wrapped: bool) void {
+        if (!wrapped) {
+            out.add(self.selectors[0]);
+            if (endsInOpenEscape(self.selectors[0])) out.add(" ");
+            return;
+        }
+        out.add(":is(");
+        for (self.selectors, 0..) |text, i| {
+            if (i > 0) out.add(", ");
+            out.add(text);
+        }
+        out.add(")");
+    }
+};
+
+/// Counts the bytes, and keeps them when there is room for them.
+const Output = struct {
+    room: ?[]u8 = null,
+    len: usize = 0,
+
+    fn add(self: *Output, text: []const u8) void {
+        if (self.room) |room| @memcpy(room[self.len..][0..text.len], text);
+        self.len +|= text.len;
+    }
+};
+
+/// What a selector without `&` is below the parent. One that begins with a combinator always is.
+pub const Implied = enum { descendant, nothing };
+
+/// The selectors with the parent in the place of `&`.
 pub fn resolveNestedSelectors(
     aa: std.mem.Allocator,
     parent_selectors: []const []const u8,
     child_selectors: []const []const u8,
-    max_sels: usize,
+    implied: Implied,
+    /// How long all that nesting made is together. Each level multiplies.
+    bytes: *usize,
 ) ParseError![][]const u8 {
-    // Build canonical `:is(...)` form for multi-selector or complex parents,
-    // and direct form for single compound parents.
-    const parent_is_wrapped = blk: {
-        var buf: std.ArrayList(u8) = .empty;
-        try buf.appendSlice(aa, ":is(");
-        for (parent_selectors, 0..) |ps, idx| {
-            if (idx > 0) try buf.appendSlice(aa, ", ");
-            try buf.appendSlice(aa, ps);
+    const parent: Parent = .init(parent_selectors);
+    const out = try aa.alloc([]const u8, child_selectors.len);
+    for (out, child_selectors) |*text, child| {
+        const has_parent = containsNestingAmpersand(child);
+        const is_below = beginsWithCombinator(child) or (implied == .descendant and !has_parent);
+        if (!is_below and !has_parent) {
+            text.* = child;
+            continue;
         }
-        try buf.append(aa, ')');
-        break :blk try buf.toOwnedSlice(aa);
-    };
-
-    const parent_direct: []const u8 = if (parent_selectors.len == 1 and isSingleCompoundSelector(parent_selectors[0]))
-        parent_selectors[0]
-    else
-        parent_is_wrapped;
-
-    const parent_starts_with_tag = parent_direct.len > 0 and
-        (std.ascii.isAlphabetic(parent_direct[0]) or parent_direct[0] == '_' or parent_direct[0] == '-');
-
-    var out: std.ArrayList([]const u8) = .empty;
-    for (child_selectors) |child| {
-        if (out.items.len >= max_sels) break;
-        if (containsNestingAmpersand(child)) {
-            var buf: std.ArrayList(u8) = .empty;
-            var quote: u8 = 0;
-            var i: usize = 0;
-            while (i < child.len) : (i += 1) {
-                const c = child[i];
-                if (quote != 0) {
-                    try buf.append(aa, c);
-                    if (c == '\\' and i + 1 < child.len) {
-                        i += 1;
-                        try buf.append(aa, child[i]);
-                    } else if (c == quote) {
-                        quote = 0;
-                    }
-                    continue;
-                }
-                if (c == '"' or c == '\'') {
-                    quote = c;
-                    try buf.append(aa, c);
-                    continue;
-                }
-                if (c == '&') {
-                    const prev_attached = i > 0 and !isWhitespace(child[i - 1]) and
-                        child[i - 1] != '>' and child[i - 1] != '+' and child[i - 1] != '~' and
-                        child[i - 1] != '(' and child[i - 1] != ',';
-                    if (prev_attached and parent_starts_with_tag) {
-                        try buf.appendSlice(aa, parent_is_wrapped);
-                    } else {
-                        try buf.appendSlice(aa, parent_direct);
-                    }
-                    continue;
-                }
-                try buf.append(aa, c);
-            }
-            try out.append(aa, try buf.toOwnedSlice(aa));
-        } else {
-            // Implicit descendant or implicit relative combinator (`> .x`, `+ p`, `~ li`, `.child`)
-            const combined = try std.fmt.allocPrint(aa, "{s} {s}", .{ parent_direct, child });
-            try out.append(aa, combined);
-        }
+        var counted: Output = .{};
+        writeResolved(&counted, parent, child, is_below);
+        if (counted.len > max_nested_bytes -| bytes.*) return error.RuleLimitExceeded;
+        bytes.* += counted.len;
+        const room = try aa.alloc(u8, counted.len);
+        var written: Output = .{ .room = room };
+        writeResolved(&written, parent, child, is_below);
+        text.* = room;
     }
-    return out.toOwnedSlice(aa);
+    return out;
 }
 
-fn containsNestingAmpersand(s: []const u8) bool {
+pub fn beginsWithCombinator(s: []const u8) bool {
+    return s.len > 0 and (s[0] == '>' or s[0] == '+' or s[0] == '~');
+}
+
+fn writeResolved(out: *Output, parent: Parent, child: []const u8, is_below: bool) void {
+    if (is_below) {
+        parent.write(out, parent.is_wrapped);
+        out.add(" ");
+    }
+    var quote: u8 = 0;
+    var i: usize = 0;
+    // From where on nothing is written yet.
+    var start: usize = 0;
+    while (i < child.len) : (i += 1) {
+        const c = child[i];
+        if (c == '\\') {
+            i += 1;
+        } else if (quote != 0) {
+            if (c == quote) quote = 0;
+        } else if (c == '"' or c == '\'') {
+            quote = c;
+        } else if (c == '&') {
+            // A type has to come first, so `&div` is wrong and must not name another class.
+            if (tokenizer.isIdentStart(child, i + 1)) continue;
+            out.add(child[start..i]);
+            start = i + 1;
+            const is_attached = i > 0 and !isWhitespace(child[i - 1]) and std.mem.findScalar(u8, ">+~(,", child[i - 1]) == null;
+            parent.write(out, parent.is_wrapped or (is_attached and parent.starts_with_tag));
+        }
+    }
+    out.add(child[start..]);
+}
+
+pub fn containsNestingAmpersand(s: []const u8) bool {
+    if (std.mem.findScalar(u8, s, '&') == null) return false;
     var quote: u8 = 0;
     var i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {

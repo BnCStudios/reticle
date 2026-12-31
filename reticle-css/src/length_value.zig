@@ -26,6 +26,12 @@ pub const LengthContext = struct {
     percent_base: f32 = 0.0,
     /// Without them both are half of an `em`.
     font: ?FontUnits.Sizes = null,
+    /// Of the line, and of a line of the root element.
+    line_px: f32 = 19.2,
+    root_line_px: f32 = 19.2,
+    /// The container that lengths can be relative to. The viewport without one.
+    container_width: ?f32 = null,
+    container_height: ?f32 = null,
 };
 
 /// What the units of a font measure in it.

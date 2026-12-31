@@ -551,7 +551,7 @@ pub fn typeOfUnit(unit: []const u8) ?Type {
 }
 
 /// Units that are a fixed share of another one become that one.
-fn canonical(value: Value) Value {
+pub fn canonical(value: Value) Value {
     const table = std.StaticStringMap(struct { f64, []const u8 }).initComptime(.{
         .{ "cm", .{ 96.0 / 2.54, "px" } },           .{ "mm", .{ 96.0 / 25.4, "px" } },   .{ "q", .{ 96.0 / 101.6, "px" } },
         .{ "in", .{ 96.0, "px" } },                  .{ "pt", .{ 96.0 / 72.0, "px" } },   .{ "pc", .{ 16.0, "px" } },

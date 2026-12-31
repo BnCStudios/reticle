@@ -18,12 +18,12 @@ pub fn findBalancedBrace(s: []const u8, open_idx: usize) ?usize {
     var i = open_idx;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '/' and i + 1 < s.len and s[i + 1] == '*') {
@@ -44,65 +44,89 @@ pub fn findBalancedBrace(s: []const u8, open_idx: usize) ?usize {
     return null;
 }
 
-pub fn splitSelectorList(allocator: std.mem.Allocator, raw: []const u8, max_sels: usize) ![][]const u8 {
-    var list: std.ArrayList([]const u8) = .empty;
-    errdefer list.deinit(allocator);
+/// The parts between the commas that are in no bracket, string or comment, without the spaces around them.
+pub const ListItems = struct {
+    text: []const u8,
+    /// Past the end when all are read. The last one can be empty.
+    at: usize = 0,
 
-    var i: usize = 0;
-    var start: usize = 0;
-    var paren_depth: usize = 0;
-    var bracket_depth: usize = 0;
-    var quote: u8 = 0;
-
-    while (i <= raw.len) : (i += 1) {
-        const at_end = (i == raw.len);
-        if (!at_end) {
+    pub fn next(self: *ListItems) ?[]const u8 {
+        const raw = self.text;
+        if (self.at > raw.len) return null;
+        const start = self.at;
+        var paren_depth: usize = 0;
+        var bracket_depth: usize = 0;
+        var quote: u8 = 0;
+        var i = start;
+        while (i < raw.len) : (i += 1) {
             const c = raw[i];
-            if (quote != 0) {
-                if (c == '\\' and i + 1 < raw.len) {
-                    i += 1;
-                } else if (c == quote) {
-                    quote = 0;
-                }
-                continue;
+            if (c == '\\') {
+                i += 1;
+            } else if (quote != 0) {
+                if (c == quote) quote = 0;
+            } else if (c == '/' and i + 1 < raw.len and raw[i + 1] == '*') {
+                i = if (std.mem.findPos(u8, raw, i + 2, "*/")) |end| end + 1 else raw.len;
+            } else switch (c) {
+                '"', '\'' => quote = c,
+                '(' => paren_depth += 1,
+                ')' => paren_depth -|= 1,
+                '[' => bracket_depth += 1,
+                ']' => bracket_depth -|= 1,
+                ',' => if (paren_depth == 0 and bracket_depth == 0) break,
+                else => {},
             }
-            if (c == '"' or c == '\'') {
-                quote = c;
-                continue;
-            }
-            if (c == '/' and i + 1 < raw.len and raw[i + 1] == '*') {
-                i += 2;
-                while (i + 1 < raw.len and !(raw[i] == '*' and raw[i + 1] == '/')) : (i += 1) {}
-                if (i + 1 < raw.len) i += 1;
-                continue;
-            }
-            if (c == '(') {
-                paren_depth += 1;
-                continue;
-            }
-            if (c == ')' and paren_depth > 0) {
-                paren_depth -= 1;
-                continue;
-            }
-            if (c == '[') {
-                bracket_depth += 1;
-                continue;
-            }
-            if (c == ']' and bracket_depth > 0) {
-                bracket_depth -= 1;
-                continue;
-            }
-            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
         }
-
-        const part = trimCss(raw[start..i]);
-        start = i + 1;
-        if (part.len == 0) continue;
-        if (list.items.len >= max_sels) break;
-        try list.append(allocator, part);
+        const end = @min(i, raw.len);
+        self.at = end + 1;
+        return trimCss(raw[start..end]);
     }
+};
 
-    return list.toOwnedSlice(allocator);
+/// `text` with `between` for each comment in it.
+pub fn withoutComments(a: std.mem.Allocator, text: []const u8, between: []const u8) error{OutOfMemory}![]const u8 {
+    if (std.mem.findScalar(u8, text, '/') == null or std.mem.find(u8, text, "/*") == null) return text;
+    var tokens = tokenizer.Tokenizer.init(text, .{}) catch return text;
+    var out: std.ArrayList(u8) = .empty;
+    while (true) {
+        const token = tokens.next() catch return text;
+        if (token.kind == .eof) return out.toOwnedSlice(a);
+        try out.appendSlice(a, if (token.kind == .comment) between else token.text);
+    }
+}
+
+/// The text of selectors without its comments. One stays where the names around it would become another one, so
+/// that `.a/**/b` stays as wrong as it is.
+pub fn selectorWithoutComments(a: std.mem.Allocator, text: []const u8) error{OutOfMemory}![]const u8 {
+    if (std.mem.findScalar(u8, text, '/') == null or std.mem.find(u8, text, "/*") == null) return text;
+    var tokens = tokenizer.Tokenizer.init(text, .{}) catch return text;
+    var out: std.ArrayList(u8) = .empty;
+    var last: usize = 0;
+    var brackets: usize = 0;
+    var has_comment = false;
+    while (true) {
+        const token = tokens.next() catch return text;
+        if (token.kind == .comment) {
+            has_comment = true;
+            continue;
+        }
+        if (token.kind == .eof) return out.items;
+        const start = out.items.len;
+        try out.appendSlice(a, token.text);
+        if (has_comment and start > 0) {
+            var both: tokenizer.Tokenizer = .{ .input = out.items[last..], .max_tokens = 1 };
+            const first = both.next() catch return text;
+            // In an attribute, and before a space that would be part of an escape, a space is the same.
+            const between: []const u8 = if (first.end == start - last) "" else if (brackets > 0 or token.kind == .whitespace) " " else "/**/";
+            try out.insertSlice(a, start, between);
+            last = start + between.len;
+        } else last = start;
+        has_comment = false;
+        switch (token.kind) {
+            .lbracket => brackets += 1,
+            .rbracket => brackets -|= 1,
+            else => {},
+        }
+    }
 }
 
 pub fn startsWithWordIgnoreCase(s: []const u8, word: []const u8) bool {
@@ -146,12 +170,12 @@ pub fn hasBalancedDelimiters(s: []const u8) bool {
     var i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -178,12 +202,12 @@ pub fn findBalancedParen(s: []const u8, open_idx: usize) ?usize {
     var i = open_idx;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -205,12 +229,12 @@ pub fn findTopLevelColon(s: []const u8) ?usize {
     var i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -258,12 +282,12 @@ pub fn findMatchingParen(s: []const u8, open_idx: usize) ?usize {
     var i = open_idx;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {
@@ -286,12 +310,12 @@ pub fn findTopLevelComma(s: []const u8) ?usize {
     var i: usize = 0;
     while (i < s.len) : (i += 1) {
         const c = s[i];
+        if (c == '\\' and i + 1 < s.len) {
+            i += 1;
+            continue;
+        }
         if (quote != 0) {
-            if (c == '\\' and i + 1 < s.len) {
-                i += 1;
-            } else if (c == quote) {
-                quote = 0;
-            }
+            if (c == quote) quote = 0;
             continue;
         }
         if (c == '"' or c == '\'') {

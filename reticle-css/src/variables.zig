@@ -23,21 +23,7 @@ pub fn resolveVars(
     limits: stylesheet.Limits,
 ) VarError![]u8 {
     var visited: [32][]const u8 = undefined;
-    var hit_root_cycle = false;
-    return resolveVarsInner(allocator, raw, custom_props, &visited, 0, 0, false, &hit_root_cycle, limits);
-}
-
-pub fn resolveCustomProp(
-    allocator: std.mem.Allocator,
-    prop_name: []const u8,
-    raw: []const u8,
-    custom_props: *const std.StringHashMap([]const u8),
-    limits: stylesheet.Limits,
-) VarError![]u8 {
-    var visited: [32][]const u8 = undefined;
-    visited[0] = prop_name;
-    var hit_root_cycle = false;
-    return resolveVarsInner(allocator, raw, custom_props, &visited, 1, 0, true, &hit_root_cycle, limits);
+    return resolveVarsInner(allocator, raw, custom_props, &visited, 0, 0, limits);
 }
 
 fn isValidCustomPropName(name: []const u8) bool {
@@ -52,6 +38,57 @@ fn isValidCustomPropName(name: []const u8) bool {
     return true;
 }
 
+const Call = struct { start: usize, end: usize, name: []const u8, fallback: ?[]const u8 };
+
+/// The first `var()` in `raw` from `from` on.
+fn nextCall(raw: []const u8, from: usize) error{InvalidVarSyntax}!?Call {
+    var i = from;
+    while (i + 4 <= raw.len) : (i += 1) {
+        if (raw[i + 3] != '(' or !std.ascii.eqlIgnoreCase(raw[i .. i + 4], "var(") or (i > 0 and isIdentLike(raw[i - 1]))) continue;
+        const close = findMatchingParen(raw, i + 3) orelse return error.InvalidVarSyntax;
+        const inner = source_text.trimCss(raw[i + 4 .. close]);
+        const comma = findTopLevelComma(inner);
+        const name = source_text.trimCss(if (comma) |at| inner[0..at] else inner);
+        if (!isValidCustomPropName(name)) return error.InvalidVarSyntax;
+        return .{
+            .start = i,
+            .end = close + 1,
+            .name = name,
+            .fallback = if (comma) |at| source_text.trimCss(inner[at + 1 ..]) else null,
+        };
+    }
+    return null;
+}
+
+/// A custom property that a value may need.
+pub const Reference = struct {
+    name: []const u8,
+    /// Where to go on in the list when it has a value, past what its fallback refers to.
+    after: usize,
+};
+
+/// Appends what `raw` refers to, each name before those in its fallback. Ends early where
+/// `resolveVars` would fail.
+pub fn appendReferences(a: std.mem.Allocator, out: *std.ArrayList(Reference), raw: []const u8, limits: stylesheet.Limits) error{OutOfMemory}!void {
+    return appendReferencesAt(a, out, raw, 0, limits);
+}
+
+fn appendReferencesAt(a: std.mem.Allocator, out: *std.ArrayList(Reference), raw: []const u8, depth: u8, limits: stylesheet.Limits) error{OutOfMemory}!void {
+    if (depth > limits.max_var_depth) return;
+    var from: usize = 0;
+    while (nextCall(raw, from) catch return) |call| : (from = call.end) {
+        const at = out.items.len;
+        try out.append(a, .{ .name = call.name, .after = undefined });
+        if (call.fallback) |fallback| try appendReferencesAt(a, out, fallback, depth + 1, limits);
+        out.items[at].after = out.items.len;
+    }
+}
+
+fn append(allocator: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8, limits: stylesheet.Limits) VarError!void {
+    if (text.len > limits.max_var_bytes -| out.items.len) return error.VarOutputTooLarge;
+    try out.appendSlice(allocator, text);
+}
+
 fn resolveVarsInner(
     allocator: std.mem.Allocator,
     raw: []const u8,
@@ -59,8 +96,6 @@ fn resolveVarsInner(
     visited: *[32][]const u8,
     visited_len: usize,
     depth: u8,
-    strict_cycle: bool,
-    hit_root_cycle: *bool,
     limits: stylesheet.Limits,
 ) VarError![]u8 {
     if (depth > limits.max_var_depth or visited_len >= visited.len) return error.VarDepthExceeded;
@@ -68,80 +103,31 @@ fn resolveVarsInner(
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
 
-    var i: usize = 0;
-    while (i < raw.len) {
-        if (i + 4 <= raw.len and std.ascii.eqlIgnoreCase(raw[i .. i + 4], "var(") and
-            (i == 0 or !isIdentLike(raw[i - 1])))
-        {
-            const close = findMatchingParen(raw, i + 3) orelse return error.InvalidVarSyntax;
-            const inner = source_text.trimCss(raw[i + 4 .. close]);
-            i = close + 1;
-
-            const comma = findTopLevelComma(inner);
-            const var_name = source_text.trimCss(if (comma) |ci| inner[0..ci] else inner);
-            const fallback: ?[]const u8 = if (comma) |ci| source_text.trimCss(inner[ci + 1 ..]) else null;
-
-            if (!isValidCustomPropName(var_name)) {
-                return error.InvalidVarSyntax;
-            }
-
-            var is_cycle = false;
-            for (visited[0..visited_len]) |v| {
-                if (std.mem.eql(u8, v, var_name)) {
-                    is_cycle = true;
-                    break;
-                }
-            }
-
-            if (is_cycle) {
-                if (strict_cycle and visited_len > 0 and std.mem.eql(u8, visited[0], var_name)) {
-                    hit_root_cycle.* = true;
-                    return error.VarCycle;
-                }
-                if (!strict_cycle) {
-                    if (fallback) |fb| {
-                        const resolved_fb = try resolveVarsInner(allocator, fb, custom_props, visited, visited_len, depth + 1, strict_cycle, hit_root_cycle, limits);
-                        defer allocator.free(resolved_fb);
-                        if (out.items.len + resolved_fb.len > limits.max_var_bytes) return error.VarOutputTooLarge;
-                        try out.appendSlice(allocator, resolved_fb);
-                        continue;
-                    }
-                }
-                return error.VarCycle;
-            }
-
-            if (custom_props.get(var_name)) |val| {
-                visited[visited_len] = var_name;
-                const resolved_val = resolveVarsInner(allocator, val, custom_props, visited, visited_len + 1, depth + 1, strict_cycle, hit_root_cycle, limits) catch |err| {
-                    if (err == error.VarCycle and hit_root_cycle.*) return error.VarCycle;
-                    if (err == error.VarNotFound or err == error.VarCycle) {
-                        if (fallback) |fb| {
-                            const rfb = try resolveVarsInner(allocator, fb, custom_props, visited, visited_len, depth + 1, strict_cycle, hit_root_cycle, limits);
-                            defer allocator.free(rfb);
-                            if (out.items.len + rfb.len > limits.max_var_bytes) return error.VarOutputTooLarge;
-                            try out.appendSlice(allocator, rfb);
-                            continue;
-                        }
-                    }
-                    return err;
-                };
-                defer allocator.free(resolved_val);
-                if (out.items.len + resolved_val.len > limits.max_var_bytes) return error.VarOutputTooLarge;
-                try out.appendSlice(allocator, resolved_val);
-            } else if (fallback) |fb| {
-                const resolved_fb = try resolveVarsInner(allocator, fb, custom_props, visited, visited_len, depth + 1, strict_cycle, hit_root_cycle, limits);
-                defer allocator.free(resolved_fb);
-                if (out.items.len + resolved_fb.len > limits.max_var_bytes) return error.VarOutputTooLarge;
-                try out.appendSlice(allocator, resolved_fb);
-            } else {
-                return error.VarNotFound;
-            }
-        } else {
-            if (out.items.len + 1 > limits.max_var_bytes) return error.VarOutputTooLarge;
-            try out.append(allocator, raw[i]);
-            i += 1;
-        }
+    var from: usize = 0;
+    while (try nextCall(raw, from)) |call| : (from = call.end) {
+        try append(allocator, &out, raw[from..call.start], limits);
+        const text = valueOf(allocator, call.name, custom_props, visited, visited_len, depth, limits) catch |err| switch (err) {
+            error.VarNotFound, error.VarCycle => try resolveVarsInner(allocator, call.fallback orelse return err, custom_props, visited, visited_len, depth + 1, limits),
+            else => return err,
+        };
+        defer allocator.free(text);
+        try append(allocator, &out, text, limits);
     }
-
+    try append(allocator, &out, raw[from..], limits);
     return out.toOwnedSlice(allocator);
+}
+
+fn valueOf(
+    allocator: std.mem.Allocator,
+    name: []const u8,
+    custom_props: *const std.StringHashMap([]const u8),
+    visited: *[32][]const u8,
+    visited_len: usize,
+    depth: u8,
+    limits: stylesheet.Limits,
+) VarError![]u8 {
+    for (visited[0..visited_len]) |known| if (std.mem.eql(u8, known, name)) return error.VarCycle;
+    const value = custom_props.get(name) orelse return error.VarNotFound;
+    visited[visited_len] = name;
+    return resolveVarsInner(allocator, value, custom_props, visited, visited_len + 1, depth + 1, limits);
 }

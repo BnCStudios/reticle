@@ -2,6 +2,7 @@ const std = @import("std");
 const computed_math = @import("computed_math.zig");
 const property_table = @import("property_table.zig");
 const source_text = @import("source_text.zig");
+const tokenizer = @import("tokenizer.zig");
 const declarations = @import("declarations.zig");
 const selector_parser = @import("selector_parser.zig");
 const specified = @import("specified/specified.zig");
@@ -38,6 +39,14 @@ fn evalSupportsTerm(s: []const u8, pos: *usize, depth: u8) ?bool {
         const inner = stripCommentsInline(trimCss(s[open_paren + 1 .. close]));
         pos.* = close + 1;
         return supportsSelector(inner);
+    }
+    // A function that is not known is valid and false (CSS Conditional 3, 6.1).
+    if (tokenizer.isIdentStart(s, pos.*)) {
+        const open = tokenizer.identEnd(s, pos.*);
+        if (open < s.len and s[open] == '(') {
+            pos.* = (findBalancedParen(s, open) orelse return null) + 1;
+            return false;
+        }
     }
     return null;
 }
@@ -123,15 +132,24 @@ pub fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
         return prop.len > 2 and val.len > 0;
     }
 
+    if (declarations.containsVarCall(val)) return acceptsVariables(prop, val);
     return validFunction(prop, val) orelse property_table.supportsValue(prop, val);
 }
 
-/// Whether `val` is valid. Null without a math function in it that every element has a value for.
-fn validFunction(prop: []const u8, val: []const u8) ?bool {
-    if (std.mem.findScalar(u8, val, '(') == null or property_table.find(prop) == null) return null;
+/// Nothing is known of the value before the variables are, but its brackets have to fit.
+fn acceptsVariables(prop: []const u8, val: []const u8) bool {
+    if (property_table.find(prop) == null) return false;
     var room: [8192]u8 = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&room);
-    if (!(computed_math.hasFunction(fixed.allocator(), val) catch return null)) return null;
+    return specified.accepts(fixed.allocator(), prop, val) catch false;
+}
+
+/// Whether `val` is valid. Null without a math function or a less common unit in it that every element has a value for.
+fn validFunction(prop: []const u8, val: []const u8) ?bool {
+    if (!computed_math.mayApply(val) or property_table.find(prop) == null) return null;
+    var room: [8192]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&room);
+    if (!(computed_math.canResolve(fixed.allocator(), val) catch return null)) return null;
     fixed.reset();
     return specified.accepts(fixed.allocator(), prop, val) catch null;
 }
