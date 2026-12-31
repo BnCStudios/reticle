@@ -5,16 +5,6 @@ const served = @import("served_page.zig");
 const Passed = @import("worker.zig").Passed;
 const Page = served.ServedPage;
 
-pub const Position = struct {
-    latitude: f64,
-    longitude: f64,
-    accuracy: f64,
-    altitude: ?f64,
-    altitude_accuracy: ?f64,
-    heading: ?f64,
-    speed: ?f64,
-};
-
 pub fn number(params: std.json.ObjectMap, key: []const u8) !?f64 {
     const value = params.get(key) orelse return null;
     const n: f64 = switch (value) {
@@ -25,11 +15,11 @@ pub fn number(params: std.json.ObjectMap, key: []const u8) !?f64 {
     return if (std.math.isFinite(n)) n else error.InvalidParams;
 }
 
-fn position(params: std.json.ObjectMap) !?Position {
+fn hasPosition(params: std.json.ObjectMap) !bool {
     const lat = try number(params, "latitude");
     const lon = try number(params, "longitude");
     const accuracy = try number(params, "accuracy");
-    const altitude = try number(params, "altitude");
+    _ = try number(params, "altitude");
     const vertical = try number(params, "altitudeAccuracy");
     const heading = try number(params, "heading");
     const speed = try number(params, "speed");
@@ -37,23 +27,13 @@ fn position(params: std.json.ObjectMap) !?Position {
         (vertical orelse 0) < 0 or (speed orelse 0) < 0 or (heading orelse 0) < 0 or (heading orelse 0) >= 360)
         return error.InvalidParams;
     // Omitting any of the three required coordinates simulates an unavailable position.
-    return .{
-        .latitude = lat orelse return null,
-        .longitude = lon orelse return null,
-        .accuracy = accuracy orelse return null,
-        .altitude = altitude,
-        .altitude_accuracy = vertical,
-        .heading = heading,
-        .speed = speed,
-    };
+    return lat != null and lon != null and accuracy != null;
 }
 
 pub fn geolocation(page: *Page, passed: *const Passed) !void {
     const parsed = try parameters(page, passed);
     defer parsed.deinit();
-    const attached = page.find(passed.client, passed.session).?;
-    // The position belongs to the session. It does not give a site permission to read it.
-    attached.position = try position(parsed.value.object);
+    if (try hasPosition(parsed.value.object)) return page.fail(passed, .server_error, "Geolocation is not supported");
     page.answer(passed, struct {}{});
 }
 
@@ -88,20 +68,6 @@ pub fn locale(page: *Page, passed: *const Passed) !void {
     page.answer(passed, struct {}{});
 }
 
-/// The VM uses a fixed offset. Sample Central European summer time at the time
-/// of the command, from 01:00 UTC on the last Sunday in March to that in October.
-fn centralEurope(epoch_ms: i64) i16 {
-    const time: std.time.epoch.EpochSeconds = .{ .secs = @intCast(@divFloor(std.math.clamp(epoch_ms, 0, 253402300799999), 1000)) };
-    const day = time.getEpochDay();
-    const date = day.calculateYearDay().calculateMonthDay();
-    const month = date.month.numeric();
-    if (month < 3 or month > 10) return 60;
-    if (month > 3 and month < 10) return 120;
-    const weekday = (day.day + 4) % 7;
-    const after = date.day_index >= 24 + weekday and (weekday != 0 or time.getDaySeconds().secs >= 3600);
-    return if ((month == 3) == after) 120 else 60;
-}
-
 pub fn timezone(page: *Page, passed: *const Passed) !void {
     const parsed = try parameters(page, passed);
     defer parsed.deinit();
@@ -112,6 +78,7 @@ pub fn timezone(page: *Page, passed: *const Passed) !void {
     if (name.len == 0) {
         restoreZone(page, attached);
     } else {
+        // The VM applies one offset to every date, so daylight-saving zones cannot be represented.
         const Zone = engine.TimeZone;
         const zone: Zone = if (std.mem.eql(u8, name, "UTC") or std.mem.eql(u8, name, "Etc/UTC") or std.mem.eql(u8, name, "GMT"))
             .{}
@@ -119,9 +86,8 @@ pub fn timezone(page: *Page, passed: *const Passed) !void {
             .{ .name = "Asia/Tokyo", .offset_minutes = 540 }
         else if (std.mem.eql(u8, name, "Asia/Kolkata"))
             .{ .name = "Asia/Kolkata", .offset_minutes = 330 }
-        else for ([_][]const u8{ "Europe/Paris", "Europe/Berlin", "Europe/Rome", "Europe/Madrid", "Europe/Amsterdam" }) |id| {
-            if (std.mem.eql(u8, name, id)) break .{ .name = id, .offset_minutes = centralEurope(page.page.engine.epochMs()) };
-        } else return page.fail(passed, .invalid_params, "Unknown or unsupported timezoneId");
+        else
+            return page.fail(passed, .invalid_params, "Unknown or unsupported timezoneId");
         for (page.attached.items) |*other| {
             if (other != attached and other.original_zone != null) return page.fail(passed, .server_error, "Another session controls the time zone");
         }
@@ -151,7 +117,7 @@ test "position rejects out of range coordinates" {
     }) |text| {
         const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, text, .{});
         defer parsed.deinit();
-        try std.testing.expectError(error.InvalidParams, position(parsed.value.object));
+        try std.testing.expectError(error.InvalidParams, hasPosition(parsed.value.object));
     }
 }
 
@@ -159,15 +125,7 @@ test "position needs all three values" {
     const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, "{\"latitude\":-90,\"longitude\":180,\"accuracy\":0}", .{});
     defer parsed.deinit();
     var obj = parsed.value.object;
-    try std.testing.expectEqual(@as(f64, 180), (try position(obj)).?.longitude);
+    try std.testing.expect(try hasPosition(obj));
     _ = obj.swapRemove("accuracy");
-    try std.testing.expectEqual(null, try position(obj));
-}
-
-test "Central European offset changes at 01 UTC on the last Sunday" {
-    // March 31 and October 27, 2024.
-    try std.testing.expectEqual(60, centralEurope(1711846799999));
-    try std.testing.expectEqual(120, centralEurope(1711846800000));
-    try std.testing.expectEqual(120, centralEurope(1729990799999));
-    try std.testing.expectEqual(60, centralEurope(1729990800000));
+    try std.testing.expect(!try hasPosition(obj));
 }

@@ -42,6 +42,7 @@ pub fn dispatchKey(host: anytype, states: *InputStates, in: KeyInput, origin: Or
     const epoch = host.inputEpoch();
     input_fire.begin(host);
     try finish(host, epoch, &out, runKey(host, states, in, origin, &out));
+    if (host.inputEpoch() == epoch and out.file_chooser != null) states.file_chooser = out.file_chooser;
     return out;
 }
 

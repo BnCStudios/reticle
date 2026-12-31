@@ -355,10 +355,21 @@ test "CDP permissions and emulation validate values without changing the previou
     _ = try page.call("Emulation.setLocaleOverride", "{\"locale\":\"en_US\"}");
     _ = try page.call("Emulation.setLocaleOverride", "{}");
     try invalid(page, "Emulation.setLocaleOverride", "{\"locale\":true}");
-    _ = try page.call("Emulation.setGeolocationOverride", "{\"latitude\":1,\"longitude\":-2.5,\"accuracy\":0}");
+    const geo = try client.answer(try client.send(page.session, "Emulation.setGeolocationOverride", "{\"latitude\":1,\"longitude\":-2.5,\"accuracy\":0}"));
+    const failure = geo.object.get("error") orelse return error.ExpectedRefusal;
+    try testing.expectEqual(-32000, failure.object.get("code").?.integer);
+    try testing.expectEqualStrings("Geolocation is not supported", failure.object.get("message").?.string);
+    _ = try page.call("Emulation.setGeolocationOverride", "{\"latitude\":1,\"longitude\":2}");
     try invalid(page, "Emulation.setGeolocationOverride", "{\"latitude\":-91,\"longitude\":0,\"accuracy\":0}");
     _ = try page.call("Emulation.setGeolocationOverride", "{}");
     _ = try page.call("Emulation.setTimezoneOverride", "{\"timezoneId\":\"Asia/Tokyo\"}");
+    for ([_][]const u8{ "Paris", "Berlin", "Rome", "Madrid", "Amsterdam" }) |city| {
+        const zone = try std.fmt.allocPrint(client.arena.allocator(), "{{\"timezoneId\":\"Europe/{s}\"}}", .{city});
+        try invalid(page, "Emulation.setTimezoneOverride", zone);
+    }
+    // Refusing a DST zone leaves Tokyo in force on both sides of the summer transition.
+    try page.expect("String(new Date('2026-07-01T12:00:00Z').getTimezoneOffset())", "-540");
+    try page.expect("String(new Date('2026-01-01T12:00:00Z').getTimezoneOffset())", "-540");
     try invalid(page, "Emulation.setTimezoneOverride", "{\"timezoneId\":\"Not/AZone\"}");
     try invalid(page, "Emulation.setTimezoneOverride", "{}");
     try page.expect("String(new Date().getTimezoneOffset())", "-540");
@@ -373,7 +384,7 @@ test "CDP prints the current page to a PDF without resizing it" {
     const client = try world.client();
     defer client.close();
     const page = try client.openPage();
-    _ = try page.value("document.title = 'Two'; document.body.textContent = 'Printed'; window.before = innerWidth");
+    _ = try page.value("document.title = 'Two'; document.body.innerHTML = '<a href=https://example.org/print>Printed</a>'; window.before = innerWidth");
     const result = try page.call("Page.printToPDF", "{\"landscape\":true,\"printBackground\":true}");
     const encoded = result.object.get("data").?.string;
     const decoder = std.base64.standard.Decoder;
@@ -381,11 +392,52 @@ test "CDP prints the current page to a PDF without resizing it" {
     try decoder.decode(bytes, encoded);
     try testing.expectStringStartsWith(bytes, "%PDF-1.7\n");
     try testing.expectStringEndsWith(bytes, "%%EOF\n");
+    try testing.expect(std.mem.find(u8, bytes, "/URI(https://example.org/print)") != null);
     try testing.expect(std.mem.find(u8, bytes, "/MediaBox[0 0 792 612 ]") != null);
     try testing.expect(std.mem.find(u8, bytes, "/Title<FEFF00540077006F>") != null);
     try page.expect("String(innerWidth === before && !matchMedia('print').matches)", "true");
-    for ([_][]const u8{ "{\"scale\":0}", "{\"marginLeft\":9}", "{\"paperHeight\":-1}", "{\"landscape\":3}", "{\"transferMode\":\"ReturnAsStream\"}" }) |bad|
+    for ([_][]const u8{ "{\"scale\":0}", "{\"scale\":0.1}", "{\"paperHeight\":100}", "{\"marginLeft\":9}", "{\"paperHeight\":-1}", "{\"landscape\":3}", "{\"transferMode\":\"ReturnAsStream\"}" }) |bad|
         try invalid(page, "Page.printToPDF", bad);
+}
+
+test "CDP prints a PNG before the first screenshot" {
+    var world: World = undefined;
+    const body = "<img width=16 height=16 src='data:image/png;base64," ++
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='>";
+    try world.start(&.{.{ "/", .{ .headers = html, .body = body } }}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    const url = try world.url("/");
+    defer testing.allocator.free(url);
+    _ = try page.call("Page.enable", "{}");
+    _ = try page.go(url);
+    _ = try client.event(page.session, "Page.loadEventFired");
+    const encoded = (try page.call("Page.printToPDF", "{}")).object.get("data").?.string;
+    const decoder = std.base64.standard.Decoder;
+    const bytes = try client.arena.allocator().alloc(u8, try decoder.calcSizeForSlice(encoded));
+    try decoder.decode(bytes, encoded);
+    try testing.expect(std.mem.find(u8, bytes, "/Subtype/Image/Width 1/Height 1/") != null);
+}
+
+test "each PDF print has room for the iframe again" {
+    var engine = try @import("engine").BrowserEngine.init(testing.allocator, .{ .limits = .{ .max_image_bytes = 40 * 20 * 4 } });
+    defer engine.deinit();
+    try engine.navigateHtml("https://example.org/", "<iframe style='display:block;border:0;width:40px;height:20px' srcdoc=\"<body style='background:red'>\"></iframe>");
+    for (0..4) |_| _ = try engine.tickTimers(20);
+    const screen = engine.preferences();
+    var print = screen;
+    print.medium = .print;
+    for (0..3) |_| {
+        engine.setPreferences(print);
+        defer engine.setPreferences(screen);
+        var out: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer out.deinit();
+        const result = try @import("../reading.zig").writePdf(testing.allocator, &engine, .{}, &out.writer);
+        try testing.expect(!result.truncated);
+        try testing.expect(std.mem.find(u8, out.written(), "/Subtype/Image/Width 40/Height 20/") != null);
+    }
 }
 
 fn clickFile(page: Page) !void {
@@ -416,6 +468,31 @@ test "CDP intercepts a file chooser after an uncancelled click" {
     _ = try page.call("Page.setInterceptFileChooserDialog", "{\"enabled\":false}");
     try clickFile(page);
     try testing.expect(client.seen(page.session, "Page.fileChooserOpened") == null);
+}
+
+test "CDP intercepts a file chooser from the keyboard and a user-activated script" {
+    var world: World = undefined;
+    try world.start(&.{}, .{});
+    defer world.stop();
+    const client = try world.client();
+    defer client.close();
+    const page = try client.openPage();
+    _ = try page.call("Page.setInterceptFileChooserDialog", "{\"enabled\":true}");
+    _ = try page.value("document.body.innerHTML = '<button style=\"position:absolute;left:0;top:0;width:100px;height:50px\">Upload</button><input type=file style=\"position:absolute;left:150px\">'; " ++
+        "window.file = document.querySelector('input'); document.querySelector('button').onclick = () => file.click(); file.click(); 0");
+    try testing.expect(client.seen(page.session, "Page.fileChooserOpened") == null);
+    try clickFile(page);
+    const opened = try client.event(page.session, "Page.fileChooserOpened");
+    try testing.expectEqualStrings("selectSingle", opened.string("mode"));
+    _ = try page.value("file.focus(); 0");
+    _ = try page.call("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\"}");
+    const enter = try client.event(page.session, "Page.fileChooserOpened");
+    try testing.expectEqual(opened.params.object.get("backendNodeId").?.integer, enter.params.object.get("backendNodeId").?.integer);
+    _ = try page.call("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\" \",\"code\":\"Space\"}");
+    try testing.expect(client.seen(page.session, "Page.fileChooserOpened") == null);
+    _ = try page.call("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\" \",\"code\":\"Space\"}");
+    const space = try client.event(page.session, "Page.fileChooserOpened");
+    try testing.expectEqual(opened.params.object.get("backendNodeId").?.integer, space.params.object.get("backendNodeId").?.integer);
 }
 
 test "CDP reports a console source and HTTP errors without subscribing to Network" {

@@ -125,7 +125,11 @@ pub fn clickFromScript(self: *BrowserEngine, target: NodeId, event: *dom_runtime
     // Groups of radio buttons and labels are looked for in the whole document.
     if (input.findActivation(&st.dom, target, event).kind != .none) try st.js.inner.chargeElements(st.dom.nodes.count);
     var out: input.Outcome = .{};
+    const doc_id = st.current_doc_id;
     try input.sendClick(InputHost{ .engine = self, .is_script = true }, target, event, &out);
+    if (out.file_chooser) |node| {
+        if (st.current_doc_id == doc_id and popups.activatedFor(&st.bridge)) st.input_states.file_chooser = node;
+    }
     return !event.default_prevented;
 }
 

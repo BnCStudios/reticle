@@ -209,6 +209,7 @@ pub const BrowserEngine = struct {
     pub const hasHumanActivation = input_glue_mod.hasHumanActivation;
     pub const layoutRebuildCount = layout_mod.layoutRebuildCount;
     pub const ensureLayout = layout_mod.ensureLayout;
+    pub const printPdf = layout_mod.printPdf;
     pub const setViewport = layout_mod.setViewport;
     pub const renderRgba = layout_mod.renderRgba;
     pub const renderPng = layout_mod.renderPng;

@@ -102,7 +102,6 @@ pub const Attached = struct {
     number: u64,
     hears: Hears = .{},
     intercept_chooser: bool = false,
-    position: ?emulation.Position = null,
     original_zone: ?@import("engine").engine.TimeZone = null,
     /// Whether it goes as soon as the script that waits has ended.
     is_going: bool = false,

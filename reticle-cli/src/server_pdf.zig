@@ -77,7 +77,7 @@ pub fn print(page: *ServedPage, passed: *const Passed) !void {
 
     var out: std.Io.Writer.Allocating = .init(gpa);
     defer out.deinit();
-    const result = try pdf.write(gpa, try engine.ensureLayout(), sheet, &out.writer);
+    const result = try @import("reading.zig").writePdf(gpa, engine, sheet, &out.writer);
     if (result.truncated) return page.fail(passed, .server_error, "Document too large to print");
     const encoder = std.base64.standard.Encoder;
     const data = try gpa.alloc(u8, encoder.calcSize(out.written().len));
