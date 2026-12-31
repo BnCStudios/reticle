@@ -175,9 +175,10 @@ fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_
     }
 
     for (comp.sheet_pseudos) |pseudo| switch (pseudo) {
-        .focus_within => if (!elem.state.focus_within) return false,
         // No element in a tree is the host of that tree.
-        .host => return false,
+        .host, .never => return false,
+        .lang => |ranges| if (!matchesLanguage(ranges, elements, elem_idx)) return false,
+        else => if (!hasState(pseudo, elem)) return false,
     };
 
     for (comp.pseudos) |pseudo| {
@@ -187,45 +188,133 @@ fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_
     return true;
 }
 
+/// The states that follow from the element alone.
+fn hasState(state: selector.SheetPseudo, elem: Element) bool {
+    switch (state) {
+        .focus_within => return elem.state.focus_within,
+        .defined => return true,
+        .read_only => return !hasState(.read_write, elem),
+        .host, .never, .lang => return false,
+        else => if (!elem.isHtml()) return false,
+    }
+    const tag = std.meta.stringToEnum(enum { a, area, input, textarea, select, progress, details, dialog }, elem.tag);
+    const is_text = if (tag == .input) takesText(attributeOf(elem, "type") orelse "text") else tag == .textarea;
+    return switch (state) {
+        .link => (tag == .a or tag == .area) and attributeOf(elem, "href") != null,
+        .required, .optional => {
+            if (tag != .input and tag != .textarea and tag != .select) return false;
+            return (attributeOf(elem, "required") != null) == (state == .required);
+        },
+        .read_write => {
+            if (is_text) return elem.state.ability != .disabled and attributeOf(elem, "readonly") == null;
+            const editable = attributeOf(elem, "contenteditable") orelse return false;
+            return !std.ascii.eqlIgnoreCase(editable, "false");
+        },
+        .placeholder_shown => is_text and attributeOf(elem, "placeholder") != null and if (attributeOf(elem, "value")) |value| value.len == 0 else true,
+        .indeterminate => tag == .progress and attributeOf(elem, "value") == null,
+        .open => (tag == .details or tag == .dialog) and attributeOf(elem, "open") != null,
+        else => unreachable,
+    };
+}
+
+fn takesText(input_type: []const u8) bool {
+    for ([_][]const u8{ "hidden", "range", "color", "checkbox", "radio", "file", "submit", "image", "reset", "button" }) |other| {
+        if (std.ascii.eqlIgnoreCase(input_type, other)) return false;
+    }
+    return true;
+}
+
+fn attributeOf(elem: Element, name: []const u8) ?[]const u8 {
+    for (elem.attrs) |a| if (a.namespace.len == 0 and elem.namesMatch(a.name, name)) return a.value;
+    return null;
+}
+
+fn matchesLanguage(ranges: []const []const u8, elements: []const Element, index: usize) bool {
+    var cur: ?usize = index;
+    var steps: usize = 0;
+    const language = while (cur) |i| : (steps += 1) {
+        if (steps >= elements.len or i >= elements.len) return false;
+        if (attributeOf(elements[i], "lang")) |value| break value;
+        cur = elements[i].parent orelse elements[i].shadow_host;
+    } else return false;
+    for (ranges) |range| if (isInRange(language, range)) return true;
+    return false;
+}
+
+/// Extended filtering (RFC 4647, 3.3.2).
+fn isInRange(language: []const u8, range: []const u8) bool {
+    if (language.len == 0 or range.len == 0) return language.len == range.len;
+    var tags = std.mem.splitScalar(u8, language, '-');
+    var wanted = std.mem.splitScalar(u8, range, '-');
+    const first = wanted.first();
+    if (!std.ascii.eqlIgnoreCase(tags.first(), first) and !std.mem.eql(u8, first, "*")) return false;
+    while (wanted.next()) |part| {
+        if (std.mem.eql(u8, part, "*")) continue;
+        while (true) {
+            const tag = tags.next() orelse return false;
+            if (std.ascii.eqlIgnoreCase(tag, part)) break;
+            // One letter begins an extension, which has other names.
+            if (tag.len == 1) return false;
+        }
+    }
+    return true;
+}
+
+/// The attributes of HTML in whose values letter case does not count (HTML, 4.16.2).
+const loose_attributes = std.StaticStringMapWithEql(void, std.ascii.eqlIgnoreCase).initComptime(.{
+    .{"accept"},     .{"accept-charset"}, .{"align"},     .{"alink"},    .{"axis"},     .{"bgcolor"}, .{"charset"},
+    .{"checked"},    .{"clear"},          .{"codetype"},  .{"color"},    .{"compact"},  .{"declare"}, .{"defer"},
+    .{"dir"},        .{"direction"},      .{"disabled"},  .{"enctype"},  .{"face"},     .{"frame"},   .{"hreflang"},
+    .{"http-equiv"}, .{"lang"},           .{"language"},  .{"link"},     .{"media"},    .{"method"},  .{"multiple"},
+    .{"nohref"},     .{"noresize"},       .{"noshade"},   .{"nowrap"},   .{"readonly"}, .{"rel"},     .{"rev"},
+    .{"rules"},      .{"scope"},          .{"scrolling"}, .{"selected"}, .{"shape"},    .{"target"},  .{"text"},
+    .{"type"},       .{"valign"},         .{"valuetype"}, .{"vlink"},
+});
+
 fn matchesAttr(matcher: AttrMatcher, elem: Element) bool {
+    const any_case = switch (matcher.letter_case) {
+        .exact => false,
+        .ignored => true,
+        .of_name => matcher.op != .exists and !elem.has_exact_names and elem.isHtml() and loose_attributes.has(matcher.name),
+    };
     for (elem.attrs) |a| {
         if (matcher.namespace) |namespace| if (!std.mem.eql(u8, a.namespace, namespace)) continue;
         // Several can have the name in any namespace.
-        if (elem.namesMatch(a.name, matcher.name) and matchesValue(matcher, a.value)) return true;
+        if (elem.namesMatch(a.name, matcher.name) and matchesValue(matcher, a.value, any_case)) return true;
     }
     return false;
 }
 
-fn matchesValue(matcher: AttrMatcher, val: []const u8) bool {
+fn matchesValue(matcher: AttrMatcher, val: []const u8, any_case: bool) bool {
     return switch (matcher.op) {
         .exists => true,
-        .eq => strEq(val, matcher.value, matcher.case_insensitive),
+        .eq => strEq(val, matcher.value, any_case),
         .includes => blk: {
             if (matcher.value.len == 0) break :blk false;
             var it = std.mem.tokenizeAny(u8, val, " \t\n\r\x0c");
             while (it.next()) |word| {
-                if (strEq(word, matcher.value, matcher.case_insensitive)) break :blk true;
+                if (strEq(word, matcher.value, any_case)) break :blk true;
             }
             break :blk false;
         },
         .dash_match => blk: {
-            if (strEq(val, matcher.value, matcher.case_insensitive)) break :blk true;
+            if (strEq(val, matcher.value, any_case)) break :blk true;
             if (val.len > matcher.value.len and val[matcher.value.len] == '-') {
-                break :blk strEq(val[0..matcher.value.len], matcher.value, matcher.case_insensitive);
+                break :blk strEq(val[0..matcher.value.len], matcher.value, any_case);
             }
             break :blk false;
         },
         .prefix => blk: {
             if (matcher.value.len == 0 or val.len < matcher.value.len) break :blk false;
-            break :blk strEq(val[0..matcher.value.len], matcher.value, matcher.case_insensitive);
+            break :blk strEq(val[0..matcher.value.len], matcher.value, any_case);
         },
         .suffix => blk: {
             if (matcher.value.len == 0 or val.len < matcher.value.len) break :blk false;
-            break :blk strEq(val[val.len - matcher.value.len ..], matcher.value, matcher.case_insensitive);
+            break :blk strEq(val[val.len - matcher.value.len ..], matcher.value, any_case);
         },
         .substring => blk: {
             if (matcher.value.len == 0) break :blk false;
-            if (matcher.case_insensitive) {
+            if (any_case) {
                 break :blk containsIgnoreCase(val, matcher.value);
             }
             break :blk std.mem.indexOf(u8, val, matcher.value) != null;

@@ -201,7 +201,9 @@ fn urlText(a: Allocator, token: []const u8) Error!?[]const u8 {
 
 /// The text that an identifier or the inside of a string stands for.
 pub fn unescape(a: Allocator, raw: []const u8) Error![]const u8 {
-    if (std.mem.findAny(u8, raw, "\\\x00") == null) return raw;
+    for (raw) |c| {
+        if (c == '\\' or c == 0) break;
+    } else return raw;
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
     while (i < raw.len) {

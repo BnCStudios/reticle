@@ -69,6 +69,19 @@ pub fn pixelsPer(unit: []const u8, ctx: LengthContext) ?f64 {
     if (eql(u8, unit, "ex")) return if (ctx.font) |sizes| sizes.ex else ctx.em_px / 2;
     if (eql(u8, unit, "ch")) return if (ctx.font) |sizes| sizes.ch else ctx.em_px / 2;
     if (eql(u8, unit, "rex") or eql(u8, unit, "rch")) return ctx.rem_px / 2;
+    // Nothing measures capitals. Most fonts have them about this high.
+    if (eql(u8, unit, "cap")) return ctx.em_px * 0.7;
+    if (eql(u8, unit, "rcap")) return ctx.rem_px * 0.7;
+    if (eql(u8, unit, "lh")) return ctx.line_px;
+    if (eql(u8, unit, "rlh")) return ctx.root_line_px;
+    if (std.mem.startsWith(u8, unit, "cq")) {
+        const across: f64 = ctx.container_width orelse ctx.viewport_width;
+        const down: f64 = ctx.container_height orelse ctx.viewport_height;
+        if (eql(u8, unit, "cqw") or eql(u8, unit, "cqi")) return across / 100;
+        if (eql(u8, unit, "cqh") or eql(u8, unit, "cqb")) return down / 100;
+        if (eql(u8, unit, "cqmin")) return @min(across, down) / 100;
+        return if (eql(u8, unit, "cqmax")) @max(across, down) / 100 else null;
+    }
     // The small, the large and the dynamic viewport are the same one.
     const side = if (unit.len > 2 and unit[1] == 'v' and std.mem.findScalar(u8, "sld", unit[0]) != null) unit[1..] else unit;
     // A difference of two lengths that are almost the same shows what a division in 32 bits loses.
@@ -81,10 +94,14 @@ pub fn pixelsPer(unit: []const u8, ctx: LengthContext) ?f64 {
     return null;
 }
 
-/// Whether there is a math function in `raw` that every element has a value for.
-pub fn hasFunction(a: Allocator, raw: []const u8) Error!bool {
+/// Whether there is something in `raw` that `resolved` has a number for whatever the element is.
+pub fn canResolve(a: Allocator, raw: []const u8) Error!bool {
     const items = try component.parse(a, raw) orelse return false;
-    return any(items, calc.isMath) and !any(items, calc.isTreeCount);
+    return (any(items, calc.isMath) or any(items, hasRareUnit)) and !any(items, calc.isTreeCount);
+}
+
+fn hasRareUnit(item: Component) bool {
+    return item.kind == .dimension and isRareUnit(item.text);
 }
 
 fn any(items: []const Component, comptime is: fn (Component) bool) bool {

@@ -1,6 +1,8 @@
 const std = @import("std");
 const source_text = @import("source_text.zig");
 const tokenizer = @import("tokenizer.zig");
+const calc = @import("specified/calc.zig");
+const component = @import("specified/component.zig");
 
 const trimCss = source_text.trimCss;
 const stripCommentsInline = source_text.stripCommentsInline;
@@ -31,6 +33,12 @@ pub const MediaAxis = enum {
     width,
     height,
     aspect_ratio,
+    /// In device pixels for each pixel.
+    resolution,
+    /// Bits for each part of a colour.
+    color,
+    /// The same without colours.
+    monochrome,
 };
 
 pub const MediaTri = enum {
@@ -99,6 +107,8 @@ pub const MediaContext = struct {
     color_scheme: ColorScheme = .light,
     reduced_motion: ReducedMotion = .no_preference,
     medium: Medium = .screen,
+    /// Device pixels for each pixel.
+    pixel_ratio: f32 = 1,
     /// The fonts of the page, for units that depend on them.
     fonts: ?@import("length_value.zig").FontUnits = null,
 };
@@ -154,6 +164,9 @@ pub const MediaFeature = union(enum) {
                         }
                         break :ratio_blk ctx.viewport_width / ctx.viewport_height;
                     },
+                    .resolution => ctx.pixel_ratio,
+                    .color => 8,
+                    .monochrome => 0,
                 };
                 if (!std.math.isFinite(actual)) break :blk .u;
                 break :blk if (r.op.eval(actual, r.value)) .t else .f;
@@ -240,12 +253,12 @@ pub fn parseMediaQuery(allocator: std.mem.Allocator, raw: []const u8) !MediaQuer
         const at_end = (pos == trimmed.len);
         if (!at_end) {
             const c = trimmed[pos];
+            if (c == '\\' and pos + 1 < trimmed.len) {
+                pos += 1;
+                continue;
+            }
             if (quote != 0) {
-                if (c == '\\' and pos + 1 < trimmed.len) {
-                    pos += 1;
-                } else if (c == quote) {
-                    quote = 0;
-                }
+                if (c == quote) quote = 0;
                 continue;
             }
             if (c == '"' or c == '\'') {
@@ -488,20 +501,56 @@ fn parseMediaColonFeature(inner: []const u8) MediaFeature {
         if (std.ascii.eqlIgnoreCase(val, "landscape")) return .{ .orientation = .landscape };
         return .unknown;
     }
-    if (std.ascii.eqlIgnoreCase(name, "aspect-ratio")) {
-        const ratio = parseMediaRatio(val) orelse return .unknown;
-        return .{ .range = .{ .axis = .aspect_ratio, .op = .eq, .value = ratio } };
+    if (fixed_features.get(name)) |feature| {
+        for (feature.others) |other| if (std.ascii.eqlIgnoreCase(val, other)) return .always_false;
+        return if (std.ascii.eqlIgnoreCase(val, feature.value)) .always_true else .unknown;
     }
-    if (std.ascii.eqlIgnoreCase(name, "min-aspect-ratio")) {
-        const ratio = parseMediaRatio(val) orelse return .unknown;
-        return .{ .range = .{ .axis = .aspect_ratio, .op = .gte, .value = ratio } };
+    var axis_name = name;
+    var op: MediaRangeOp = .eq;
+    const webkit = "-webkit-";
+    const vendor = if (std.ascii.startsWithIgnoreCase(name, webkit)) name[webkit.len..] else name;
+    if (std.ascii.startsWithIgnoreCase(vendor, "min-") or std.ascii.startsWithIgnoreCase(vendor, "max-")) {
+        op = if (std.ascii.toLower(vendor[1]) == 'i') .gte else .lte;
+        axis_name = vendor[4..];
+    } else axis_name = vendor;
+    if (vendor.len != name.len) {
+        if (!std.ascii.eqlIgnoreCase(axis_name, "device-pixel-ratio")) return .unknown;
+        return .{ .range = .{ .axis = .resolution, .op = op, .value = parseMediaRatio(val) orelse return .unknown } };
     }
-    if (std.ascii.eqlIgnoreCase(name, "max-aspect-ratio")) {
-        const ratio = parseMediaRatio(val) orelse return .unknown;
-        return .{ .range = .{ .axis = .aspect_ratio, .op = .lte, .value = ratio } };
-    }
-    return .unknown;
+    const axis = parseMediaAxis(axis_name) orelse return .unknown;
+    return .{ .range = .{ .axis = axis, .op = op, .value = parseMediaAxisValue(axis, val) orelse return .unknown } };
 }
+
+/// A feature with the one value that it has here, and the others that it could have.
+const FixedFeature = struct {
+    value: []const u8,
+    others: []const []const u8,
+    /// Whether it holds without a value.
+    holds: bool = true,
+};
+
+/// A page is shown in a browser window, on a screen in sRGB, to somebody with a mouse.
+const fixed_features = std.StaticStringMapWithEql(FixedFeature, std.ascii.eqlIgnoreCase).initComptime(.{
+    .{ "hover", FixedFeature{ .value = "hover", .others = &.{"none"} } },
+    .{ "any-hover", FixedFeature{ .value = "hover", .others = &.{"none"} } },
+    .{ "pointer", FixedFeature{ .value = "fine", .others = &.{ "none", "coarse" } } },
+    .{ "any-pointer", FixedFeature{ .value = "fine", .others = &.{ "none", "coarse" } } },
+    .{ "update", FixedFeature{ .value = "fast", .others = &.{ "none", "slow" } } },
+    .{ "overflow-block", FixedFeature{ .value = "scroll", .others = &.{ "none", "paged" } } },
+    .{ "overflow-inline", FixedFeature{ .value = "scroll", .others = &.{"none"} } },
+    .{ "grid", FixedFeature{ .value = "0", .others = &.{"1"}, .holds = false } },
+    .{ "color-gamut", FixedFeature{ .value = "srgb", .others = &.{ "p3", "rec2020" } } },
+    .{ "dynamic-range", FixedFeature{ .value = "standard", .others = &.{"high"} } },
+    .{ "video-dynamic-range", FixedFeature{ .value = "standard", .others = &.{"high"} } },
+    .{ "scan", FixedFeature{ .value = "progressive", .others = &.{"interlace"} } },
+    .{ "scripting", FixedFeature{ .value = "enabled", .others = &.{ "none", "initial-only" } } },
+    .{ "display-mode", FixedFeature{ .value = "browser", .others = &.{ "fullscreen", "standalone", "minimal-ui", "picture-in-picture", "window-controls-overlay" } } },
+    .{ "prefers-contrast", FixedFeature{ .value = "no-preference", .others = &.{ "more", "less", "custom" }, .holds = false } },
+    .{ "prefers-reduced-transparency", FixedFeature{ .value = "no-preference", .others = &.{"reduce"}, .holds = false } },
+    .{ "prefers-reduced-data", FixedFeature{ .value = "no-preference", .others = &.{"reduce"}, .holds = false } },
+    .{ "forced-colors", FixedFeature{ .value = "none", .others = &.{"active"}, .holds = false } },
+    .{ "inverted-colors", FixedFeature{ .value = "none", .others = &.{"inverted"}, .holds = false } },
+});
 
 const RangeOpSpan = struct {
     start: usize,
@@ -536,6 +585,13 @@ fn parseMediaAxis(name: []const u8) ?MediaAxis {
     if (std.ascii.eqlIgnoreCase(name, "width")) return .width;
     if (std.ascii.eqlIgnoreCase(name, "height")) return .height;
     if (std.ascii.eqlIgnoreCase(name, "aspect-ratio")) return .aspect_ratio;
+    // The window is the whole device.
+    if (std.ascii.eqlIgnoreCase(name, "device-width")) return .width;
+    if (std.ascii.eqlIgnoreCase(name, "device-height")) return .height;
+    if (std.ascii.eqlIgnoreCase(name, "device-aspect-ratio")) return .aspect_ratio;
+    if (std.ascii.eqlIgnoreCase(name, "resolution")) return .resolution;
+    if (std.ascii.eqlIgnoreCase(name, "color")) return .color;
+    if (std.ascii.eqlIgnoreCase(name, "monochrome")) return .monochrome;
     return null;
 }
 
@@ -543,7 +599,19 @@ fn parseMediaAxisValue(axis: MediaAxis, raw: []const u8) ?f32 {
     return switch (axis) {
         .width, .height => parseMediaPx(raw),
         .aspect_ratio => parseMediaRatio(raw),
+        .resolution => parseResolution(raw),
+        .color, .monochrome => @floatFromInt(std.fmt.parseInt(u16, trimCss(raw), 10) catch return null),
     };
+}
+
+fn parseResolution(raw: []const u8) ?f32 {
+    const s = trimCss(raw);
+    const units = [_]struct { []const u8, f32 }{ .{ "dppx", 1 }, .{ "dpcm", 96.0 / 2.54 }, .{ "dpi", 96 }, .{ "x", 1 } };
+    for (units) |unit| if (std.ascii.endsWithIgnoreCase(s, unit[0])) {
+        const v = std.fmt.parseFloat(f32, s[0 .. s.len - unit[0].len]) catch return null;
+        return if (std.math.isFinite(v)) v / unit[1] else null;
+    };
+    return null;
 }
 
 pub fn parseMediaRatio(raw: []const u8) ?f32 {
@@ -564,12 +632,9 @@ pub fn parseMediaRatio(raw: []const u8) ?f32 {
 fn parseMediaRangeFeature(allocator: std.mem.Allocator, inner: []const u8) !MediaFeature {
     const first_op = findNextRangeOp(inner, 0) orelse {
         // Boolean context media features per Media Queries Level 4.
-        if (std.ascii.eqlIgnoreCase(inner, "width")) {
-            return .{ .range = .{ .axis = .width, .op = .gt, .value = 0.0 } };
-        }
-        if (std.ascii.eqlIgnoreCase(inner, "height")) {
-            return .{ .range = .{ .axis = .height, .op = .gt, .value = 0.0 } };
-        }
+        if (parseMediaAxis(inner)) |axis| return .{ .range = .{ .axis = axis, .op = .gt, .value = 0.0 } };
+        if (std.ascii.eqlIgnoreCase(inner, "orientation")) return .always_true;
+        if (fixed_features.get(inner)) |feature| return if (feature.holds) .always_true else .always_false;
         if (std.ascii.eqlIgnoreCase(inner, "prefers-color-scheme")) {
             return .always_true;
         }
@@ -619,6 +684,7 @@ fn parseMediaRangeFeature(allocator: std.mem.Allocator, inner: []const u8) !Medi
 pub fn parseMediaPx(raw: []const u8) ?f32 {
     const s = trimCss(raw);
     if (s.len == 0) return null;
+    if (s[s.len - 1] == ')') return calculatedPx(s);
     if (std.ascii.endsWithIgnoreCase(s, "px")) {
         const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
         return if (std.math.isFinite(v)) v else null;
@@ -661,4 +727,15 @@ pub fn parseMediaPx(raw: []const u8) ?f32 {
     const v = std.fmt.parseFloat(f32, s) catch return null;
     if (v == 0.0) return 0.0;
     return null;
+}
+
+/// Units are those of the initial font.
+fn calculatedPx(s: []const u8) ?f32 {
+    var room: [4096]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&room);
+    const items = (component.parse(fixed.allocator(), s) catch return null) orelse return null;
+    if (items.len != 1 or !calc.isMath(items[0])) return null;
+    const result = (calc.compute(fixed.allocator(), items[0], false, .{}) catch return null) orelse return null;
+    if (result != .value or !std.mem.eql(u8, result.value.unit, "px") or !std.math.isFinite(result.value.number)) return null;
+    return @floatCast(result.value.number);
 }

@@ -65,16 +65,26 @@ pub const Functions = struct {
     scratch: Allocator,
     names: []const []const u8,
 
-    /// Those of the font come before the rest, which can be relative to it.
-    fn resolve(self: Functions, a: Allocator, style: *ComputedStyle, ctx: length_value.LengthContext, of_font: bool) Allocator.Error!void {
+    /// Those of the font come before the height of its lines, and that before the rest, which can be relative to both.
+    fn resolve(self: Functions, a: Allocator, style: *ComputedStyle, ctx: length_value.LengthContext, step: Step) Allocator.Error!void {
         for (self.names) |name| {
-            if (isOfFont(name) != of_font) continue;
+            if (Step.of(name) != step) continue;
             const property = property_table.find(name) orelse continue;
             const raw = style.properties.get(name) orelse continue;
             const text = try computed_math.resolved(self.scratch, property, raw, ctx) orelse continue;
             try style.properties.put(a, name, try a.dupe(u8, text));
         }
     }
+
+    const Step = enum {
+        font,
+        line,
+        rest,
+
+        fn of(name: []const u8) Step {
+            return if (isOfFont(name)) .font else if (std.mem.eql(u8, name, "line-height")) .line else .rest;
+        }
+    };
 
     fn mayMeasureFont(self: Functions, style: *const ComputedStyle, of_font: bool) bool {
         for (self.names) |name| {
@@ -103,14 +113,27 @@ pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, functions:
         .viewport_width = media.viewport_width,
         .viewport_height = media.viewport_height,
     };
-    if (from.parent) |p| if (functions.mayMeasureFont(style, true)) {
-        of_parent.font = sizesOf(p, media);
-    };
-    try functions.resolve(a, style, of_parent, true);
+    if (from.parent) |p| {
+        if (functions.mayMeasureFont(style, true)) of_parent.font = sizesOf(p, media);
+        of_parent.container_width = p.container_width;
+        of_parent.container_height = p.container_height;
+    }
+    try functions.resolve(a, style, of_parent, .font);
     try finishFont(a, style, from, size_is_relative, media);
     var ctx = style.lengthContext(media);
     if (functions.mayMeasureFont(style, false)) ctx.font = sizesOf(style, media);
-    try functions.resolve(a, style, ctx, false);
+    if (from.parent) |p| {
+        ctx.line_px = p.line_height;
+        ctx.root_line_px = p.root_line_height;
+        ctx.container_width = p.container_width;
+        ctx.container_height = p.container_height;
+    }
+    try functions.resolve(a, style, ctx, .line);
+    style.line_height = lineHeight(style, ctx);
+    style.root_line_height = if (from.parent) |p| p.root_line_height else style.line_height;
+    ctx.line_px = style.line_height;
+    ctx.root_line_px = style.root_line_height;
+    try functions.resolve(a, style, ctx, .rest);
     for ([_][]const u8{ "letter-spacing", "word-spacing", "text-indent", "line-height" }) |name| {
         const raw = style.properties.get(name) orelse continue;
         const len = length_value.parseLength(raw) orelse continue;
@@ -121,6 +144,35 @@ pub fn finish(a: Allocator, style: *ComputedStyle, from: Inheritance, functions:
         try putPx(a, style, name, len.toPx(ctx));
     }
     try finishBox(a, style, from);
+    finishContainer(style, from, ctx);
+}
+
+/// The pixels of a line of text.
+fn lineHeight(style: *const ComputedStyle, ctx: length_value.LengthContext) f32 {
+    const raw = style.properties.get("line-height") orelse "normal";
+    // That of `normal` depends on the font, and is near this in most.
+    if (eql(raw, "normal")) return style.font_size * 1.2;
+    if (std.fmt.parseFloat(f32, raw)) |times| return @max(0, times * style.font_size) else |_| {}
+    const length = length_value.parseLength(raw) orelse return style.font_size * 1.2;
+    return @max(0, length.tryToPx(ctx) orelse style.font_size * 1.2);
+}
+
+/// Without layout only sizes in pixels are known of a container.
+fn finishContainer(style: *ComputedStyle, from: Inheritance, ctx: length_value.LengthContext) void {
+    style.container_width = if (from.parent) |p| p.container_width else null;
+    style.container_height = if (from.parent) |p| p.container_height else null;
+    const kind = style.properties.get("container-type") orelse return;
+    const has_size = eql(kind, "size");
+    if (!has_size and !eql(kind, "inline-size")) return;
+    if (definite(style, "width", ctx)) |width| style.container_width = width;
+    if (has_size) if (definite(style, "height", ctx)) |height| {
+        style.container_height = height;
+    };
+}
+
+fn definite(style: *const ComputedStyle, name: []const u8, ctx: length_value.LengthContext) ?f32 {
+    const length = length_value.parseLength(style.properties.get(name) orelse return null) orelse return null;
+    return if (length.dependsOnPercentage()) null else length.tryToPx(ctx);
 }
 
 fn sizesOf(style: *const ComputedStyle, media: media_query.MediaContext) ?length_value.FontUnits.Sizes {

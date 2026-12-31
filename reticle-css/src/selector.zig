@@ -32,7 +32,14 @@ pub const AttrMatcher = struct {
     namespace: ?[]const u8 = "",
     op: AttrOp = .exists,
     value: []const u8 = "",
-    case_insensitive: bool = false,
+    letter_case: LetterCase = .of_name,
+
+    pub const LetterCase = enum {
+        /// It counts, unless HTML says that it does not for this attribute.
+        of_name,
+        exact,
+        ignored,
+    };
 };
 
 pub const NthExpr = struct {
@@ -121,6 +128,20 @@ pub const PseudoClass = union(enum) {
 /// The pseudo-classes that only selectors in style sheets have.
 pub const SheetPseudo = union(enum) {
     focus_within,
+    link,
+    required,
+    optional,
+    read_only,
+    read_write,
+    placeholder_shown,
+    indeterminate,
+    open,
+    /// Nothing tells which custom elements have a definition, so all have one.
+    defined,
+    /// Of a state that no element gets here, such as `:visited`.
+    never,
+    /// The language of the element is in one of these ranges.
+    lang: []const []const u8,
     /// The host of the shadow tree that the style sheet is in, if it matches the argument.
     host: ?*const ComplexSelector,
 };

@@ -4,6 +4,7 @@ const stylesheet = @import("stylesheet.zig");
 const computed_style = @import("computed_style.zig");
 const computed_math = @import("computed_math.zig");
 const computed_values = @import("computed_values.zig");
+const current_color = @import("current_color.zig");
 const media_query = @import("media_query.zig");
 const container_query = @import("container_query.zig");
 const rule_index = @import("rule_index.zig");
@@ -12,6 +13,7 @@ const declarations = @import("declarations.zig");
 const variables = @import("variables.zig");
 const property_table = @import("property_table.zig");
 const logical = @import("logical.zig");
+const Registration = @import("registered_property.zig").Registration;
 const specified = @import("specified/specified.zig");
 
 const ComputedStyle = computed_style.ComputedStyle;
@@ -240,6 +242,8 @@ const Settling = struct {
     expanded: std.AutoHashMapUnmanaged([*]const u8, []const property_table.PropertyDecl) = .empty,
     /// The properties whose values may have math functions.
     functions: std.ArrayList([]const u8) = .empty,
+    /// Those that may have `currentcolor` inside another colour.
+    of_current_color: std.ArrayList([]const u8) = .empty,
 
     fn settle(self: *Settling, prop: []const u8, winner: Declared) std.mem.Allocator.Error!void {
         var declared = winner;
@@ -247,6 +251,12 @@ const Settling = struct {
             const value = try self.resolved(declared) orelse "unset";
             switch (keywordOf(value) orelse {
                 if (computed_math.mayApply(value)) try self.functions.append(self.scratch, prop);
+                if (current_color.mayBeIn(value)) {
+                    // The colour of the text is not known before all is settled, but for its own value.
+                    if (!std.mem.eql(u8, prop, "color")) {
+                        try self.of_current_color.append(self.scratch, prop);
+                    } else return self.result.properties.put(self.aa, prop, try self.aa.dupe(u8, try self.ownColor(value)));
+                } else if (std.mem.eql(u8, prop, "color") and std.ascii.eqlIgnoreCase(value, "currentcolor")) return;
                 return self.result.properties.put(self.aa, prop, try self.aa.dupe(u8, value));
             }) {
                 .revert, .revert_layer => |keyword| declared = try self.rollback.before(declared, keyword) orelse return self.unset(prop),
@@ -258,6 +268,21 @@ const Settling = struct {
                 .initial => return self.initial(prop),
                 .unset => return self.unset(prop),
             }
+        }
+    }
+
+    /// `currentcolor` in `color` is that of the parent.
+    fn ownColor(self: *Settling, value: []const u8) std.mem.Allocator.Error![]const u8 {
+        const inherited = self.result.getOrInitial("color");
+        return current_color.plain(self.scratch, try current_color.replaced(self.scratch, value, inherited), self.result.color_scheme);
+    }
+
+    fn finishColors(self: *Settling) std.mem.Allocator.Error!void {
+        const text = self.result.getOrInitial("color");
+        for (self.of_current_color.items) |prop| {
+            const value = self.result.properties.get(prop) orelse continue;
+            const new = try current_color.replaced(self.scratch, value, text);
+            if (!std.mem.eql(u8, new, value)) try self.result.properties.put(self.aa, prop, try self.aa.dupe(u8, new));
         }
     }
 
@@ -275,11 +300,15 @@ const Settling = struct {
         const setting = declared.setting;
         if (!setting.has_var) return setting.value;
         const shorthand = setting.shorthand orelse return self.validWithoutVars(setting.property, setting.value);
+        if (std.mem.eql(u8, shorthand, "all")) {
+            const value = try self.withoutVars(setting.value) orelse return null;
+            return if (keywordOf(value) != null) value else null;
+        }
         const known = try self.expanded.getOrPut(self.scratch, setting.value.ptr);
         if (!known.found_existing) {
             known.value_ptr.* = &.{};
             if (try self.validWithoutVars(shorthand, setting.value)) |value| {
-                if (try property_table.expandShorthand(self.scratch, shorthand, value)) |all| known.value_ptr.* = all;
+                if (try declarations.longhandsOf(self.scratch, property_table.find(shorthand).?, value)) |all| known.value_ptr.* = all;
             }
         }
         for (known.value_ptr.*) |*sub| {
@@ -407,70 +436,7 @@ pub fn computeStyle(
         if (!known.found_existing or declared.key.winsOver(known.value_ptr.key)) known.value_ptr.* = declared;
     }
 
-    // Build raw custom property map: inherited parent values + this element's winning `--*` rules.
-    var raw_custom = std.StringHashMap([]const u8).init(sa);
-    if (parent_style) |ps| {
-        var cp_it = ps.custom_props.iterator();
-        while (cp_it.next()) |entry| {
-            const k = try aa.dupe(u8, entry.key_ptr.*);
-            const v = try aa.dupe(u8, entry.value_ptr.*);
-            try raw_custom.put(k, v);
-            try result.custom_props.put(aa, k, v);
-        }
-    }
-
-    var w_it = winners.iterator();
-    while (w_it.next()) |entry| {
-        const prop = entry.key_ptr.*;
-        if (std.mem.startsWith(u8, prop, "--")) {
-            const declared = entry.value_ptr;
-            while (keywordOf(declared.text())) |keyword| {
-                if (keyword != .revert and keyword != .revert_layer) break;
-                declared.* = try rollback.before(declared.*, keyword) orelse .{ .setting = &unset_setting, .key = declared.key };
-            }
-            const val = declared.text();
-            if (std.ascii.eqlIgnoreCase(val, "inherit") or std.ascii.eqlIgnoreCase(val, "unset")) {
-                if (parent_style) |ps| {
-                    if (ps.custom_props.get(prop)) |pv| {
-                        const duped = try aa.dupe(u8, pv);
-                        try raw_custom.put(prop, duped);
-                        try result.custom_props.put(aa, try aa.dupe(u8, prop), duped);
-                        continue;
-                    }
-                }
-                _ = raw_custom.remove(prop);
-                _ = result.custom_props.remove(prop);
-            } else if (std.ascii.eqlIgnoreCase(val, "initial")) {
-                _ = raw_custom.remove(prop);
-                _ = result.custom_props.remove(prop);
-            } else {
-                try raw_custom.put(prop, val);
-            }
-        }
-    }
-
-    // Resolve `var()` inside custom properties declared on this element at computed-value time.
-    // Any cyclic or invalid custom property becomes guaranteed-invalid (removed from `result.custom_props`).
-    var w_cp_it = winners.iterator();
-    while (w_cp_it.next()) |entry| {
-        const prop = entry.key_ptr.*;
-        if (!std.mem.startsWith(u8, prop, "--")) continue;
-        const val = entry.value_ptr.text();
-        if (std.ascii.eqlIgnoreCase(val, "inherit") or
-            std.ascii.eqlIgnoreCase(val, "unset") or
-            std.ascii.eqlIgnoreCase(val, "initial"))
-        {
-            continue;
-        }
-        const resolved_cp = variables.resolveCustomProp(sa, prop, val, &raw_custom, limits) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {
-                _ = result.custom_props.remove(prop);
-                continue;
-            },
-        };
-        try result.custom_props.put(aa, try aa.dupe(u8, prop), try aa.dupe(u8, resolved_cp));
-    }
+    try settleCustom(aa, sa, &result, &winners, &rollback, parent_style, cascade);
 
     if (parent_style) |ps| {
         var p_it = ps.properties.iterator();
@@ -510,12 +476,99 @@ pub fn computeStyle(
         try settling.settle(try keepName(aa, entry.key_ptr.*), entry.value_ptr.*);
     }
 
+    try settling.finishColors();
     try computed_values.finish(aa, &result, .{
         .parent = parent_style,
         .font_size = inherited_font_size,
         .role = role,
     }, .{ .scratch = sa, .names = settling.functions.items }, media_ctx);
     return result;
+}
+
+/// Gives a style its custom properties: those of the parent, what this element says of them, and the
+/// initial values of those that `@property` defines.
+fn settleCustom(
+    aa: std.mem.Allocator,
+    sa: std.mem.Allocator,
+    result: *ComputedStyle,
+    winners: *std.StringHashMapUnmanaged(Declared),
+    rollback: *Rollback,
+    parent_style: ?*const ComputedStyle,
+    cascade: *const Cascade,
+) std.mem.Allocator.Error!void {
+    const known = &result.custom_props;
+    const inherited: ?*const std.StringHashMapUnmanaged([]const u8) = if (parent_style) |p| &p.custom_props else null;
+    // With the variables in the values of this element.
+    var raw: std.StringHashMap([]const u8) = .init(sa);
+    if (inherited) |all| {
+        var each = all.iterator();
+        while (each.next()) |entry| {
+            if (cascade.registered.get(entry.key_ptr.*)) |r| if (!r.inherits) continue;
+            const name = try aa.dupe(u8, entry.key_ptr.*);
+            const value = try aa.dupe(u8, entry.value_ptr.*);
+            try raw.put(name, value);
+            try known.put(aa, name, value);
+        }
+    }
+
+    var own: std.ArrayList(struct { name: []const u8, value: []const u8, registration: ?*const Registration }) = .empty;
+    var each_winner = winners.iterator();
+    while (each_winner.next()) |entry| {
+        const name = entry.key_ptr.*;
+        if (!std.mem.startsWith(u8, name, "--")) continue;
+        var declared = entry.value_ptr.*;
+        while (keywordOf(declared.text())) |keyword| {
+            if (keyword != .revert and keyword != .revert_layer) break;
+            declared = try rollback.before(declared, keyword) orelse .{ .setting = &unset_setting, .key = declared.key };
+        }
+        const registration = cascade.registered.get(name);
+        const keyword = keywordOf(declared.text()) orelse {
+            try own.append(sa, .{ .name = name, .value = declared.text(), .registration = registration });
+            try raw.put(name, declared.text());
+            continue;
+        };
+        const of_parent = keyword == .inherit or (keyword == .unset and (if (registration) |r| r.inherits else true));
+        try giveCustom(aa, known, &raw, name, if (of_parent) (if (inherited) |all| all.get(name) else null) else null);
+    }
+
+    var definitions = cascade.registered.iterator();
+    while (definitions.next()) |entry| {
+        if (!raw.contains(entry.key_ptr.*)) try giveCustom(aa, known, &raw, entry.key_ptr.*, entry.value_ptr.*.initial);
+    }
+    // Others see what is left of a value that its type does not take.
+    for (own.items) |one| {
+        const r = one.registration orelse continue;
+        if (r.syntax.alternatives.len == 0) continue;
+        const value = try withoutOwnVars(sa, one.name, one.value, &raw, cascade.limits);
+        const fits = if (value) |text| try r.syntax.accepts(sa, text) else false;
+        const fallback = if (r.inherits) (if (inherited) |all| all.get(one.name) else null) orelse r.initial else r.initial;
+        try giveCustom(aa, known, &raw, one.name, if (fits) value else fallback);
+    }
+    // One that is part of itself or that has no valid value is as if it were never set.
+    for (own.items) |one| {
+        if (one.registration) |r| if (r.syntax.alternatives.len > 0) continue;
+        if (try withoutOwnVars(sa, one.name, one.value, &raw, cascade.limits)) |value| {
+            try known.put(aa, try aa.dupe(u8, one.name), try aa.dupe(u8, value));
+        } else _ = known.remove(one.name);
+    }
+}
+
+fn giveCustom(aa: std.mem.Allocator, known: *std.StringHashMapUnmanaged([]const u8), raw: *std.StringHashMap([]const u8), name: []const u8, value: ?[]const u8) std.mem.Allocator.Error!void {
+    const text = value orelse {
+        _ = raw.remove(name);
+        _ = known.remove(name);
+        return;
+    };
+    const kept = try aa.dupe(u8, text);
+    try raw.put(name, kept);
+    try known.put(aa, try aa.dupe(u8, name), kept);
+}
+
+fn withoutOwnVars(sa: std.mem.Allocator, name: []const u8, value: []const u8, raw: *const std.StringHashMap([]const u8), limits: stylesheet.Limits) std.mem.Allocator.Error!?[]const u8 {
+    return variables.resolveCustomProp(sa, name, value, raw, limits) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => null,
+    };
 }
 
 /// Puts what won for each logical property up against what won for the physical one that it is in

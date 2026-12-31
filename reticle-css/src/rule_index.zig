@@ -11,6 +11,7 @@ const cascade_scope = @import("cascade_scope.zig");
 const cascade_mod = @import("cascade.zig");
 
 const Allocator = std.mem.Allocator;
+const Registration = @import("registered_property.zig").Registration;
 const AncestorFilter = selector.AncestorFilter;
 const StyleSheetSource = cascade_mod.StyleSheetSource;
 
@@ -38,6 +39,8 @@ pub const Cascade = struct {
     of_host: []const u32,
     /// Those that have a rule.
     pseudo_elements: std.EnumSet(selector.PseudoElement),
+    /// The custom properties with a definition, by name. The last definition counts.
+    registered: std.StringHashMapUnmanaged(*const Registration),
     /// The place of a declaration after all of the style sheets.
     next_order: u32,
 
@@ -108,6 +111,11 @@ pub const Cascade = struct {
             }
         }
 
+        var registered: std.StringHashMapUnmanaged(*const Registration) = .empty;
+        for (sheets) |source| for (source.sheet.registrations) |*registration| {
+            if (registration.matchesMedia(media)) try registered.put(a, registration.name, registration);
+        };
+
         var names: std.AutoHashMapUnmanaged(u64, []const u32) = .empty;
         try names.ensureTotalCapacity(a, by_name.count());
         var lists = by_name.iterator();
@@ -122,6 +130,7 @@ pub const Cascade = struct {
             .others = others.items,
             .of_host = of_host.items,
             .pseudo_elements = pseudo_elements,
+            .registered = registered,
             .next_order = order,
         };
     }

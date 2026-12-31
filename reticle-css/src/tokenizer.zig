@@ -217,25 +217,25 @@ pub const Tokenizer = struct {
     }
 
     fn consumeIdentChars(self: *Tokenizer) void {
-        while (self.pos < self.input.len) {
-            const ch = self.input[self.pos];
-            if (ch == '\\' and self.pos + 1 < self.input.len) {
-                const start = self.pos + 1;
-                self.pos += 2;
-                if (!std.ascii.isHex(self.input[start])) continue;
-                // Up to six digits, and the space that ends them.
-                while (self.pos < self.input.len and self.pos < start + 6 and std.ascii.isHex(self.input[self.pos])) self.pos += 1;
-                if (self.pos < self.input.len and isWhitespace(self.input[self.pos])) self.pos += 1;
-                continue;
-            }
-            if (isIdentChar(ch)) {
-                self.pos += 1;
-                continue;
-            }
-            break;
-        }
+        self.pos = identEnd(self.input, self.pos);
     }
 };
+
+/// The end of the name that has a part at `start`, with the escapes in it.
+pub fn identEnd(input: []const u8, start: usize) usize {
+    var pos = start;
+    while (pos < input.len) {
+        if (input[pos] == '\\' and pos + 1 < input.len) {
+            const digits = pos + 1;
+            pos += 2;
+            if (!std.ascii.isHex(input[digits])) continue;
+            // Up to six digits, and the space that ends them.
+            while (pos < input.len and pos < digits + 6 and std.ascii.isHex(input[pos])) pos += 1;
+            if (pos < input.len and isWhitespace(input[pos])) pos += 1;
+        } else if (isIdentChar(input[pos])) pos += 1 else break;
+    }
+    return pos;
+}
 
 pub fn isWhitespace(c: u8) bool {
     return c == ' ' or c == '\t' or c == '\n' or c == '\r' or c == '\x0c';
