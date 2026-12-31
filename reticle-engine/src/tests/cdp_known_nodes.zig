@@ -130,6 +130,20 @@ fn idOf(value: Value, name: []const u8) Number {
     return @intCast(value.object.get(name).?.integer);
 }
 
+/// Each method refuses `number` for naming no node, and not for something else.
+fn expectNoNode(c: *Client, number: Number) !void {
+    const invalid = "\"error\":{\"code\":-32602,\"message\":\"Invalid nodeId\"}";
+    const missing = "\"error\":{\"code\":-32000,\"message\":\"Could not find node with given id\"}";
+    for ([_][2][]const u8{
+        .{ "querySelector", invalid },     .{ "querySelectorAll", invalid }, .{ "getOuterHTML", invalid },
+        .{ "setAttributeValue", invalid }, .{ "describeNode", missing },     .{ "resolveNode", missing },
+        .{ "getBoxModel", missing },       .{ "focus", missing },
+    }) |case| {
+        errdefer std.debug.print("for {s}\n", .{case[0]});
+        try c.expect(try std.fmt.allocPrint(c.arena.allocator(), "DOM.{s} {{\"nodeId\":{d},\"selector\":\"*\",\"name\":\"id\",\"value\":\"b\"}}", .{ case[0], number }), case[1]);
+    }
+}
+
 const page = "<!doctype html><title>t</title><main id=m><p id=a>one</p></main><footer></footer>";
 const adds = "Runtime.evaluate {\"expression\":\"for (let i = 0; i < 3; i++) { const s = document.createElement('section'); s.innerHTML = '<div><a class=new>x</a></div>'; m.append(s) } 0\"}";
 
@@ -183,14 +197,36 @@ test "a client that is late to hear of a new document takes none of its nodes fo
         try testing.expectEqual(new[0], number);
         try testing.expect(!viewer.nodes.contains(number));
     }
-    for ([_][]const u8{ "querySelector", "querySelectorAll", "getOuterHTML", "setAttributeValue", "describeNode", "resolveNode", "getBoxModel", "focus" }) |method| {
-        const answer = try c.send(try std.fmt.allocPrint(a, "DOM.{s} {{\"nodeId\":{d},\"selector\":\"*\",\"name\":\"id\",\"value\":\"b\"}}", .{ method, old }));
-        try testing.expect(std.mem.startsWith(u8, answer, "\"error\":"));
-    }
+    try expectNoNode(&c, old);
 
     _ = try viewer.result("DOM.getDocument {\"depth\":-1}");
     try testing.expect(viewer.nodes.contains(new[0]) and !viewer.nodes.contains(old));
     try viewer.expectCurrent();
+}
+
+test "a new document takes no number of a node that was freed before" {
+    var c: Client = try .init(.{ .limits = .{ .js = .{ .heap = .{ .stress = true } } } });
+    defer c.deinit();
+    try c.engine.navigateHtml(url, page);
+    var viewer: Viewer = .{ .c = &c };
+    _ = try viewer.result("DOM.getDocument {\"depth\":-1}");
+    _ = try c.engine.evalJs("{ const last = document.createElement('i'); last.id = 'last'; m.append(last) } 0");
+    const freed = idOf(try viewer.result("DOM.querySelector {\"selector\":\"#last\"}"), "nodeId");
+    _ = try c.engine.evalJs("document.querySelector('#last').remove()");
+    _ = try c.engine.evalJs("for (let i = 0; i < 4; i++) ({ i })");
+    const devtools = c.engine.state.devtools;
+    const nodes = c.engine.state.dom.nodes;
+    try testing.expectEqual(null, nodes.get(devtools.nodeAt(@intCast(freed)).?));
+    try testing.expect(nodes.made > nodes.count);
+    // Counting on from the nodes that are left would give this number again.
+    try testing.expect(freed >= devtools.first_node + nodes.count);
+
+    try c.engine.navigateHtml(url, page);
+    viewer.nodes.clearRetainingCapacity();
+    _ = try viewer.result("DOM.getDocument {\"depth\":-1}");
+    var numbers = viewer.nodes.keyIterator();
+    while (numbers.next()) |number| try testing.expect(number.* > freed);
+    try expectNoNode(&c, freed);
 }
 
 test "each method that gives a number says first where the node is" {

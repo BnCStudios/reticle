@@ -121,16 +121,22 @@ pub const Observation = struct {
     }
 };
 
-/// Sends `Agent.act`. `action` is the JSON fragment naming the action. Returns the refusal
-/// message, or null when the action was performed. The caller frees the message.
+/// `actOn` for a node of the displayed document.
 pub fn actWith(engine: *BrowserEngine, document_id: []const u8, revision: i64, node: NodeId, action: []const u8) !?[]u8 {
+    return actOn(engine, document_id, revision, engine.state.devtools.numberOf(node), action);
+}
+
+/// Sends `Agent.act` with `number` as it is. `action` is the JSON fragment naming the action. Returns
+/// the refusal message, or null when the action was performed. The caller frees the message.
+pub fn actOn(engine: *BrowserEngine, document_id: []const u8, revision: i64, number: u64, action: []const u8) !?[]u8 {
     var parsed = try cdp(
         engine,
         "{{\"id\":11,\"method\":\"Agent.act\",\"params\":{{\"documentId\":\"{s}\",\"revision\":{d},\"nodeId\":{d},{s}}}}}",
-        .{ document_id, revision, engine.state.devtools.numberOf(node), action },
+        .{ document_id, revision, number, action },
     );
     defer parsed.deinit();
     if (parsed.value.object.get("error")) |e| {
+        try testing.expectEqual(devtools_mod.json_rpc.ErrorCode.server_error, e.object.get("code").?.integer);
         return try testing.allocator.dupe(u8, e.object.get("message").?.string);
     }
     try testing.expect(parsed.value.object.get("result").?.object.get("performed").?.bool);

@@ -67,7 +67,10 @@ pub const Action = union(enum) {
 pub const Request = struct {
     document_id: []const u8,
     revision: u64,
-    node: NodeId,
+    /// What the client calls the node. Only in the document of `document_id` does it name one.
+    node: u64,
+    /// What the client calls node 0 of the displayed document.
+    first_node: u64 = 0,
     action: Action,
 };
 
@@ -88,7 +91,9 @@ pub fn parseAct(params: ?std.json.ObjectMap, first_node: u64) input.Parsed(Reque
     const revision_i = json_rpc.getIntParam(params, "revision") orelse return .{ .invalid = "Missing revision" };
     const revision = std.math.cast(u64, revision_i) orelse return .{ .invalid = "Invalid revision" };
     const node_i = json_rpc.getIntParam(params, "nodeId") orelse return .{ .invalid = "Missing nodeId" };
-    const node = std.math.cast(NodeId, node_i -| @as(i64, @intCast(first_node))) orelse return .{ .invalid = "Invalid nodeId" };
+    const node = std.math.cast(u64, node_i) orelse return .{ .invalid = "Invalid nodeId" };
+    // 0 is no node, unless the client counts from there.
+    if (node == 0 and first_node != 0) return .{ .invalid = "Invalid nodeId" };
     const name = json_rpc.getStringParam(params, "action") orelse return .{ .invalid = "Missing action" };
 
     const action: Action = if (std.mem.eql(u8, name, "click"))
@@ -108,6 +113,7 @@ pub fn parseAct(params: ?std.json.ObjectMap, first_node: u64) input.Parsed(Reque
         .document_id = document_id,
         .revision = revision,
         .node = node,
+        .first_node = first_node,
         .action = action,
     } };
 }
@@ -120,7 +126,8 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
     }
     if (request.revision != try engine.documentRevision()) return refuse(engine, .stale_revision);
 
-    const node = request.node;
+    const index = std.math.sub(u64, request.node, request.first_node) catch return refuse(engine, .unknown_control);
+    const node = std.math.cast(NodeId, index) orelse return refuse(engine, .unknown_control);
     if (!st.dom.isConnected(node) or !isControl(&st.dom, node)) return refuse(engine, .unknown_control);
     if (st.dom.isElementDisabled(node)) return refuse(engine, .disabled);
     var option: usize = 0;
