@@ -30,7 +30,9 @@ pub fn detach(self: *Dom, child_id: NodeId) void {
     const old_parent_id = child.parent;
     if (old_parent_id == none) return;
     mutation_notify.noteRemoval(self, old_parent_id, child_id);
-    if (self.nodes.windows.count() > 0) self.nodes.is_frame_due = true;
+    if (self.nodes.windows.count() > 0 and
+        (child.first_child != none or child.shadow_root != none or std.mem.eql(u8, child.tag, "iframe")))
+        self.nodes.is_frame_due = true;
 
     const prev = child.prev_sibling;
     const next = child.next_sibling;
@@ -119,104 +121,53 @@ fn transferFragmentChildrenBefore(
 }
 
 pub fn appendChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!void {
-    const p = self.get(parent_id) orelse return error.InvalidNode;
-    const c_prev_state = self.get(child_id) orelse return error.InvalidNode;
-    if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
-
-    if (c_prev_state.givesItsChildren()) {
-        return transferFragmentChildrenBefore(self, parent_id, child_id, none);
-    }
-    if (c_prev_state.kind == .document) return error.HierarchyRequestError;
-    if (isHostIncludingAncestor(self, child_id, parent_id)) return error.HierarchyRequestError;
-    try validateInsertChildDepth(self, parent_id, child_id);
-    const left = otherView(self, child_id);
-    try documents.adopt(self, child_id, documents.documentOf(self, parent_id));
-    try leave(left, child_id);
-
-    const old_parent = c_prev_state.parent;
-    const old_prev = c_prev_state.prev_sibling;
-    const old_next = c_prev_state.next_sibling;
-
-    detach(self, child_id);
-    if (old_parent != none) {
-        const removed_arr = [_]NodeId{child_id};
-        try notifyChildList(self, old_parent, &.{}, &removed_arr, old_prev, old_next);
-    }
-
-    const parent = self.getMut(parent_id).?;
-    const last = parent.last_child;
-    if (last != none) {
-        self.getMut(last).?.next_sibling = child_id;
-    } else {
-        parent.first_child = child_id;
-    }
-    parent.last_child = child_id;
-
-    const child = self.getMut(child_id).?;
-    child.parent = parent_id;
-    child.prev_sibling = last;
-    child.next_sibling = none;
-    revalidateFocus(self);
-    self.markDirty();
-
-    noteStyleChange(self, parent_id);
-    noteInsertedStyles(self, child_id);
-
-    const added_arr = [_]NodeId{child_id};
-    try notifyChildList(self, parent_id, &added_arr, &.{}, last, none);
+    return insertBefore(self, parent_id, child_id, none);
 }
 
 pub fn insertBefore(self: *Dom, parent_id: NodeId, new_child: NodeId, ref_child: NodeId) DomError!void {
-    if (ref_child == none) return self.appendChild(parent_id, new_child);
-    const p = self.get(parent_id) orelse return error.InvalidNode;
-    const c_prev_state = self.get(new_child) orelse return error.InvalidNode;
-    const ref = self.get(ref_child) orelse return error.NotFoundError;
-    if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
-    if (ref.parent != parent_id) return error.NotFoundError;
+    const parent = self.getMut(parent_id) orelse return error.InvalidNode;
+    const child = self.getMut(new_child) orelse return error.InvalidNode;
+    const ref = if (ref_child == none) null else self.getMut(ref_child) orelse return error.NotFoundError;
+    if (parent.kind != .document and parent.kind != .element) return error.HierarchyRequestError;
+    if (ref) |r| if (r.parent != parent_id) return error.NotFoundError;
 
-    if (c_prev_state.givesItsChildren()) {
-        return transferFragmentChildrenBefore(self, parent_id, new_child, ref_child);
-    }
-    if (c_prev_state.kind == .document) return error.HierarchyRequestError;
+    if (child.givesItsChildren()) return transferFragmentChildrenBefore(self, parent_id, new_child, ref_child);
+    if (child.kind == .document) return error.HierarchyRequestError;
     if (isHostIncludingAncestor(self, new_child, parent_id)) return error.HierarchyRequestError;
     if (new_child == ref_child) return;
     try validateInsertChildDepth(self, parent_id, new_child);
-    const left = otherView(self, new_child);
-    try documents.adopt(self, new_child, documents.documentOf(self, parent_id));
-    try leave(left, new_child);
-
-    const old_parent = c_prev_state.parent;
-    const old_prev = c_prev_state.prev_sibling;
-    const old_next = c_prev_state.next_sibling;
-
-    detach(self, new_child);
-    if (old_parent != none) {
-        const removed_arr = [_]NodeId{new_child};
-        try notifyChildList(self, old_parent, &.{}, &removed_arr, old_prev, old_next);
+    // For two ordinary nodes the stored document numbers suffice. A document
+    // owns itself, and a move between windows must also notify the old view.
+    if (parent.kind == .document or parent.document != child.document or self.nodes.windows.count() != 0) {
+        const left = otherView(self, new_child);
+        try documents.adopt(self, new_child, documents.documentOf(self, parent_id));
+        try leave(left, new_child);
     }
 
-    const ref_mut = self.getMut(ref_child).?;
-    const prev = ref_mut.prev_sibling;
-    ref_mut.prev_sibling = new_child;
+    if (child.parent != none) {
+        const old_parent = child.parent;
+        const old_prev = child.prev_sibling;
+        const old_next = child.next_sibling;
+        detach(self, new_child);
+        try notifyChildList(self, old_parent, &.{}, &.{new_child}, old_prev, old_next);
+    }
 
-    const child = self.getMut(new_child).?;
+    // Detaching a sibling can have changed either anchor.
+    const prev = if (ref) |r| r.prev_sibling else parent.last_child;
+    if (ref) |r| r.prev_sibling = new_child else parent.last_child = new_child;
     child.parent = parent_id;
     child.prev_sibling = prev;
     child.next_sibling = ref_child;
-
     if (prev != none) {
         self.getMut(prev).?.next_sibling = new_child;
     } else {
-        self.getMut(parent_id).?.first_child = new_child;
+        parent.first_child = new_child;
     }
     revalidateFocus(self);
     self.markDirty();
-
     noteStyleChange(self, parent_id);
     noteInsertedStyles(self, new_child);
-
-    const added_arr = [_]NodeId{new_child};
-    try notifyChildList(self, parent_id, &added_arr, &.{}, prev, ref_child);
+    try notifyChildList(self, parent_id, &.{new_child}, &.{}, prev, ref_child);
 }
 
 pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child: NodeId) DomError!NodeId {

@@ -25,7 +25,14 @@ pub const Kind = enum { img, link, style, iframe, instruction };
 
 pub fn kindOf(n: *const Node) ?Kind {
     if (xml_stylesheet.isInstruction(n)) return .instruction;
-    return if (n.kind == .element and names.isHtml(n)) std.meta.stringToEnum(Kind, n.tag) else null;
+    if (n.kind != .element or !names.isHtml(n)) return null;
+    return switch (n.tag.len) {
+        3 => if (std.mem.eql(u8, n.tag, "img")) .img else null,
+        4 => if (std.mem.eql(u8, n.tag, "link")) .link else null,
+        5 => if (std.mem.eql(u8, n.tag, "style")) .style else null,
+        6 => if (std.mem.eql(u8, n.tag, "iframe")) .iframe else null,
+        else => null,
+    };
 }
 
 /// The attributes that say which file it is.

@@ -4,6 +4,7 @@ const net_mod = @import("net");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
+const document_load = @import("document_load.zig");
 const fragment_mod = @import("fragment.zig");
 const loads_mod = @import("loads.zig");
 const options_mod = @import("options.zig");
@@ -122,7 +123,7 @@ pub fn openDocument(
     const kind: Type = .ofContentType(headers.content_type);
     st.devtools.response = headers;
     defer st.devtools.response = .{};
-    try self.loadDocumentInternal(url, html, kind, headers.content_security_policy, headers.encoding);
+    try document_load.load(self, url, h_snap, kind, csp_snap, headers.encoding, if (kind == .html) h_snap else null);
 
     // Truncate any forward history when navigating to a new page.
     if (st.history_index) |idx| {
