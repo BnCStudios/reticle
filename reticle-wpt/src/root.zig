@@ -7,6 +7,7 @@
 //! - suite_html, suite_dom, suite_storage, suite_devtools, suite_engine, fixtures: cases and their table.
 //! - runner: case types and the run loop. scorecard: report formats, baseline and gate.
 //! - refs, verify_refs: pinned upstream files. bench: micro-benchmarks. main: the command line.
+//! - scaling_*: the scaling benchmark, a program of its own that starts in scaling_bench.
 
 const std = @import("std");
 
