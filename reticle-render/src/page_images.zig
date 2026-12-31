@@ -86,7 +86,7 @@ const PageLoader = struct {
         }
         const self = try page.text_arena.allocator().create(PageLoader);
         self.* = .{ .deferred = page.loader };
-        page.loader = .{ .ctx = self, .load = load };
+        page.loader = .{ .ctx = self, .load = load, .loadSized = loadSized };
         return self;
     }
 
@@ -94,6 +94,12 @@ const PageLoader = struct {
         const self: *const PageLoader = @ptrCast(@alignCast(ctx));
         const deferred = self.deferred orelse return null;
         return deferred.load(deferred.ctx, handle);
+    }
+
+    fn loadSized(ctx: *anyopaque, handle: *anyopaque, size: page_mod.Loader.Size) error{OutOfMemory}!?page_mod.Pixels {
+        const self: *const PageLoader = @ptrCast(@alignCast(ctx));
+        const deferred = self.deferred orelse return null;
+        return deferred.loadFor(handle, size);
     }
 };
 

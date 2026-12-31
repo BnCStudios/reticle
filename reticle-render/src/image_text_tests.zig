@@ -83,6 +83,45 @@ test "the pixels of a picture are made when it is painted" {
     try std.testing.expectEqual([3]u8{ 0, 255, 0 }, .{ pixel.r, pixel.g, pixel.b });
 }
 
+test "deferred images request the transformed fitted size and keep their intrinsic aspect ratio" {
+    const Size = render.Loader.Size;
+    const Source = struct {
+        fn load(_: *anyopaque, _: *anyopaque) error{OutOfMemory}!?render.Pixels {
+            return null;
+        }
+
+        fn loadSized(_: *anyopaque, handle: *anyopaque, size: Size) error{OutOfMemory}!?render.Pixels {
+            const asked: *Size = @ptrCast(@alignCast(handle));
+            asked.* = size;
+            return .{ .width = 1, .height = 1, .bytes = &.{ 0, 255, 0, 255 } };
+        }
+    };
+    var asked: [2]Size = @splat(.{ .width = 0, .height = 0 });
+    var pictures: [2]render.Picture = undefined;
+    for (&pictures, &asked, 0..) |*image, *size, i| image.* = .{ .later = .{
+        .width = 200,
+        .height = 100,
+        .picture = .{ .handle = size, .hash = i },
+    } };
+    // The SVG wraps the loader. The first picture extends outside the viewport.
+    var shown = try render.renderPage(std.testing.allocator,
+        \\<style>body{margin:0}img{position:absolute;left:0;top:0;width:16px;height:16px}</style>
+        \\<img x-picture=0 style="object-fit:contain;transform-origin:0 0;transform:scale(2, 1.5)">
+        \\<img x-picture=1 style="top:25px;image-rendering:pixelated">
+        \\<svg width="1" height="1"></svg>
+    , .{
+        .viewport_width = 20,
+        .viewport_height = 40,
+        .pictures = .{ .attribute = "x-picture", .items = &pictures, .loader = .{ .ctx = &asked, .load = Source.load, .loadSized = Source.loadSized } },
+    });
+    defer shown.deinit();
+    try std.testing.expectEqual(Size{ .width = 32, .height = 12 }, asked[0]);
+    try std.testing.expectEqual(Size{ .width = 200, .height = 100 }, asked[1]);
+    // The decoded square still occupies the middle half of the box.
+    try std.testing.expectEqual(255, shown.framebuffer.getPixel(10, 5).r);
+    try std.testing.expectEqual(0, shown.framebuffer.getPixel(10, 6).r);
+}
+
 test "the corners of a picture are smoothed as in Chrome" {
     const html =
         \\<!doctype html><style>body { margin: 0 } img { position: absolute; top: 10px; width: 60px; height: 60px; border-radius: 12px }</style>

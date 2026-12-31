@@ -22,6 +22,10 @@ pub const decodePngInto = png.decodeInto;
 
 pub const decodeJpeg = jpeg.decode;
 pub const decodeJpegInto = jpeg.decodeInto;
+pub const JpegScale = jpeg.Scale;
+pub const canScaleJpeg = jpeg.canScale;
+pub const decodeJpegScaled = jpeg.decodeScaled;
+pub const decodeJpegScaledInto = jpeg.decodeScaledInto;
 
 pub const decodeImage = image.decodeImage;
 pub const decodeDataUri = image.decodeDataUri;

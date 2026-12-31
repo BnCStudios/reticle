@@ -13,7 +13,6 @@ const paint_image = @import("paint_image.zig");
 const border_style = @import("border_style.zig");
 const paint_border = @import("paint_border.zig");
 const paint_text = @import("paint_text.zig");
-const image_fit = @import("image_fit.zig");
 const aa_fill = @import("aa_fill.zig");
 const stacking = @import("stacking.zig");
 
@@ -413,15 +412,12 @@ fn paint(
             },
             .draw_image => {
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0 and cur_xf.inv != null) {
-                    if (try paintedImage(page, cmd.image_id, box, clip_state, box_xf)) |img| {
+                    if (page.findImage(cmd.image_id)) |img| {
                         const extra = page.nodeExtra(cmd.node_id);
                         const geom = &page.tree.nodes.items[cmd.node_id].geom;
                         var radii: corner_radii.ResolvedCornerRadii = if (extra) |ex| ex.contentRadii(geom.border, geom.content) else .{};
                         radii.clampToBox(box.w, box.h);
-                        const rendering = if (extra) |ex| ex.image_rendering else image_fit.ImageRendering.auto;
-                        const fit = if (extra) |ex| ex.object_fit else image_fit.ObjectFit.fill;
-                        const pos = if (extra) |ex| ex.object_position else image_fit.Position2D.center;
-                        try drawImageEnhanced(fb.allocator, target, &img, box, radii, rendering, fit, pos, cur_opacity, clip_state, box_xf);
+                        try drawImageEnhanced(fb.allocator, target, img, page.loader, box, radii, extra, cur_opacity, clip_state, box_xf);
                     }
                 }
             },
@@ -430,19 +426,6 @@ fn paint(
     if (layer_stack[0].layer) |*root| {
         compositePremulLayer(.{ .fb = fb }, root, .{ .stack = clip_stack[0..1], .has_complex = false });
     }
-}
-
-/// The image with its pixels, or null when nothing of it shows.
-fn paintedImage(page: *const page_mod.PageContext, id: u32, box: layout_mod.Rect, clip: ClipState, xf: TransformEntry) RasterError!?page_mod.DecodedImage {
-    var image = (page.findImage(id) orelse return null).*;
-    const later = image.later orelse return image;
-    if (box.w <= 0 or box.h <= 0 or paint_image.imageBounds(box, clip, xf).isEmpty()) return null;
-    const loader = page.loader orelse return null;
-    const pixels = try loader.load(loader.ctx, later.handle) orelse return null;
-    image.width = pixels.width;
-    image.height = pixels.height;
-    image.pixels = pixels.bytes;
-    return image;
 }
 
 /// Whether something blends with the root group. That group is isolated: it
