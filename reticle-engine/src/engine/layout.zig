@@ -272,11 +272,21 @@ const Capture = struct {
     format: enum { png, rgba } = .png,
 };
 
-/// One painting covers all tiles and all child frames. Nested paints only
-/// borrow this generation and its remaining image budget.
+/// Start a fresh image budget for the whole output, including tiles and child frames.
+fn layoutForPainting(self: *BrowserEngine) !*render_mod.PageContext {
+    const page = try self.ensureLayout();
+    images_mod.beginPainting(self.state);
+    return page;
+}
+
+/// The caller supplies the PDF module so engines built without printing need no PDF writer.
+pub fn printPdf(self: *BrowserEngine, comptime pdf: type, allocator: std.mem.Allocator, options: pdf.Options, out: *std.Io.Writer) !pdf.Result {
+    return pdf.write(allocator, try layoutForPainting(self), options, out);
+}
+
 pub fn capture(self: *BrowserEngine, request: Capture) ![]u8 {
     const st = self.state;
-    const page = try self.ensureLayout();
+    const page = try layoutForPainting(self);
     const allocator = request.allocator;
     var part = request.clip orelse render_mod.picture.Part{
         .x = 0,
@@ -291,7 +301,6 @@ pub fn capture(self: *BrowserEngine, request: Capture) ![]u8 {
         part.x = @intFromFloat(st.scroll_x);
         part.y = @intFromFloat(st.scroll_y);
     }
-    images_mod.beginPainting(st);
     const pixels = if (request.beyond_viewport) document: {
         errdefer st.layout_dirty = true;
         break :document try render_mod.picture.paintDocument(allocator, page, part, st.options.background);

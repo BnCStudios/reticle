@@ -90,12 +90,12 @@ pub fn findActivation(doc: *const Dom, target: NodeId, event: *const dom_rt.Even
 
 pub fn activatesOnSpace(doc: *const Dom, id: NodeId) bool {
     return isTag(doc, id, "button") or
-        inputTypeIs(doc, id, &.{ .checkbox, .radio, .submit, .button, .reset, .image });
+        inputTypeIs(doc, id, &.{ .checkbox, .radio, .submit, .button, .reset, .image, .file });
 }
 
 pub fn activatesOnEnter(doc: *const Dom, id: NodeId) bool {
     return isTag(doc, id, "button") or
-        inputTypeIs(doc, id, &.{ .submit, .button, .reset, .image });
+        inputTypeIs(doc, id, &.{ .submit, .button, .reset, .image, .file });
 }
 
 pub fn isLink(doc: *const Dom, id: NodeId) bool {

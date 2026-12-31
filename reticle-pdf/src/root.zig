@@ -72,10 +72,10 @@ pub const Options = struct {
         if (!(scale > 0)) return error.InvalidPaper;
         const pixel = 0.75 * scale;
         const most: f32 = @floatFromInt(render.pipeline.max_viewport_dim);
-        return .{
-            .width = @intFromFloat(std.math.clamp(@round(inside.width / pixel), 1, most)),
-            .height = @intFromFloat(std.math.clamp(@floor(inside.height / pixel), 1, most)),
-        };
+        const width = @round(inside.width / pixel);
+        const height = @floor(inside.height / pixel);
+        if (width > most or height > most) return error.InvalidPaper;
+        return .{ .width = @intFromFloat(@max(width, 1)), .height = @intFromFloat(@max(height, 1)) };
     }
 
     /// What the margins leave.

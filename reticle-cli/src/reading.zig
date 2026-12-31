@@ -167,20 +167,19 @@ pub fn paper(gpa: Allocator, io: Io, options: command.Paper, notes: *Io.Writer) 
         },
         .background = !options.@"no-background",
     };
-    const window = sheet.window(options.scale) catch return reported(notes, "the margins leave no room on the paper, or the scale is not above 0");
+    const window = sheet.window(options.scale) catch return reported(notes, "the margins leave no room on the paper, or the scale is outside the supported range");
     var opened: Opened = undefined;
     try opened.init(gpa, io, .{ .url = options.url, .width = window.width, .height = window.height, .@"timeout-ms" = options.@"timeout-ms", .profile = options.profile }, notes);
     defer opened.deinit();
     const engine = &opened.page.engine;
     sheet.title = try engine.titleAlloc(gpa);
     defer gpa.free(sheet.title);
-    sheet.links = .{ .ctx = engine, .resolve = targetOf };
     const result = printed: {
         var buffer: [64 * 1024]u8 = undefined;
         var out: Output = try .open(io, options.out);
         defer out.close();
         var writer = out.file.writerStreaming(io, &buffer);
-        const result = try pdf.write(gpa, try engine.ensureLayout(), sheet, &writer.interface);
+        const result = try writePdf(gpa, engine, sheet, &writer.interface);
         try writer.interface.flush();
         break :printed result;
     };
@@ -190,6 +189,12 @@ pub fn paper(gpa: Allocator, io: Io, options: command.Paper, notes: *Io.Writer) 
 
 fn points(millimetres: f32) f32 {
     return millimetres * 72 / 25.4;
+}
+
+pub fn writePdf(gpa: Allocator, engine: *engine_mod.BrowserEngine, options: pdf.Options, out: *Io.Writer) !pdf.Result {
+    var sheet = options;
+    sheet.links = .{ .ctx = engine, .resolve = targetOf };
+    return engine.printPdf(pdf, gpa, sheet, out);
 }
 
 /// Where a link leads.

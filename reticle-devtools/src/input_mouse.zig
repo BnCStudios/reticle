@@ -29,6 +29,7 @@ pub fn dispatchMouse(host: anytype, states: *InputStates, in: MouseInput, origin
     const epoch = host.inputEpoch();
     input_fire.begin(host);
     try finish(host, epoch, &out, runMouse(host, states, in, origin, &out));
+    if (host.inputEpoch() == epoch and out.file_chooser != null) states.file_chooser = out.file_chooser;
     return out;
 }
 
@@ -239,6 +240,8 @@ pub fn sendClick(host: anytype, target: NodeId, event: *Event, out: *Outcome) an
         try fireValueEvent(host, t.node, "change", origin);
         return;
     }
+    if (doc.isConnected(target) and !isDisabledControl(doc, target) and
+        dom_rt.input_value.Type.of(doc, target) == .file) out.file_chooser = target;
     try activate(host, action, target, event, out);
 }
 

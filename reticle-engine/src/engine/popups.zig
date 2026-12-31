@@ -81,7 +81,7 @@ pub fn noteActivation(window: *EngineState) void {
 
 /// The window whose activation counts for `asker`: its own, or that of a frame in it or of a window
 /// around it with the same origin.
-fn activatedFor(asker: *Bridge) bool {
+pub fn activatedFor(asker: *Bridge) bool {
     for (asker.shared.bridges.items) |used| {
         const st: *EngineState = .of(used);
         const since = st.activated_ms orelse continue;

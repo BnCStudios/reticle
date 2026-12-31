@@ -72,6 +72,7 @@ const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Browser.getVersion", getVersion },
     .{ "Browser.getWindowBounds", getWindowBounds },
     .{ "Browser.getWindowForTarget", getWindowForTarget },
+    .{ "Browser.grantPermissions", grantPermissions },
     .{ "Browser.setDownloadBehavior", setDownloadBehavior },
     .{ "Browser.setWindowBounds", setWindowBounds },
     .{ "Page.bringToFront", activateTarget },
@@ -152,6 +153,22 @@ fn close(it: Call) !void {
     it.done();
     it.route.client.close();
     it.browser.over.set(it.browser.io);
+}
+
+/// There are no site permission prompts or grants. An empty list denies all.
+fn grantPermissions(it: Call) !void {
+    _ = try it.context();
+    if (try it.get([]const u8, "origin")) |origin| {
+        const uri = std.Uri.parse(origin) catch return error.InvalidParams;
+        if (uri.host == null or uri.user != null or uri.password != null) return error.InvalidParams;
+    }
+    const list = it.params.get("permissions") orelse return error.InvalidParams;
+    if (list != .array) return error.InvalidParams;
+    for (list.array.items) |permission| {
+        if (permission != .string or permission.string.len == 0) return error.InvalidParams;
+    }
+    if (list.array.items.len != 0) return it.route.fail(.invalid_params, "Granting site permissions is not supported");
+    it.done();
 }
 
 /// Nothing goes to the disk before a client has named a folder. That is what `default` means as well,
