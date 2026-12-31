@@ -14,9 +14,6 @@ pub fn modeInitial(self: *Builder, tok: tokenizer.Token) Error!StepResult {
     switch (tok) {
         .text => |data| {
             if (isWhitespaceOnly(data)) return .done;
-            self.doc.mode = .quirks;
-            self.mode = .before_html;
-            return .reprocess;
         },
         .comment, .processing_instruction => {
             try self.insertMiscAt(.{ .parent = self.doc.root }, tok);
@@ -24,18 +21,17 @@ pub fn modeInitial(self: *Builder, tok: tokenizer.Token) Error!StepResult {
         },
         .doctype => |data| {
             self.doc.doctype = data;
-            self.doc.mode = data.mode();
+            if (!self.limits.cannot_change_mode) self.doc.mode = data.mode();
             const id = try self.createNode(.{ .kind = .doctype, .text = try data.payload(self.arenaAlloc()) });
             self.doc.appendChild(self.doc.root, id);
             self.mode = .before_html;
             return .done;
         },
-        else => {
-            self.doc.mode = .quirks;
-            self.mode = .before_html;
-            return .reprocess;
-        },
+        else => {},
     }
+    if (!self.limits.cannot_change_mode) self.doc.mode = .quirks;
+    self.mode = .before_html;
+    return .reprocess;
 }
 
 pub fn modeBeforeHtml(self: *Builder, tok: tokenizer.Token) Error!StepResult {

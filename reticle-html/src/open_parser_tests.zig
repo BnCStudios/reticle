@@ -15,6 +15,8 @@ const pages = [_][]const u8{
 };
 
 fn expectSame(expected: *const html.Document, actual: *const html.Document) !void {
+    try std.testing.expectEqual(expected.mode, actual.mode);
+    try std.testing.expectEqualDeep(expected.doctype, actual.doctype);
     const gpa = std.testing.allocator;
     const opts: html.SerializeOptions = .{ .serializable_shadow_roots = true };
     const a = try html.serializeInnerHtml(gpa, expected, expected.root, opts);

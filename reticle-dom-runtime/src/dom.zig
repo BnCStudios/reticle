@@ -198,6 +198,7 @@ pub const Dom = struct {
             _ = try self.nodes.add(allocator, n);
         }
         self.root = first + parsed.root;
+        self.nodes.at(self.root).document_mode = parsed.mode;
         self.html_id = of(first, parsed.html_id);
         self.head_id = of(first, parsed.head_id);
         self.body_id = of(first, parsed.body_id);
@@ -449,6 +450,7 @@ pub const Dom = struct {
     pub const setTextContent = text_content.setTextContent;
     pub const appendText = text_content.appendText;
 
+    pub const fragmentContext = markup.fragmentContext;
     pub const insertAdjacentHTML = markup.insertAdjacentHTML;
     pub const getInnerHTML = markup.getInnerHTML;
     pub const setInnerHTML = markup.setInnerHTML;

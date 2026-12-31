@@ -167,6 +167,16 @@ test "document mode controls whether a table closes a paragraph" {
     }
 }
 
+test "srcdoc keeps no-quirks mode with a missing or legacy DOCTYPE" {
+    for ([_][]const u8{ "<p>x<table>", "text<p>x<table>", "<!DOCTYPE html PUBLIC 'HTML'><p>x<table>" }) |input| {
+        var doc = try html.parse(std.testing.allocator, input, .{ .cannot_change_mode = true });
+        defer doc.deinit();
+        try std.testing.expectEqual(html.Document.Mode.no_quirks, doc.mode);
+        try std.testing.expectEqual(doc.body_id, doc.get(doc.findFirst("table").?).parent);
+        try std.testing.expectEqual(std.mem.startsWith(u8, input, "<!"), doc.doctype != null);
+    }
+}
+
 test "tokenizer & tree: script with </div> and a < b, style, noscript, xmp, and RCDATA" {
     const alloc = std.testing.allocator;
     const input =

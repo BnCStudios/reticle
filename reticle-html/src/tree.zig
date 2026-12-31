@@ -30,6 +30,8 @@ const Builder = tree_builder.Builder;
 pub const FragmentContext = struct {
     tag: []const u8,
     namespace: Namespace = .html,
+    /// The mode of the context element's document.
+    mode: Document.Mode = .no_quirks,
     /// Optional `encoding` attribute for MathML `<annotation-xml>` integration points.
     encoding: ?[]const u8 = null,
 };
@@ -119,6 +121,7 @@ pub fn parseFragment(
 ) Error!Document {
     var doc = Document{
         .arena = std.heap.ArenaAllocator.init(allocator),
+        .mode = context.mode,
     };
     errdefer doc.deinit();
 

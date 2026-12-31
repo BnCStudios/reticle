@@ -17,6 +17,8 @@ pub const Limits = struct {
     scripting: bool = true,
     /// Whether a `<template shadowrootmode>` makes a shadow root.
     shadow_roots: bool = true,
+    /// Keep the initial document mode even with a missing or legacy DOCTYPE, as for iframe srcdoc.
+    cannot_change_mode: bool = false,
     tokenizer: tokenizer.Limits = .{},
 };
 
@@ -90,12 +92,14 @@ pub const NamespacesOf = struct {
 };
 
 pub const Document = struct {
+    pub const Mode = @import("doctype.zig").Mode;
+
     arena: std.heap.ArenaAllocator,
     nodes: std.ArrayListUnmanaged(Node) = .empty,
     root: NodeId = 0,
     /// The initial DOCTYPE, including the distinction between empty and missing IDs.
     doctype: ?tokenizer.Doctype = null,
-    mode: @import("doctype.zig").Mode = .no_quirks,
+    mode: Mode = .no_quirks,
     html_id: NodeId = none,
     head_id: NodeId = none,
     /// The `<body>`, or the `<frameset>` that a page has instead of one.
