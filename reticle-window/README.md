@@ -1,20 +1,71 @@
 # reticle-window
 
-Shows one `reticle-engine` session in a Windows desktop window. Window input and agent
-commands go to that same session.
+A web browser for Linux (Wayland), macOS and Windows on `reticle-engine`. The same program can show one page
+that an agent shares with the desktop.
 
 ```
-reticle-window ADDRESS [MAX_SECONDS]
+reticle-window [ADDRESS] [MAX_SECONDS] [--profile DIR | --ephemeral] [--human | --agent]
 ```
 
 An address is what a person types: `https://example.org/`, `example.org`, or the path of a file.
 [`reticle-host`](../reticle-host/src/root.zig) loads the page and everything that it asks for,
-and says there which servers and files it may reach.
+and says there which servers and files it may reach. With an address and a pipe or file as standard input, or
+with `--agent`, the program is the [agent window](#the-agent-window). Otherwise it is the browser. `MAX_SECONDS`
+ends it with exit code 3.
 
-- Burin's Win32 host paints the engine's software-rendered frame with GDI. This is not a GPU present.
+## The browser
+
+| | Linux, Windows | macOS |
+|---|---|---|
+| New, close, reopen a tab | Ctrl+T, Ctrl+W, Ctrl+Shift+T | Cmd |
+| Next, previous tab | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Page Down and Up | also Cmd+Shift+] and [ |
+| Tab 1 to 8, last tab | Ctrl+1 to 8, Ctrl+9 | Cmd |
+| Address or search | Ctrl+L, Alt+D | Cmd+L |
+| Back, forward | Alt+Left, Alt+Right, side buttons of the mouse | Cmd+[, Cmd+] |
+| Reload, stop | Ctrl+R or F5, Esc | Cmd+R or F5, Esc |
+| Find, next, previous | Ctrl+F, Enter or F3, Shift+Enter | Cmd+F, also Cmd+G |
+| Zoom | Ctrl and +, -, 0 or the wheel | Cmd |
+| Quit | Ctrl+Q | Cmd+Q |
+
+- A middle click or Ctrl+click opens a link in a tab behind this one, with Shift in front. A middle click on
+  a tab closes it.
+- What is typed as an address and is none is searched for with DuckDuckGo. Only an absolute path is a file
+  there. `localhost`, IP addresses, `name:port` and names that end in `.local` get `http`, all others `https`.
+- Input waits in a queue without a limit and goes to the page that is there when its turn comes. None of it
+  is refused or lost while a page loads, changes or is busy.
+- The page is laid out for the size of the window divided by the scale of the screen and the zoom, and painted
+  at that scale, so text is sharp.
+- Tabs with their zoom, cookies that have a date, and local storage are kept in the profile: in
+  `$XDG_CONFIG_HOME/reticle` or `~/.config/reticle`, `~/Library/Application Support/Reticle`, or
+  `%LOCALAPPDATA%\Reticle`. Tabs are written about two seconds after a change, the rest every 30 seconds and at
+  the end. Each file replaces the old one only once it is complete on the disk. One that cannot be read is
+  renamed to `*.unreadable`. A tab loads when it is looked at.
+- One browser at a time has a profile. A second one says so on standard error and keeps nothing.
+- Files that are no pages go to `~/Downloads`, `$XDG_DOWNLOAD_DIR` or `%USERPROFILE%\Downloads`.
+- When a script does not let go for a second, Esc or closing the tab ends it.
+- The program's own bar is an HTML page in an engine that loads nothing and runs no script.
+
+What it cannot do yet:
+
+- `alert`, `confirm` and `prompt` are dismissed at once, and files cannot be chosen for a form.
+- Pages get no `:hover`. `autofocus` does nothing.
+- All pages share one thread. A page that waits for a script of a slow server holds up the others and the bar,
+  though no input is lost.
+- Names of servers with letters beyond ASCII are searched for unless they are typed as `xn--`.
+- A tab that was closed or restored comes back with its last page, not with its history.
+- Linux: Wayland only. Text of more than 4 KB is neither copied nor pasted, which is what Burin's host takes.
+- macOS: Burin's host paints in points, so a Retina screen shows enlarged pixels.
+
+## The agent window
+
+Window input and agent commands go to one session.
+
+- The engine renders in software. Burin's host shows the frame with GDI, Wayland shared memory or Metal.
 - The page has one CSS pixel per physical client pixel at every display scale. It does not get
   larger on a high-DPI display.
-- A frame counts as shown only when a screen capture of the client area equals it byte for byte.
+- On Windows a frame counts as shown only when a screen capture of the client area equals it byte for byte.
+  The other systems let no program capture the screen unasked. There a frame counts once the host has painted
+  it, `capture_sha256` is null, and nothing says whether another window covers it.
   Window input applies only to the frame that was last confirmed when the input was made. Agent
   commands need a fresh matching capture and the document, revision and node of an observation.
   A refusal is in the `refusal` field of the output line.
@@ -31,10 +82,10 @@ and says there which servers and files it may reach.
 - The `origin` of window input is `os-injected-input` when it carries the tag of this package's input
   process, and `untagged-window-input` otherwise. Another program can inject input without that tag,
   so neither label says that a person made it.
-- A page event reports the Shift, Ctrl, Alt and Windows keys held at a pointer or key event. A letter
+- A page event reports the Shift, Ctrl, Alt and Windows or Command keys held at a pointer or key event. A letter
   or digit pressed with Ctrl or Alt is named by its key when it types no character. Punctuation, or a
   digit with Shift, is then `Unidentified`.
-- Ctrl+C, Ctrl+X and Ctrl+V in a page use the Windows clipboard, for text only. An agent has a
+- Ctrl+C, Ctrl+X and Ctrl+V in a page use the clipboard of the system, for text only. An agent has a
   clipboard of its own and cannot read what a person copied.
 - Cookies and stored data last as long as the program.
 - A document that needs a script or style sheet of a server waits for it, and up to 256 inputs wait as
@@ -47,9 +98,13 @@ and says there which servers and files it may reach.
 
 ## Steps
 
-- `zig build test` and `zig build fmt-check` work on every host. `test` also compiles the Windows
-  programs, which it does not run, and needs the pinned Burin package for them.
-- `zig build window` (any host, for Windows) installs the program, an input process and the proof.
+- `zig build test` and `zig build fmt-check` work on every host. `test` also compiles the program for this
+  system and the Windows programs, which it does not run, and needs the pinned Burin package for them.
+  `zig build unit` runs only the tests, and `-Dtest-filter=TEXT` some of them.
+- `zig build check -Dtarget=aarch64-macos` finds compile errors for a Mac without its SDK. The program for a
+  Mac has to be built on one.
+- `zig build window` installs the program for the target. For Windows it also installs an input process and
+  the proof. A Linux program needs `libwayland-client`, `libwayland-cursor` and `libxkbcommon` when it runs.
 - `reticle-window-proof WINDOW INPUT REPORT [MIN_IDLE_SECONDS]` needs an unlocked desktop that
   nobody is using. It takes the mouse and keyboard for about a minute and stops when its window loses
   the foreground. Its evidence is OS-injected input and GDI paint, not human testing. It writes a
@@ -61,11 +116,11 @@ and says there which servers and files it may reach.
 ## Third-party parts
 
 - Burin, commit in `build.zig.zon`, MIT, Copyright (c) 2026 BnC Studios LLC and contributors. Fetched,
-  not copied here. The program contains its Win32 host and its library.
+  not copied here. The program contains its host for the system and its library.
 - Burin's library embeds outlines from DejaVu Sans Bold without a notice, and they do end up in
-  `reticle-window.exe`, although nothing on the page uses them. They are under the Bitstream Vera
+  the program, although nothing on the page uses them. They are under the Bitstream Vera
   and Arev licences (Copyright (c) 2003 Bitstream, Inc.; Copyright (c) 2006 Tavmjong Bah; DejaVu's own
   changes are public domain). Those licences require their notices in every copy, so do not
   distribute the program without
   [the DejaVu licence text](LICENSE-dejavu.txt).
-- Page text uses the engine's built-in 5x7 bitmap glyphs. No font file is loaded for it.
+- Page text uses the fonts of the computer. The program brings none for it.

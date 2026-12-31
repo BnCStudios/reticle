@@ -15,6 +15,9 @@ test {
     _ = @import("navigation.zig");
     _ = @import("inbox.zig");
     _ = @import("clipboard.zig");
+    _ = @import("browser.zig");
+    _ = @import("parts.zig");
+    _ = @import("profile.zig");
 }
 
 test "a frame is confirmed only by its exact bytes after it was painted" {

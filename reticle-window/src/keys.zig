@@ -102,23 +102,83 @@ const capitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const small = "abcdefghijklmnopqrstuvwxyz";
 const digits = "0123456789";
 
+/// A wheel that turns, or fingers on a touch pad.
+pub const Turn = struct {
+    at: Point,
+    /// Positive when the wheel turns away from the user.
+    notches: f32 = 0,
+    /// Of a wheel that tilts. Positive to the right.
+    across: f32 = 0,
+    /// Pixels to scroll to the right and down, for a device that has no notches.
+    exact: ?[2]f32 = null,
+    modifiers: Modifiers = .{},
+
+    /// How far to scroll to the right and down.
+    pub fn pixels(self: Turn) [2]f32 {
+        // What Chromium scrolls for one wheel notch at the Windows default setting.
+        const per_notch = 100;
+        return self.exact orelse .{ self.across * per_notch, -self.notches * per_notch };
+    }
+};
+
 pub const Event = union(enum) {
     move: Move,
     pointer_down: Press,
     pointer_up: Press,
-    /// `notches` is positive when the wheel turns away from the user.
-    wheel: struct { at: Point, notches: f32, modifiers: Modifiers = .{} },
+    wheel: Turn,
     key_down: Key,
     text: Character,
     key_up: Key,
 };
 
+/// The numbers that Windows has for keys. Other systems' keys are translated to them: `keymap.zig`.
 pub const vk = struct {
+    pub const backspace = 0x08;
+    pub const tab = 0x09;
     pub const enter = 0x0d;
+    pub const shift = 0x10;
+    pub const control = 0x11;
+    pub const alt = 0x12;
+    pub const caps_lock = 0x14;
+    pub const escape = 0x1b;
     pub const space = 0x20;
+    pub const page_up = 0x21;
+    pub const page_down = 0x22;
+    pub const end = 0x23;
+    pub const home = 0x24;
     pub const left = 0x25;
+    pub const up = 0x26;
     pub const right = 0x27;
+    pub const down = 0x28;
+    pub const insert = 0x2d;
+    pub const delete = 0x2e;
+    pub const meta = 0x5b;
+    pub const right_meta = 0x5c;
+    pub const menu = 0x5d;
+    pub const numpad_0 = 0x60;
+    pub const numpad_add = 0x6b;
+    pub const numpad_subtract = 0x6d;
+    pub const f1 = 0x70;
+    pub const f3 = 0x72;
+    pub const f5 = 0x74;
+    /// Keys and side buttons of a mouse that go through the history.
+    pub const browser_back = 0xa6;
+    pub const browser_forward = 0xa7;
+    pub const plus = 0xbb;
+    pub const minus = 0xbd;
+    pub const bracket_left = 0xdb;
+    pub const bracket_right = 0xdd;
+    /// One that types a character and is no key that Windows knows.
+    pub const character = 0xe7;
 };
+
+/// Keys that do nothing but change what other keys do.
+pub fn isModifier(key: u8) bool {
+    return switch (key) {
+        vk.shift, vk.control, vk.alt, vk.caps_lock, vk.meta, vk.right_meta => true,
+        else => false,
+    };
+}
 
 fn named(key: u8) ?[]const u8 {
     const function_keys = [_][]const u8{ "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12" };
@@ -160,6 +220,7 @@ pub const HostInput = struct {
     held: u8,
     at: Point = .{ .x = 0, .y = 0 },
     notches: f32 = 0,
+    across: f32 = 0,
     vk: u32 = 0,
     character: Character = .{},
     text: []const u8 = "",
@@ -175,7 +236,7 @@ pub const kind = struct {
     pub const text = 6;
 };
 
-fn modifiersFrom(bits: u8) Modifiers {
+pub fn modifiersFrom(bits: u8) Modifiers {
     return .{ .shift = bits & 1 != 0, .ctrl = bits & 2 != 0, .alt = bits & 4 != 0, .meta = bits & 8 != 0 };
 }
 
@@ -183,7 +244,7 @@ fn modifiersFrom(bits: u8) Modifiers {
 pub fn translate(host: HostInput) ?Event {
     switch (host.kind) {
         kind.move => return .{ .move = .{ .at = host.at, .modifiers = modifiersFrom(host.held) } },
-        kind.wheel => return .{ .wheel = .{ .at = host.at, .notches = host.notches, .modifiers = modifiersFrom(host.held) } },
+        kind.wheel => return .{ .wheel = .{ .at = host.at, .notches = host.notches, .across = host.across, .modifiers = modifiersFrom(host.held) } },
         kind.down, kind.up => {
             const press: Press = .{ .at = host.at, .modifiers = modifiersFrom(host.held), .button = switch (host.button_or_mods) {
                 1 => .left,
