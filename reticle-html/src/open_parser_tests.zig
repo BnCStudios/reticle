@@ -48,6 +48,34 @@ test "markup written in pieces makes the same document as at once" {
     }
 }
 
+test "alternating fostered text and table whitespace move only a linear number of bytes" {
+    const parser = try OpenParser.create(std.testing.allocator, .{});
+    defer parser.destroy();
+    try parser.write("<table>");
+
+    // A change of address means the old prefix had to be copied. Count those bytes
+    // instead of relying on a wall-clock timeout.
+    var previous: [2][]const u8 = .{ "", "" };
+    var copied: usize = 0;
+    const count = 1024;
+    for (0..count) |i| {
+        try parser.write("x</z> </z>");
+        try std.testing.expectEqual(null, try parser.next(.written));
+        const doc = &parser.doc;
+        const body = doc.get(doc.body_id);
+        const table = doc.get(body.last_child);
+        const ids = [_]html.tree.NodeId{ body.first_child, table.first_child };
+        for (ids, &previous, "x ") |id, *old, byte| {
+            const text = doc.get(id).text;
+            try std.testing.expectEqual(i + 1, text.len);
+            try std.testing.expectEqual(byte, text[i]);
+            if (old.ptr != text.ptr) copied += old.len;
+            old.* = text;
+        }
+    }
+    try std.testing.expect(copied <= 4 * count);
+}
+
 test "double-escaped script text survives every write boundary" {
     const gpa = std.testing.allocator;
     const script = "<!--<script>literal</script>-->\r\nx";
