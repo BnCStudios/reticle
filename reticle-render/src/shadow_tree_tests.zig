@@ -37,8 +37,8 @@ test "controls in a shadow tree have boxes, are painted in their host and can be
     defer page.deinit();
     const nodes = page.tree.nodes.items;
     const host = nodes[page.findLayoutNodeById("host").?].geom.border;
-    const deep = nodes[page.findLayoutNodeById("deep").?].geom.border;
-    const go = nodes[page.findLayoutNodeById("go").?].geom.border;
+    const deep = nodes[page.findLayoutNodeIn(page.flat.roots[0], "deep").?].geom.border;
+    const go = nodes[page.findLayoutNodeIn(page.flat.roots[0], "go").?].geom.border;
     try testing.expectEqualDeep([4]f32{ 50, 40, 60, 20 }, [4]f32{ deep.x, deep.y, deep.w, deep.h });
     for ([_]@TypeOf(host){ deep, go }) |box| {
         try testing.expect(box.w > 0 and box.h > 0);

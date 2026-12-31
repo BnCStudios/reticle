@@ -1,10 +1,12 @@
 //! Shadow trees that are shown: their boxes, what they take from slots and style sheets, and clicks.
 
+const std = @import("std");
 const engine_mod = @import("engine");
 const support = @import("input_support.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const expectJs = support.expectJs;
+const testing = std.testing;
 
 /// `box` is a box as `x,y,width,height`.
 const start =
@@ -16,7 +18,11 @@ const start =
 ;
 
 fn open(comptime script: []const u8) !BrowserEngine {
-    var engine = try support.initEngine();
+    return openWith(&.{}, script);
+}
+
+fn openWith(external_stylesheets: []const []const u8, comptime script: []const u8) !BrowserEngine {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240, .external_stylesheets = external_stylesheets });
     errdefer engine.deinit();
     try engine.navigateHtml(support.page_url, start);
     _ = try engine.evalJs(script);
@@ -90,4 +96,89 @@ test "deeply nested shadow trees are laid out" {
     );
     defer engine.deinit();
     try expectJs(&engine, "box(at)", "0,0,320,5");
+}
+
+test "a slot that was given only what nobody sees does not show its own content" {
+    var engine = try open(
+        \\host.append(document.createTextNode(''));
+        \\host.insertAdjacentHTML('beforeend', '<script type="application/json" slot=data>{}</scr' + 'ipt>');
+        \\show('<style>button{width:80px;height:24px;border:0;margin:0;padding:0;display:block}</style><slot><button id=a></button></slot><slot name=data><button id=b></button></slot><slot name=none data-zbe-filled><button id=c></button></slot>', 'closed');
+        \\for (const b of root.querySelectorAll('button')) b.onclick = () => log.push(b.id);
+        \\function boxes() { return [...root.querySelectorAll('button')].map(b => b.getClientRects().length).join(); }
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "[...root.querySelectorAll('slot')].map(s => s.assignedNodes().length).join()", "1,1,0");
+    try expectJs(&engine, "boxes()", "0,0,1");
+    _ = try engine.click(5, 5);
+    try expectJs(&engine, "log.join()", "c");
+    // Without them it does.
+    try expectJs(&engine, "host.firstChild.remove(); boxes()", "1,0,1");
+    try expectJs(&engine, "host.textContent = ''; boxes()", "1,1,1");
+    _ = try engine.click(5, 5);
+    try expectJs(&engine, "log.join()", "c,a");
+}
+
+test "external style sheets are of the document, not of its shadow trees" {
+    var engine = try openWith(&.{"button { display: none }"},
+        \\show('<button id=in style="width:60px;height:20px"></button>', 'closed');
+        \\document.body.insertAdjacentHTML('beforeend', '<button id=out></button>');
+        \\var both = [root.getElementById('in'), document.getElementById('out')];
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "both.map(b => b.getClientRects().length).join()", "1,0");
+    try expectJs(&engine, "both.map(b => getComputedStyle(b).display === 'none').join()", "false,true");
+}
+
+test "an element without a box does not have that of its pseudo-element" {
+    var engine = try open(
+        \\host.style.display = 'contents';
+        \\show('<style>:host::before{content:"";display:block;width:40px;height:12px}</style>');
+        \\document.head.insertAdjacentHTML('beforeend', '<style>#plain::after{content:"";display:block;width:40px;height:12px}</style>');
+        \\document.body.insertAdjacentHTML('beforeend', '<p id=plain style="display:contents"></p>');
+        \\var both = [host, document.getElementById('plain')];
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "both.map(e => e.getClientRects().length + ':' + box(e)).join(' ')", "0:0,0,0,0 0:0,0,0,0");
+    // What is painted there still belongs to it.
+    try expectJs(&engine, "[document.elementFromPoint(5, 5).id, document.elementFromPoint(5, 17).id].join()", "host,plain");
+    try expectJs(&engine, "host.style.display = 'block'; box(host)", "0,0,320,12");
+}
+
+test "an id in a shadow tree says nothing about the element of the document with that id" {
+    var engine = try open(
+        \\show('<button id=same style="display:block;width:60px;height:30px;margin:0"></button><button id=inner style="display:block;height:10px;margin:0"></button>', 'closed');
+        \\document.body.insertAdjacentHTML('beforeend', '<button id=same style="display:block;width:80px;height:45px;margin:0"></button>');
+    );
+    defer engine.deinit();
+    const rect = (try engine.elementRectById("same")).?;
+    try testing.expectEqualDeep([4]f32{ 0, 40, 80, 45 }, [4]f32{ rect.x, rect.y, rect.w, rect.h });
+    try testing.expect(try engine.elementRectById("inner") == null);
+
+    var tree = try support.cdp(&engine, "{{\"id\":1,\"method\":\"Accessibility.getFullAXTree\"}}", .{});
+    defer tree.deinit();
+    const same = support.nodeById(&engine, "same");
+    var found = false;
+    for (tree.value.object.get("result").?.object.get("nodes").?.array.items) |node| {
+        if (node.object.get("backendDOMNodeId").?.integer != same) continue;
+        found = true;
+        const box = node.object.get("boundingBox").?.object;
+        for ([_][]const u8{ "x", "y", "width", "height" }, [_]f64{ 0, 40, 80, 45 }) |name, want| {
+            const got: f64 = switch (box.get(name).?) {
+                .integer => |v| @floatFromInt(v),
+                .float => |v| v,
+                else => return error.TestUnexpectedResult,
+            };
+            try testing.expectEqual(want, got);
+        }
+    }
+    try testing.expect(found);
+}
+
+test "selectors see the mode of a template that makes no shadow tree" {
+    var engine = try open(
+        \\document.head.insertAdjacentHTML('beforeend', '<style>template[shadowrootmode] + b { display: none }</style>');
+        \\host.innerHTML = '<template shadowrootmode=bogus></template><b>x</b>';
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "host.querySelector('b').getClientRects().length", "0");
 }

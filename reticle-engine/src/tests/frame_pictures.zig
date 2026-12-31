@@ -260,6 +260,7 @@ test "render projection preserves element identity, whitespace and live control 
 test "render projection preserves HTML and foreign names and shadow hosts" {
     var engine = try projectionPage(
         \\<div><template shadowrootmode=open><style>:host { color: red } b { color: blue }</style><b>in</b><slot></slot></template> light</div>
+        \\<div><template shadowrootmode=open><slot name=data>own</slot></template><script type="application/json" slot=data>{}</script></div>
         \\<svg viewBox="0 0 15 15"><linearGradient id=g></linearGradient><foreignObject><b>HI</b></foreignObject></svg>
         \\<math><mi>x</mi></math>
     );

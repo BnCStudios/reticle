@@ -103,7 +103,9 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
         .font_serial = if (options.fonts) |fonts| fonts.serial else 0,
     };
     errdefer page.deinit();
-    page.flat = try .of(page.text_arena.allocator(), &page.doc);
+    page.flat = try .of(page.text_arena.allocator(), &page.doc, options.filled_slot);
+    page.own_boxes = try page.text_arena.allocator().alloc(layout_mod.NodeId, page.doc.nodes.items.len);
+    @memset(page.own_boxes, layout_mod.invalid_node);
 
     var css_arena = std.heap.ArenaAllocator.init(allocator);
     defer css_arena.deinit();

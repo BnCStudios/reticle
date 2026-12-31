@@ -135,6 +135,9 @@ pub const RenderOptions = struct {
     /// The name of an attribute that says what the style attribute beside it sets, where that is not
     /// its text. Page content must not be able to set it.
     style_override: ?[]const u8 = null,
+    /// The name of an attribute that a slot has if it was given something, even if that is not in the
+    /// document. Page content must not be able to set it.
+    filled_slot: ?[]const u8 = null,
 
     pub fn styleOf(self: *const RenderOptions, doc: *const html_mod.Document, id: html_mod.tree.NodeId) ?[]const u8 {
         if (self.style_override) |name| if (doc.getAttr(id, name)) |css| return css;
@@ -225,13 +228,17 @@ pub const PageContext = struct {
     /// What the pixels take that were made for this page.
     image_bytes: usize = 0,
     loader: ?Loader = null,
+    /// The node that each box belongs to. An element can have more boxes than its own, such as those of
+    /// its pseudo-elements.
     layout_to_dom: std.ArrayList(html_mod.tree.NodeId) = .empty,
+    /// By node: the element's own box, or `invalid_node`.
+    own_boxes: []layout_mod.NodeId = &.{},
     node_extras: std.ArrayList(NodePaintExtra) = .empty,
     gradients: std.ArrayList(gradient.BackgroundGradient) = .empty,
     shadows: std.ArrayList(box_shadow.BoxShadow) = .empty,
     text_shadows: std.ArrayList(text_paint_style.TextShadow) = .empty,
     text_arena: std.heap.ArenaAllocator,
-    /// The first box of each element that the caller numbered. The caller fills this in.
+    /// The own box of each element that the caller numbered. The caller fills this in.
     boxes: std.AutoHashMapUnmanaged(u32, layout_mod.NodeId) = .empty,
     fonts: ?*font_mod.Library = null,
     /// In tree order.
@@ -339,13 +346,23 @@ pub const PageContext = struct {
         return self.flat.parentOf(&self.doc, id);
     }
 
-    /// Finds the first layout node whose originating HTML element has the given `id` attribute.
+    /// The own box of an element. It has none if it is not shown or `display: contents`.
+    pub fn ownBox(self: *const PageContext, id: html_mod.tree.NodeId) ?layout_mod.NodeId {
+        if (id >= self.own_boxes.len or self.own_boxes[id] == layout_mod.invalid_node) return null;
+        return self.own_boxes[id];
+    }
+
+    /// The box of the first element with a box and this `id`. Those in shadow trees do not count.
     pub fn findLayoutNodeById(self: *const PageContext, elem_id: []const u8) ?layout_mod.NodeId {
+        return self.findLayoutNodeIn(self.doc.root, elem_id);
+    }
+
+    /// `findLayoutNodeById` for the tree under `root`, which may be a shadow root.
+    pub fn findLayoutNodeIn(self: *const PageContext, root: html_mod.tree.NodeId, elem_id: []const u8) ?layout_mod.NodeId {
         for (self.layout_to_dom.items, 0..) |dom_id, li| {
-            if (dom_id == html_mod.tree.none) continue;
-            if (self.doc.getAttr(dom_id, "id")) |val| {
-                if (std.mem.eql(u8, val, elem_id)) return @intCast(li);
-            }
+            if (dom_id == html_mod.tree.none or self.ownBox(dom_id) != @as(layout_mod.NodeId, @intCast(li))) continue;
+            const val = self.doc.getAttr(dom_id, "id") orelse continue;
+            if (std.mem.eql(u8, val, elem_id) and flat_tree.rootOf(&self.doc, dom_id) == root) return @intCast(li);
         }
         return null;
     }

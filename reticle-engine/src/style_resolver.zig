@@ -39,7 +39,8 @@ pub const Sheets = struct {
         var self: Sheets = .{};
         errdefer self.release(cache, a);
         var total: usize = 0;
-        for (input.external_stylesheets) |text| try self.add(cache, a, try cache.acquireNext(text, input.limits, &total));
+        // These are of the document, so no shadow tree sees them.
+        if (scope == input.dom.root) for (input.external_stylesheets) |text| try self.add(cache, a, try cache.acquireNext(text, input.limits, &total));
         var arena: std.heap.ArenaAllocator = .init(a);
         defer arena.deinit();
         for (try elementsWithSheets(arena.allocator(), input, scope)) |id| {

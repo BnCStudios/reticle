@@ -12,23 +12,25 @@ const none = html_mod.tree.none;
 pub const FlatTree = struct {
     /// The shadow roots of the document.
     roots: []const NodeId = &.{},
-    /// What is in each slot that was given something. Any other slot shows its own children.
+    /// What is in each slot that was given something, which may be nothing that is shown. Any other
+    /// slot shows its own children.
     given: std.AutoHashMapUnmanaged(NodeId, []const NodeId) = .empty,
     /// The slot of each child of a host that has one. The others are not shown.
     slots: std.AutoHashMapUnmanaged(NodeId, NodeId) = .empty,
 
-    /// It lives as long as `arena`, and is only right until the document changes.
-    pub fn of(arena: Allocator, doc: *const Document) Allocator.Error!FlatTree {
+    /// It lives as long as `arena`, and is only right until the document changes. A slot with the
+    /// attribute `filled` was given something, even if that is not in the document.
+    pub fn of(arena: Allocator, doc: *const Document, filled: ?[]const u8) Allocator.Error!FlatTree {
         var roots: std.ArrayList(NodeId) = .empty;
         for (doc.nodes.items, 0..) |*n, id| {
             if (n.kind == .shadow_root and n.shadow_host != none) try roots.append(arena, @intCast(id));
         }
         var self: FlatTree = .{ .roots = roots.items };
-        for (roots.items) |root| try self.fillSlots(arena, doc, root);
+        for (roots.items) |root| try self.fillSlots(arena, doc, root, filled);
         return self;
     }
 
-    fn fillSlots(self: *FlatTree, arena: Allocator, doc: *const Document, root: NodeId) Allocator.Error!void {
+    fn fillSlots(self: *FlatTree, arena: Allocator, doc: *const Document, root: NodeId, filled: ?[]const u8) Allocator.Error!void {
         const Place = struct { slot: NodeId, nodes: std.ArrayList(NodeId) = .empty };
         // The first slot with a name gets everything for that name.
         var places: std.StringHashMapUnmanaged(Place) = .empty;
@@ -51,9 +53,10 @@ pub const FlatTree = struct {
             try place.nodes.append(arena, child);
             try self.slots.put(arena, child, place.slot);
         }
-        var filled = places.valueIterator();
-        while (filled.next()) |place| {
-            if (place.nodes.items.len > 0) try self.given.put(arena, place.slot, place.nodes.items);
+        var all = places.valueIterator();
+        while (all.next()) |place| {
+            const is_filled = if (filled) |name| doc.hasAttr(place.slot, name) else false;
+            if (is_filled or place.nodes.items.len > 0) try self.given.put(arena, place.slot, place.nodes.items);
         }
     }
 

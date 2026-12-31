@@ -16,6 +16,12 @@ pub const RectLookup = struct {
         const n = self.doc.get(dom_id) orelse return null;
         if (n.kind != .element) return null;
 
+        // The engine numbers the elements, so it knows the box of each.
+        if (page.boxes.count() > 0) {
+            const node = page.tree.getNode(page.boxes.get(dom_id) orelse return null) orelse return null;
+            return node.geom.border;
+        }
+
         // Match by `id` attribute first if present.
         if (self.doc.getAttribute(dom_id, "id")) |elem_id| {
             if (elem_id.len > 0) {
@@ -31,13 +37,8 @@ pub const RectLookup = struct {
         for (page.doc.nodes.items, 0..) |pn, p_dom_idx| {
             if (pn.kind != .element) continue;
             if (seen_ord == target_ord) {
-                const p_dom_id: u32 = @intCast(p_dom_idx);
-                for (page.layout_to_dom.items, 0..) |mapped_dom, li| {
-                    if (mapped_dom == p_dom_id) {
-                        if (page.tree.getNode(@intCast(li))) |ln| return ln.geom.border;
-                    }
-                }
-                return null;
+                const node = page.tree.getNode(page.ownBox(@intCast(p_dom_idx)) orelse return null) orelse return null;
+                return node.geom.border;
             }
             seen_ord += 1;
         }

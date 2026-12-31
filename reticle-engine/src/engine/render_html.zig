@@ -8,6 +8,8 @@ const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
 const InputType = dom_runtime_mod.input_value.Type;
 const forms = dom_runtime_mod.forms;
+const shadow = dom_runtime_mod.shadow;
+const nextInTree = @import("../bridge/node_lists.zig").nextInTree;
 
 pub const max_serialize_bytes: usize = 16 << 20;
 
@@ -19,14 +21,55 @@ pub const style_attribute = "data-zbe-style";
 /// Says which picture an `<img>` or `<iframe>` shows. Without one it is empty.
 pub const picture_attribute = "data-zbe-image";
 
+/// Says that a slot was given something, which may be a node that is not in the serialized page.
+pub const filled_slot_attribute = "data-zbe-filled";
+
+/// The slots that were given something, so that they do not show their own content.
+pub const FilledSlots = struct {
+    ids: std.AutoHashMapUnmanaged(NodeId, void) = .empty,
+
+    pub fn of(allocator: std.mem.Allocator, doc: *const Dom) !FilledSlots {
+        var self: FilledSlots = .{};
+        errdefer self.deinit(allocator);
+        // The first slot of each name in one shadow tree. The others are never given anything.
+        var first: std.StringHashMapUnmanaged(NodeId) = .empty;
+        defer first.deinit(allocator);
+        var nodes = doc.nodes.iterator();
+        while (nodes.next()) |entry| {
+            const root = doc.internalShadowRoot(entry.id) orelse continue;
+            first.clearRetainingCapacity();
+            var cur = doc.get(root).?.first_child;
+            while (cur != none) : (cur = nextInTree(doc, root, cur)) {
+                const n = doc.get(cur).?;
+                if (n.kind != .element or !std.mem.eql(u8, n.tag, "slot")) continue;
+                const known = try first.getOrPut(allocator, shadow.slotName(doc, cur));
+                if (!known.found_existing) known.value_ptr.* = cur;
+            }
+            if (first.count() == 0) continue;
+            var child = doc.get(entry.id).?.first_child;
+            while (doc.get(child)) |n| : (child = n.next_sibling) {
+                const slot = first.get(shadow.nodeSlotName(doc, child) orelse continue) orelse continue;
+                try self.ids.put(allocator, slot, {});
+            }
+        }
+        return self;
+    }
+
+    pub fn deinit(self: *FilledSlots, allocator: std.mem.Allocator) void {
+        self.ids.deinit(allocator);
+        self.* = undefined;
+    }
+};
+
 /// Puts the attributes of an element that the renderer sees into `sink`: its number, what is only
 /// in the live document, and its own. Pass the returned choice to the children. Null means outside
 /// a single select, and `none` means that the select has no choice.
-pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId, files: ?Files, choice: ?NodeId, sink: anytype) !?NodeId {
+pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId, files: ?Files, slots: *const FilledSlots, choice: ?NodeId, sink: anytype) !?NodeId {
     const n = doc.get(id).?;
     var number: [24]u8 = undefined;
     try sink.put(node_id_attribute, std.fmt.bufPrint(&number, "{d}", .{id}) catch unreachable);
     if (n.rare.get(.style)) |css| try sink.put(style_attribute, css);
+    if (slots.ids.contains(id)) try sink.put(filled_slot_attribute, "");
     if (files) |f| if (std.ascii.eqlIgnoreCase(n.tag, "img") or std.mem.eql(u8, n.tag, "iframe")) {
         const picture = f.pictures.get(id);
         try sink.put(picture_attribute, if (picture) |at| std.fmt.bufPrint(&number, "{d}", .{at}) catch unreachable else "");
@@ -41,7 +84,7 @@ pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId
     for (n.attrs.items) |a| {
         if (isOwn(a.name)) continue;
         // In the markup it would make a shadow root, as only the page's own parser may.
-        if (std.mem.eql(u8, n.tag, "template") and std.ascii.eqlIgnoreCase(a.name, "shadowrootmode")) continue;
+        if (std.mem.eql(u8, n.tag, "template") and std.ascii.eqlIgnoreCase(a.name, "shadowrootmode") and isShadowMode(a.value)) continue;
         if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
         if (checked != null and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
         try sink.put(a.name, a.value);
@@ -68,11 +111,15 @@ const MarkupSink = struct {
     }
 };
 
-const own_attributes = [_][]const u8{ node_id_attribute, style_attribute, picture_attribute, "data-zbe-no-choice" };
+const own_attributes = [_][]const u8{ node_id_attribute, style_attribute, picture_attribute, filled_slot_attribute, "data-zbe-no-choice" };
 
 fn isOwn(name: []const u8) bool {
     for (own_attributes) |own| if (std.ascii.eqlIgnoreCase(name, own)) return true;
     return false;
+}
+
+fn isShadowMode(value: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(value, "open") or std.ascii.eqlIgnoreCase(value, "closed");
 }
 
 /// What elements have loaded, by their number.
@@ -95,7 +142,9 @@ pub fn serializeWithFiles(allocator: std.mem.Allocator, doc: *const Dom, files: 
 fn serialize(allocator: std.mem.Allocator, doc: *const Dom, files: ?Files) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
-    if (doc.root != none) try serializeNodeRec(allocator, doc, doc.root, &out, 0, files, null);
+    var slots: FilledSlots = try .of(allocator, doc);
+    defer slots.deinit(allocator);
+    if (doc.root != none) try serializeNodeRec(allocator, doc, doc.root, &out, 0, files, &slots, null);
     return out.toOwnedSlice(allocator);
 }
 
@@ -106,6 +155,7 @@ fn serializeNodeRec(
     out: *std.ArrayList(u8),
     depth: usize,
     files: ?Files,
+    slots: *const FilledSlots,
     choice: ?NodeId,
 ) !void {
     if (depth > doc.limits.max_depth) return;
@@ -116,7 +166,7 @@ fn serializeNodeRec(
         .document => {
             var child = n.first_child;
             while (child != none) {
-                try serializeNodeRec(allocator, doc, child, out, depth + 1, files, null);
+                try serializeNodeRec(allocator, doc, child, out, depth + 1, files, slots, null);
                 child = doc.nodes.at(child).next_sibling;
             }
         },
@@ -135,7 +185,7 @@ fn serializeNodeRec(
             try out.appendSlice(allocator, n.tag);
 
             const sink: MarkupSink = .{ .allocator = allocator, .out = out };
-            const child_choice = try writeAttributes(allocator, doc, id, files, choice, sink);
+            const child_choice = try writeAttributes(allocator, doc, id, files, slots, choice, sink);
             try out.append(allocator, '>');
 
             if (!html_mod.tree.isVoidElement(n.tag)) {
@@ -156,12 +206,12 @@ fn serializeNodeRec(
                     if (live_text) |text| try appendEscapedText(allocator, out, text);
                     if (doc.internalShadowRoot(id)) |root| if (depth < doc.limits.max_depth) {
                         try out.appendSlice(allocator, "<template shadowrootmode=\"open\">");
-                        try serializeNodeRec(allocator, doc, root, out, depth + 1, files, null);
+                        try serializeNodeRec(allocator, doc, root, out, depth + 1, files, slots, null);
                         try out.appendSlice(allocator, "</template>");
                     };
                     var child = if (live_text == null) n.first_child else none;
                     while (child != none) {
-                        try serializeNodeRec(allocator, doc, child, out, depth + 1, files, child_choice);
+                        try serializeNodeRec(allocator, doc, child, out, depth + 1, files, slots, child_choice);
                         child = doc.nodes.at(child).next_sibling;
                     }
                 }

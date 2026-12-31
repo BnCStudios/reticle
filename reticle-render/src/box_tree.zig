@@ -133,6 +133,7 @@ pub const BuildCtx = struct {
 
         const lid = try self.page.tree.addNode(.element, style);
         try appendNodeMeta(self.page, dom_id, extra);
+        self.page.own_boxes[dom_id] = lid;
         self.page.tree.nodes.items[lid].interactive = is_interactive;
         try self.page.tree.appendChild(parent_layout, lid);
 
@@ -179,7 +180,8 @@ pub const BuildCtx = struct {
         if (self.changes.count() > 0) if (self.changes.getPtr(shared)) |changes| try self.counters.apply(changes, depth);
     }
 
-    /// Adds the box of a pseudo-element, which belongs to its element. `style` is that of the element.
+    /// Adds the box of a pseudo-element. It belongs to its element, but is not that one's own box.
+    /// `style` is that of the element.
     fn buildPseudo(self: *BuildCtx, dom_id: html_mod.tree.NodeId, which: css_mod.PseudoElement, parent: layout_mod.NodeId, parent_style: layout_mod.LayoutStyle, parent_extra: NodePaintExtra, depth: usize) RenderError!void {
         const shared = self.pseudos[self.dom_to_elem[dom_id] orelse return].get(which) orelse return;
         const content = try self.contentOf(shared);
@@ -285,6 +287,7 @@ pub const BuildCtx = struct {
     fn addReplaced(self: *BuildCtx, dom_id: html_mod.tree.NodeId, parent: layout_mod.NodeId, image_id: u32, natural: layout_mod.Natural, style: layout_mod.LayoutStyle, extra: NodePaintExtra) RenderError!void {
         const id = try self.page.tree.addReplaced(image_id, natural, style);
         try appendNodeMeta(self.page, dom_id, extra);
+        self.page.own_boxes[dom_id] = id;
         self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
         try self.page.tree.appendChild(parent, id);
     }
