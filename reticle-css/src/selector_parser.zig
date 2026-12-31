@@ -17,9 +17,9 @@ const NthExpr = selector.NthExpr;
 
 const max_selector_parts: usize = 64;
 
-/// One that stands outside of a style sheet, where no prefix is declared and elements have no `direction`.
+/// One that stands outside of a style sheet, where no prefix is declared and elements have neither a `direction` nor a host.
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
-    return parseSelectorAtDepth(allocator, raw, 0, .{ .max_not_depth = max_not_depth, .namespaces = &.{}, .has_directions = false, .has_pseudo_elements = false });
+    return parseSelectorAtDepth(allocator, raw, 0, .{ .max_not_depth = max_not_depth, .namespaces = &.{}, .in_sheet = false, .has_pseudo_elements = false });
 }
 
 pub fn parseSelectorWith(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8, namespaces: *const Namespaces) SelectorError!ComplexSelector {
@@ -30,7 +30,7 @@ pub fn parseSelectorWith(allocator: std.mem.Allocator, raw: []const u8, max_not_
 const Context = struct {
     max_not_depth: u8,
     namespaces: *const Namespaces,
-    has_directions: bool = true,
+    in_sheet: bool = true,
     has_pseudo_elements: bool = true,
     in_has: bool = false,
 
@@ -108,6 +108,8 @@ fn parseCompound(
     errdefer attrs.deinit(allocator);
     var pseudos: std.ArrayList(PseudoClass) = .empty;
     errdefer pseudos.deinit(allocator);
+    var sheet_pseudos: std.ArrayList(selector.SheetPseudo) = .empty;
+    errdefer sheet_pseudos.deinit(allocator);
     var consumed_any = false;
     var pseudo_element: ?selector.PseudoElement = null;
 
@@ -150,8 +152,9 @@ fn parseCompound(
                 consumed_any = true;
                 break;
             }
-            const pseudo = try parsePseudoClass(allocator, s, i, depth, context);
-            try pseudos.append(allocator, pseudo);
+            if (try parseSheetPseudo(allocator, s, i, depth, context)) |pseudo| {
+                try sheet_pseudos.append(allocator, pseudo);
+            } else try pseudos.append(allocator, try parsePseudoClass(allocator, s, i, depth, context));
             consumed_any = true;
         } else {
             return error.InvalidSelector;
@@ -167,6 +170,7 @@ fn parseCompound(
         .classes = try classes.toOwnedSlice(allocator),
         .attrs = try attrs.toOwnedSlice(allocator),
         .pseudos = try pseudos.toOwnedSlice(allocator),
+        .sheet_pseudos = try sheet_pseudos.toOwnedSlice(allocator),
         .pseudo_element = pseudo_element,
     };
 }
@@ -277,6 +281,28 @@ fn parseAttrMatcher(s: []const u8, i: *usize, namespaces: *const Namespaces) Sel
     };
 }
 
+/// Null, with nothing read, when something else follows.
+fn parseSheetPseudo(
+    allocator: std.mem.Allocator,
+    s: []const u8,
+    i: *usize,
+    depth: u8,
+    context: Context,
+) SelectorError!?selector.SheetPseudo {
+    if (!context.in_sheet) return null;
+    var end = i.* + 1;
+    const name = readIdent(s, &end);
+    const is_host = std.ascii.eqlIgnoreCase(name, "host");
+    if (!is_host and !std.ascii.eqlIgnoreCase(name, "focus-within")) return null;
+    i.* = end;
+    if (!is_host) return .focus_within;
+    if (end >= s.len or s[end] != '(') return .{ .host = null };
+    if (depth >= context.max_not_depth) return error.NestingLimitExceeded;
+    const args = try parseStrictSelectorList(allocator, try readParenContent(s, i), depth + 1, context);
+    // The argument is one compound selector.
+    return if (args.len == 1 and args[0].parts.len == 1) .{ .host = &args[0] } else error.InvalidSelector;
+}
+
 fn parsePseudoClass(
     allocator: std.mem.Allocator,
     s: []const u8,
@@ -302,7 +328,7 @@ fn parsePseudoClass(
     if (std.ascii.eqlIgnoreCase(name, "enabled")) return .enabled;
     if (std.ascii.eqlIgnoreCase(name, "disabled")) return .disabled;
     if (std.ascii.eqlIgnoreCase(name, "checked")) return .checked;
-    if (context.has_directions and std.ascii.eqlIgnoreCase(name, "dir")) {
+    if (context.in_sheet and std.ascii.eqlIgnoreCase(name, "dir")) {
         const inner = std.mem.trim(u8, try readParenContent(s, i), " \t\r\n\x0c");
         var end: usize = 0;
         if (readIdent(inner, &end).len == 0 or end != inner.len) return error.InvalidSelector;

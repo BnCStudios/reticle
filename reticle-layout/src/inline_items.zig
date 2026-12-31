@@ -32,6 +32,8 @@ pub const InlineItem = struct {
     glued: bool = false,
     /// How many boxes out of flow come before it in the paragraph.
     boxes_before: u32 = 0,
+    /// The same for floats.
+    floats_before: u32 = 0,
     /// Items of an odd level run from right to left.
     level: u8 = 0,
     text: []const u8 = "",

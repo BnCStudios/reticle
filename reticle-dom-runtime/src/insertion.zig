@@ -30,6 +30,8 @@ pub fn detach(self: *Dom, child_id: NodeId) void {
     const old_parent_id = child.parent;
     if (old_parent_id == none) return;
     mutation_notify.noteRemoval(self, old_parent_id, child_id);
+    if (child.first_child != none or child.shadow_root != none or child.sheet != null)
+        changed_styles.noteRemovedSheets(self, child_id);
     if (self.nodes.windows.count() > 0 and
         (child.first_child != none or child.shadow_root != none or std.mem.eql(u8, child.tag, "iframe")))
         self.nodes.is_frame_due = true;

@@ -97,7 +97,7 @@ fn leaveFocus(it: *Call, id: NodeId, which: enum { itself, children }) !bool {
 }
 
 /// Moves `new` into `top` before `next`, or to its end.
-fn insert(it: *Call, top: NodeId, new: NodeId, next: NodeId) !void {
+pub fn insert(it: *Call, top: NodeId, new: NodeId, next: NodeId) !void {
     try check(it, top, new, next, none);
     if (!try leaveFocus(it, new, .itself)) {
         if (next != none and it.dom().get(next).?.parent != top) return;

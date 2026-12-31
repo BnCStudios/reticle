@@ -49,6 +49,7 @@ pub const StyleCache = struct {
     const Key = struct {
         text: []const u8,
         limits: stylesheet.Limits,
+        layers: ?[]const u8,
     };
 
     const KeyContext = struct {
@@ -57,7 +58,8 @@ pub const StyleCache = struct {
         }
 
         pub fn eql(_: KeyContext, a: Key, b: Key) bool {
-            return std.meta.eql(a.limits, b.limits) and std.mem.eql(u8, a.text, b.text);
+            if (!std.meta.eql(a.limits, b.limits) or (a.layers == null) != (b.layers == null)) return false;
+            return std.mem.eql(u8, a.layers orelse "", b.layers orelse "") and std.mem.eql(u8, a.text, b.text);
         }
     };
 
@@ -65,6 +67,8 @@ pub const StyleCache = struct {
         sheet: StyleSheet,
         /// The parsed style sheet points into it.
         text: []const u8,
+        /// The layers that an import put it into, see `parser.parseInLayers`.
+        layers: ?[]const u8 = null,
         uses: usize,
     };
 
@@ -98,6 +102,7 @@ pub const StyleCache = struct {
     fn destroy(self: *StyleCache, sheet: *Sheet) void {
         sheet.sheet.deinit();
         self.allocator.free(sheet.text);
+        if (sheet.layers) |names| self.allocator.free(names);
         self.allocator.destroy(sheet);
     }
 
@@ -151,25 +156,36 @@ pub const StyleCache = struct {
     /// `acquire` for the next style sheet of a page of which `total` bytes apply already. Null
     /// for one that is left out.
     pub fn acquireNext(self: *StyleCache, text: []const u8, limits: stylesheet.Limits, total: *usize) Allocator.Error!?*Sheet {
+        return self.acquireImport(text, null, limits, total);
+    }
+
+    /// `acquireNext` for a style sheet that an import puts into `layers`.
+    pub fn acquireImport(self: *StyleCache, text: []const u8, layers: ?[]const u8, limits: stylesheet.Limits, total: *usize) Allocator.Error!?*Sheet {
         if (text.len > max_total_bytes - total.*) {
             try self.refuse(text);
             return null;
         }
         total.* += text.len;
-        return try self.acquire(text, limits);
+        return try self.acquireIn(text, layers, limits);
     }
 
     /// The parsed style sheet, until `release`. One over the limits has no rules.
     pub fn acquire(self: *StyleCache, text: []const u8, limits: stylesheet.Limits) Allocator.Error!*Sheet {
+        return self.acquireIn(text, null, limits);
+    }
+
+    fn acquireIn(self: *StyleCache, text: []const u8, layers: ?[]const u8, limits: stylesheet.Limits) Allocator.Error!*Sheet {
         const a = self.allocator;
         self.news.read +|= text.len;
-        if (self.sheets.get(.{ .text = text, .limits = limits })) |sheet| return self.use(sheet);
+        if (self.sheets.get(.{ .text = text, .limits = limits, .layers = layers })) |sheet| return self.use(sheet);
         try self.sheets.ensureUnusedCapacity(a, 1);
         const kept = try a.dupe(u8, text);
         errdefer a.free(kept);
+        const kept_layers = if (layers) |names| try a.dupe(u8, names) else null;
+        errdefer if (kept_layers) |names| a.free(names);
         const sheet = try a.create(Sheet);
         errdefer a.destroy(sheet);
-        const parsed = parser.parseStylesheet(a, kept, limits) catch |err| switch (err) {
+        const parsed = parser.parseInLayers(a, kept, limits, kept_layers) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => empty: {
                 try self.refuse(text);
@@ -177,8 +193,8 @@ pub const StyleCache = struct {
             },
         };
         self.news.parsed += text.len;
-        sheet.* = .{ .sheet = parsed, .text = kept, .uses = 1 };
-        self.sheets.putAssumeCapacityNoClobber(.{ .text = kept, .limits = limits }, sheet);
+        sheet.* = .{ .sheet = parsed, .text = kept, .layers = kept_layers, .uses = 1 };
+        self.sheets.putAssumeCapacityNoClobber(.{ .text = kept, .limits = limits, .layers = kept_layers }, sheet);
         return sheet;
     }
 

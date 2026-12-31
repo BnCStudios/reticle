@@ -4,6 +4,7 @@ const style_mod = @import("style.zig");
 const tree_mod = @import("tree.zig");
 const text_measure = @import("text_measure.zig");
 const float_context = @import("float_context.zig");
+const FloatRun = @import("float_run.zig").FloatRun;
 const content_width = @import("content_width.zig");
 const flow = @import("flow.zig");
 const frames = @import("frames.zig");
@@ -30,14 +31,14 @@ pub fn layoutSingleTextBlock(
     content_y: f32,
     content_w: f32,
     measurer: TextMeasurer,
-    float_ctx: *const FloatContext,
+    float_ctx: *FloatContext,
 ) LayoutError!f32 {
     const n = &tree.nodes.items[id];
     tree.dropLineRuns(id);
     var items: std.ArrayList(InlineItem) = .empty;
     defer items.deinit(tree.allocator);
     try inline_items.appendText(tree.allocator, id, n.text, &n.style, measurer, &items);
-    return flushInlineLine(tree, id, &n.style, content_x, content_y, content_w, true, measurer, float_ctx, &items, &.{});
+    return flushInlineLine(tree, id, &n.style, content_x, content_y, content_w, true, measurer, float_ctx, &items, &.{}, null);
 }
 
 pub fn collectInlineItem(
@@ -52,6 +53,7 @@ pub fn collectInlineItem(
     raised: f32,
     /// Boxes out of flow, which take no room but start where they stand.
     out_of_flow: *std.ArrayList(NodeId),
+    floats: *FloatRun,
 ) LayoutError!void {
     if (depth > box.max_depth) return;
     edges.resolveEdges(tree, cid, content_w);
@@ -61,11 +63,14 @@ pub fn collectInlineItem(
         return;
     }
     if (cn.style.position == .absolute or cn.style.position == .fixed) return out_of_flow.append(tree.allocator, cid);
+    if (cn.style.float != .none) return floats.append(cid);
     const boxes_before: u32 = @intCast(out_of_flow.items.len);
+    const floats_before: u32 = @intCast(floats.ids.items.len);
     const first_item = items.items.len;
     // White space that a line break removes makes the list shorter.
-    defer if (first_item < items.items.len) for (items.items[first_item..]) |*it| if (it.boxes_before == 0) {
-        it.boxes_before = boxes_before;
+    defer if (first_item < items.items.len) for (items.items[first_item..]) |*it| {
+        if (it.boxes_before == 0) it.boxes_before = boxes_before;
+        if (it.floats_before == 0) it.floats_before = floats_before;
     };
 
     if (cn.kind == .text) {
@@ -144,14 +149,14 @@ pub fn collectInlineItem(
     const left = cn.style.margin.left + if (child_count != 0) cn.style.padding.left else 0;
     const right = cn.style.margin.right + if (child_count != 0) cn.style.padding.right else 0;
     const use_edges = (left != 0 or right != 0) and cn.style.display == .inline_flow and !hasBlockChild(tree, cid);
-    if (use_edges and left != 0) try appendEdge(tree, items, cid, left, null);
+    if (use_edges and left != 0) try appendEdge(tree, items, cid, left, null, floats_before);
     const content_at = items.items.len;
     for (0..child_count) |i| {
         const gc = tree.nodes.items[cid].children.items[i];
-        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, own_raise, out_of_flow);
+        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, own_raise, out_of_flow, floats);
     }
     if (use_edges and left != 0 and content_at < items.items.len) items.items[content_at].glued = true;
-    if (use_edges and right != 0) try appendEdge(tree, items, cid, right, @intCast(out_of_flow.items.len));
+    if (use_edges and right != 0) try appendEdge(tree, items, cid, right, @intCast(out_of_flow.items.len), @intCast(floats.ids.items.len));
 }
 
 /// A block child splits the wrapper into anonymous boxes. Its block margins
@@ -159,13 +164,13 @@ pub fn collectInlineItem(
 fn hasBlockChild(tree: *const LayoutTree, id: NodeId) bool {
     for (tree.nodes.items[id].children.items) |child| {
         const n = &tree.nodes.items[child];
-        if (n.kind == .text or n.kind == .image or n.style.display == .none or n.style.position == .absolute or n.style.position == .fixed) continue;
+        if (n.kind == .text or n.kind == .image or n.style.display == .none or n.style.position == .absolute or n.style.position == .fixed or n.style.float != .none) continue;
         if (n.style.display != .inline_flow and !n.style.isInlineAtomic()) return true;
     }
     return false;
 }
 
-fn appendEdge(tree: *LayoutTree, items: *std.ArrayList(InlineItem), id: NodeId, width: f32, closing: ?u32) !void {
+fn appendEdge(tree: *LayoutTree, items: *std.ArrayList(InlineItem), id: NodeId, width: f32, closing: ?u32, floats_before: u32) !void {
     const s = &tree.nodes.items[id].style;
     const at = items.items.len;
     try inline_items.append(tree.allocator, items, .{
@@ -175,6 +180,7 @@ fn appendEdge(tree: *LayoutTree, items: *std.ArrayList(InlineItem), id: NodeId, 
         // Keep the break opportunity after an atomic box. A margin alone
         // cannot introduce a break in the middle of a word.
         .boxes_before = closing orelse 0,
+        .floats_before = floats_before,
         .can_wrap = closing == null and at > 0 and !items.items[at - 1].is_text and items.items[at - 1].can_wrap,
         .above = 0,
         .below = 0,
@@ -280,6 +286,17 @@ fn trimStart(tree: *const LayoutTree, items: []InlineItem) usize {
     return 0;
 }
 
+/// The width of the white space that goes away if the line ends here.
+fn spaceAtEnd(tree: *const LayoutTree, line: []const InlineItem) f32 {
+    var i = line.len;
+    while (i > 0) {
+        i -= 1;
+        if (line[i].collapsible_ws) return line[i].width;
+        if (!isEdge(tree, &line[i])) break;
+    }
+    return 0;
+}
+
 fn trimEnd(tree: *const LayoutTree, line: *std.ArrayList(InlineItem), rtl: bool) void {
     // An inline edge does not end a line. A space inside its wrapper must
     // stay there when more text follows, but disappears at the line end.
@@ -375,9 +392,11 @@ pub fn flushInlineLine(
     /// Whether nothing but floats is before these lines in their block.
     is_first: bool,
     measurer: TextMeasurer,
-    float_ctx: *const FloatContext,
+    float_ctx: *FloatContext,
     items: *std.ArrayList(InlineItem),
     out_of_flow: []const NodeId,
+    /// The floats among the items, all of which get their place here.
+    floats: ?*FloatRun,
 ) LayoutError!f32 {
     defer items.clearRetainingCapacity();
     // Then x runs from the right end of the lines to the left.
@@ -401,6 +420,7 @@ pub fn flushInlineLine(
     while (idx < items.items.len) {
         idx += trimStart(tree, items.items[idx..]);
         if (idx >= items.items.len) break;
+        if (floats) |f| try f.placeUntil(items.items[idx].floats_before, cur_y);
 
         // Handle explicit hard newline (`\n` in `pre` / `pre_wrap`).
         if (items.items[idx].is_hard_break) {
@@ -435,8 +455,9 @@ pub fn flushInlineLine(
         }
 
         // Relative to the text of the line, which starts after the indent.
-        const avail_w = line_avail_w - indent;
+        var avail_w = line_avail_w - indent;
         line_items.clearRetainingCapacity();
+        var float_blocked = false;
         const first = idx;
         // Whether a word that is too wide has the line for itself.
         var one_word = true;
@@ -446,6 +467,17 @@ pub fn flushInlineLine(
 
         while (idx < items.items.len) {
             var it = items.items[idx];
+            if (floats) |f| if (!float_blocked and line_items.items.len > 0 and f.done < it.floats_before) {
+                // The rest of a word around a float has to fit too, if the word could go to the next line.
+                const rest = if (it.glued and !one_word) it.width + bidi_order.gluedWidth(items.items[idx..]) else 0;
+                if (try f.placeBeside(it.floats_before, cur_y, min_lh, indent + measured.width() - spaceAtEnd(tree, line_items.items) + rest)) {
+                    span = float_ctx.availableSpan(cur_y, min_lh, start_x, max_width);
+                    line_x = span.left_x;
+                    avail_w = span.right_x - span.left_x - indent;
+                }
+                // Some may have fit before the first that has to wait for the next line.
+                float_blocked = f.done < it.floats_before;
+            };
             if (it.is_hard_break) {
                 idx += 1;
                 hard_break = it;
@@ -489,6 +521,15 @@ pub fn flushInlineLine(
         }
 
         trimEnd(tree, &line_items, rtl);
+        if (floats) |f| if (!float_blocked and hard_break == null and idx >= items.items.len and line_items.items.len > 0) {
+            var taken_w = indent;
+            for (line_items.items) |*it| taken_w += if (it.trails) 0 else it.width;
+            if (try f.placeBeside(f.ids.items.len, cur_y, min_lh, taken_w)) {
+                span = float_ctx.availableSpan(cur_y, min_lh, start_x, max_width);
+                line_x = span.left_x;
+                avail_w = span.right_x - span.left_x - indent;
+            }
+        };
         if (line_items.items.len == 0 and hard_break == null) continue;
 
         var taken = line_items.items.len;
@@ -591,6 +632,7 @@ pub fn flushInlineLine(
         indent = 0;
     }
 
+    if (floats) |f| try f.placeUntil(f.ids.items.len, cur_y);
     if (starts.done < out_of_flow.len) {
         const span = float_ctx.availableSpan(cur_y, min_lh, start_x, max_width);
         starts.put(out_of_flow.len, span.left_x + indent + alignedStart(parent_style, span.right_x - span.left_x - indent), cur_y, cur_y);

@@ -21,6 +21,7 @@ const prefixed = blk: {
         "animation-name",
         "animation-play-state",
         "animation-timing-function",
+        "appearance",
         "background-clip",
         "background-origin",
         "background-size",

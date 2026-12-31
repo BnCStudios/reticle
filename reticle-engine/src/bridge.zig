@@ -29,6 +29,7 @@ const sandbox_mod = @import("bridge/sandbox.zig");
 const shared_mod = @import("bridge/shared.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
+const sheet_imports_mod = @import("engine/sheet_imports.zig");
 const style_sheets_mod = @import("bridge/style_sheets.zig");
 const web_storage_mod = @import("bridge/web_storage.zig");
 const window_mod = @import("bridge/window.zig");
@@ -210,6 +211,8 @@ pub const Bridge = struct {
     made_sheets: u32 = 0,
     /// `adoptedStyleSheets`, by the document or shadow root.
     adopted: style_sheets_mod.AdoptedTable = .empty,
+    /// What the style sheets of elements import.
+    imports: sheet_imports_mod.Table = .{},
     /// What the accessors of `CSSStyleDeclaration` are for.
     style_properties: []const style_declaration_mod.Named = &.{},
 
@@ -260,6 +263,7 @@ pub const Bridge = struct {
         self.styles.deinit();
         self.changed_sheets.deinit(self.allocator);
         self.adopted.deinit(self.allocator);
+        self.imports.deinit(self.allocator);
         self.frames.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
         self.rejections.deinit(self.allocator);
@@ -298,6 +302,7 @@ pub const Bridge = struct {
         self.styles.cache.forgetNames();
         self.changed_sheets.clearRetainingCapacity();
         self.adopted.clearRetainingCapacity();
+        self.imports.clear(self.allocator);
         self.local_storage_obj = null;
         self.session_storage_obj = null;
         self.performance_mark_proto = null;

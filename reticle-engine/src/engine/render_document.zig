@@ -22,7 +22,7 @@ pub fn make(allocator: std.mem.Allocator, dom: *const Dom, files: render_html.Fi
     errdefer maker.out.deinit();
     defer maker.text.deinit(allocator);
     try maker.out.nodes.append(maker.out.arena.allocator(), .{ .kind = .document });
-    try maker.children(dom.root, 0, 0);
+    try maker.children(dom.root, 0, 0, null);
     // Whatever the name of the root element is, it is the root of the page.
     const nodes = maker.out.nodes.items;
     var top = nodes[0].first_child;
@@ -60,14 +60,14 @@ const Maker = struct {
         _ = try self.append(parent, .{ .kind = .text, .text = text });
     }
 
-    fn children(self: *Maker, from: NodeId, to: html_mod.tree.NodeId, depth: usize) anyerror!void {
+    fn children(self: *Maker, from: NodeId, to: html_mod.tree.NodeId, depth: usize, choice: ?NodeId) anyerror!void {
         if (depth >= self.dom.limits.max_depth) return;
         var child = self.dom.get(from).?.first_child;
         while (self.dom.get(child)) |n| : (child = n.next_sibling) switch (n.kind) {
             .text => try self.text.appendSlice(self.allocator, n.text),
             .element => {
                 try self.endText(to);
-                try self.element(child, to, depth + 1);
+                try self.element(child, to, depth + 1, choice);
             },
             .document, .doctype, .comment, .processing_instruction => {},
         };
@@ -89,14 +89,14 @@ const Maker = struct {
         try self.out.namespaces.put(arena, id, .{ .element = try self.copy(names.namespaceOf(n) orelse ""), .attributes = uris });
     }
 
-    fn element(self: *Maker, from: NodeId, parent: html_mod.tree.NodeId, depth: usize) !void {
+    fn element(self: *Maker, from: NodeId, parent: html_mod.tree.NodeId, depth: usize, choice: ?NodeId) !void {
         const n = self.dom.get(from).?;
         const namespace = namespaceOf(n);
         const is_known = namespace == .html or namespace == .svg;
         if (is_known and std.mem.eql(u8, n.tag, "script")) return;
 
         var attributes: Attributes = .{ .maker = self };
-        try render_html.writeAttributes(self.allocator, self.dom, from, self.files, &attributes);
+        const child_choice = try render_html.writeAttributes(self.allocator, self.dom, from, self.files, choice, &attributes);
         const id = try self.append(parent, .{
             .kind = .element,
             .namespace = namespace,
@@ -113,7 +113,7 @@ const Maker = struct {
             };
         }
         if (is_known and std.mem.eql(u8, n.tag, "style") and !computed_style.styleApplies(self.files.styles, from)) return;
-        try self.children(from, id, depth);
+        try self.children(from, id, depth, child_choice);
     }
 };
 

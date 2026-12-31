@@ -231,10 +231,10 @@ fn checkVisible(engine: *BrowserEngine) !void {
         \\var tree = el('host').attachShadow({ mode: 'closed' }); tree.innerHTML = '<i><slot name=s></slot></i><u style="display:none"><q></q></u>';
         \\var seen = o => ['p','none','in','con','shown','hid','back','clear','under','sum','closed','two','fall','opt','slotted','lost'].filter(i => el(i).checkVisibility(o)).join();
         \\seen()
-    , "p,shown,hid,back,clear,under,sum,opt,slotted");
-    try expectJs(engine, "seen({ visibilityProperty: true })", "p,shown,back,clear,under,sum,opt,slotted");
-    try expectJs(engine, "seen({ checkVisibilityCSS: 1, checkOpacity: 1 })", "p,shown,back,sum,opt,slotted");
-    try expectJs(engine, "seen({ opacityProperty: true })", "p,shown,hid,back,sum,opt,slotted");
+    , "p,shown,hid,back,clear,under,sum,slotted");
+    try expectJs(engine, "seen({ visibilityProperty: true })", "p,shown,back,clear,under,sum,slotted");
+    try expectJs(engine, "seen({ checkVisibilityCSS: 1, checkOpacity: 1 })", "p,shown,back,sum,slotted");
+    try expectJs(engine, "seen({ opacityProperty: true })", "p,shown,hid,back,sum,slotted");
     try expectJs(engine, "[tree.querySelector('i'), tree.querySelector('q'), document.createElement('p'), document.documentElement].map(e => e.checkVisibility()).join()", "true,false,false,true");
     try expectJs(engine, "el('sum').remove(); '' + el('two').checkVisibility() + el('det').toggleAttribute('open') + el('closed').checkVisibility()", "truetruetrue");
     try expectJs(engine, "threw(() => el('p').checkVisibility(1)) + threw(() => el('p').checkVisibility({ get opacityProperty() { el('p').remove() } }))", "TypeError: Failed to execute 'checkVisibility' on 'Element': The provided value is not of type 'CheckVisibilityOptions'.false");

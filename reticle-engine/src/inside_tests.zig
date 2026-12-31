@@ -7,4 +7,5 @@ test {
     _ = @import("bridge/sandbox.zig");
     _ = @import("engine/data_url.zig");
     _ = @import("engine/popups.zig");
+    _ = @import("engine/sheet_imports.zig");
 }

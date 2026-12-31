@@ -761,3 +761,87 @@ test "storage key uses an unsigned long and submit buttons validate outside data
         \\[localStorage.key(2**32),document.querySelector("button").willValidate,document.querySelector("input").willValidate].join()
     )).string.bytes);
 }
+
+test "atob and btoa turn bytes into base64 and back" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "<script>const thrown = (f) => { try { return f(); } catch (e) { return e.name; } };</script>");
+    for ([_][2][]const u8{
+        .{ "btoa('') + btoa('a') + btoa('ab') + btoa('abc') + btoa('\\0\\xff')", "YQ==YWI=YWJjAP8=" },
+        .{ "atob('YQ==') + atob('YQ') + atob(' Y W\\tJ\\nj ') + atob('')", "aaabc" },
+        .{ "[...atob('AP+A')].map((c) => c.charCodeAt(0)).join()", "0,255,128" },
+        // The key of a page on tldraw.com's login service.
+        .{ "atob('Y2xlcmsuc2l0ZS5leGFtcGxlJA')", "clerk.site.example$" },
+        .{ "btoa(null) + btoa(12)", "bnVsbA==MTI=" },
+        .{ "[() => btoa('\\u0100'), () => atob('a'), () => atob('YQ='), () => atob('YQ==='), () => atob('Y-_='), () => atob('Y=Q=')].map(thrown).join()", "InvalidCharacterError,InvalidCharacterError,InvalidCharacterError,InvalidCharacterError,InvalidCharacterError,InvalidCharacterError" },
+        .{ "[() => atob(), () => btoa()].map(thrown).join()", "TypeError,TypeError" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        try std.testing.expectEqualStrings(case[1], (try engine.evalJs(case[0])).string.bytes);
+    }
+}
+
+test "a closed select draws the live selectedIndex" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/",
+        \\<select id=s><option selected>Auto</option><optgroup label="Theme"><option>Dark</option></optgroup></select>
+        \\<script>const s = document.getElementById('s'), o = document.createElement('option');
+        \\o.text = 'Light'; o.selected = true; s.add(o);</script>
+    );
+    for ([_][2][]const u8{
+        .{ "s.selectedIndex", "Light" },
+        .{ "s.selectedIndex = 1", "Dark" },
+        .{ "s.selectedIndex = -1", "" },
+        .{ "s.options[0].selected = true", "Auto" },
+    }) |case| {
+        _ = try engine.evalJs(case[0]);
+        const page = try engine.ensureLayout();
+        var drawn: std.ArrayList(u8) = .empty;
+        defer drawn.deinit(std.testing.allocator);
+        for (page.render_list.commands.items) |cmd| try drawn.appendSlice(std.testing.allocator, cmd.text);
+        try std.testing.expectEqualStrings(case[1], drawn.items);
+    }
+}
+
+test "add and remove change the options of a select and keep its choice" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/",
+        \\<script>const option = () => { const o = document.createElement('option'); o.text = 'n'; return o; };
+        \\const on = (change) => { const s = document.createElement('select'); s.innerHTML = '<option>a</option><optgroup label="g"><option>b</option></optgroup><option>c</option>';
+        \\  let said; try { said = change(s); } catch (e) { said = e.name; }
+        \\  return said + ' ' + s.innerHTML.replace(/<optgroup.*?>/g, '(').replace('</optgroup>', ')').replace(/<.*?>/g, '') + s.selectedIndex; };</script>
+    );
+    // The answers of Chrome 159.
+    for ([_][2][]const u8{
+        .{ "s.add(option())", "undefined a(b)cn0" },
+        .{ "s.add(option(), null)", "undefined a(b)cn0" },
+        .{ "s.add(option(), 0)", "undefined na(b)c1" },
+        .{ "s.add(option(), 1)", "undefined a(nb)c0" },
+        .{ "s.add(option(), 9)", "undefined a(b)cn0" },
+        .{ "s.add(option(), -1)", "undefined a(b)cn0" },
+        .{ "s.add(option(), '1')", "undefined a(nb)c0" },
+        .{ "s.add(option(), s.options[1])", "NotFoundError a(b)c0" },
+        .{ "s.add(option(), s.children[1])", "undefined an(b)c0" },
+        .{ "s.add(option(), document.body)", "NotFoundError a(b)c0" },
+        .{ "s.add(s.options[0], s.options[0])", "undefined a(b)c0" },
+        .{ "s.add(document.createElement('div'))", "TypeError a(b)c0" },
+        .{ "s.add()", "TypeError a(b)c0" },
+        .{ "{ const o = option(); o.selected = true; s.add(o); }", "undefined a(b)cn3" },
+        .{ "s.options.add(option(), 0)", "undefined na(b)c1" },
+        .{ "s.remove(0)", "undefined (b)c0" },
+        .{ "s.remove(1)", "undefined a()c0" },
+        .{ "s.remove(9)", "undefined a(b)c0" },
+        .{ "s.remove(-1)", "undefined a(b)c0" },
+        .{ "{ s.selectedIndex = 2; s.remove(0); }", "undefined (b)c1" },
+        .{ "{ document.body.append(s); s.remove(); return s.isConnected; }", "false a(b)c0" },
+        .{ "s.options.remove(1)", "undefined a()c0" },
+        .{ "s.options.remove()", "TypeError a(b)c0" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const script = try std.fmt.allocPrint(std.testing.allocator, "on((s) => {s})", .{case[0]});
+        defer std.testing.allocator.free(script);
+        try std.testing.expectEqualStrings(case[1], (try engine.evalJs(script)).string.bytes);
+    }
+}

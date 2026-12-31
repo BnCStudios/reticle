@@ -28,14 +28,28 @@ pub const Role = enum(u8) {
     /// It has more than a box and its children, so nothing is left of it with `display: contents`
     /// (CSS Display 3, appendix B).
     not_only_a_box,
+    /// The same, and what it shows is never part of the lines around it, so it is no `inline` box.
+    control,
+    /// A `button`, which is a control with children.
+    button,
 
     pub fn of(elements: []const selector.Element, index: usize) Role {
         const element = elements[index];
         if (isRoot(element)) return .root;
-        return if (element.isHtml() and source_text.matchesAnyIgnoreCase(element.tag, &.{
-            "br",  "wbr",   "meter", "progress", "canvas", "embed",    "object", "audio", "iframe",
-            "img", "video", "frame", "frameset", "input",  "textarea", "select",
+        if (!element.isHtml()) return .ordinary;
+        if (std.ascii.eqlIgnoreCase(element.tag, "button")) return .button;
+        if (std.ascii.eqlIgnoreCase(element.tag, "input") and isImage(element)) return .not_only_a_box;
+        if (source_text.matchesAnyIgnoreCase(element.tag, &.{ "input", "meter", "progress", "select", "textarea" })) return .control;
+        return if (source_text.matchesAnyIgnoreCase(element.tag, &.{
+            "br",  "wbr",   "canvas", "embed",    "object", "audio", "iframe",
+            "img", "video", "frame",  "frameset",
         })) .not_only_a_box else .ordinary;
+    }
+
+    /// An `input` that is a picture is in a line like any other picture.
+    fn isImage(element: selector.Element) bool {
+        for (element.attrs) |attr| if (eql(attr.name, "type")) return eql(attr.value, "image");
+        return false;
     }
 };
 
@@ -208,9 +222,12 @@ fn finishBox(a: Allocator, style: *ComputedStyle, from: Inheritance) Allocator.E
         if (blockDisplay(display)) |block| try style.properties.put(a, "display", block);
     }
 
-    if (from.role == .not_only_a_box) if (style.properties.get("display")) |d| {
+    if (from.role == .not_only_a_box or from.role == .control) if (style.properties.get("display")) |d| {
         if (eql(d, "contents")) try style.properties.put(a, "display", "none");
     };
+    if (from.role == .control or from.role == .button) {
+        if (controlDisplay(style.properties.get("display") orelse "inline")) |d| try style.properties.put(a, "display", d);
+    }
 
     const x = style.properties.get("overflow-x") orelse "visible";
     const y = style.properties.get("overflow-y") orelse "visible";
@@ -224,6 +241,17 @@ fn isFlexOrGrid(display: []const u8) bool {
 
 fn scrollsOrHides(overflow: []const u8) bool {
     return source_text.matchesAnyIgnoreCase(overflow, &.{ "hidden", "scroll", "auto" });
+}
+
+/// The `display` of a control that is written as `display`, or null when it stays.
+fn controlDisplay(display: []const u8) ?[]const u8 {
+    if (eql(display, "table")) return "block";
+    if (source_text.matchesAnyIgnoreCase(display, &.{
+        "inline",          "inline-table",       "table-row",    "table-cell",
+        "table-row-group", "table-header-group", "table-column", "table-footer-group",
+        "table-caption",   "table-column-group",
+    })) return "inline-block";
+    return null;
 }
 
 /// The `display` of a box that has to be block-level, or null when it stays.

@@ -111,6 +111,12 @@ const ParseState = struct {
 };
 
 pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: Limits) ParseError!StyleSheet {
+    return parseInLayers(allocator, input, limits, null);
+}
+
+/// The style sheet as if all of it were in the layers that `layers` names, from the outermost on, with commas
+/// between them. An empty name is that of a layer without one.
+pub fn parseInLayers(allocator: std.mem.Allocator, input: []const u8, limits: Limits, layers: ?[]const u8) ParseError!StyleSheet {
     if (input.len > limits.max_input_bytes) return error.InputTooLarge;
 
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -124,6 +130,11 @@ pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: 
     };
     defer state.answers.deinit();
 
+    if (layers) |names| {
+        const own = try aa.dupe(u8, names);
+        var each = std.mem.splitScalar(u8, own, ',');
+        while (each.next()) |name| if (try pushLayerBlock(&state, name) == 0) return error.RuleLimitExceeded;
+    }
     var tok = try Tokenizer.init(input, limits);
     try parseBlock(&tok, input, &state, 0);
 

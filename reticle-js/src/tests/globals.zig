@@ -241,3 +241,16 @@ test "the host sets the variable that scripts see" {
         try testing.expectEqual(2, (try vm.eval("x")).number);
     }
 }
+
+test "escape and unescape are each other's opposite" {
+    try expectAll(&.{
+        .{ "escape('aZ09@*_+-./ \\xe4\\u20ac\\ud83d\\ude00%')", "aZ09@*_+-./%20%E4%u20AC%uD83D%uDE00%25" },
+        .{ "unescape('%u20AC%e4%41%')", "\u{20ac}\u{e4}A%" },
+        .{ "unescape('%uD83D%uDE00') === '\\ud83d\\ude00'", "true" },
+        // What is no escape stays.
+        .{ "unescape('%u12G4 %4 %zz %U0041 %u004')", "%u12G4 %4 %zz %U0041 %u004" },
+        .{ "unescape('%25u0041')", "%u0041" },
+        .{ "escape() + unescape() + escape(null) + unescape(1.5)", "undefinedundefinednull1.5" },
+        .{ "let all = true; for (let i = 0; i < 65536; i += 7) { const c = String.fromCharCode(i); if (unescape(escape(c)) !== c) all = false; } all + '' + escape.length + unescape.length", "true11" },
+    });
+}

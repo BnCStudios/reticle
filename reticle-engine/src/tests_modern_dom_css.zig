@@ -385,3 +385,236 @@ test "a page cannot put a host into its own shadow tree, and the deepest shadow 
     try std.testing.expectEqualStrings("HierarchyRequestError|127|true|127|<div></div>", values.string.bytes);
     _ = try engine.ensureLayout();
 }
+
+fn expectJs(engine: *BrowserEngine, script: []const u8, expected: []const u8) !void {
+    errdefer std.debug.print("{s}\n", .{script});
+    const got = try engine.evalJs(script);
+    try std.testing.expectEqualStrings(expected, if (got == .bool_val) (if (got.bool_val) "true" else "false") else got.string.bytes);
+}
+
+/// The answers of the tests from here on are those of Chrome 159.
+fn opened(html: []const u8) !BrowserEngine {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{ .viewport_width = 1280, .viewport_height = 720 });
+    errdefer engine.deinit();
+    try engine.navigateHtml("https://site.example/dir/page", html);
+    return engine;
+}
+
+test "a menu in a slot opens and closes with the state of its host, as on MDN" {
+    var engine = try opened(
+        \\<!doctype html><my-menu id=menu><template shadowrootmode=open><style>
+        \\:host(:not([loaded], :focus-within)) slot[name="dropdown"] { display: none; }
+        \\</style><slot name=button></slot><slot name=dropdown></slot></template>
+        \\<button id=b slot=button>HTML</button><div slot=dropdown><a id=link href="#">Elements</a></div><em id=lost>x</em></my-menu>
+        \\<script>const el = (id) => document.getElementById(id);
+        \\const shown = () => ['b', 'link', 'lost'].filter((id) => el(id).checkVisibility()).join();</script>
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "shown()", "b");
+    try expectJs(&engine, "el('b').focus(), shown()", "b,link");
+    try expectJs(&engine, "el('b').blur(), shown()", "b");
+    try expectJs(&engine, "el('menu').setAttribute('loaded', ''), shown()", "b,link");
+    try expectJs(&engine, "el('menu').removeAttribute('loaded'), shown()", "b");
+}
+
+test "a page closes the menus of an element that is not loaded, until the focus is in one, as on MDN" {
+    var engine = try opened(
+        \\<!doctype html><style>body { margin: 0; } my-menu { display: contents; } button { height: 20px; }
+        \\my-menu:not([loaded], :focus-within) [slot=dropdown] { display: none; }
+        \\[slot=dropdown] { position: absolute; top: 20px; left: 0; width: 300px; height: 200px; }</style>
+        \\<my-menu id=menu><button id=b slot=button>HTML</button><div id=panel slot=dropdown><a href="#">Elements</a></div></my-menu>
+        \\<h1 id=title style="margin: 40px 0 0; height: 40px">Resources</h1>
+        \\<script>const el = (id) => document.getElementById(id);
+        \\const seen = () => el('panel').getBoundingClientRect().height + ' ' + document.elementFromPoint(50, 80).id;</script>
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "seen()", "0 title");
+    try expectJs(&engine, "el('b').focus(), seen()", "200 panel");
+    try expectJs(&engine, "el('b').blur(), seen()", "0 title");
+    try expectJs(&engine, "el('menu').setAttribute('loaded', ''), seen()", "200 panel");
+    try expectJs(&engine, "el('menu').removeAttribute('loaded'), seen()", "0 title");
+}
+
+test "controls in a shadow tree are as visible as their host" {
+    var engine = try opened(
+        \\<!doctype html><style>#out { visibility: hidden; }</style><my-app id=in></my-app><my-app id=out></my-app>
+        \\<script>const controls = [...document.querySelectorAll('my-app')].map((host) => {
+        \\  const root = host.attachShadow({ mode: 'open' }); root.innerHTML = '<div><button>Go</button></div>'; return root.querySelector('button'); });
+        \\const seen = () => controls.map((control) => control.checkVisibility({ visibilityProperty: true })).join();</script>
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "seen()", "true,false");
+    try expectJs(&engine, "document.getElementById('out').style.visibility = 'visible', seen()", "true,true");
+    try expectJs(&engine, "document.getElementById('in').style.display = 'none', seen()", "false,true");
+}
+
+test "the styles of a shadow tree reach its host, and what is in it inherits through the tree that is shown" {
+    var engine = try opened("<!doctype html><body style='color: rgb(1, 2, 3)'>");
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\const cs = (e, name, pseudo) => getComputedStyle(e, pseudo)[name];
+        \\function make(css, inner, light, attributes = '', outer = '') {
+        \\  document.body.innerHTML = `<style>${outer}</style><my-x ${attributes}>${light}</my-x>`;
+        \\  const x = document.body.lastChild, s = x.attachShadow({ mode: 'open' });
+        \\  s.innerHTML = `<style>${css}</style>${inner}`;
+        \\  return [x, s, s.querySelector('i')];
+        \\}
+    );
+    for ([_][2][]const u8{
+        .{ "{ const [x, s, i] = make('', '<i></i><slot></slot>', '<u>l</u>', 'style=\"color: rgb(9, 9, 9); visibility: hidden\"'); [cs(i, 'color'), cs(i, 'visibility'), cs(x.firstChild, 'color')].join(' ') }", "rgb(9, 9, 9) hidden rgb(9, 9, 9)" },
+        .{ "{ const [x] = make('slot { color: rgb(7, 7, 7) }', '<div><slot name=a></slot></div>', '<u slot=a>l</u>'); cs(x.firstChild, 'color') }", "rgb(7, 7, 7)" },
+        .{ "{ const [x, s, i] = make(':host { display: flex; color: rgb(5, 5, 5) } :host::before { content: \"q\" }', '<i></i>', ''); [cs(x, 'display'), cs(i, 'color'), cs(i, 'display'), cs(x, 'content', '::before')].join(' ') }", "flex rgb(5, 5, 5) block \"q\"" },
+        // The document knows better, but for what is important.
+        .{ "{ const [x] = make(':host { color: rgb(5, 5, 5); top: 1px !important; left: 3px }', '', '', 'style=\"left: 4px\"', 'my-x { color: rgb(6, 6, 6); top: 2px !important }'); [cs(x, 'color'), cs(x, 'top'), cs(x, 'left')].join(' ') }", "rgb(6, 6, 6) 1px 4px" },
+        .{ "{ const [x] = make('@layer a { :host { top: 1px } } :host { top: 2px }', '', '', '', 'my-x { top: revert-layer }'); cs(x, 'top') }", "2px" },
+        .{ "{ const [x] = make(':host(#q) { top: 1px } :host { top: 2px } :host(.a) { top: 3px }', '', '', 'class=a id=q'); cs(x, 'top') }", "1px" },
+        .{ "{ const [x, s, i] = make(':host(.a) i { top: 1px } :host > i { left: 2px } :host(.no) i { top: 9px } :host + i { right: 9px }', '<i></i>', '', 'class=a'); [cs(i, 'top'), cs(i, 'left'), cs(i, 'right')].join(' ') }", "1px 2px auto" },
+        // Seen from its shadow tree the host has no name, class or other quality.
+        .{ "{ const [x, s, i] = make('my-x i { top: 1px } .a i { left: 1px } * > i { right: 1px } :host.a i { bottom: 1px } my-x { color: red } :root { order: 4 }', '<i></i>', '', 'class=a'); [cs(i, 'top'), cs(i, 'left'), cs(i, 'right'), cs(i, 'bottom'), cs(x, 'color'), cs(i, 'order')].join(' ') }", "auto auto auto auto rgb(1, 2, 3) 0" },
+        .{ "{ const [x] = make(':host(.a .b) { top: 1px } :host(.a, .b) { top: 2px } :host() { top: 3px }', '', '', 'class=a'); cs(x, 'top') }", "auto" },
+        .{ "{ make('', '', '', '', ':host { top: 1px } :host my-x { top: 2px }'); cs(document.body.lastChild, 'top') + cs(document.documentElement, 'top') }", "autoauto" },
+    }) |case| try expectJs(&engine, case[0], case[1]);
+}
+
+test "the header of a documentation page stays in one row, as on docs.python.org" {
+    var engine = try opened(
+        \\<!doctype html><style>
+        \\ul { list-style: none; margin: 0; padding: 0; line-height: 30px; }
+        \\li { display: inline; } li.right { float: right; margin-right: 5px; }
+        \\form, form input { display: inline; } input[type=submit] { width: auto; min-width: 40px; }
+        \\</style><ul id=nav><li class=right id=index>index</li>
+        \\<li><a>Python</a></li> <li id=versions><select id=version></select></li>
+        \\<li class=right id=search><form><input id=q type=search><input type=submit value=Go><input type=hidden id=h></form></li>
+        \\<li class=right id=themes><label>Theme <select id=theme><option value=auto selected>Auto</option><option value=light>Light</option><option value=dark>Dark</option></select></label></li></ul>
+        \\<script>const el = (id) => document.getElementById(id), box = (id) => el(id).getBoundingClientRect();
+        \\for (const name of ['3.15', '3.14']) { const o = document.createElement('option'); o.text = o.value = name; o.selected = name === '3.14'; el('version').add(o); }
+        \\const isRow = () => box('nav').height < 40 && ['index', 'versions', 'search', 'themes'].every((id) => box(id).top < 20) && box('themes').right < box('search').left && box('search').right < box('index').left;
+        \\const options = () => [...el('theme').options].map((o) => o.checkVisibility() + ' ' + o.getClientRects().length).join();</script>
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "isRow()", "true");
+    try expectJs(&engine, "['q', 'h', 'theme'].map((id) => getComputedStyle(el(id)).display).join()", "inline-block,none,inline-block");
+    try expectJs(&engine, "el('version').value + ' of ' + el('version').options.length", "3.14 of 2");
+    // A closed list shows no option, whichever is chosen.
+    try expectJs(&engine, "options()", "false 0,false 0,false 0");
+    try expectJs(&engine, "const was = box('theme'); el('theme').value = 'dark'; [options(), isRow(), box('theme').width === was.width, box('theme').height === was.height].join()", "false 0,false 0,false 0,true,true,true");
+    // One that is always open shows them all.
+    try expectJs(&engine, "el('theme').setAttribute('size', 3), options()", "true 1,true 1,true 1");
+    try expectJs(&engine, "el('theme').removeAttribute('size'), [options(), isRow()].join()", "false 0,false 0,false 0,true");
+}
+
+const Files = struct {
+    asked: std.ArrayList(u8) = .empty,
+    later: std.ArrayList(struct { id: u64, name: []const u8 }) = .empty,
+    waits: bool = false,
+
+    const all = std.StaticStringMap([]const u8).initComptime(.{
+        .{ "basic.css", "@import 'deep/more.css'; #a { width: 1px; height: 1px; color: rgb(1, 1, 1); }" },
+        .{ "more.css", "@import '../basic.css'; #a { width: 2px; top: 2px; }" },
+        .{ "wide.css", "#a { left: 3px; }" },
+        .{ "layered.css", "#a { right: 4px !important; bottom: 4px; }" },
+        .{ "linked.css", "@import url(basic.css); #a { height: 5px; }" },
+        .{ "lacking.css", "@import 'gone.css'; #a { height: 6px; }" },
+    });
+
+    fn load(ctx: ?*anyopaque, request: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
+        const self: *Files = @ptrCast(@alignCast(ctx.?));
+        const name = request.url[std.mem.lastIndexOfScalar(u8, request.url, '/').? + 1 ..];
+        try self.asked.print(std.testing.allocator, "{s}{s} ", .{ request.url["https://site.example/dir/".len..], if (request.is_blocking) "!" else "" });
+        if (self.waits and !request.is_blocking) {
+            try self.later.append(std.testing.allocator, .{ .id = request.id, .name = all.keys()[all.getIndex(name).?] });
+            return .later;
+        }
+        return if (all.get(name)) |body| .{ .answer = answer(body) } else .failed;
+    }
+
+    fn answer(body: []const u8) engine_mod.loads.Answer {
+        return .{ .status = 200, .headers = &.{.{ .name = "content-type", .value = "text/css" }}, .body = body };
+    }
+
+    fn open(self: *Files, head: []const u8, headers: engine_mod.security.ResponseHeaders) !BrowserEngine {
+        var engine = try BrowserEngine.init(std.testing.allocator, .{ .viewport_width = 1280, .viewport_height = 720, .loader = .{ .ctx = self, .load = load } });
+        errdefer engine.deinit();
+        const html = try std.mem.concat(std.testing.allocator, u8, &.{
+            \\<!doctype html><script>const seen = []; for (const type of ['load', 'error']) document.addEventListener(type, (e) => seen.push(e.target.id + ' ' + type), true);
+            \\const a = () => { const s = getComputedStyle(document.getElementById('a')); return [s.width, s.height, s.top, s.left, s.right, s.bottom].join(' '); };</script>
+            ,
+            head,
+            "<p id=a style='position: relative'></p>",
+        });
+        defer std.testing.allocator.free(html);
+        try engine.navigateHtmlWithHeaders("https://site.example/dir/page", html, headers);
+        _ = try engine.tickTimers(0);
+        return engine;
+    }
+
+    fn deinit(self: *Files) void {
+        self.asked.deinit(std.testing.allocator);
+        self.later.deinit(std.testing.allocator);
+    }
+};
+
+test "a style sheet has the rules of what it imports before its own" {
+    for ([_]struct { []const u8, []const u8, []const u8, []const u8 }{
+        // Relative to the file, and not again what is being imported.
+        .{ "<style id=s>@import 'basic.css'; #a { height: 9px; }</style>", "basic.css deep/more.css", "1px 9px 2px 0px 0px -2px", "s load" },
+        .{ "<link id=l rel=stylesheet href=linked.css>", "linked.css basic.css deep/more.css", "1px 5px 2px 0px 0px -2px", "l load" },
+        .{ "<style id=s>@import 'wide.css' (min-width: 100px); @import 'basic.css' print;</style>", "wide.css basic.css deep/more.css", "1280px 0px 0px 3px -3px 0px", "s load" },
+        .{ "<style id=s>@import 'layered.css' layer(x); #a { right: 1px !important; bottom: 1px; }</style>", "layered.css", "1280px 0px -1px -4px 4px 1px", "s load" },
+        .{ "<style id=s>@import 'wide.css' supports(no: such); @import 'basic.css' supports(display: grid);</style>", "basic.css deep/more.css", "1px 1px 2px 0px 0px -2px", "s load" },
+        // Too late, or not there.
+        .{ "<style id=s>#a { top: 1px; } @import 'wide.css';</style>", "", "1280px 0px 1px 0px 0px -1px", "s load" },
+        .{ "<style id=s>@import 'gone.css'; #a { height: 7px; }</style>", "gone.css", "1280px 7px 0px 0px 0px 0px", "s error" },
+        .{ "<link id=l rel=stylesheet href=lacking.css>", "lacking.css gone.css", "1280px 6px 0px 0px 0px 0px", "l error" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var files: Files = .{};
+        defer files.deinit();
+        const head = try std.mem.concat(std.testing.allocator, u8, &.{ "<style>body, p { margin: 0 }</style>", case[0] });
+        defer std.testing.allocator.free(head);
+        var engine = try files.open(head, .{});
+        defer engine.deinit();
+        const asked = try std.mem.replaceOwned(u8, std.testing.allocator, std.mem.trimEnd(u8, files.asked.items, " "), "!", "");
+        defer std.testing.allocator.free(asked);
+        try std.testing.expectEqualStrings(case[1], asked);
+        try expectJs(&engine, "a()", case[2]);
+        try expectJs(&engine, "seen.filter((text) => text[0] != ' ').join()", case[3]);
+    }
+}
+
+test "removing a subtree releases its style imports" {
+    var files: Files = .{};
+    defer files.deinit();
+    var engine = try files.open("<div id=holder><style>@import 'wide.css';</style></div>", .{});
+    defer engine.deinit();
+    const imports = &engine.state.bridge.imports;
+    try std.testing.expectEqual(Files.all.get("wide.css").?.len, imports.bytes);
+    _ = try engine.evalJs("document.getElementById('holder').remove()");
+    try std.testing.expectEqual(0, imports.of.count());
+    try std.testing.expectEqual(0, imports.bytes);
+}
+
+test "a script waits for what the style sheets before it import, and a page forbids imports like other files" {
+    var files: Files = .{ .waits = true };
+    defer files.deinit();
+    var engine = try files.open("<style>@import 'basic.css';</style><script>const now = document.styleSheets[0].cssRules.length;</script>", .{});
+    defer engine.deinit();
+    try std.testing.expect(std.mem.startsWith(u8, files.asked.items, "basic.css! deep/more.css! "));
+
+    // One that a script adds comes when it is there.
+    files.asked.clearRetainingCapacity();
+    _ = try engine.evalJs("const late = document.createElement('style'); late.id = 't'; late.textContent = \"@import 'wide.css';\"; document.head.append(late);");
+    _ = try engine.tickTimers(0);
+    try std.testing.expectEqualStrings("wide.css ", files.asked.items);
+    try expectJs(&engine, "getComputedStyle(document.getElementById('a')).left + seen.includes('t load')", "0pxfalse");
+    try engine.finishLoad(files.later.items[0].id, Files.answer(Files.all.get(files.later.items[0].name).?));
+    _ = try engine.tickTimers(0);
+    try expectJs(&engine, "getComputedStyle(document.getElementById('a')).left + seen.includes('t load')", "3pxtrue");
+
+    var refused: Files = .{};
+    defer refused.deinit();
+    var strict = try refused.open("<style id=s>@import 'wide.css';</style>", .{ .content_security_policy = "default-src 'unsafe-inline'" });
+    defer strict.deinit();
+    try std.testing.expectEqualStrings("", refused.asked.items);
+    try expectJs(&strict, "getComputedStyle(document.getElementById('a')).left + seen.join()", "0pxs error");
+}

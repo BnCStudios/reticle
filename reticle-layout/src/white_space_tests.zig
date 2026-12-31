@@ -170,9 +170,9 @@ test "the first line starts after the indent" {
 }
 
 test "only the first line of a block starts after the indent" {
-    // Floats and blocks part the lines of a block.
+    // Blocks part the lines of a block, but a float stands beside the line that it is in.
     for ([_]struct { layout.LayoutStyle, []const u8, f32 }{
-        .{ .{ .float = .right, .width = .{ .px = 10 }, .height = .{ .px = 5 } }, "a", 0 },
+        .{ .{ .float = .right, .width = .{ .px = 10 }, .height = .{ .px = 5 } }, "a", 30 },
         .{ .{ .float = .right, .width = .{ .px = 10 }, .height = .{ .px = 5 } }, " ", 20 },
         .{ .{ .display = .block, .height = .{ .px = 5 } }, "a", 0 },
         .{ .{ .display = .block, .height = .{ .px = 5 } }, " ", 0 },

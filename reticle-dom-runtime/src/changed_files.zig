@@ -64,6 +64,13 @@ pub fn noteInserted(self: *Dom, id: NodeId) void {
     self.getMut(id).?.file.is_inserted = true;
 }
 
+pub fn noteRemovedSheet(self: *Dom, id: NodeId) void {
+    switch (kindOf(self.get(id) orelse return) orelse return) {
+        .style, .link, .instruction => noteChange(self, id),
+        .img, .iframe => {},
+    }
+}
+
 /// Called when the text of a `<style>` or a processing instruction changed.
 pub fn noteText(self: *Dom, id: NodeId) void {
     switch (kindOf(self.get(id) orelse return) orelse return) {

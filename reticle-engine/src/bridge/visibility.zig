@@ -71,8 +71,16 @@ pub fn renderedParent(bridge: *Bridge, id: NodeId) !?NodeId {
     for ([_][]const u8{ "canvas", "audio", "video" }) |replaced| {
         if (std.mem.eql(u8, parent.tag, replaced)) return null;
     }
+    if (isDropDown(dom, parent_id)) return null;
     if (std.mem.eql(u8, parent.tag, "details") and dom.getAttribute(parent_id, "open") == null and id != firstSummary(dom, parent_id)) return null;
     return parent_id;
+}
+
+/// Whether an element is a `select` that opens a list. Its options are in no box, as that is closed.
+fn isDropDown(dom: *const Dom, id: NodeId) bool {
+    if (!std.mem.eql(u8, dom.get(id).?.tag, "select") or dom.hasAttribute(id, "multiple")) return false;
+    const size = std.fmt.parseInt(u32, std.mem.trim(u8, dom.getAttribute(id, "size") orelse "", " \t\r\n\x0c"), 10) catch 0;
+    return size <= 1;
 }
 
 fn firstSummary(dom: *const Dom, details: NodeId) NodeId {

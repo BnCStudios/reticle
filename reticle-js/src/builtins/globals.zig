@@ -3,6 +3,7 @@ const bigint = @import("../bigint.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const numbers = @import("../numbers.zig");
+const string = @import("string.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -22,6 +23,69 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.globalFunction(vm, "parseFloat", 1, globalParseFloat);
     try install_fn.globalFunction(vm, "isNaN", 1, globalIsNaN);
     try install_fn.globalFunction(vm, "isFinite", 1, globalIsFinite);
+    try install_fn.globalFunction(vm, "escape", 1, common.native(escape));
+    try install_fn.globalFunction(vm, "unescape", 1, common.native(unescape));
+}
+
+/// Annex B.2.1.1. It counts in units of UTF-16.
+fn escape(vm: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
+    const s = try vm.valueToString(common.arg(args, 0));
+    try vm.chargeElements(2 * s.bytes.len);
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(vm.backing);
+    var i: usize = 0;
+    while (i < s.bytes.len) {
+        const step = value.string.decode(s.bytes[i..]);
+        defer i += step.len;
+        const cp = step.cp.?;
+        if (cp < 0x80 and (std.ascii.isAlphanumeric(@intCast(cp)) or std.mem.findScalar(u8, "@*_+-./", @intCast(cp)) != null)) {
+            try string.appendText(vm, &out, s.bytes[i..][0..1]);
+            continue;
+        }
+        var buf: [12]u8 = undefined;
+        try string.appendText(vm, &out, if (cp < 0x100)
+            std.fmt.bufPrint(&buf, "%{X:0>2}", .{cp}) catch unreachable
+        else if (cp < 0x10000)
+            std.fmt.bufPrint(&buf, "%u{X:0>4}", .{cp}) catch unreachable
+        else
+            std.fmt.bufPrint(&buf, "%u{X:0>4}%u{X:0>4}", .{ 0xD800 + ((cp - 0x10000) >> 10), 0xDC00 + ((cp - 0x10000) & 0x3FF) }) catch unreachable);
+    }
+    return .{ .string = try vm.heap.newString(out.items) };
+}
+
+/// Annex B.2.1.2. What is no whole escape stays as it is.
+fn unescape(vm: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
+    const s = try vm.valueToString(common.arg(args, 0));
+    const text = s.bytes;
+    try vm.chargeElements(text.len);
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(vm.backing);
+    var i: usize = 0;
+    while (i < text.len) {
+        const step = value.string.decode(text[i..]);
+        var unit: u21 = step.cp.?;
+        var len: usize = step.len;
+        if (unit == '%') {
+            if (hexAt(text, i + 1, 2)) |byte| {
+                unit = byte;
+                len = 3;
+            } else if (i + 1 < text.len and text[i + 1] == 'u') if (hexAt(text, i + 2, 4)) |two| {
+                unit = two;
+                len = 6;
+            };
+        }
+        // Two halves that meet become one character.
+        try value.string.appendCodePoint(vm.backing, &out, unit);
+        i += len;
+    }
+    return .{ .string = try vm.heap.newString(out.items) };
+}
+
+fn hexAt(text: []const u8, start: usize, comptime count: usize) ?u16 {
+    if (start + count > text.len) return null;
+    var out: u16 = 0;
+    for (text[start..][0..count]) |c| out = out << 4 | (std.fmt.charToDigit(c, 16) catch return null);
+    return out;
 }
 
 fn globalParseInt(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

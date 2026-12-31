@@ -9,6 +9,7 @@ comptime {
     _ = @import("content_size_tests.zig");
     _ = @import("row_limits_tests.zig");
     _ = @import("replaced_tests.zig");
+    _ = @import("drop_down_tests.zig");
     _ = @import("text_field_tests.zig");
     _ = @import("browser_picture_tests.zig");
     _ = @import("background_tests.zig");

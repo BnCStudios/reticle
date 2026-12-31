@@ -193,6 +193,8 @@ const table = .{
         "nwse-resize | col-resize | row-resize | all-scroll | zoom-in | zoom-out | -webkit-zoom-in | -webkit-zoom-out ]", .{"cursor"} },
     .{ "auto | none | visiblepainted | visiblefill | visiblestroke | visible | painted | fill | stroke | bounding-box | all", .{"pointer-events"} },
     .{ "auto | text | none | all", .{"user-select"} },
+    .{ "none | auto | button | checkbox | listbox | menulist | menulist-button | meter | progress-bar | push-button | radio | searchfield | " ++
+        "slider-horizontal | square-button | textarea | textfield", .{"appearance"} },
 
     .{ paint, .{ "fill", "stroke" } },
     .{ "nonzero | evenodd", .{"fill-rule"} },

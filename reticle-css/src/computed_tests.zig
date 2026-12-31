@@ -534,3 +534,25 @@ test "ex and ch are what the font of the element says" {
     try testing.expectEqualStrings("240px", style.get("width").?);
     try testing.expectEqualStrings("61px", style.get("height").?);
 }
+
+test "a control is no inline box and no part of a table" {
+    const Case = struct { []const u8, []const css.Attribute, []const [2][]const u8 };
+    const control = [_][2][]const u8{ .{ "inline", "inline-block" }, .{ "table-cell", "inline-block" }, .{ "inline-table", "inline-block" }, .{ "table", "block" }, .{ "flex", "flex" }, .{ "contents", "none" }, .{ "none", "none" } };
+    for ([_]Case{
+        .{ "input", &.{}, &control },
+        .{ "select", &.{}, &control },
+        .{ "textarea", &.{}, &control },
+        .{ "progress", &.{}, &control },
+        .{ "button", &.{}, &.{ .{ "inline", "inline-block" }, .{ "table", "block" }, .{ "contents", "contents" } } },
+        .{ "input", &.{.{ .name = "type", .value = "Image" }}, &.{ .{ "inline", "inline" }, .{ "contents", "none" } } },
+        .{ "img", &.{}, &.{ .{ "inline", "inline" }, .{ "contents", "none" } } },
+    }) |case| for (case[2]) |pair| {
+        const elements = [_]css.Element{ .{ .tag = "html" }, .{ .tag = case[0], .attrs = case[1], .parent = 0 } };
+        const text = try std.fmt.allocPrint(testing.allocator, "display: {s}", .{pair[0]});
+        defer testing.allocator.free(text);
+        errdefer std.debug.print("{s} {s}\n", .{ case[0], pair[0] });
+        var style = try css.cascade.computeElementStyle(testing.allocator, &elements, 1, &.{}, text, null, media, .{});
+        defer style.deinit();
+        try testing.expectEqualStrings(pair[1], style.get("display").?);
+    };
+}

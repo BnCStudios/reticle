@@ -106,6 +106,7 @@ pub const rules = struct {
     pub const max_depth = rule_parser.max_depth;
     pub const parseSheet = rule_parser.parseSheet;
     pub const parseRule = rule_parser.parseRule;
+    pub const parseImports = rule_parser.parseImports;
     pub const parseKeyframe = rule_parser.parseKeyframe;
     pub const depthOf = rule_parser.depthOf;
     pub const text = rules_mod.text;

@@ -61,6 +61,27 @@ pub fn matchesWithScope(
     return matchesDepth(sel, elements, index, 0, &budget) and !budget.exhausted;
 }
 
+/// Whether a selector in a shadow tree matches the host of that tree, which is outside of it.
+pub fn matchesHost(sel: ComplexSelector, elements: []const Element, host: usize) bool {
+    if (sel.parts.len != 1) return false;
+    var budget = MatchBudget{ .work_remaining = default_max_match_work };
+    return matchesHostCompound(sel.parts[0].compound, elements, host, 0, &budget) and !budget.exhausted;
+}
+
+fn matchesHostCompound(comp: CompoundSelector, elements: []const Element, host: usize, depth: u8, budget: *MatchBudget) bool {
+    if (!comp.isHost() or host >= elements.len) return false;
+    for (comp.sheet_pseudos) |pseudo| if (pseudo.host) |arg| {
+        if (!matchesDepth(arg.*, elements, host, depth + 1, budget)) return false;
+    };
+    return true;
+}
+
+/// Whether the first `len` parts of a selector match what is above `top`, an element without a parent.
+fn matchesAbove(parts: []const SelectorPart, len: usize, elements: []const Element, top: usize, depth: u8, budget: *MatchBudget) bool {
+    if (len != 1) return false;
+    return matchesHostCompound(parts[0].compound, elements, elements[top].shadow_host orelse return false, depth, budget);
+}
+
 fn matchesDepth(sel: ComplexSelector, elements: []const Element, index: usize, depth: u8, budget: *MatchBudget) bool {
     if (depth >= max_match_depth or sel.parts.len == 0 or index >= elements.len) return false;
     if (!budget.consume()) return false;
@@ -85,20 +106,20 @@ fn matchFrom(
 
     switch (comb) {
         .child => {
-            const p = elem.parent orelse return false;
+            const p = elem.parent orelse return matchesAbove(parts, part_idx, elements, elem_idx, depth, budget);
             if (p >= elements.len) return false;
             return matchFrom(parts, part_idx - 1, elements, p, depth, budget);
         },
         .descendant => {
-            var cur = elem.parent;
+            var top = elem_idx;
             var steps: usize = 0;
-            while (cur) |p| : (steps += 1) {
+            while (elements[top].parent) |p| : (steps += 1) {
                 if (steps >= elements.len or p >= elements.len) return false;
                 if (!budget.consume()) return false;
                 if (matchFrom(parts, part_idx - 1, elements, p, depth, budget)) return true;
-                cur = elements[p].parent;
+                top = p;
             }
-            return false;
+            return matchesAbove(parts, part_idx, elements, top, depth, budget);
         },
         .adjacent_sibling => {
             const prev = elem.prev_sibling orelse return false;
@@ -152,6 +173,12 @@ fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_
     for (comp.attrs) |matcher| {
         if (!matchesAttr(matcher, elem)) return false;
     }
+
+    for (comp.sheet_pseudos) |pseudo| switch (pseudo) {
+        .focus_within => if (!elem.state.focus_within) return false,
+        // No element in a tree is the host of that tree.
+        .host => return false,
+    };
 
     for (comp.pseudos) |pseudo| {
         if (!matchesPseudo(pseudo, elements, elem_idx, depth, budget)) return false;
@@ -380,8 +407,8 @@ fn ranksOf(group: *selector.SiblingGroup, sels: []const ComplexSelector, element
 fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize, depth: u8, budget: *MatchBudget) bool {
     const elem = elements[elem_idx];
     return switch (pseudo) {
-        .root => elem.parent == null,
-        .scope => if (budget.scope_root) |sr| elem_idx == sr else elem.parent == null,
+        .root => elem.parent == null and elem.shadow_host == null,
+        .scope => if (budget.scope_root) |sr| elem_idx == sr else elem.parent == null and elem.shadow_host == null,
         .first_child => elem.prev_sibling == null,
         .last_child => elem.next_sibling == null,
         .only_child => elem.prev_sibling == null and elem.next_sibling == null,
