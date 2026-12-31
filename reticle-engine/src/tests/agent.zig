@@ -8,6 +8,7 @@ const NodeId = dom_runtime_mod.NodeId;
 const testing = std.testing;
 const Observation = input_support_mod.Observation;
 const PageHashes = input_support_mod.PageHashes;
+const actOn = input_support_mod.actOn;
 const actWith = input_support_mod.actWith;
 const cdp = input_support_mod.cdp;
 const cdpClick = input_support_mod.cdpClick;
@@ -26,7 +27,7 @@ const observeAndAct = input_support_mod.observeAndAct;
 const page_url = input_support_mod.page_url;
 const pressAs = input_support_mod.pressAs;
 
-/// Asserts that `Agent.act` refuses with `expected` and leaves the page exactly as it was.
+/// `expectRefusalOf` for a node of the displayed document.
 fn expectRefusal(
     engine: *BrowserEngine,
     document_id: []const u8,
@@ -35,12 +36,29 @@ fn expectRefusal(
     action: []const u8,
     expected: engine_mod.agent.Refusal,
 ) !void {
+    return expectRefusalOf(engine, document_id, revision, engine.state.devtools.numberOf(node), action, expected);
+}
+
+/// Asserts that `Agent.act` refuses `number` with `expected`, traces that and leaves the page exactly as it was.
+fn expectRefusalOf(
+    engine: *BrowserEngine,
+    document_id: []const u8,
+    revision: i64,
+    number: u64,
+    action: []const u8,
+    expected: engine_mod.agent.Refusal,
+) !void {
     const before = try PageHashes.take(engine);
     const generation = engine.dom().generation;
     const revision_before = try engine.documentRevision();
-    const message = try actWith(engine, document_id, revision, node, action);
+    engine.clearTraceLog();
+    const message = try actOn(engine, document_id, revision, number, action);
     defer if (message) |text| testing.allocator.free(text);
     try testing.expectEqualStrings(expected.message(), message orelse "the action was not refused");
+    // The first entry is for the message itself.
+    const traced = engine.traceLog().get(1) orelse return error.NotTraced;
+    try testing.expectEqualStrings("Agent.refused", traced.name);
+    try testing.expectEqualStrings(@tagName(expected), traced.detail);
     try testing.expectEqual(generation, engine.dom().generation);
     try testing.expectEqual(revision_before, try engine.documentRevision());
     try PageHashes.expectEqual(before, try PageHashes.take(engine));
@@ -236,7 +254,7 @@ test "duplicate controls stay distinct even with equal ids and labels" {
     // DOM.getBoxModel must report each duplicate's own box as well.
     var boxes: [2]f64 = undefined;
     for (all, 0..) |node, i| {
-        var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.getBoxModel\",\"params\":{{\"nodeId\":{d}}}}}", .{node});
+        var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.getBoxModel\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(node)});
         defer parsed.deinit();
         const x = parsed.value.object.get("result").?.object.get("model").?.object.get("border").?.array.items[0];
         boxes[i] = switch (x) {
@@ -259,18 +277,31 @@ test "navigation and reload invalidate observations of an identical page" {
     var old = try Observation.take(&engine);
     defer old.deinit();
     const old_node = nodeById(&engine, "go");
+    const old_number: u64 = @intCast(old.find(old_node).?.get("nodeId").?.integer);
 
-    // The same page again: node ids and revisions repeat, so only documentId tells them apart.
+    // The same page again: revisions repeat, but documentId and nodeId do not.
     try engine.navigateHtml(page_url, html);
     var fresh = try Observation.take(&engine);
     defer fresh.deinit();
     try testing.expectEqual(old_node, nodeById(&engine, "go"));
     try testing.expectEqual(old.revision(), fresh.revision());
-    try expectRefusal(&engine, old.documentId(), old.revision(), old_node, click_action, .stale_document);
+    const fresh_number: u64 = @intCast(fresh.find(old_node).?.get("nodeId").?.integer);
+    try testing.expect(old_number < engine.state.devtools.first_node);
+    // A client sends back what it was told, unchanged.
+    try expectRefusalOf(&engine, old.documentId(), old.revision(), old_number, click_action, .stale_document);
+    try expectRefusalOf(&engine, fresh.documentId(), fresh.revision(), old_number, click_action, .unknown_control);
     try expectJs(&engine, "hits", "0");
 
     try testing.expect(try engine.reload());
-    try expectRefusal(&engine, fresh.documentId(), fresh.revision(), old_node, click_action, .stale_document);
+    try testing.expect(fresh_number < engine.state.devtools.first_node);
+    try expectRefusalOf(&engine, fresh.documentId(), fresh.revision(), fresh_number, click_action, .stale_document);
+    for ([_][]const u8{ "0", "-1" }) |number| {
+        var answer = try cdp(&engine, "{{\"id\":1,\"method\":\"Agent.act\",\"params\":{{\"documentId\":\"{s}\",\"revision\":{d},\"nodeId\":{s},{s}}}}}", .{ fresh.documentId(), fresh.revision(), number, click_action });
+        defer answer.deinit();
+        const refused = answer.value.object.get("error").?.object;
+        try testing.expectEqual(-32602, refused.get("code").?.integer);
+        try testing.expectEqualStrings("Invalid nodeId", refused.get("message").?.string);
+    }
     try observeAndAct(&engine, "go", click_action);
     try expectJs(&engine, "hits", "1");
 }
@@ -442,7 +473,7 @@ test "agent typing never spills into another control and reports how much was ty
         var parsed = try cdp(
             &engine,
             "{{\"id\":1,\"method\":\"Agent.act\",\"params\":{{\"documentId\":\"{s}\",\"revision\":{d},\"nodeId\":{d},\"action\":\"type\",\"text\":\"abcde\"}}}}",
-            .{ obs.documentId(), obs.revision(), nodeById(&engine, "name") },
+            .{ obs.documentId(), obs.revision(), engine.state.devtools.numberOf(nodeById(&engine, "name")) },
         );
         defer parsed.deinit();
         try testing.expectEqual(case.typed, parsed.value.object.get("result").?.object.get("typedCharacters").?.integer);

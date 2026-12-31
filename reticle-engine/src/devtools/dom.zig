@@ -9,6 +9,7 @@ const json_rpc = devtools_mod.json_rpc;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
+const EngineState = @import("../engine/state.zig").EngineState;
 const known_nodes = @import("known_nodes.zig");
 
 pub fn handleDomGetDocument(
@@ -28,7 +29,7 @@ pub fn handleDomGetDocument(
     defer w.deinit();
     try w.raw("{\"root\":");
     if (st.dom.root != none) {
-        try writeDomNodeJson(&st.dom, &w, st.dom.root, 0, max_depth, .known);
+        try writeDomNodeJson(&st.dom, &w, st.dom.root, 0, max_depth, st.devtools.first_node, .known);
     } else {
         try w.nullVal();
     }
@@ -42,8 +43,8 @@ pub fn handleDomGetDocument(
 pub const Numbers = enum { known, unknown };
 
 /// Chrome gives a node a `nodeId` only once the client has asked for the document. With `.unknown` it
-/// is 0.
-pub fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth: usize, max_depth: usize, numbers: Numbers) !void {
+/// is 0. `first` is `DevToolsBridge.first_node`.
+pub fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth: usize, max_depth: usize, first: u64, numbers: Numbers) !void {
     const n = doc.get(id) orelse {
         try w.nullVal();
         return;
@@ -52,9 +53,9 @@ pub fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, de
     const node_type = n.nodeType();
 
     try w.raw("{\"nodeId\":");
-    try w.int(if (numbers == .known) id else 0);
+    try w.int(if (numbers == .known) first + id else 0);
     try w.raw(",\"backendNodeId\":");
-    try w.int(id);
+    try w.int(first + id);
     try w.raw(",\"nodeType\":");
     try w.int(node_type);
     try w.raw(",\"nodeName\":");
@@ -97,22 +98,20 @@ pub fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, de
 
     if (depth < max_depth and child_count > 0) {
         try w.raw(",\"children\":[");
-        var first = true;
         ch = n.first_child;
         while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
-            if (!first) try w.byte(',');
-            first = false;
-            try writeDomNodeJson(doc, w, ch, depth + 1, max_depth, numbers);
+            if (ch != n.first_child) try w.byte(',');
+            try writeDomNodeJson(doc, w, ch, depth + 1, max_depth, first, numbers);
         }
         try w.byte(']');
     }
     try w.byte('}');
 }
 
-fn resolveSubtreeNodeId(doc: *const Dom, params: ?std.json.ObjectMap) ?NodeId {
-    const nid_i = json_rpc.getIntParam(params, "nodeId") orelse return doc.root;
-    const nid = std.math.cast(NodeId, nid_i) orelse return null;
-    if (doc.get(nid) == null) return null;
+fn resolveSubtreeNodeId(st: *const EngineState, params: ?std.json.ObjectMap) ?NodeId {
+    const nid_i = json_rpc.getIntParam(params, "nodeId") orelse return st.dom.root;
+    const nid = st.devtools.nodeAt(nid_i) orelse return null;
+    if (st.dom.get(nid) == null) return null;
     return nid;
 }
 
@@ -123,7 +122,7 @@ pub fn handleDomQuerySelector(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    const scope = resolveSubtreeNodeId(&st.dom, params) orelse {
+    const scope = resolveSubtreeNodeId(st, params) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
     const sel = json_rpc.getStringParam(params, "selector") orelse {
@@ -136,19 +135,19 @@ pub fn handleDomQuerySelector(
     };
     defer allocator.free(all);
 
-    var found: NodeId = 0;
+    var found: ?NodeId = null;
     for (all) |cand| {
         if (scope == st.dom.root or (cand != scope and st.dom.isAncestor(scope, cand))) {
             found = cand;
             break;
         }
     }
-    if (found != 0) try known_nodes.introduce(st, found);
+    if (found) |node| try known_nodes.introduce(st, node);
 
     var w = json_rpc.JsonWriter.init(allocator);
     defer w.deinit();
     try w.raw("{\"nodeId\":");
-    try w.int(found);
+    try w.int(if (found) |node| st.devtools.numberOf(node) else 0);
     try w.byte('}');
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
@@ -160,7 +159,7 @@ pub fn handleDomQuerySelectorAll(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    const scope = resolveSubtreeNodeId(&st.dom, params) orelse {
+    const scope = resolveSubtreeNodeId(st, params) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
     const sel = json_rpc.getStringParam(params, "selector") orelse {
@@ -182,7 +181,7 @@ pub fn handleDomQuerySelectorAll(
             if (!first) try w.byte(',');
             first = false;
             try known_nodes.introduce(st, cand);
-            try w.int(cand);
+            try w.int(st.devtools.numberOf(cand));
         }
     }
     try w.raw("]}");
@@ -196,7 +195,7 @@ pub fn handleDomGetOuterHTML(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    const nid = resolveSubtreeNodeId(&st.dom, params) orelse {
+    const nid = resolveSubtreeNodeId(st, params) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
     const n = st.dom.get(nid).?;
@@ -255,7 +254,7 @@ pub fn handleDomSetAttributeValue(
     const value = json_rpc.getStringParam(params, "value") orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing value");
     };
-    const nid = std.math.cast(NodeId, nid_i) orelse {
+    const nid = st.devtools.nodeAt(nid_i) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
     st.dom.setAttribute(nid, name, value) catch |err| {

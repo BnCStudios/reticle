@@ -275,7 +275,7 @@ pub const DevToolsSession = struct {
 
     fn handleAccessibilityGetFullAXTree(self: *DevToolsSession, req_id: ?i64) ![]u8 {
         const page: ?*const render_mod.PageContext = ensureLayout(self) catch |err| if (err == error.OutOfMemory) return err else null;
-        const ax_json = try a11y.buildFullAXTreeJson(self.allocator, &self.doc, page, self.focused_node);
+        const ax_json = try a11y.buildFullAXTreeJson(self.allocator, &self.doc, page, self.focused_node, 0);
         defer self.allocator.free(ax_json);
         return json_rpc.formatResponse(self.allocator, req_id, ax_json);
     }

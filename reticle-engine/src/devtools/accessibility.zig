@@ -28,6 +28,7 @@ pub fn query(it: Request) ![]u8 {
     defer names.deinit();
     var search: Search = .{
         .bridge = bridge,
+        .first_node = st.devtools.first_node,
         .names = &names,
         .name = it.string("accessibleName"),
         .role = it.string("role"),
@@ -45,6 +46,8 @@ pub fn query(it: Request) ![]u8 {
 
 const Search = struct {
     bridge: *Bridge,
+    /// What the client calls node 0.
+    first_node: u64,
     names: *Names,
     name: ?[]const u8,
     role: ?[]const u8,
@@ -77,13 +80,14 @@ const Search = struct {
         if (!try isShown(self.bridge, id)) return;
 
         const w = &self.w;
+        const number = self.first_node + id;
         if (self.count > 0) try w.byte(',');
         self.count += 1;
-        try w.buf.print(w.allocator, "{{\"nodeId\":\"{d}\",\"ignored\":false,\"role\":{{\"type\":\"role\",\"value\":", .{id});
+        try w.buf.print(w.allocator, "{{\"nodeId\":\"{d}\",\"ignored\":false,\"role\":{{\"type\":\"role\",\"value\":", .{number});
         try w.string(role);
         try w.raw("},\"name\":{\"type\":\"computedString\",\"value\":");
         try w.string(name);
-        try w.buf.print(w.allocator, "}},\"backendDOMNodeId\":{d}}}", .{id});
+        try w.buf.print(w.allocator, "}},\"backendDOMNodeId\":{d}}}", .{number});
     }
 };
 

@@ -90,7 +90,7 @@ test "scripts see coordinates, buttons, modifiers, key, code, and isTrusted" {
     try cdpOk(&engine, press, .{ "mouseReleased", x, y });
     try expectJs(&engine, "seen", "click 100 51 100 51 0 0 1 true true false false mouse true");
 
-    try cdpOk(&engine, "{{\"id\":2,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{nodeById(&engine, "name")});
+    try cdpOk(&engine, "{{\"id\":2,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(nodeById(&engine, "name"))});
     try cdpOk(&engine, "{{\"id\":3,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"A\",\"code\":\"KeyA\",\"text\":\"A\",\"modifiers\":8,\"autoRepeat\":true}}}}", .{});
     try expectJs(&engine, "seen", "keydown A KeyA true true false true");
     try engine.typeText("?");

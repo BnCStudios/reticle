@@ -163,7 +163,7 @@ test "Input and DOM.focus reject malformed parameters and unfocusable nodes" {
         const code = if (std.mem.indexOf(u8, request, "DOM.focus") != null) "-32000" else "-32602";
         try testing.expect(std.mem.indexOf(u8, response, code) != null);
     }
-    var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{nodeById(&engine, "p")});
+    var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(nodeById(&engine, "p"))});
     defer parsed.deinit();
     try testing.expectEqualStrings("Element is not focusable", parsed.value.object.get("error").?.object.get("message").?.string);
     try testing.expectError(error.NoFocusedInput, engine.typeText("x"));
@@ -173,7 +173,7 @@ test "DOM.focus accepts an objectId and fires focus events" {
     var engine = try initEngine();
     defer engine.deinit();
     try engine.navigateHtml(page_url, logging_page);
-    var resolved = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.resolveNode\",\"params\":{{\"nodeId\":{d}}}}}", .{nodeById(&engine, "name")});
+    var resolved = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.resolveNode\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(nodeById(&engine, "name"))});
     defer resolved.deinit();
     const object_id = resolved.value.object.get("result").?.object.get("object").?.object.get("objectId").?.string;
     try cdpOk(&engine, "{{\"id\":2,\"method\":\"DOM.focus\",\"params\":{{\"objectId\":\"{s}\"}}}}", .{object_id});

@@ -83,12 +83,14 @@ pub fn cdpKey(engine: *BrowserEngine, key: []const u8, text: []const u8, modifie
 
 pub const Observation = struct {
     parsed: std.json.Parsed(std.json.Value),
+    /// What it calls node 0.
+    first_node: u64,
 
     pub fn take(engine: *BrowserEngine) !Observation {
         var parsed = try cdp(engine, "{{\"id\":10,\"method\":\"Agent.observe\"}}", .{});
         errdefer parsed.deinit();
         try testing.expect(parsed.value.object.get("result") != null);
-        return .{ .parsed = parsed };
+        return .{ .parsed = parsed, .first_node = engine.state.devtools.first_node };
     }
 
     pub fn deinit(self: *Observation) void {
@@ -113,22 +115,28 @@ pub const Observation = struct {
 
     pub fn find(self: *const Observation, node: NodeId) ?std.json.ObjectMap {
         for (self.controls()) |c| {
-            if (c.object.get("nodeId").?.integer == node) return c.object;
+            if (c.object.get("nodeId").?.integer == self.first_node + node) return c.object;
         }
         return null;
     }
 };
 
-/// Sends `Agent.act`. `action` is the JSON fragment naming the action. Returns the refusal
-/// message, or null when the action was performed. The caller frees the message.
+/// `actOn` for a node of the displayed document.
 pub fn actWith(engine: *BrowserEngine, document_id: []const u8, revision: i64, node: NodeId, action: []const u8) !?[]u8 {
+    return actOn(engine, document_id, revision, engine.state.devtools.numberOf(node), action);
+}
+
+/// Sends `Agent.act` with `number` as it is. `action` is the JSON fragment naming the action. Returns
+/// the refusal message, or null when the action was performed. The caller frees the message.
+pub fn actOn(engine: *BrowserEngine, document_id: []const u8, revision: i64, number: u64, action: []const u8) !?[]u8 {
     var parsed = try cdp(
         engine,
         "{{\"id\":11,\"method\":\"Agent.act\",\"params\":{{\"documentId\":\"{s}\",\"revision\":{d},\"nodeId\":{d},{s}}}}}",
-        .{ document_id, revision, node, action },
+        .{ document_id, revision, number, action },
     );
     defer parsed.deinit();
     if (parsed.value.object.get("error")) |e| {
+        try testing.expectEqual(devtools_mod.json_rpc.ErrorCode.server_error, e.object.get("code").?.integer);
         return try testing.allocator.dupe(u8, e.object.get("message").?.string);
     }
     try testing.expect(parsed.value.object.get("result").?.object.get("performed").?.bool);

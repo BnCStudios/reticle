@@ -93,7 +93,7 @@ test "allocation failures during input and agent actions leak nothing" {
         fn run(engine: *BrowserEngine, alloc: std.mem.Allocator) !void {
             const go = engine.dom().getElementById("go").?;
             const name = engine.dom().getElementById("name").?;
-            const observed = try engine_mod.agent.observeJson(engine, alloc);
+            const observed = try engine_mod.agent.observeJson(engine, alloc, 0);
             alloc.free(observed);
             var id_buf: [32]u8 = undefined;
             const doc_id = try std.fmt.bufPrint(&id_buf, "doc-{d}", .{engine.documentId()});

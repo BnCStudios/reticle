@@ -57,7 +57,7 @@ test "live CDP inspection and tracing via devtoolsDispatch across navigations" {
     // DOM.querySelector + DOM.getBoxModel + DOM.getOuterHTML.
     const qs_resp = try engine.devtoolsDispatch(alloc, "{\"id\":8,\"method\":\"DOM.querySelector\",\"params\":{\"selector\":\"#hero\"}}");
     defer alloc.free(qs_resp);
-    const hero_id = engine.dom().getElementById("hero").?;
+    const hero_id = engine.state.devtools.numberOf(engine.dom().getElementById("hero").?);
     const expected_nid = try std.fmt.allocPrint(alloc, "\"nodeId\":{d}", .{hero_id});
     defer alloc.free(expected_nid);
     try std.testing.expect(std.mem.indexOf(u8, qs_resp, expected_nid) != null);
@@ -409,7 +409,7 @@ test "CDP DOM.getOuterHTML escapes attribute values and text content" {
     const nid = engine.dom().getElementById("x").?;
     try engine.dom().setAttribute(nid, "data-info", "a&b \"quoted\" <tag>");
 
-    const req = try std.fmt.allocPrint(alloc, "{{\"id\":1,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}", .{nid});
+    const req = try std.fmt.allocPrint(alloc, "{{\"id\":1,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(nid)});
     defer alloc.free(req);
     const resp = try engine.devtoolsDispatch(alloc, req);
     defer alloc.free(resp);

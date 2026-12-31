@@ -486,7 +486,7 @@ pub const Session = struct {
         }
         switch (method) {
             .observe => {
-                const raw = engine_mod.agent.observeJson(self.engine, self.gpa) catch |err| {
+                const raw = engine_mod.agent.observeJson(self.engine, self.gpa, 0) catch |err| {
                     try self.note(err);
                     return .{ .operation = operation, .refusal = action_failed };
                 };
@@ -495,7 +495,7 @@ pub const Session = struct {
             },
             .act => {
                 const params: ?std.json.ObjectMap = if (parsed.value.params) |value| (if (value == .object) value.object else null) else null;
-                const request = switch (engine_mod.agent.parseAct(params)) {
+                const request = switch (engine_mod.agent.parseAct(params, 0)) {
                     .invalid => |message| return .{ .operation = operation, .refusal = message },
                     .ok => |request| request,
                 };

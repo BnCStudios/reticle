@@ -226,7 +226,7 @@ fn settleParent(st: *EngineState, tree: *Tree, parent: NodeId) !void {
     const node = doc.get(parent) orelse return tree.dropChange(parent);
     if (!tree.at(parent).has_children) {
         const count = childCount(doc, parent);
-        if (count != tree.at(parent).count) try send(st, tree, "DOM.childNodeCountUpdated", .{ .nodeId = parent, .childNodeCount = count });
+        if (count != tree.at(parent).count) try send(st, tree, "DOM.childNodeCountUpdated", .{ .nodeId = st.devtools.numberOf(parent), .childNodeCount = count });
         tree.at(parent).count = count;
         return tree.dropChange(parent);
     }
@@ -279,7 +279,7 @@ fn sendAway(st: *EngineState, tree: *Tree, parent: NodeId, child: NodeId) !bool 
 }
 
 fn sendRemoval(st: *EngineState, tree: *Tree, id: NodeId) !void {
-    try send(st, tree, "DOM.childNodeRemoved", .{ .parentNodeId = tree.at(id).parent, .nodeId = id });
+    try send(st, tree, "DOM.childNodeRemoved", .{ .parentNodeId = st.devtools.numberOf(tree.at(id).parent), .nodeId = st.devtools.numberOf(id) });
     tree.forget(id);
 }
 
@@ -287,8 +287,8 @@ fn sendInsertion(st: *EngineState, tree: *Tree, parent: NodeId, after: NodeId, i
     try reserve(st, tree, 1);
     var w: Writer = .init(st.devtools.allocator);
     defer w.deinit();
-    try w.buf.print(w.allocator, "{{\"parentNodeId\":{d},\"previousNodeId\":{d},\"node\":", .{ parent, if (after == none) 0 else after });
-    try dom.writeDomNodeJson(&st.dom, &w, id, 0, 0, .known);
+    try w.buf.print(w.allocator, "{{\"parentNodeId\":{d},\"previousNodeId\":{d},\"node\":", .{ st.devtools.numberOf(parent), if (after == none) 0 else st.devtools.numberOf(after) });
+    try dom.writeDomNodeJson(&st.dom, &w, id, 0, 0, st.devtools.first_node, .known);
     try w.byte('}');
     try st.devtools.events.pushFor(tree.client, "DOM.childNodeInserted", w.buf.items);
     tree.add(&st.dom, id, parent, after, 0);
@@ -300,13 +300,13 @@ fn sendChildren(st: *EngineState, tree: *Tree, parent: NodeId, depth: usize) !vo
     try reserve(st, tree, countOf(doc, parent, depth));
     var w: Writer = .init(st.devtools.allocator);
     defer w.deinit();
-    try w.buf.print(w.allocator, "{{\"parentId\":{d},\"nodes\":[", .{parent});
+    try w.buf.print(w.allocator, "{{\"parentId\":{d},\"nodes\":[", .{st.devtools.numberOf(parent)});
     var child = doc.nodes.at(parent).first_child;
     var is_first = true;
     while (child != none) : (child = doc.nodes.at(child).next_sibling) {
         if (!is_first) try w.byte(',');
         is_first = false;
-        try dom.writeDomNodeJson(doc, &w, child, 0, depth - 1, .known);
+        try dom.writeDomNodeJson(doc, &w, child, 0, depth - 1, st.devtools.first_node, .known);
     }
     try w.raw("]}");
     try st.devtools.events.pushFor(tree.client, "DOM.setChildNodes", w.buf.items);
@@ -356,7 +356,7 @@ pub fn requestNode(it: Request) ![]u8 {
         .wrong => |why| return it.refuse(why),
     };
     try introduce(st, node);
-    return it.answer(.{ .nodeId = node });
+    return it.answer(.{ .nodeId = st.devtools.numberOf(node) });
 }
 
 /// `DOM.pushNodesByBackendIdsToFrontend`.
@@ -366,13 +366,15 @@ pub fn pushNodes(it: Request) ![]u8 {
     const given = (if (it.params) |params| params.get("backendNodeIds") else null) orelse return it.invalid(wrong);
     if (given != .array) return it.invalid(wrong);
     if (st.devtools.known_nodes.find(st.devtools.client) == null) return it.refuse("Document needs to be requested first");
-    const out = try it.allocator.alloc(NodeId, given.array.items.len);
+    const out = try it.allocator.alloc(u64, given.array.items.len);
     defer it.allocator.free(out);
     for (given.array.items, out) |item, *id| {
         if (item != .integer) return it.invalid(wrong);
-        const node = std.math.cast(NodeId, item.integer) orelse none;
-        id.* = if (st.dom.get(node) == null) 0 else node;
-        if (id.* != 0) try introduce(st, node);
+        id.* = 0;
+        const node = st.devtools.nodeAt(item.integer) orelse continue;
+        if (st.dom.get(node) == null) continue;
+        try introduce(st, node);
+        id.* = st.devtools.numberOf(node);
     }
     return it.answer(.{ .nodeIds = out });
 }

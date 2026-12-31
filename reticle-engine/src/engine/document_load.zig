@@ -139,6 +139,7 @@ pub fn loadDocumentFromDom(
     st.events.clear();
     st.timers.clear();
 
+    st.devtools.first_node += st.dom.nodes.made;
     st.dom.deinit();
     st.dom = new_dom;
 

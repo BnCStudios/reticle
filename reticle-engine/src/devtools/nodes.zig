@@ -33,7 +33,7 @@ pub fn nodeOf(it: Request) Named {
     };
     const number = it.int("nodeId") orelse it.int("backendNodeId") orelse
         return .{ .wrong = "Either nodeId, backendNodeId or objectId must be specified" };
-    const node = std.math.cast(NodeId, number) orelse return .{ .wrong = "Could not find node with given id" };
+    const node = it.engine.state.devtools.nodeAt(number) orelse return .{ .wrong = "Could not find node with given id" };
     return if (it.engine.state.dom.get(node) == null) .{ .wrong = "Could not find node with given id" } else .{ .node = node };
 }
 
@@ -48,7 +48,7 @@ pub fn describe(it: Request) ![]u8 {
     var w: Writer = .init(it.allocator);
     defer w.deinit();
     try w.raw("{\"node\":");
-    try dom.writeDomNodeJson(&st.dom, &w, node, 0, @intCast(if (asked < 0) deepest else @min(asked, deepest)), .unknown);
+    try dom.writeDomNodeJson(&st.dom, &w, node, 0, @intCast(if (asked < 0) deepest else @min(asked, deepest)), st.devtools.first_node, .unknown);
     if (node == st.dom.root) {
         // Members of a document go before the end of the object.
         w.buf.items.len -= 1;
@@ -81,7 +81,7 @@ fn writeFrame(st: *EngineState, w: *Writer, node: NodeId) !void {
     try w.raw(name);
     if (shown) |frame| if (frame.window) |window| {
         try w.raw(",\"contentDocument\":");
-        try dom.writeDomNodeJson(window.dom, w, window.dom.root, 0, 0, .unknown);
+        try dom.writeDomNodeJson(window.dom, w, window.dom.root, 0, 0, st.devtools.first_node, .unknown);
     };
     try w.byte('}');
 }
@@ -95,7 +95,8 @@ pub fn getFrameOwner(it: Request) ![]u8 {
         if (bridge.dom.is_closed) continue;
         for (bridge.frames.items) |*frame| if (frame.number == number) {
             try known_nodes.introduce(st, frame.element);
-            return it.answer(.{ .backendNodeId = frame.element, .nodeId = frame.element });
+            const element = st.devtools.numberOf(frame.element);
+            return it.answer(.{ .backendNodeId = element, .nodeId = element });
         };
     }
     return it.refuse("Frame with the given id was not found.");
