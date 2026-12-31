@@ -3,10 +3,14 @@ const ast = @import("../ast.zig");
 const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
 const functions = @import("functions.zig");
+const names_mod = @import("names.zig");
+const string = @import("../value/string.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
 const OpCode = bytecode.OpCode;
+const PieceKind = bytecode.PieceKind;
+const Record = bytecode.Record;
 const SetFlags = bytecode.SetFlags;
 const args_name = bytecode.args_name;
 const new_target_name = bytecode.new_target_name;
@@ -46,18 +50,17 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
         .super_expr => try self.emit(cidx, thisOp(self, cidx), 0),
         .ident => |name| try self.loadName(cidx, name),
         .template => |tpl| {
-            const c0 = try self.addStringConst(cidx, tpl.quasis[0]);
-            try self.emit(cidx, .push_const, c0);
-            for (tpl.exprs, 0..) |e, i| {
-                try self.compileExpr(cidx, e);
-                try self.emit(cidx, .to_string, 0);
-                try self.emit(cidx, .add, 0);
-                if (tpl.quasis[i + 1].len > 0) {
-                    const cq = try self.addStringConst(cidx, tpl.quasis[i + 1]);
-                    try self.emit(cidx, .push_const, cq);
-                    try self.emit(cidx, .add, 0);
+            if (tpl.exprs.len == 0) return try self.emit(cidx, .push_const, try self.addStringConst(cidx, tpl.quasis[0]));
+            var pieces: Pieces = .{ .compiler = self, .cidx = cidx };
+            for (tpl.quasis, 0..) |quasi, i| {
+                if (quasi.len > 0) {
+                    try pieces.makeRoom();
+                    try self.emit(cidx, .push_const, try self.addStringConst(cidx, quasi));
+                    pieces.count += 1;
                 }
+                if (i < tpl.exprs.len) try pieces.add(tpl.exprs[i], .template);
             }
+            try self.emit(cidx, .concat, pieces.count);
         },
         .array_lit => |elems| {
             try self.emit(cidx, .make_array, @intCast(@min(elems.len, max_reserved)));
@@ -71,8 +74,10 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             }
         },
         .object_lit => |props| {
-            try self.emit(cidx, .make_object, @intCast(@min(props.len, max_reserved)));
-            for (props) |p| {
+            const room: u32 = @intCast(@min(props.len, max_reserved));
+            const known = recordLen(props);
+            if (known > 0) try compileRecord(self, cidx, props[0..known], room) else try self.emit(cidx, .make_object, room);
+            for (props[known..]) |p| {
                 switch (p) {
                     .key_val => |kv| {
                         try self.compileExpr(cidx, kv.key_expr);
@@ -301,6 +306,39 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
     }
 }
 
+/// How many properties at the start of a literal only take a value under a name that is known.
+fn recordLen(props: []const ast.ObjectProp) usize {
+    const most = @min(props.len, Record.max_len);
+    for (props[0..most], 0..) |p, i| {
+        const name = recordName(p) orelse return i;
+        // As a key it has other bytes, which can be those of another name here.
+        if (string.shapeOf(name).changed) return i;
+        for (props[0..i]) |other| if (std.mem.eql(u8, recordName(other).?, name)) return i;
+    }
+    return most;
+}
+
+fn recordName(prop: ast.ObjectProp) ?[]const u8 {
+    if (prop != .key_val or prop.key_val.key_expr.* != .string) return null;
+    const name = prop.key_val.key_expr.string;
+    return if (name.len == 0 or name.len > Record.max_name or std.ascii.isDigit(name[0])) null else name;
+}
+
+/// Push an object with these properties, for which `recordName` gives a name. Nothing can tell that
+/// it is made after the values.
+fn compileRecord(self: *Compiler, cidx: u32, props: []const ast.ObjectProp, room: u32) Error!void {
+    var names: [Record.max_len][]const u8 = undefined;
+    for (props, names[0..props.len]) |p, *name| {
+        name.* = recordName(p).?;
+        try self.compileNamed(cidx, p.key_val.val, name.*);
+    }
+    try self.emit(cidx, .new_record, try self.addConst(cidx, .{ .record = .{
+        .names = try names_mod.copyNames(self, names[0..props.len]),
+        .keys = try self.alloc.alloc([]const u8, props.len),
+        .room = room,
+    } }));
+}
+
 /// Push what `emitSetMember` changes. For `super`, the prototype of the home object
 /// takes the place of `this`, as it can be another one by then.
 pub fn pushMember(self: *Compiler, cidx: u32, object: *const ast.Expr, key: *const ast.Expr) Error!void {
@@ -485,10 +523,68 @@ fn compileBinary(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {
         at = at.binary.left;
     }
     try self.compileExpr(cidx, at);
+    // What is on the stack: pieces of a text, or without any a value that may be something else.
+    var pieces: Pieces = .{ .compiler = self, .cidx = cidx, .count = @intFromBool(isText(at)) };
     while (count > 0) {
         count -= 1;
+        const link = spine[count].binary;
+        if (link.op == .add) {
+            // Evaluating a literal does nothing, so the conversion can come before it.
+            if (pieces.count == 0 and isLiteralText(link.right)) try pieces.convert(.operand_of_add);
+            if (pieces.count > 0) {
+                try pieces.add(link.right, .operand_of_add);
+                continue;
+            }
+        }
+        try pieces.join();
         try emitBinary(self, cidx, spine[count]);
+        pieces.count = 0;
     }
+    try pieces.join();
+}
+
+/// Pieces of a text on top of the stack. Each is converted before the next one is evaluated, as
+/// when they are added one by one.
+const Pieces = struct {
+    compiler: *Compiler,
+    cidx: u32,
+    count: u32 = 0,
+
+    fn add(self: *Pieces, expr: *const ast.Expr, kind: PieceKind) Error!void {
+        try self.makeRoom();
+        try self.compiler.compileExpr(self.cidx, expr);
+        if (isText(expr)) self.count += 1 else try self.convert(kind);
+    }
+
+    /// Make the value on top of the stack a piece.
+    fn convert(self: *Pieces, kind: PieceKind) Error!void {
+        try self.compiler.emit(self.cidx, .to_piece, @backingInt(kind));
+        self.count += 1;
+    }
+
+    fn makeRoom(self: *Pieces) Error!void {
+        if (self.count == bytecode.max_pieces) try self.join();
+    }
+
+    /// Several become one, which is a string.
+    fn join(self: *Pieces) Error!void {
+        if (self.count < 2) return;
+        try self.compiler.emit(self.cidx, .concat, self.count);
+        self.count = 1;
+    }
+};
+
+/// Whether `expr` is always a string.
+fn isText(expr: *const ast.Expr) bool {
+    return switch (expr.*) {
+        .string, .template => true,
+        .unary => |u| u.op == .typeof_op,
+        else => false,
+    };
+}
+
+fn isLiteralText(expr: *const ast.Expr) bool {
+    return expr.* == .string or (expr.* == .template and expr.template.exprs.len == 0);
 }
 
 fn emitBinary(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {

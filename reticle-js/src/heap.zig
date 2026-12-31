@@ -79,7 +79,7 @@ const stress_everywhere = false;
 const slack = 4 * cells_mod.page_len;
 
 /// Longer texts are seldom names.
-const max_name = 64;
+const max_name = @import("bytecode.zig").Record.max_name;
 
 /// How much may be made before the first collection.
 const first_bytes = 8 * 1024 * 1024;

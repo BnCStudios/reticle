@@ -66,6 +66,92 @@ test "a variable means the same in a slot as in an environment" {
     try support.expectAll(&cases);
 }
 
+test "a loop comes back to a name after a condition has defined it" {
+    try support.expectAll(&.{
+        .{ "(function () { var f = 1, r; for (let i = 0; i < 2; i++) if (i) r = f(); else function f() { return 42 } return r; })()", "42" },
+        // Without a scope of the loop, from an inner loop, and in a function that is suspended.
+        .{ "var f = 1; (function () { var i = 0; while (true) if (i++) return typeof f; else function f() {} })()", "function" },
+        .{ "(function () { var f = 1, s = ''; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (j) s += typeof f; else if (i) function f() {} return s; })()", "numberfunction" },
+        .{ "(function () { var f = 1, s = ''; for (let i = 0; i < 3; i++) if (i !== 1) s += typeof f; else function f() {} return s; })()", "numberfunction" },
+        .{ "[...(function* () { var f = 1; for (let i = 0; i < 2; i++) if (i) yield f(); else function f() { return 42 } })()].join()", "42" },
+    });
+}
+
+/// A function uses the variable that its name leads to, whatever else has that name.
+const same_names = [_]support.Case{
+    // Its own, and those of others beside it.
+    .{ "(function () { let s = 0; for (let p = 0; p < 3; p++) { s += p; s += [1, 2].map(p => p * 10).length; } return s; })()", "9" },
+    .{ "(function (x) { const f = x => x + 1; x += f(10); return x; })(1)", "12" },
+    .{ "(function () { let x = 1; const f = () => { let x = 5; return () => ++x; }; const g = f(); g(); return [x, g()].join(); })()", "1,7" },
+    .{ "(function () { let x = 1; { let x = 2; var f = () => x; x++; } x = 9; return [x, f()].join(); })()", "9,3" },
+    .{ "(function () { const fs = []; for (let i = 0; i < 2; i++) fs.push(() => i); for (let i = 5; i < 7; i++) fs[0](); return fs.map(f => f()).join(); })()", "0,1" },
+    .{ "(function () { let x = 'out'; const f = function x() { return typeof x; }; return x + f(); })()", "outfunction" },
+    .{ "(function () { let x = 1; const f = ([x, y = x]) => x + y; return x + f([4]); })()", "9" },
+    .{ "(function () { let e = 1; const f = () => { try { throw 2; } catch (e) { return e; } }; return e + f(); })()", "3" },
+    .{ "(function () { let C = 1; { class C { static m() { return C.name; } } var n = C.m(); } return C + n; })()", "1C" },
+    // Another one than that of its own, at the place where it is used.
+    .{ "(function () { let x = 1; const f = () => { const before = x; { let x = 2; } return before; }; x = 3; return f(); })()", "3" },
+    .{ "(function () { let x = 1; const f = (g = () => x) => { var x = 2; return g() + x; }; x = 5; return f(); })()", "7" },
+    .{ "(function () { let x = 1; const f = () => () => () => x++; f()()(); return x; })()", "2" },
+    .{ "(function () { let x = 1; const f = () => typeof x; x = 's'; return f(); })()", "string" },
+    .{ "(function () { let x = 1; const f = () => { x = 4; }; f(); return x; })()", "4" },
+    .{ "(function () { let x = 1; const f = x => { const g = () => x; x++; return g; }; return f(5)() + x; })()", "7" },
+    .{ "(function () { let x = 1; const o = { x: 2, m() { return x; } }; x = 3; return o.m() + o.x; })()", "5" },
+    .{ "(function () { let x = 1; class A { y = x; #x = 7; get() { return this.#x; } } x = 2; const a = new A(); return [a.y, a.get()].join(); })()", "2,7" },
+    // Before it is defined, and made before a function beside it.
+    .{ "(function () { let x = 'far'; { const f = () => x; try { f(); } catch (e) { var r = e.name; } let x = 'near'; return r + f() + x; } })()", "ReferenceErrornearnear" },
+    .{ "(function () { function a() { return b(); } function b() { return 'b'; } return a(); })()", "b" },
+    .{ "(function () { let b = 'far'; { function a() { return b(); } function b() { return 'near'; } var r = a(); } return b + r; })()", "farnear" },
+    .{ "(function (c) { function f() { return 'far'; } { if (c) function f() { return 'near'; } var g = () => f(); } return g(); })(true)", "near" },
+    .{ "(function (c) { function f() { return 'far'; } { if (c) function f() { return 'near'; } var g = () => f(); } return g(); })(false)", "far" },
+    .{ "(function (c) { function f() { return 'far'; } { if (c) function f() { return 'near'; } return f(); } })(false)", "far" },
+    .{ "(function (n) { function f() { return 'far'; } switch (n) { case 0: let a = 1; l: function f() { return 'near'; } case 1: var g = () => f(); } return g(); })(0)", "near" },
+    // Each round has its own.
+    .{ "(function () { const fs = []; for (let i = 0, n = 3; i < n; i++) { let j = i * 2; fs.push(i => i + j, () => i); } return fs.map(f => f(1)).join(); })()", "1,0,3,1,5,2" },
+    .{ "(function () { const fs = []; for (const k in { a: 1, b: 2 }) fs.push(() => k); for (const k of 'cd') fs.push(k => k); return fs.map(f => f('-')).join(''); })()", "ab--" },
+    // Functions that go on later.
+    .{ "[...(function* (x) { const f = x => x * 2; yield f(3); yield x; x++; yield (() => x)(); })(1)].join()", "6,1,2" },
+};
+
+test "functions share the variables that they use and no others" {
+    try support.expectAll(&same_names);
+}
+
+test "code that is not known yet and objects of `with` find every variable" {
+    try support.expectScripts(&.{
+        .{ "(function (x) { const f = x => x; const g = code => eval(code); x++; return [g('x'), f(9), g('x = 7'), x].join(); })(1)", "2,9,7,7" },
+        .{ "(function (x) { const f = () => { eval('var x = 5'); return (() => x)(); }; return [f(), x].join(); })(1)", "5,1" },
+        .{ "(function (x, o) { const f = () => { with (o) { return x; } }; const a = f(); o.x = 'o'; x = 3; return [a, f(), x].join(); })(1, {})", "1,o,3" },
+        .{ "(function (x) { const f = x => { with ({}) { return () => x; } }; return f(4)() + x; })(1)", "5" },
+    });
+}
+
+test "a variable that an inner function only has the name of needs no environment" {
+    var vm = try Vm.init(gpa, .{});
+    defer vm.deinit();
+    for ([_][]const u8{
+        "(function (a) { let s = 0; for (let p = 0; p < 9; p++) { s += p; a.map(p => p + 1); } return s; })",
+        "(function (a) { let s = 0; for (const p of a) { const q = p; s += a.map(q => { let p = q; return () => p; }).length + q; } return s; })",
+        "(function (n) { const f = function n(k) { return k ? n(k - 1) : 0; }; return f(n); })",
+    }) |source| {
+        errdefer std.debug.print("{s}\n", .{source});
+        const code = try codeOf(&vm, source);
+        try testing.expectEqual(0, count(code, .get_var) + count(code, .clone_env));
+        try testing.expectEqual(bytecode.Needs{ .args = false, .this = false, .env = false }, code.needs);
+    }
+    // One of two with the same name is used inside.
+    const code = try codeOf(&vm, "(function () { const f = []; for (let i = 0; i < 2; i++) f.push(() => i); for (let i = 0; i < 2; i++) f.push(i); return f; })");
+    try testing.expectEqual(2, count(code, .clone_env));
+    try testing.expectEqual(1, count(code, .push_env));
+
+    // Each round of the loop would make an environment.
+    _ = try vm.eval("function run(a, n) { let s = 0; for (let p = 0; p < n; p++) { s += p; if (p === 5) s += a.map(p => p).length; } return s; } var a = [1, 2]; run(a, 9);");
+    const made = vm.heap.object_count;
+    const collections = vm.heap.collections;
+    try testing.expectEqual(199990002, (try vm.eval("run(a, 20000)")).number);
+    if (vm.heap.collections == collections) try testing.expect(vm.heap.object_count - made < 50);
+}
+
 test "variables and arguments on the stack are kept while everything else is freed" {
     var vm = try Vm.init(gpa, .{ .max_instructions = 5_000_000, .heap = .{ .stress = true } });
     defer vm.deinit();

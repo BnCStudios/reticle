@@ -8,6 +8,7 @@
 const std = @import("std");
 const arrays = @import("../builtins/arrays.zig");
 const budget = @import("budget.zig");
+const bytecode = @import("../bytecode.zig");
 const errors_mod = @import("errors.zig");
 const internal = @import("../value/internal.zig");
 const key_index = @import("../value/key_index.zig");
@@ -368,6 +369,21 @@ pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDe
     if (val == .proxy) return try proxy.defineOwn(vm, val.proxy, try vm.propertyKey(key_val), desc);
     var buf: Vm.KeyBuffer = undefined;
     return try defineByKey(vm, val, try properties.keyOf(vm, key_val, &buf), desc);
+}
+
+/// An object with the values on top of the stack, which it takes from there.
+pub fn newRecord(vm: *Vm, record: *bytecode.Record) Error!*value.JsObject {
+    if (!record.is_made) {
+        for (record.names, record.keys) |name, *key| key.* = (try vm.heap.newName(name)).bytes;
+        record.is_made = true;
+    }
+    const at = vm.stack.items.len - record.keys.len;
+    vm.noteParts(budget.record_member_parts * record.keys.len);
+    const obj = try vm.heap.newObject(vm.realm.object_proto);
+    try obj.props.ensureTotalCapacityPrecise(vm.heap.alloc(), record.room);
+    for (record.keys, vm.stack.items[at..]) |key, val| obj.props.appendAssumeCapacity(.{ .key = key, .val = val });
+    vm.stack.items.len = at;
+    return obj;
 }
 
 /// Give an object that is being made one more property. False when it has to go the long way.
