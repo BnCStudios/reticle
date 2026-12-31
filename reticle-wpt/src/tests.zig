@@ -616,3 +616,7 @@ test "injected case-level OOM propagates OutOfMemory instead of InvalidCaseEntry
     const res = oomReportAndSuiteWorkload(failing.allocator());
     try std.testing.expectError(error.OutOfMemory, res);
 }
+
+test {
+    _ = @import("scaling_tests.zig");
+}

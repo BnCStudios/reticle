@@ -15,6 +15,7 @@
         .storage = .{ .path = "../reticle-storage" },
         .devtools = .{ .path = "../reticle-devtools" },
         .engine = .{ .path = "../reticle-engine" },
+        .media = .{ .path = "../reticle-media" },
     },
     .paths = .{
         "build.zig",
