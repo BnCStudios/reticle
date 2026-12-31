@@ -22,7 +22,7 @@ const AvailableSpan = struct {
     next_y: ?f32,
 };
 
-const FloatSlot = struct {
+pub const FloatSlot = struct {
     y: f32,
     left_x: f32,
     right_x: f32,

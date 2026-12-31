@@ -7,6 +7,7 @@ const box = @import("box.zig");
 const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
 const float_context = @import("float_context.zig");
+const float_run = @import("float_run.zig");
 const flow = @import("flow.zig");
 const inline_flow = @import("inline_flow.zig");
 const inline_items = @import("inline_items.zig");
@@ -15,7 +16,6 @@ const tree_mod = @import("tree.zig");
 const MarginStrut = @import("margin_strut.zig").MarginStrut;
 
 const FloatContext = float_context.FloatContext;
-const FloatSide = float_context.FloatSide;
 const InlineItem = inline_items.InlineItem;
 const LayoutError = box.LayoutError;
 const LayoutTree = tree_mod.LayoutTree;
@@ -53,10 +53,12 @@ pub fn layoutBlockChildren(
         .measurer = measurer,
         .depth = depth,
         .floats = float_ctx,
+        .inline_floats = .{ .tree = tree, .ctx = float_ctx, .x = content_x, .w = content_w, .h = children_h, .measurer = measurer, .depth = depth },
         .top_adjoins = !isolated and s.padding.top == 0 and s.border.top == 0,
     };
     defer run.inline_items.deinit(tree.allocator);
     defer run.out_of_flow.deinit(tree.allocator);
+    defer run.inline_floats.deinit();
 
     var i: usize = 0;
     while (i < tree.nodes.items[parent_id].children.items.len) : (i += 1) {
@@ -108,6 +110,8 @@ const BlockRun = struct {
     inline_items: std.ArrayList(InlineItem) = .empty,
     /// The boxes out of flow among `inline_items`.
     out_of_flow: std.ArrayList(NodeId) = .empty,
+    /// The floats among them.
+    inline_floats: float_run.FloatRun,
 
     /// Where a box goes whose top margins, joined with those pending, are `margins`.
     fn place(self: *const BlockRun, margins: MarginStrut) f32 {
@@ -121,7 +125,7 @@ const BlockRun = struct {
     }
 
     fn flushInline(self: *BlockRun) LayoutError!void {
-        if (self.inline_items.items.len == 0 and self.out_of_flow.items.len == 0) return;
+        if (self.inline_items.items.len == 0 and self.out_of_flow.items.len == 0 and self.inline_floats.ids.items.len == 0) return;
         defer self.out_of_flow.clearRetainingCapacity();
         const top = self.place(self.pending);
         const parent_style = &self.tree.nodes.items[self.parent_id].style;
@@ -137,7 +141,9 @@ const BlockRun = struct {
             self.floats,
             &self.inline_items,
             self.out_of_flow.items,
+            &self.inline_floats,
         );
+        self.inline_floats.clear();
         if (height <= 0) return;
         self.first_line = false;
         self.endTop(self.pending);
@@ -157,10 +163,7 @@ const BlockRun = struct {
         if (position == .absolute or position == .fixed) return self.out_of_flow.append(tree.allocator, id);
 
         const s = &tree.nodes.items[id].style;
-        if (s.float != .none) {
-            try self.flushInline();
-            return self.placeFloat(id);
-        }
+        if (s.float != .none) return self.inline_floats.append(id);
         const is_inline = tree.nodes.items[id].kind == .text or s.display == .inline_flow or s.isInlineAtomic();
         if (is_inline) {
             return inline_flow.collectInlineItem(
@@ -173,6 +176,7 @@ const BlockRun = struct {
                 &self.inline_items,
                 0,
                 &self.out_of_flow,
+                &self.inline_floats,
             );
         }
         try self.flushInline();
@@ -252,30 +256,5 @@ const BlockRun = struct {
         self.endTop(margins);
         self.cursor = top + tree.nodes.items[id].geom.border.h;
         self.pending = tree.nodes.items[id].margin_bottom;
-    }
-
-    fn placeFloat(self: *BlockRun, id: NodeId) LayoutError!void {
-        const tree = self.tree;
-        const s = &tree.nodes.items[id].style;
-        const start_y = self.y + self.place(self.pending);
-
-        const available: f32 = if (tree.nodes.items[id].kind == .image or s.width != .auto)
-            self.w
-        else
-            try content_width.resolveShrinkToFitWidth(tree, id, self.w, .{ .basis = self.h }, self.measurer, self.depth) +
-                s.margin.horiz() + s.border.horiz() + s.padding.horiz();
-
-        // A float is a formatting context of its own.
-        try flow.layoutNodeWithFloats(tree, id, self.x, start_y, available, self.h, self.measurer, self.depth, null);
-        const margin_box = tree.nodes.items[id].geom.margin;
-
-        // Not above an earlier float (CSS 2.2, 9.5.1, rule 5).
-        const y = self.floats.clearY(s.clear, @max(start_y, self.floats.last_float_y));
-        const slot = self.floats.findSlot(y, margin_box.w, @max(margin_box.h, 1.0), self.x, self.w);
-        const x = if (s.float == .left) slot.left_x else @max(slot.left_x, slot.right_x - margin_box.w);
-        tree.shiftSubtree(id, x - margin_box.x, slot.y - margin_box.y, self.depth);
-
-        const side: FloatSide = if (s.float == .left) .left else .right;
-        try self.floats.add(tree.allocator, side, tree.nodes.items[id].geom.margin);
     }
 };

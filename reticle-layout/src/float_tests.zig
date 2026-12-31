@@ -143,3 +143,70 @@ test "floats: BFC sibling avoids active float and inline line-boxes shorten arou
     try std.testing.expect(saw_shortened);
     try std.testing.expect(saw_full_width);
 }
+
+const letters: FallbackMeasurer = .{ .advance_ratio = 1 };
+
+/// Lays out children of a block that is 100 wide and compares where they are. A digit in `flow`
+/// stands for the float of that number, and letters are text that is 10 wide and 20 high each.
+fn expectBeside(comptime flow: []const u8, floats: []const layout.LayoutStyle, in_span: bool, places: []const [2]f32, comptime lines: []const u8) !void {
+    const allocator = std.testing.allocator;
+    var tree = LayoutTree.init(allocator, 100, 400);
+    defer tree.deinit();
+    const root = try tree.addNode(.document, .{ .line_height = 20, .font_size = 10 });
+    const parent = if (in_span) try tree.addNode(.element, .{ .display = .inline_flow, .line_height = 20, .font_size = 10 }) else root;
+    if (in_span) try tree.appendChild(root, parent);
+    var ids: [4]layout.NodeId = undefined;
+    var rest: []const u8 = flow;
+    while (rest.len > 0) {
+        const len = std.mem.indexOfAny(u8, rest, "0123") orelse rest.len;
+        if (len > 0) try tree.appendChild(parent, try tree.addText(rest[0..len], .{ .line_height = 20, .font_size = 10 }));
+        if (len == rest.len) break;
+        const i = rest[len] - '0';
+        ids[i] = try tree.addNode(.element, floats[i]);
+        try tree.appendChild(parent, ids[i]);
+        rest = rest[len + 1 ..];
+    }
+    try layout.layoutTree(&tree, letters.measurer());
+
+    for (places, 0..) |place, i| {
+        const at = tree.getNode(ids[i]).?.geom.margin;
+        try std.testing.expectEqual(place, .{ at.x, at.y });
+    }
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(allocator);
+    for (tree.line_runs.items) |run| try got.print(allocator, "{s}@{d},{d} ", .{ run.text, run.x, run.y - @mod(run.y, 20) });
+    try std.testing.expectEqualStrings(lines, got.items);
+}
+
+fn floating(side: @FieldType(layout.LayoutStyle, "float"), width: f32, height: f32) layout.LayoutStyle {
+    return .{ .float = side, .width = .{ .px = width }, .height = .{ .px = height } };
+}
+
+test "a float after text stands beside its line" {
+    const right = floating(.right, 30, 20);
+    const left = floating(.left, 30, 20);
+    for ([_]bool{ false, true }) |in_span| {
+        try expectBeside("aa 0", &.{right}, in_span, &.{.{ 70, 0 }}, "aa@0,0 ");
+        try expectBeside("aa 0bb", &.{right}, in_span, &.{.{ 70, 0 }}, "aa @0,0 bb@30,0 ");
+        // The text before one at the left makes room.
+        try expectBeside("aa 0bb", &.{left}, in_span, &.{.{ 0, 0 }}, "aa @30,0 bb@60,0 ");
+        try expectBeside("aa0 bb1 cc", &.{ right, left }, in_span, &.{ .{ 70, 0 }, .{ 0, 20 } }, "aa@0,0  bb@20,0 cc@30,20 ");
+    }
+}
+
+test "a float without room beside its line goes below it" {
+    const wide = floating(.right, 80, 20);
+    try expectBeside("aaa 0bbb", &.{wide}, false, &.{.{ 20, 20 }}, "aaa @0,0 bbb@40,0 ");
+    // Those after it are not above it.
+    try expectBeside("aaa 01bbb", &.{ wide, floating(.right, 10, 20) }, false, &.{ .{ 20, 20 }, .{ 10, 20 } }, "aaa @0,0 bbb@40,0 ");
+    // White space at the end of the line does not count, and neither does clearing nothing.
+    try expectBeside("aa 0", &.{wide}, false, &.{.{ 20, 0 }}, "aa@0,0 ");
+    var clearing = floating(.right, 10, 20);
+    clearing.clear = .right;
+    try expectBeside("aa01 bb", &.{ floating(.right, 10, 30), clearing }, false, &.{ .{ 90, 0 }, .{ 90, 30 } }, "aa@0,0  bb@20,0 ");
+}
+
+test "a word around a float is not parted" {
+    try expectBeside("aaaa bb0bb", &.{floating(.right, 20, 20)}, false, &.{.{ 80, 20 }}, "aaaa bb@0,0 bb@70,0 ");
+    try expectBeside("aaaaa0bbbb", &.{floating(.right, 40, 20)}, false, &.{.{ 60, 0 }}, "aaaaa@0,0 bbbb@50,0 ");
+}
