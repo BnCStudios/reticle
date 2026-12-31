@@ -29,7 +29,7 @@ fn expectOkWith(used: std.Io, url: []const u8, opts: RequestOptions) !void {
     try std.testing.expect(response.body.len != 0);
 }
 
-test "discarding surplus bytes gives even requests sharing a network separate connections" {
+test "clean GETs reuse a connection only within a shared network, and POST opens its own" {
     var origin: Origin = undefined;
     try origin.start(null, echo);
     defer origin.stop();
@@ -41,12 +41,12 @@ test "discarding surplus bytes gives even requests sharing a network separate co
     var network: Network = .init(gpa);
     defer network.deinit(io);
     for (0..5) |_| try expectOk(url, .{ .network = &network });
-    try origin.expectCounts(7, 7);
+    try origin.expectCounts(7, 3);
     try expectOk(url, .{ .network = &network, .method = .POST, .body = "x" });
-    try origin.expectCounts(8, 8);
+    try origin.expectCounts(8, 4);
 }
 
-test "https with tickets reads the given roots once across connections" {
+test "HTTPS with tickets reuses the connection and reads the given roots once" {
     const ca = try certificate.authority("Test CA", 1);
     const leaf = try certificate.issue(&ca, "localhost");
     var origin: Origin = undefined;
@@ -63,7 +63,7 @@ test "https with tickets reads the given roots once across connections" {
         defer response.deinit();
         try std.testing.expect(std.mem.indexOf(u8, response.body, "Accept-Encoding: gzip, deflate, br\r\n") != null);
     }
-    try origin.expectCounts(3, 3);
+    try origin.expectCounts(3, 1);
     try std.testing.expectEqual(roots, try network.trustedRoots(io));
 }
 

@@ -106,7 +106,7 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
         },
         .address_check = .{ .ctx = @constCast(&opts.policy), .check = checkAddress },
         .head_repair = .{ .ctx = &receiver, .repair = Receiver.repair },
-        // Sluice bypasses the connection pool for every request in discard mode.
+        // Sluice closes the connection if it discards bytes or repairs a head.
         .surplus = .discard,
         .early_success = .finish_upload,
         .connections = &network.connections,

@@ -18,8 +18,8 @@
             .hash = "punch-0.2.1-FDBdaMp0AwCcEY3qRuJ2r483tcr6giW_LQM5BoMf79Gw",
         },
         .sluice = .{
-            .url = "git+https://github.com/BnCStudios/sluice#v0.5.1",
-            .hash = "sluice-0.5.1-ZuzMs6r8kwDjvVgA4gchi16kufRvUmPByvqAlu3agdvI",
+            .url = "git+https://github.com/BnCStudios/sluice#v0.5.2",
+            .hash = "sluice-0.5.2-ZuzMs59vkgCx96oY-Sef10wpVvRxNrsiTTaqqLo2G6pv",
         },
     },
     .paths = .{
