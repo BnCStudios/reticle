@@ -88,6 +88,7 @@ pub const InstalledFonts = font_mod.InstalledFonts;
 pub const ResourceEntry = page_mod.ResourceEntry;
 pub const Picture = page_mod.Picture;
 pub const Pictures = page_mod.Pictures;
+pub const ShadowSheets = page_mod.ShadowSheets;
 pub const Pixels = page_mod.Pixels;
 pub const Loader = page_mod.Loader;
 pub const isSvg = @import("page_images.zig").isSvg;

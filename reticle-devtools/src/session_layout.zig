@@ -83,13 +83,7 @@ pub fn findLayoutNodeForDom(self: *const DevToolsSession, page: *const render_mo
     var seen_ord: usize = 0;
     for (page.doc.nodes.items, 0..) |pn, p_dom_idx| {
         if (pn.kind != .element) continue;
-        if (seen_ord == target_ord) {
-            const p_dom_id: u32 = @intCast(p_dom_idx);
-            for (page.layout_to_dom.items, 0..) |mapped_dom, li| {
-                if (mapped_dom == p_dom_id) return @intCast(li);
-            }
-            return null;
-        }
+        if (seen_ord == target_ord) return page.ownBox(@intCast(p_dom_idx));
         seen_ord += 1;
     }
     return null;

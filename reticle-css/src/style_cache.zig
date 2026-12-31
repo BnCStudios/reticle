@@ -81,9 +81,16 @@ pub const StyleCache = struct {
 
     const Current = struct {
         set: StyleSet,
-        sheets: []const *Sheet,
-        origins: []const cascade_mod.Origin,
+        held: Held,
+        /// The shadow trees of this pass and the one before.
+        trees: std.ArrayList(*HeldTree) = .empty,
+        next_tree: u64 = 1,
     };
+
+    /// Style sheets in use, in their order.
+    const Held = std.MultiArrayList(struct { sheet: *Sheet, origin: cascade_mod.Origin });
+
+    const HeldTree = struct { tree: StyleSet.Tree, held: Held, used: bool = true };
 
     pub fn init(allocator: Allocator) StyleCache {
         return .{ .allocator = allocator };
@@ -109,11 +116,46 @@ pub const StyleCache = struct {
     fn dropCurrent(self: *StyleCache) void {
         if (self.current) |*now| {
             now.set.deinit();
-            for (now.sheets) |sheet| self.release(sheet);
-            self.allocator.free(now.sheets);
-            self.allocator.free(now.origins);
+            for (now.trees.items) |tree| self.dropTree(tree);
+            now.trees.deinit(self.allocator);
+            self.drop(&now.held);
         }
         self.current = null;
+    }
+
+    fn dropTree(self: *StyleCache, tree: *HeldTree) void {
+        tree.tree.cascade.deinit();
+        self.drop(&tree.held);
+        self.allocator.destroy(tree);
+    }
+
+    fn drop(self: *StyleCache, held: *Held) void {
+        for (held.items(.sheet)) |sheet| self.release(sheet);
+        held.deinit(self.allocator);
+    }
+
+    /// Those over the limits are left out.
+    fn hold(self: *StyleCache, sources: []const Source, limits: stylesheet.Limits) Allocator.Error!Held {
+        var held: Held = .empty;
+        errdefer self.drop(&held);
+        try held.ensureTotalCapacity(self.allocator, sources.len);
+        var total: usize = 0;
+        for (sources) |source| {
+            const sheet = if (source.sheet) |sheet| self.use(sheet) else if (source.origin == .user_agent) try self.acquire(source.text, .{}) else try self.acquireNext(source.text, limits, &total) orelse continue;
+            held.appendAssumeCapacity(.{ .sheet = sheet, .origin = source.origin });
+        }
+        return held;
+    }
+
+    fn holdSame(a: *const Held, b: *const Held) bool {
+        return std.mem.eql(*Sheet, a.items(.sheet), b.items(.sheet)) and std.mem.eql(cascade_mod.Origin, a.items(.origin), b.items(.origin));
+    }
+
+    fn cascadeOf(self: *StyleCache, held: *const Held, media: media_query.MediaContext, limits: stylesheet.Limits) Allocator.Error!cascade_mod.Cascade {
+        const list = try self.allocator.alloc(cascade_mod.StyleSheetSource, held.len);
+        defer self.allocator.free(list);
+        for (list, held.items(.sheet), held.items(.origin)) |*to, sheet, origin| to.* = .{ .sheet = &sheet.sheet, .origin = origin };
+        return .init(self.allocator, list, media, limits);
     }
 
     pub fn takeNews(self: *StyleCache) News {
@@ -224,52 +266,62 @@ pub const StyleCache = struct {
         media: media_query.MediaContext,
         limits: stylesheet.Limits,
     ) Allocator.Error!*StyleSet {
-        const a = self.allocator;
-        const sheets = try a.alloc(*Sheet, sources.len);
-        const origins = a.alloc(cascade_mod.Origin, sources.len) catch |err| {
-            a.free(sheets);
-            return err;
-        };
-        var len: usize = 0;
-        var taken = false;
-        defer if (!taken) {
-            for (sheets[0..len]) |sheet| self.release(sheet);
-            a.free(sheets);
-            a.free(origins);
-        };
-        var total: usize = 0;
-        for (sources) |source| {
-            sheets[len] = if (source.sheet) |sheet| self.use(sheet) else if (source.origin == .user_agent) try self.acquire(source.text, .{}) else try self.acquireNext(source.text, limits, &total) orelse continue;
-            origins[len] = source.origin;
-            len += 1;
-        }
+        var held = try self.hold(sources, limits);
+        var is_kept = false;
+        defer if (!is_kept) self.drop(&held);
 
         if (self.current) |*now| {
-            if (std.meta.eql(now.set.cascade.media, media) and std.meta.eql(now.set.cascade.limits, limits) and
-                std.mem.eql(*Sheet, now.sheets, sheets[0..len]) and std.mem.eql(cascade_mod.Origin, now.origins, origins[0..len]))
-            {
+            if (std.meta.eql(now.set.cascade.media, media) and std.meta.eql(now.set.cascade.limits, limits) and holdSame(&now.held, &held)) {
                 try now.set.beginPass();
+                var i = now.trees.items.len;
+                while (i > 0) {
+                    i -= 1;
+                    const tree = now.trees.items[i];
+                    if (tree.used) tree.used = false else self.dropTree(now.trees.swapRemove(i));
+                }
                 return &now.set;
             }
         }
 
-        const list = try a.alloc(cascade_mod.StyleSheetSource, len);
-        defer a.free(list);
-        for (list, sheets[0..len], origins[0..len]) |*to, sheet, origin| to.* = .{ .sheet = &sheet.sheet, .origin = origin };
-        const exact_sheets = try a.dupe(*Sheet, sheets[0..len]);
-        errdefer a.free(exact_sheets);
-        const exact_origins = try a.dupe(cascade_mod.Origin, origins[0..len]);
-        errdefer a.free(exact_origins);
-        const cascade = try cascade_mod.Cascade.init(a, list, media, limits);
-
+        const cascade = try self.cascadeOf(&held, media, limits);
         self.dropCurrent();
-        self.current = .{ .set = .init(a, cascade), .sheets = exact_sheets, .origins = exact_origins };
+        self.current = .{ .set = .init(self.allocator, cascade), .held = held };
         // `current` now holds the uses.
-        taken = true;
-        a.free(sheets);
-        a.free(origins);
+        is_kept = true;
         const set = &self.current.?.set;
         try set.beginPass();
         return set;
+    }
+
+    /// The rules of a shadow tree with these style sheets of authors, under those of the browser that
+    /// `begin` was given. They stay until it is called again.
+    pub fn treeOf(self: *StyleCache, sources: []const Source) Allocator.Error!*const StyleSet.Tree {
+        const a = self.allocator;
+        const now = &self.current.?;
+        var all: std.ArrayList(Source) = try .initCapacity(a, now.held.len + sources.len);
+        defer all.deinit(a);
+        for (now.held.items(.sheet), now.held.items(.origin)) |sheet, origin| {
+            if (origin == .user_agent) all.appendAssumeCapacity(.{ .sheet = sheet, .origin = origin });
+        }
+        all.appendSliceAssumeCapacity(sources);
+
+        const cascade = &now.set.cascade;
+        var held = try self.hold(all.items, cascade.limits);
+        var is_kept = false;
+        defer if (!is_kept) self.drop(&held);
+        for (now.trees.items) |known| if (holdSame(&known.held, &held)) {
+            known.used = true;
+            return &known.tree;
+        };
+
+        try now.trees.ensureUnusedCapacity(a, 1);
+        const made = try a.create(HeldTree);
+        errdefer a.destroy(made);
+        made.* = .{ .tree = .{ .cascade = try self.cascadeOf(&held, cascade.media, cascade.limits), .id = now.next_tree }, .held = held };
+        // `trees` now holds the uses.
+        is_kept = true;
+        now.next_tree += 1;
+        now.trees.appendAssumeCapacity(made);
+        return &made.tree;
     }
 };

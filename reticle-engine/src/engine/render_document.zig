@@ -18,7 +18,9 @@ pub const Made = struct { document: html_mod.Document, bytes: usize };
 /// The same attributes, form values and texts that `render_html.zig` writes. The caller owns the
 /// document.
 pub fn make(allocator: std.mem.Allocator, dom: *const Dom, files: render_html.Files) !Made {
-    var maker: Maker = .{ .allocator = allocator, .dom = dom, .files = files, .out = .{ .arena = .init(allocator), .has_exact_names = true } };
+    var slots: render_html.FilledSlots = try .of(allocator, dom);
+    defer slots.deinit(allocator);
+    var maker: Maker = .{ .allocator = allocator, .dom = dom, .files = files, .slots = &slots, .out = .{ .arena = .init(allocator), .has_exact_names = true } };
     errdefer maker.out.deinit();
     defer maker.text.deinit(allocator);
     try maker.out.nodes.append(maker.out.arena.allocator(), .{ .kind = .document });
@@ -35,6 +37,7 @@ const Maker = struct {
     allocator: std.mem.Allocator,
     dom: *const Dom,
     files: render_html.Files,
+    slots: *const render_html.FilledSlots,
     out: html_mod.Document,
     bytes: usize = 0,
     /// Texts with nothing to be seen between them are one text.
@@ -96,7 +99,7 @@ const Maker = struct {
         if (is_known and std.mem.eql(u8, n.tag, "script")) return;
 
         var attributes: Attributes = .{ .maker = self };
-        const child_choice = try render_html.writeAttributes(self.allocator, self.dom, from, self.files, choice, &attributes);
+        const child_choice = try render_html.writeAttributes(self.allocator, self.dom, from, self.files, self.slots, choice, &attributes);
         const id = try self.append(parent, .{
             .kind = .element,
             .namespace = namespace,
@@ -113,6 +116,12 @@ const Maker = struct {
             };
         }
         if (is_known and std.mem.eql(u8, n.tag, "style") and !computed_style.styleApplies(self.files.styles, from)) return;
+        if (self.dom.internalShadowRoot(from)) |root| {
+            const to: html_mod.tree.NodeId = @intCast(self.out.nodes.items.len);
+            try self.out.nodes.append(self.out.arena.allocator(), .{ .kind = .shadow_root, .shadow_host = id, .shadow_mode = .open });
+            self.out.getMut(id).shadow_root = to;
+            try self.children(root, to, depth + 1, null);
+        }
         try self.children(from, id, depth, child_choice);
     }
 };

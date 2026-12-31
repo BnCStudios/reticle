@@ -468,7 +468,7 @@ fn locate(
 fn reachesControl(doc: *const Dom, hit: NodeId, node: NodeId) bool {
     var cur = hit;
     var steps: usize = 0;
-    while (steps <= doc.limits.max_depth) : (steps += 1) {
+    while (steps <= 2 * doc.limits.max_depth) : (steps += 1) {
         if (cur == node) return true;
         const n = doc.get(cur) orelse return false;
         if (isControl(doc, cur)) return false;
@@ -478,7 +478,7 @@ fn reachesControl(doc: *const Dom, hit: NodeId, node: NodeId) bool {
             // A click on a meter, say, does nothing.
             if (labeled) |control| if (control != node and isControl(doc, control)) return false;
         }
-        cur = n.parent;
+        cur = dom_runtime_mod.shadow.flatParent(doc, cur);
     }
     return false;
 }
@@ -517,11 +517,10 @@ fn paintedRects(
                 const painted = transformedBounds(top, cmd.rect);
                 var cur = engine_mod.resolveRenderHitToDom(page, render_id) orelse continue;
                 var steps: usize = 0;
-                while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
-                    const n = doc.get(cur) orelse break;
+                while (cur != none and steps <= 2 * doc.limits.max_depth) : (steps += 1) {
                     const rect = rects.ptr(cur);
                     rect.* = if (rect.*) |old| unite(old, painted) else painted;
-                    cur = n.parent;
+                    cur = dom_runtime_mod.shadow.flatParent(doc, cur);
                 }
             },
             else => {},

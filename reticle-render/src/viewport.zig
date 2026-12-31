@@ -55,6 +55,5 @@ fn hasOverflow(style: layout_mod.LayoutStyle) bool {
 /// The box of an element near the root.
 fn boxOf(page: *const PageContext, dom_id: html_mod.tree.NodeId) ?layout_mod.NodeId {
     if (dom_id == html_mod.tree.none) return null;
-    for (page.layout_to_dom.items, 0..) |id, i| if (id == dom_id) return @intCast(i);
-    return null;
+    return page.ownBox(dom_id);
 }

@@ -39,7 +39,8 @@ pub const Sheets = struct {
         var self: Sheets = .{};
         errdefer self.release(cache, a);
         var total: usize = 0;
-        for (input.external_stylesheets) |text| try self.add(cache, a, try cache.acquireNext(text, input.limits, &total));
+        // These are of the document, so no shadow tree sees them.
+        if (scope == input.dom.root) for (input.external_stylesheets) |text| try self.add(cache, a, try cache.acquireNext(text, input.limits, &total));
         var arena: std.heap.ArenaAllocator = .init(a);
         defer arena.deinit();
         for (try elementsWithSheets(arena.allocator(), input, scope)) |id| {
@@ -83,6 +84,35 @@ pub const Sheets = struct {
     pub fn release(self: *Sheets, cache: *css_mod.StyleCache, a: Allocator) void {
         for (self.items.items) |sheet| cache.release(sheet);
         self.items.deinit(a);
+        self.* = undefined;
+    }
+};
+
+/// The style sheets of the shadow trees in the document, by their hosts.
+pub const ShadowSheets = struct {
+    by_host: std.AutoHashMapUnmanaged(NodeId, []const *Sheet) = .empty,
+    held: std.ArrayList(Sheets) = .empty,
+
+    pub fn of(cache: *css_mod.StyleCache, a: Allocator, input: Input) !ShadowSheets {
+        var self: ShadowSheets = .{};
+        errdefer self.release(cache, a);
+        var nodes = input.dom.nodes.iterator();
+        while (nodes.next()) |entry| {
+            const root = input.dom.internalShadowRoot(entry.id) orelse continue;
+            if (!input.dom.isConnected(entry.id)) continue;
+            try self.held.ensureUnusedCapacity(a, 1);
+            try self.by_host.ensureUnusedCapacity(a, 1);
+            const sheets: Sheets = try .of(cache, a, input, root);
+            self.held.appendAssumeCapacity(sheets);
+            self.by_host.putAssumeCapacity(entry.id, sheets.items.items);
+        }
+        return self;
+    }
+
+    pub fn release(self: *ShadowSheets, cache: *css_mod.StyleCache, a: Allocator) void {
+        for (self.held.items) |*sheets| sheets.release(cache, a);
+        self.held.deinit(a);
+        self.by_host.deinit(a);
         self.* = undefined;
     }
 };

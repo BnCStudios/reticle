@@ -190,11 +190,14 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     const styles = &st.bridge.styles.cache;
     var sheets: style_resolver.Sheets = try .of(styles, st.allocator, style_input, st.dom.root);
     defer sheets.release(styles, st.allocator);
+    var shadow_sheets: style_resolver.ShadowSheets = try .of(styles, st.allocator, style_input);
+    defer shadow_sheets.release(styles, st.allocator);
     const options: render_mod.RenderOptions = .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
         .style_cache = styles,
         .author_sheets = sheets.items.items,
+        .shadow_sheets = .{ .attribute = node_id_attribute, .by_host = &shadow_sheets.by_host },
         .reads_style_elements = false,
         .resources = resources.items,
         .pictures = .{ .attribute = render_html_mod.picture_attribute, .items = pictures.items.items, .loader = images_mod.loader(st) },
@@ -206,6 +209,7 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
         .medium = st.options.medium,
         .focused = focused,
         .style_override = render_html_mod.style_attribute,
+        .filled_slot = render_html_mod.filled_slot_attribute,
     };
     var page = if (made) |document| blk: {
         made = null;
@@ -216,11 +220,12 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     try st.bridge.noteStyleSheets();
     if (st.js.inner.isRunning()) st.js.inner.noteElements(page.image_bytes / 4 *| pixel_cost);
 
-    for (page.layout_to_dom.items, 0..) |render_id, i| {
-        if (render_id == html_mod.tree.none) continue;
-        const stamp = page.doc.getAttr(render_id, node_id_attribute) orelse continue;
+    for (page.own_boxes, 0..) |box, render_id| {
+        if (box == layout_mod.invalid_node) continue;
+        const stamp = page.doc.getAttr(@intCast(render_id), node_id_attribute) orelse continue;
         const known = try page.boxes.getOrPut(st.allocator, std.fmt.parseInt(NodeId, stamp, 10) catch continue);
-        if (!known.found_existing) known.value_ptr.* = @intCast(i);
+        // The parser may copy an element. The first copy with a box stands for it.
+        if (!known.found_existing or box < known.value_ptr.*) known.value_ptr.* = box;
     }
 
     try alignEditors(&page, arena.allocator());
@@ -349,10 +354,11 @@ pub fn elementBox(self: *BrowserEngine, node: NodeId) !?used_values.Box {
     return .{ .page = page, .id = page.boxes.get(node) orelse return null };
 }
 
-/// Helper: returns the border rect of an element by `id` in the current layout.
+/// The border rect of the first element of the document with this `id`. Those in shadow trees do not count.
 pub fn elementRectById(self: *BrowserEngine, elem_id: []const u8) !?layout_mod.Rect {
     const page = try self.ensureLayout();
-    const lid = page.findLayoutNodeById(elem_id) orelse return null;
+    const node = self.state.dom.getElementById(elem_id) orelse return null;
+    const lid = page.boxes.get(node) orelse return null;
     return page.tree.nodes.items[lid].geom.border;
 }
 
@@ -362,6 +368,7 @@ pub fn hitTestLaidOut(page: *const render_mod.PageContext, x: f32, y: f32) ?Node
     return resolveRenderHitToDom(page, hit.dom_node);
 }
 
+/// The live element of a node of the page, or the one that it is in when the page is shown.
 pub fn resolveRenderHitToDom(page: *const render_mod.PageContext, hit_dom: html_mod.tree.NodeId) ?NodeId {
     var cur = hit_dom;
     var depth: usize = 0;
@@ -372,7 +379,7 @@ pub fn resolveRenderHitToDom(page: *const render_mod.PageContext, hit_dom: html_
                 return std.fmt.parseInt(NodeId, raw, 10) catch null;
             }
         }
-        cur = n.parent;
+        cur = page.parentOf(cur);
     }
     return null;
 }

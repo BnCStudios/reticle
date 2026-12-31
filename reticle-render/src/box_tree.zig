@@ -133,6 +133,7 @@ pub const BuildCtx = struct {
 
         const lid = try self.page.tree.addNode(.element, style);
         try appendNodeMeta(self.page, dom_id, extra);
+        self.page.own_boxes[dom_id] = lid;
         self.page.tree.nodes.items[lid].interactive = is_interactive;
         try self.page.tree.appendChild(parent_layout, lid);
 
@@ -179,7 +180,8 @@ pub const BuildCtx = struct {
         if (self.changes.count() > 0) if (self.changes.getPtr(shared)) |changes| try self.counters.apply(changes, depth);
     }
 
-    /// Adds the box of a pseudo-element, which belongs to its element. `style` is that of the element.
+    /// Adds the box of a pseudo-element. It belongs to its element, but is not that one's own box.
+    /// `style` is that of the element.
     fn buildPseudo(self: *BuildCtx, dom_id: html_mod.tree.NodeId, which: css_mod.PseudoElement, parent: layout_mod.NodeId, parent_style: layout_mod.LayoutStyle, parent_extra: NodePaintExtra, depth: usize) RenderError!void {
         const shared = self.pseudos[self.dom_to_elem[dom_id] orelse return].get(which) orelse return;
         const content = try self.contentOf(shared);
@@ -262,9 +264,9 @@ pub const BuildCtx = struct {
     ) RenderError!void {
         const doc = &self.page.doc;
         var count: usize = 0;
-        var counted = doc.get(dom_id).first_child;
-        while (counted != html_mod.tree.none) : (counted = doc.get(counted).next_sibling) {
-            const n = doc.get(counted);
+        var counted = self.page.flat.childrenOf(doc, dom_id);
+        while (counted.next()) |id| {
+            const n = doc.get(id);
             count += @intFromBool(n.kind == .element or n.kind == .text and !isAllWhitespace(n.text));
         }
         const has_pseudos = self.pseudos.len > 0;
@@ -273,9 +275,9 @@ pub const BuildCtx = struct {
         if (has_pseudos) try self.buildPseudo(dom_id, .before, layout, style, extra, depth + 1);
         // A closed <details> only shows its first <summary>.
         const closed = std.mem.eql(u8, doc.get(dom_id).htmlTag(), "details") and !doc.hasAttr(dom_id, "open");
-        var child = doc.get(dom_id).first_child;
-        while (child != html_mod.tree.none) : (child = self.page.doc.get(child).next_sibling) {
-            if (closed and !std.mem.eql(u8, self.page.doc.get(child).htmlTag(), "summary")) continue;
+        var children = self.page.flat.childrenOf(doc, dom_id);
+        while (children.next()) |child| {
+            if (closed and !std.mem.eql(u8, doc.get(child).htmlTag(), "summary")) continue;
             try self.buildSubtree(child, layout, style, extra, depth + 1);
             if (closed) break;
         }
@@ -285,6 +287,7 @@ pub const BuildCtx = struct {
     fn addReplaced(self: *BuildCtx, dom_id: html_mod.tree.NodeId, parent: layout_mod.NodeId, image_id: u32, natural: layout_mod.Natural, style: layout_mod.LayoutStyle, extra: NodePaintExtra) RenderError!void {
         const id = try self.page.tree.addReplaced(image_id, natural, style);
         try appendNodeMeta(self.page, dom_id, extra);
+        self.page.own_boxes[dom_id] = id;
         self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
         try self.page.tree.appendChild(parent, id);
     }
