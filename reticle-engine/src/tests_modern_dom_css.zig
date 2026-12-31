@@ -417,6 +417,24 @@ test "a menu in a slot opens and closes with the state of its host, as on MDN" {
     try expectJs(&engine, "el('menu').removeAttribute('loaded'), shown()", "b");
 }
 
+test "a page closes the menus of an element that is not loaded, until the focus is in one, as on MDN" {
+    var engine = try opened(
+        \\<!doctype html><style>body { margin: 0; } my-menu { display: contents; } button { height: 20px; }
+        \\my-menu:not([loaded], :focus-within) [slot=dropdown] { display: none; }
+        \\[slot=dropdown] { position: absolute; top: 20px; left: 0; width: 300px; height: 200px; }</style>
+        \\<my-menu id=menu><button id=b slot=button>HTML</button><div id=panel slot=dropdown><a href="#">Elements</a></div></my-menu>
+        \\<h1 id=title style="margin: 40px 0 0; height: 40px">Resources</h1>
+        \\<script>const el = (id) => document.getElementById(id);
+        \\const seen = () => el('panel').getBoundingClientRect().height + ' ' + document.elementFromPoint(50, 80).id;</script>
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "seen()", "0 title");
+    try expectJs(&engine, "el('b').focus(), seen()", "200 panel");
+    try expectJs(&engine, "el('b').blur(), seen()", "0 title");
+    try expectJs(&engine, "el('menu').setAttribute('loaded', ''), seen()", "200 panel");
+    try expectJs(&engine, "el('menu').removeAttribute('loaded'), seen()", "0 title");
+}
+
 test "controls in a shadow tree are as visible as their host" {
     var engine = try opened(
         \\<!doctype html><style>#out { visibility: hidden; }</style><my-app id=in></my-app><my-app id=out></my-app>
