@@ -10,7 +10,10 @@ const std = @import("std");
 const plan = @import("scaling_plan.zig");
 const cases = @import("scaling_cases.zig");
 const report = @import("scaling_report.zig");
+const checked = @import("scaling_checked.zig");
 const Guard = @import("scaling_guard.zig").Guard;
+
+pub const std_options: std.Options = .{ .logFn = checked.log };
 
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
@@ -26,19 +29,12 @@ fn number(text: []const u8) !u64 {
     return std.fmt.parseInt(u64, text, 10);
 }
 
-/// Safe builds also look for memory that is never freed.
-const Checked = std.heap.DebugAllocator(.{ .stack_trace_frames = 0 });
-
 fn runPoint(io: std.Io, id: []const u8, n: u64, seconds: u64, mib: u64) !void {
     if (plan.find(id) == null) std.process.fatal("no case {s}", .{id});
     var arena: std.heap.ArenaAllocator = .init(std.heap.smp_allocator);
-    var checked: Checked = .init;
-    var guard: Guard = .{
-        .backing = if (std.debug.runtime_safety) checked.allocator() else std.heap.smp_allocator,
-        .io = io,
-        .max_bytes = mib << 20,
-        .max_ns = seconds * std.time.ns_per_s,
-    };
+    var memory: checked.Checked = .{};
+    const backing = if (std.debug.runtime_safety) memory.allocator() else std.heap.smp_allocator;
+    var guard: Guard = .init(backing, io, mib << 20, seconds * std.time.ns_per_s);
     var process: Process = .{ .io = io };
     var bench: cases.Bench = .{
         .guard = &guard,
@@ -46,15 +42,18 @@ fn runPoint(io: std.Io, id: []const u8, n: u64, seconds: u64, mib: u64) !void {
         .ready = .{ .ctx = &process, .call = Process.forgetPeak },
     };
     const result = try cases.run(&bench, id, n);
+    const peak_rss_bytes = try process.peak();
+    // What the guard counts can come to nothing even so, as when one block is freed twice and another never.
+    const lost = if (std.debug.runtime_safety) memory.finish() else null;
     const record: report.Record = .{
         .outcome = result.outcome,
-        .detail = result.detail,
+        .detail = lost orelse result.detail,
         .time_ns = result.time_ns,
         .repeats = result.repeats,
         .peak_bytes = result.peak_bytes,
-        .peak_rss_bytes = try process.peak(),
+        .peak_rss_bytes = peak_rss_bytes,
         .work = result.work,
-        .leaked = guard.live > 0,
+        .leaked = lost != null or guard.live > 0,
     };
     var buffer: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(io, &buffer);

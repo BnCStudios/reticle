@@ -51,23 +51,26 @@ pub const Bench = struct {
     const enough_ns = 200 * std.time.ns_per_ms;
     const max_repeats = 101;
 
-    /// Runs `function(self, allocator, args...)` until the median means something. It returns the work.
-    fn time(self: *Bench, comptime function: anytype, args: anytype) !void {
+    /// Runs `function(self, allocator, args...)` until the median means something or the time of the
+    /// point is over. It returns the work.
+    pub fn time(self: *Bench, comptime function: anytype, args: anytype) !void {
         if (self.ready) |ready| ready.call(ready.ctx);
         var times: [max_repeats]u64 = undefined;
         var total: u64 = 0;
         var count: usize = 0;
         defer if (count > 0) {
-            std.mem.sortUnstable(u64, times[0..count], {}, std.sort.asc(u64));
-            self.result.time_ns = times[count / 2];
+            self.result.time_ns = median(times[0..count]);
             self.result.repeats = @intCast(count);
         };
-        while (count == 0 or (total < enough_ns and count < max_repeats)) {
-            self.guard.start();
+        // Making the input takes from the time too.
+        var has_time = self.guard.hasTime();
+        while (has_time and (count == 0 or (total < enough_ns and count < max_repeats))) {
+            const started = self.guard.nowNs();
             const work: anyerror!u64 = @call(.auto, function, .{ self, self.guard.allocator() } ++ args);
-            times[count] = self.guard.elapsedNs();
+            times[count] = self.guard.nowNs() -| started;
             total += times[count];
             count += 1;
+            has_time = self.guard.hasTime();
             self.result.work = try work;
         }
     }
@@ -78,13 +81,26 @@ pub const Bench = struct {
     }
 };
 
+/// Sorts the times.
+pub fn median(times: []u64) u64 {
+    std.mem.sortUnstable(u64, times, {}, std.sort.asc(u64));
+    const low = times[(times.len - 1) / 2];
+    return low + (times[times.len / 2] - low) / 2;
+}
+
 pub fn run(bench: *Bench, id: []const u8, n: u64) Allocator.Error!Result {
     const case = plan.find(id).?;
     inline for (runners) |entry| {
         if (std.mem.eql(u8, entry[0], case.id)) {
             entry[1](bench, n) catch |err| {
-                bench.result.outcome = if (err == error.OutOfMemory) .oom else .rejected;
-                if (bench.result.detail.len == 0) bench.result.detail = @errorName(err);
+                // Until the first run, only the input can fail. Its writers have one error for all.
+                if (bench.result.repeats == 0 and (err == error.OutOfMemory or err == error.WriteFailed)) {
+                    bench.result.outcome = .oom;
+                    bench.result.detail = "while making the input";
+                } else {
+                    bench.result.outcome = if (err == error.OutOfMemory) .oom else .rejected;
+                    if (bench.result.detail.len == 0) bench.result.detail = @errorName(err);
+                }
             };
             break;
         }
@@ -92,7 +108,7 @@ pub fn run(bench: *Bench, id: []const u8, n: u64) Allocator.Error!Result {
     // A package may take a failed allocation for something else, or go on without what it wanted.
     if (bench.guard.ran_out_of_time) {
         bench.result.outcome = .timeout;
-        bench.result.detail = "";
+        bench.result.detail = if (bench.result.repeats == 0) "while making the input" else "";
     } else if (bench.guard.ran_out_of_memory) {
         bench.result.outcome = .oom;
         bench.result.detail = "";
@@ -350,14 +366,18 @@ fn resolveVars(_: *Bench, a: Allocator, properties: *const std.StringHashMap([]c
     return text.len;
 }
 
-fn cssVarChain(b: *Bench, n: u64) !void {
-    const a = b.arena;
+/// Properties that each name the next one, up to a last one that is a length.
+fn varChain(a: Allocator, n: u64) !std.StringHashMap([]const u8) {
     var properties: std.StringHashMap([]const u8) = .init(a);
     for (0..n) |i| {
         const text = if (i + 1 == n) "1px" else try std.fmt.allocPrint(a, "var(--v{d}, 2px)", .{i + 1});
         try properties.put(try std.fmt.allocPrint(a, "--v{d}", .{i}), text);
     }
-    try b.time(resolveVars, .{&properties});
+    return properties;
+}
+
+fn cssVarChain(b: *Bench, n: u64) !void {
+    try b.time(resolveVars, .{&try varChain(b.arena, n)});
 }
 
 /// Properties of `:root` that each name the next one, `refs` times, and what the last one says.
@@ -379,6 +399,13 @@ fn varSheet(a: Allocator, n: u64, refs: usize, fallback: []const u8, last: []con
 
 fn cssVarCycle(b: *Bench, n: u64) !void {
     try b.time(styleList, .{ try varSheet(b.arena, n, 1, ",2px", "var(--v0)"), try listElements(b.arena), "width" });
+    // The cascade drops a property that is in a cycle and one that is too deep alike, and the items
+    // have a width either way. A chain of the same length has no cycle, so only its depth can stop it.
+    const chain = try varChain(b.arena, n);
+    _ = css.values.resolveVars(b.arena, chain.get("--v0").?, &chain, .{}) catch |err| switch (err) {
+        error.VarDepthExceeded => b.cap("the depth limit comes before the cycle is found"),
+        else => return err,
+    };
 }
 
 fn cssVarFanOut(b: *Bench, n: u64) !void {

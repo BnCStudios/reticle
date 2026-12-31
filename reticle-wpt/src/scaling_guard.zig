@@ -10,11 +10,11 @@ pub const Guard = struct {
     backing: Allocator,
     io: std.Io,
     max_bytes: usize,
-    max_ns: u64,
+    /// When the time of the point is over. All its runs share it.
+    deadline_ns: u64,
     live: usize = 0,
     peak: usize = 0,
-    started: u64 = 0,
-    until_look: u32 = 0,
+    until_look: u32 = look_interval,
     ran_out_of_memory: bool = false,
     ran_out_of_time: bool = false,
 
@@ -22,17 +22,21 @@ pub const Guard = struct {
     const look_interval = 256;
     const large = 64 << 10;
 
+    /// The time starts now.
+    pub fn init(backing: Allocator, io: std.Io, max_bytes: usize, max_ns: u64) Guard {
+        var self: Guard = .{ .backing = backing, .io = io, .max_bytes = max_bytes, .deadline_ns = 0 };
+        self.deadline_ns = self.nowNs() +| max_ns;
+        return self;
+    }
+
     pub fn nowNs(self: *const Guard) u64 {
         return @intCast(@max(0, std.Io.Clock.awake.now(self.io).toNanoseconds()));
     }
 
-    pub fn start(self: *Guard) void {
-        self.started = self.nowNs();
-        self.until_look = look_interval;
-    }
-
-    pub fn elapsedNs(self: *const Guard) u64 {
-        return self.nowNs() -| self.started;
+    /// Looks at the clock. Once the time is over, all requests for memory fail.
+    pub fn hasTime(self: *Guard) bool {
+        if (self.nowNs() >= self.deadline_ns) self.ran_out_of_time = true;
+        return !self.ran_out_of_time;
     }
 
     pub fn allocator(self: *Guard) Allocator {
@@ -43,14 +47,15 @@ pub const Guard = struct {
         self.until_look -|= 1;
         if (self.until_look == 0 or more >= large) {
             self.until_look = look_interval;
-            if (self.elapsedNs() > self.max_ns) self.ran_out_of_time = true;
+            _ = self.hasTime();
         }
         if (more > self.max_bytes - self.live) self.ran_out_of_memory = true;
         return !self.ran_out_of_time and !self.ran_out_of_memory;
     }
 
     fn note(self: *Guard, old: usize, new: usize) void {
-        self.live = self.live - old + new;
+        // Less than nothing is in use after a double free, which the backing allocator reports.
+        self.live = (self.live -| old) + new;
         self.peak = @max(self.peak, self.live);
     }
 

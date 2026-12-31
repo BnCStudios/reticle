@@ -36,7 +36,7 @@ Some rows carry a `related_upstream` file. It is a pointer for readers to a WPT 
 
 `zig build scaling-bench` times media, HTML, CSS, layout, painting, the engine and JavaScript on inputs that grow through four tiers: `Small`, `Normal`, `Max-Cap` (near a limit of the package) and `ABSURD`. [`src/scaling_plan.zig`](src/scaling_plan.zig) lists the cases and sizes, `src/scaling_inputs.zig` makes the inputs, the same ones each time. The packages run with the limits they have in a page.
 
-Every point has a process of its own, one after another, that ends after 10 seconds or at 3 GiB (`-Dscaling-seconds`, `-Dscaling-mib`). `-Dscaling-only=html/` picks cases by name. The time is the median of up to 101 runs, or of one if that takes 200 ms, without making the input. The slope is the time for a thousand of N.
+Every point has a process of its own, one after another, with 10 seconds for the input and all runs together, and 3 GiB for what the package allocates (`-Dscaling-seconds`, `-Dscaling-mib`). It stops itself there if it can. If not, it is ended 10 seconds later, or when the process has 1 GiB more, which leaves room for the input. Without these limits no point starts. `-Dscaling-only=html/` picks cases by name. The time is the median of up to 101 runs, or of one if that takes 200 ms, without making the input. The slope is the time for a thousand of N.
 
 | Status | Meaning |
 | --- | --- |
@@ -45,6 +45,6 @@ Every point has a process of its own, one after another, that ends after 10 seco
 | `CAPPED` | It finished, but left out a part of the input without an error. |
 | `REJECTED` | The package refused the input with the error in brackets. |
 | `TIMEOUT`, `OOM` | It reached the limit of the benchmark. |
-| `CRASH`, `LEAK` | It panicked, or did not free its memory. Only these fail the step. |
+| `CRASH`, `LEAK` | It panicked or something else killed it, or it did not free its memory or freed it twice. Only these fail the step, and later points are not compared with them. |
 
 A build with `-Doptimize=ReleaseSafe` checks the same inputs for undefined behavior, leaks and double frees. Its times are not comparable.

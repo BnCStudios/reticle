@@ -17,7 +17,14 @@ pub const Record = struct {
 };
 
 /// The end of a process as the shell that ran it saw it, in the last line: `exit CODE SECONDS`.
-const Exit = struct { code: u8 = 255, seconds: u64 = 0 };
+const Exit = struct {
+    code: u8 = 255,
+    seconds: u64 = 0,
+
+    /// What `timeout` returns when it ended the process. A process that something else killed, such
+    /// as the kernel when memory runs out, has 128 and the signal instead.
+    const timed_out = 124;
+};
 
 pub const Status = enum {
     ok,
@@ -41,12 +48,13 @@ pub const Row = struct {
     tier: []const u8,
     n: u64,
     unit: []const u8,
-    /// How long it ran until it was stopped, for `timeout`.
+    /// How long the run that was stopped took until then, for `timeout`. Null if no run was measured.
     time_ms: ?f64 = null,
     slope_ms_per_k: ?f64 = null,
     /// E for a time that grows as n^E since the last point that finished. At least that for `timeout`.
     time_exponent: ?f64 = null,
     /// The same for the memory that was allocated at once. At least that for `oom`.
+    /// Both are null where the measurements give no finite number, which JSON could not hold.
     heap_exponent: ?f64 = null,
     peak_rss_mib: ?f64 = null,
     peak_heap_mib: ?f64 = null,
@@ -88,15 +96,17 @@ pub const Series = struct {
         };
         const record, const exit = try readOutput(a, output);
         const r = record orelse {
-            if (exit.code == 128 + 9) {
+            if (exit.code == Exit.timed_out) {
+                // The seconds have the input and earlier runs in them, so they say nothing of one run.
                 out.status = .timeout;
-                out.time_ms = @floatFromInt(exit.seconds * std.time.ms_per_s);
-                out.detail = "ended from outside";
-                self.compare(&out);
-            } else out.detail = panicLine(output) orelse try std.fmt.allocPrint(a, "exit code {d}", .{exit.code});
+                out.detail = try std.fmt.allocPrint(a, "ended from outside after {d} s", .{exit.seconds});
+            } else out.detail = panicLine(output) orelse if (exit.code > 128)
+                try std.fmt.allocPrint(a, "killed by signal {d}", .{exit.code - 128})
+            else
+                try std.fmt.allocPrint(a, "exit code {d}", .{exit.code});
             return out;
         };
-        out.time_ms = @as(f64, @floatFromInt(r.time_ns)) / std.time.ns_per_ms;
+        if (r.repeats > 0) out.time_ms = @as(f64, @floatFromInt(r.time_ns)) / std.time.ns_per_ms;
         out.peak_rss_mib = @as(f64, @floatFromInt(r.peak_rss_bytes)) / (1 << 20);
         out.peak_heap_mib = @as(f64, @floatFromInt(r.peak_bytes)) / (1 << 20);
         out.repeats = r.repeats;
@@ -109,28 +119,38 @@ pub const Series = struct {
             .timeout => .timeout,
             .oom => .oom,
         };
-        if (out.status == .ok or out.status == .timeout or out.status == .oom) self.compare(&out);
+        // Before the comparison, so that later points are not compared with one that failed.
         if (r.leaked) out.status = .leak;
         if (exit.code != 0) out.status = .crash;
+        if (out.status == .ok or out.status == .timeout or out.status == .oom) self.compare(&out);
         return out;
     }
 
     fn compare(self: *Series, out: *Row) void {
-        const ms = out.time_ms.?;
         const n: f64 = @floatFromInt(out.n);
         if (self.before) |before| {
             const growth = @log(n / before.n);
-            if (before.ms >= least_base_ms and out.status != .oom) out.time_exponent = @log(ms / before.ms) / growth;
+            if (before.ms >= least_base_ms and out.status != .oom) if (out.time_ms) |ms| {
+                out.time_exponent = exponentOf(ms / before.ms, growth);
+            };
             if (out.status != .timeout) if (out.peak_heap_mib) |mib| if (before.mib) |mib_before| {
-                if (mib_before >= least_base_mib) out.heap_exponent = @log(mib / mib_before) / growth;
+                if (mib_before >= least_base_mib) out.heap_exponent = exponentOf(mib / mib_before, growth);
             };
         }
         if (out.status != .ok) return;
+        const ms = out.time_ms orelse return;
         out.slope_ms_per_k = ms * 1000 / n;
         if (out.isTimeCliff() or out.isHeapCliff()) out.status = .cliff;
         self.before = .{ .n = n, .ms = ms, .mib = out.peak_heap_mib };
     }
 };
+
+/// Null if there is no such number, as when nothing was measured.
+fn exponentOf(ratio: f64, growth: f64) ?f64 {
+    if (!(ratio > 0)) return null;
+    const exponent = @log(ratio) / growth;
+    return if (std.math.isFinite(exponent)) exponent else null;
+}
 
 fn readOutput(a: std.mem.Allocator, output: []const u8) !struct { ?Record, Exit } {
     var record: ?Record = null;
