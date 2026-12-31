@@ -616,3 +616,7 @@ test "ArrayBuffer, DataView, TypedArrays, TextEncoder, and TextDecoder" {
     );
     try testing.expect(ok == .bool_val and ok.bool_val);
 }
+
+comptime {
+    _ = @import("intl.zig");
+}
