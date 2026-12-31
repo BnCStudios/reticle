@@ -47,7 +47,10 @@ const Writer = struct {
         errdefer allocator.destroy(self);
         var limits = dom.limits.htmlLimits();
         limits.scripting = limits.scripting and document == dom.root;
+        // Replaying up to a script must preserve the original mode, including for srcdoc.
+        limits.cannot_change_mode = !is_by_script;
         self.* = .{ .document = document, .parser = try .create(allocator, limits), .is_by_script = is_by_script };
+        if (!is_by_script) self.parser.doc.mode = dom.get(document).?.document_mode;
         return self;
     }
 
@@ -167,6 +170,7 @@ pub fn openDocument(self: *BrowserEngine, document: NodeId) !void {
         if (n.first_child == none) break;
         _ = try st.dom.removeChild(document, n.first_child);
     }
+    st.dom.getMut(document).?.document_mode = .no_quirks;
     try frames_mod.closeLeft(self);
     // What went is worth looking for, and it may take the room that the new one needs.
     st.dom.nodes.growth.nodes +|= st.dom.nodes.count;
@@ -295,6 +299,7 @@ fn execute(self: *BrowserEngine, writer: *Writer, script: NodeId, was_placed: bo
 fn follow(self: *BrowserEngine, writer: *Writer, order: files_mod.Order) !void {
     const st = self.state;
     errdefer writer.parser.is_over = true;
+    st.dom.getMut(writer.document).?.document_mode = writer.parser.doc.mode;
     if (writer.parser.changes.list.items.len == 0) return;
     try writer.nodes.follow(&st.dom, writer.parser);
     st.js.inner.noteElements(writer.nodes.copied_bytes / 4);

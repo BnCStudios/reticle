@@ -238,6 +238,8 @@ pub const Node = struct {
     document: NodeId = none,
     /// That document is not one of HTML, so names keep their case.
     in_xml: bool = false,
+    /// On a document, the mode chosen by its parser, even if the DOCTYPE later changes.
+    document_mode: html_mod.Document.Mode = .no_quirks,
     /// Of a document. That of the page has them only when it has templates.
     facts: ?*Facts = null,
     attrs: std.ArrayList(Attr) = .empty,

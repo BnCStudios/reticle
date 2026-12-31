@@ -242,7 +242,7 @@ fn insertText(it: Request) ![]u8 {
 }
 
 fn observe(it: Request) ![]u8 {
-    const observed = try agent_mod.observeJson(it.engine, it.allocator);
+    const observed = try agent_mod.observeJson(it.engine, it.allocator, it.engine.state.devtools.first_node);
     defer it.allocator.free(observed);
     return json_rpc.formatResponse(it.allocator, it.id, observed);
 }
@@ -255,7 +255,7 @@ fn releaseObject(it: Request) ![]u8 {
 fn getFullAXTree(it: Request) ![]u8 {
     const laid_out = try it.engine.ensureLayout();
     const doc = &it.engine.state.dom;
-    const tree = try a11y.buildFullAXTreeJson(it.allocator, doc, laid_out, doc.activeElement());
+    const tree = try a11y.buildFullAXTreeJson(it.allocator, doc, laid_out, doc.activeElement(), it.engine.state.devtools.first_node);
     defer it.allocator.free(tree);
     return json_rpc.formatResponse(it.allocator, it.id, tree);
 }

@@ -73,9 +73,19 @@ pub const Picture = union(enum) {
 
 /// Asked for each picture each time that it is painted.
 pub const Loader = struct {
+    pub const Size = struct { width: u32, height: u32 };
+
     ctx: *anyopaque,
     /// Null shows nothing. The pixels have to stay until the next call.
     load: *const fn (ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?Pixels,
+    /// The size of the whole picture in device pixels, before clipping.
+    /// A smaller decode changes the sampling grid but never the layout.
+    loadSized: ?*const fn (ctx: *anyopaque, handle: *anyopaque, size: Size) error{OutOfMemory}!?Pixels = null,
+
+    pub fn loadFor(self: Loader, handle: *anyopaque, size: Size) error{OutOfMemory}!?Pixels {
+        if (self.loadSized) |sized| return sized(self.ctx, handle, size);
+        return self.load(self.ctx, handle);
+    }
 };
 
 /// What `<img>` elements show, each of which has its number in `attribute`. Page content must not be

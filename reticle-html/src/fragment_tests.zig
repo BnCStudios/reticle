@@ -35,6 +35,20 @@ fn expectDomEqual(a: *const html.Document, a_id: html.tree.NodeId, b: *const htm
     }
 }
 
+test "parseFragment inherits the context document mode before inserting a table" {
+    for ([_]html.tree.FragmentContext{
+        .{ .tag = "div" },
+        .{ .tag = "div", .mode = .limited_quirks },
+        .{ .tag = "div", .mode = .quirks },
+    }) |context| {
+        var frag = try html.parseFragment(std.testing.allocator, "<p>x<table>", context, .{});
+        defer frag.deinit();
+        try std.testing.expectEqual(context.mode, frag.mode);
+        const parent = if (context.mode == .quirks) frag.findFirst("p").? else frag.root;
+        try std.testing.expectEqual(parent, frag.get(frag.findFirst("table").?).parent);
+    }
+}
+
 test "parseFragment RCDATA contexts (title, textarea)" {
     const allocator = std.testing.allocator;
 

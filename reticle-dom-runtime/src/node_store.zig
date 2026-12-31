@@ -156,6 +156,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
     if (self.nodes.at(src_id).rare.get(.style)) |css| try cloned.rare.set(self.allocator, .style, css);
 
     if (src_snapshot.extendedKind() == .document) {
+        cloned.document_mode = src_snapshot.document_mode;
         const facts = try self.allocator.create(documents.Facts);
         facts.* = .{ .type = documents.typeOf(self, src_id) };
         cloned.facts = facts;

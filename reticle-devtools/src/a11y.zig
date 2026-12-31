@@ -72,12 +72,13 @@ fn findElemOrdRec(
     return null;
 }
 
-/// Serializes `{ "nodes": [ ... ] }` for CDP `Accessibility.getFullAXTree`.
+/// Serializes `{ "nodes": [ ... ] }` for CDP `Accessibility.getFullAXTree`. Clients call node 0 `first_node`.
 pub fn buildFullAXTreeJson(
     allocator: std.mem.Allocator,
     doc: *const dom_rt.Dom,
     page: ?*const render_mod.PageContext,
     focused_node: ?dom_rt.NodeId,
+    first_node: u64,
 ) ![]u8 {
     var w = json_rpc.JsonWriter.init(allocator);
     errdefer w.deinit();
@@ -88,7 +89,7 @@ pub fn buildFullAXTreeJson(
 
     try w.raw("{\"nodes\":[");
     if (doc.root != dom_rt.none) {
-        try emitAXSubtree(allocator, doc, doc.root, lookup, focused_node, &w, &count, &first, 0);
+        try emitAXSubtree(allocator, doc, doc.root, lookup, focused_node, first_node, &w, &count, &first, 0);
     }
     try w.raw("]}");
     return w.toOwnedSlice();
@@ -100,6 +101,7 @@ fn emitAXSubtree(
     id: dom_rt.NodeId,
     lookup: RectLookup,
     focused_node: ?dom_rt.NodeId,
+    first_node: u64,
     w: *json_rpc.JsonWriter,
     count: *usize,
     first: *bool,
@@ -136,9 +138,9 @@ fn emitAXSubtree(
     }
 
     try w.raw("{\"nodeId\":\"");
-    try w.int(id);
+    try w.int(first_node + id);
     try w.raw("\",\"backendDOMNodeId\":");
-    try w.int(id);
+    try w.int(first_node + id);
     try w.raw(",\"ignored\":false,\"role\":{\"type\":\"role\",\"value\":");
     try w.string(role);
     try w.raw("},\"name\":{\"type\":\"computedString\",\"value\":");
@@ -185,13 +187,13 @@ fn emitAXSubtree(
     for (child_ids.items, 0..) |cid, idx| {
         if (idx > 0) try w.byte(',');
         try w.byte('"');
-        try w.int(cid);
+        try w.int(first_node + cid);
         try w.byte('"');
     }
     try w.raw("]}");
 
     for (child_ids.items) |cid| {
-        try emitAXSubtree(allocator, doc, cid, lookup, focused_node, w, count, first, depth + 1);
+        try emitAXSubtree(allocator, doc, cid, lookup, focused_node, first_node, w, count, first, depth + 1);
     }
 }
 

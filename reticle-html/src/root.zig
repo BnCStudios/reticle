@@ -1,6 +1,7 @@
 //! HTML and XML to a bounded document tree and back, and what a page refers to.
 //!
-//! - tokenizer.zig, entities.zig, entity_tables.zig: text to tokens
+//! - tokenizer.zig, input.zig, doctype.zig, script_data.zig: text to tokens
+//! - entities.zig, entity_tables.zig: character references
 //! - document.zig, elements.zig, foreign.zig: nodes and their limits, classes of tags, SVG and MathML
 //! - tree.zig, open_parser.zig: entry points: document, fragment, streaming, and scripts that write
 //! - tree_*.zig: the tree builder; mode_*.zig: its insertion modes
@@ -79,6 +80,9 @@ test {
     _ = entities;
     _ = foreign;
     _ = tokenizer;
+    _ = @import("doctype.zig");
+    _ = @import("script_data.zig");
+    _ = @import("frameset_tests.zig");
     _ = tree;
     _ = serialize;
     _ = extract;

@@ -68,6 +68,14 @@ test "a page of HTML is a document of HTML" {
     var engine = try open("<body>", false);
     defer engine.deinit();
     try testing.expectEqualStrings("BackCompat", (try engine.evalJs("document.compatMode")).string.bytes);
+    try testing.expectEqualStrings("<p>x<table></table></p>", (try engine.evalJs("document.body.innerHTML = '<p>x<table>'; document.body.innerHTML")).string.bytes);
+}
+
+test "a fragment follows its document's mode even when the doctype changes" {
+    try expectAll(&.{
+        .{ "const d = parsed('<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 3.2//EN\">'); d.body.innerHTML = '<p>x<table>'; out = [d.compatMode, d.cloneNode().compatMode, d.body.innerHTML].join()", "BackCompat,BackCompat,<p>x<table></table></p>" },
+        .{ "document.doctype.remove(); const e = document.createElement('div'); e.innerHTML = '<p>x<table>'; out = [document.compatMode, e.innerHTML].join()", "CSS1Compat,<p>x</p><table></table>" },
+    });
 }
 
 test "a frameset is the body of its page, as in Chrome" {
@@ -104,8 +112,27 @@ test "CDATA sections and processing instructions" {
         .{ "out = [thrown(() => document.createCDATASection('a')), thrown(() => xml().createCDATASection(']]>')), thrown(() => document.createProcessingInstruction('1', '')), thrown(() => document.createProcessingInstruction('', '')), thrown(() => document.createProcessingInstruction('a', '?>')), thrown(() => new CDATASection()), thrown(() => new ProcessingInstruction())].join()", "NotSupportedError DOM,InvalidCharacterError DOM,InvalidCharacterError DOM,InvalidCharacterError DOM,InvalidCharacterError DOM,TypeError,TypeError" },
         .{ "const d = xml(null, 'x'), e = d.documentElement; e.append('a', '', d.createCDATASection('b'), d.createCDATASection(''), d.createTextNode('c'), 'd', d.createProcessingInstruction('t', 'u')); e.normalize(); out = [...e.childNodes].map((n) => n.nodeType + n.nodeValue).concat(e.textContent, e.firstChild.wholeText).join()", "3a,4b,4,3cd,7u,abcd,abcd" },
         .{ "const d = xml(), c = d.createCDATASection('abc'), r = c.splitText(1); const p = d.createProcessingInstruction('t', 'u'); out = [r.nodeType, r.data, c.nodeType, c.data, c.cloneNode().nodeType, document.importNode(c).nodeType, document.importNode(p).target, p.isEqualNode(p.cloneNode()), p.isEqualNode(d.createProcessingInstruction('u', 'u')), c.isEqualNode(d.createTextNode('a'))].join()", "4,bc,4,a,4,4,t,true,false,false" },
-        .{ "const d = xml(null, 'x'), e = document.createElement('div'); d.insertBefore(d.createProcessingInstruction('t', 'u'), d.firstChild); e.append(d.createCDATASection('<&'), d.firstChild); out = [d.childNodes.length, thrown(() => d.append(d.createCDATASection('a'))), e.innerHTML, e.outerHTML].join()", "1,HierarchyRequestError DOM,&lt;&amp;<?t u>,<div>&lt;&amp;<?t u></div>" },
+        .{ "const d = xml(null, 'x'), e = document.createElement('div'); d.insertBefore(d.createProcessingInstruction('t', 'u'), d.firstChild); e.append(d.createCDATASection('<&'), d.firstChild); out = [d.childNodes.length, thrown(() => d.append(d.createCDATASection('a'))), e.innerHTML, e.outerHTML].join()", "1,HierarchyRequestError DOM,&lt;&amp;<?t u?>,<div>&lt;&amp;<?t u?></div>" },
     });
+}
+
+test "processing instructions serialize alike in JavaScript and DevTools" {
+    for ([_]bool{ false, true }) |stress| {
+        var engine = try open("<!doctype html><div id=p><?t u<&?><?empty?></div>", stress);
+        defer engine.deinit();
+        const inner = "<?t u<&?><?empty ?>";
+        const outer = "<div id=\"p\">" ++ inner ++ "</div>";
+        try testing.expectEqualStrings(inner, (try engine.evalJs("document.getElementById('p').innerHTML")).string.bytes);
+        try testing.expectEqualStrings(outer, (try engine.evalJs("document.getElementById('p').outerHTML")).string.bytes);
+
+        const request = try std.fmt.allocPrint(testing.allocator, "{{\"id\":1,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}", .{engine.state.devtools.numberOf(engine.dom().getElementById("p").?)});
+        defer testing.allocator.free(request);
+        const response = try engine.devtoolsDispatch(testing.allocator, request);
+        defer testing.allocator.free(response);
+        const parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, response, .{});
+        defer parsed.deinit();
+        try testing.expectEqualStrings(outer, parsed.value.object.get("result").?.object.get("outerHTML").?.string);
+    }
 }
 
 test "new Document() is empty and no more than a document" {

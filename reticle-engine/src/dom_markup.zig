@@ -52,18 +52,6 @@ fn limitsAt(dom: *const Dom, id: NodeId, shadow_roots: bool) html_mod.Limits {
     return limits;
 }
 
-/// The element that markup for the inside of `id` is parsed as if it was in.
-fn contextOf(dom: *const Dom, id: NodeId) html_mod.tree.FragmentContext {
-    const n = dom.get(id) orelse return .{ .tag = "body" };
-    if (n.isShadowRoot()) return contextOf(dom, n.shadow_host);
-    if (n.kind != .element) return .{ .tag = "body" };
-    const local = dom_runtime_mod.names.localName(n);
-    const namespace = dom_runtime_mod.names.namespaceOf(n) orelse return .{ .tag = "div" };
-    if (std.mem.eql(u8, namespace, dom_runtime_mod.names.svg)) return .{ .tag = local, .namespace = .svg };
-    if (std.mem.eql(u8, namespace, dom_runtime_mod.names.mathml)) return .{ .tag = local, .namespace = .mathml, .encoding = dom.getAttribute(id, "encoding") };
-    return .{ .tag = local };
-}
-
 /// Converts a parsed `html_mod.Document` (from `html_mod.parse` or
 /// `html_mod.StreamParser.finish`) directly into a live `dom_runtime_mod.Dom`,
 /// preserving Declarative Shadow DOM metadata and enforcing DOM limits.
@@ -339,6 +327,7 @@ fn importParsedNodeDetached(
 pub fn parseInto(dom: *Dom, document: NodeId, text: []const u8, shadow_roots: bool) !void {
     var parsed = try html_mod.parse(dom.allocator, text, limitsAt(dom, document, shadow_roots));
     defer parsed.deinit();
+    dom.getMut(document).?.document_mode = parsed.mode;
     var child = parsed.get(parsed.root).first_child;
     while (child != html_mod.tree.none) : (child = parsed.get(child).next_sibling) {
         try dom.appendChild(document, try importParsedNodeDetached(dom, &parsed, child, 0));
@@ -372,7 +361,7 @@ pub fn setInnerHtmlWithFragment(
     var parsed = try html_mod.parseFragment(
         allocator,
         html_fragment,
-        contextOf(dom, element_id),
+        dom.fragmentContext(element_id),
         limitsAt(dom, element_id, shadow_roots),
     );
     defer parsed.deinit();
@@ -413,7 +402,7 @@ pub fn setOuterHtmlWithFragment(
     var parsed = try html_mod.parseFragment(
         allocator,
         html_fragment,
-        contextOf(dom, parent_id),
+        dom.fragmentContext(parent_id),
         limitsAt(dom, parent_id, false),
     );
     defer parsed.deinit();
@@ -459,7 +448,7 @@ pub fn insertAdjacentHtmlWithFragment(
     var parsed = try html_mod.parseFragment(
         allocator,
         html_fragment,
-        contextOf(dom, parent_id),
+        dom.fragmentContext(parent_id),
         limitsAt(dom, parent_id, false),
     );
     defer parsed.deinit();

@@ -126,12 +126,13 @@ pub fn getResults(it: Request) ![]u8 {
     const from = std.math.cast(usize, it.int("fromIndex") orelse -1) orelse return it.refuse("Invalid search result range");
     const to = std.math.cast(usize, it.int("toIndex") orelse -1) orelse return it.refuse("Invalid search result range");
     if (to > nodes.len or from >= to) return it.refuse("Invalid search result range");
-    const out = try it.allocator.dupe(NodeId, nodes[from..to]);
+    const out = try it.allocator.alloc(u64, to - from);
     defer it.allocator.free(out);
-    // Those that are gone have no number any more.
-    for (out) |*id| if (st.dom.get(id.*) == null) {
-        id.* = 0;
-    } else try known_nodes.introduce(st, id.*);
+    for (nodes[from..to], out) |node, *number| {
+        // Those that are gone have no number any more.
+        number.* = if (st.dom.get(node) == null) 0 else st.devtools.numberOf(node);
+        if (number.* != 0) try known_nodes.introduce(st, node);
+    }
     return it.answer(.{ .nodeIds = out });
 }
 
