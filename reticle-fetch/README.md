@@ -9,7 +9,7 @@ var response = try fetch.fetch(gpa, io, "https://example.com/", .{ .policy = .pu
 defer response.deinit();
 ```
 
-A `Network` shares trusted roots across requests and reads them once. Each hop uses its own connection because Sluice disables reuse when the client discards surplus bytes.
+A `Network` reads trusted roots once and shares idle connections across requests. A `GET`, `HEAD` or `OPTIONS` without a body can reuse a connection after a clean response. If Sluice discards surplus bytes or repairs a response head, it closes that connection.
 
 If Sluice refuses a response head, the client can remove repeated identical `Content-Length` fields or drop the length when `Transfer-Encoding` is `chunked`. The original head must fit the caller's limits. Sluice parses the result again and closes the connection. Set `strict_framing` to refuse a length alongside chunked encoding.
 
