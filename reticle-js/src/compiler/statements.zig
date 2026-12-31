@@ -382,8 +382,7 @@ fn declareLoopNames(self: *Compiler, cidx: u32, pattern: *const ast.Pattern, kin
 fn compileRound(self: *Compiler, cidx: u32, loop: anytype) Error!void {
     try self.emitPushEnv(cidx);
     const kind = loop.kind orelse .var_kind;
-    const region = if (kind.isUsing()) try using.begin(self, cidx, kind == .await_using_kind) else null;
-    if (region != null) try using.add(self, cidx, kind);
+    const region = if (kind.isUsing()) try using.beginWith(self, cidx, kind) else null;
     try compileLoopTarget(self, cidx, loop.pattern, loop.kind, loop.target);
     try compileStmt(self, cidx, loop.body);
     if (region) |r| try using.end(self, cidx, r);

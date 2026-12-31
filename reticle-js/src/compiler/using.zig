@@ -26,6 +26,7 @@ pub fn beginFor(self: *Compiler, cidx: u32, stmts: []const *ast.Stmt) Error!?Reg
     return if (found) try begin(self, cidx, is_async) else null;
 }
 
+/// Open a region where the stack is as high as at its end.
 pub fn begin(self: *Compiler, cidx: u32, is_async: bool) Error!Region {
     const name = try self.tempName("%resources");
     try self.emit(cidx, .dispose_start, 0);
@@ -43,6 +44,18 @@ pub fn begin(self: *Compiler, cidx: u32, is_async: bool) Error!Region {
     const outer = cb.resources;
     cb.resources = name;
     return .{ .resources = name, .is_async = is_async, .handler = try self.emitJump(cidx, .push_finally), .outer = outer };
+}
+
+/// Open a region for the value on top of the stack, which a variable of `kind` gets next.
+pub fn beginWith(self: *Compiler, cidx: u32, kind: ast.VarKind) Error!Region {
+    // The handler notes the height of the stack, to which the value does not belong: it is
+    // gone once the variable has it.
+    const name = try self.tempName("%resource");
+    try self.emit(cidx, .define_const, try self.addStringConst(cidx, name));
+    const region = try begin(self, cidx, kind == .await_using_kind);
+    try load(self, cidx, name);
+    try add(self, cidx, kind);
+    return region;
 }
 
 pub fn end(self: *Compiler, cidx: u32, region: Region) Error!void {

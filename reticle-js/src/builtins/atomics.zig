@@ -29,6 +29,9 @@ pub const Waiter = struct {
     deadline: ?i64,
 };
 
+/// What settling the promise of a waiter costs apart from its jobs, in elements.
+const settle_cost = 8;
+
 pub fn make(vm: *Vm) Error!Value {
     const namespace = try vm.heap.newObject(vm.realm.object_proto);
     try install_fn.toStringTag(vm, namespace, "Atomics");
@@ -156,36 +159,57 @@ fn notify(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const place: Place = try .init(vm, args, .wait);
     const most = if (arg(args, 2) == .undefined) std.math.inf(f64) else @max(try vm.toIntegerOrInfinity(args[2]), 0);
     if (!place.array.buffer.is_shared) return .{ .number = 0 };
-    const offset = place.offset();
     try vm.chargeElements(vm.waiters.items.len);
-    var woken: f64 = 0;
-    var i: usize = 0;
-    while (woken < most and i < vm.waiters.items.len) {
-        const waiter = vm.waiters.items[i];
-        if (waiter.buffer != place.array.buffer or waiter.offset != offset) {
-            i += 1;
-            continue;
-        }
-        try end(vm, i, "ok");
-        woken += 1;
-    }
-    return .{ .number = woken };
-}
-
-fn end(vm: *Vm, i: usize, how: []const u8) Error!void {
-    const result: Value = .{ .string = try vm.heap.newString(how) };
-    try vm.settlePromise(vm.waiters.orderedRemove(i).promise, true, result);
+    return .{ .number = try end(vm, .{ .at = .{ .buffer = place.array.buffer, .offset = place.offset() } }, most, "ok") };
 }
 
 /// Ends all waiting that has taken too long by now. This happens whenever jobs run, so that an
 /// embedder with a clock has to call `Vm.drainMicrotasks` from time to time.
 pub fn expire(vm: *Vm) Error!void {
-    const now = vm.nowMs();
-    var i: usize = 0;
-    while (i < vm.waiters.items.len) {
-        const deadline = vm.waiters.items[i].deadline;
-        if (deadline != null and deadline.? <= now) try end(vm, i, "timed-out") else i += 1;
+    // The jobs that run next find out whether that was too much.
+    vm.noteElements(vm.waiters.items.len);
+    _ = try end(vm, .{ .due = vm.nowMs() }, std.math.inf(f64), "timed-out");
+}
+
+const Which = union(enum) {
+    /// Those that wait for this element.
+    at: struct { buffer: *const value.JsArrayBuffer, offset: usize },
+    /// Those whose deadline is not after this time.
+    due: i64,
+
+    fn has(self: Which, waiter: Waiter) bool {
+        return switch (self) {
+            .at => |place| waiter.buffer == place.buffer and waiter.offset == place.offset,
+            .due => |now| if (waiter.deadline) |deadline| deadline <= now else false,
+        };
     }
+};
+
+/// Settles the promises of the first `most` waiters of `which` and returns how many there were.
+/// The caller charges for the search.
+fn end(vm: *Vm, which: Which, most: f64, how: []const u8) Error!f64 {
+    const list = &vm.waiters;
+    var result: ?Value = null;
+    var ended: f64 = 0;
+    var kept: usize = 0;
+    var i: usize = 0;
+    // Also after an error, so that nobody is woken twice.
+    defer list.replaceRangeAssumeCapacity(kept, i - kept, &.{});
+    while (ended < most and i < list.items.len) {
+        const waiter = list.items[i];
+        const is_ended = which.has(waiter);
+        if (is_ended and result == null) result = .{ .string = try vm.heap.newString(how) };
+        i += 1;
+        if (!is_ended) {
+            list.items[kept] = waiter;
+            kept += 1;
+            continue;
+        }
+        vm.noteElements(settle_cost);
+        try vm.settlePromise(waiter.promise, true, result.?);
+        ended += 1;
+    }
+    return ended;
 }
 
 const Wait = struct {

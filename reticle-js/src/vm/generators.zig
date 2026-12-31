@@ -212,7 +212,7 @@ fn resumeGenerator(
                 gen.return_value = arg;
                 self.thrown = .{ .symbol = self.return_marker };
                 if (self.takeHandler(&try_stack)) |handler| {
-                    self.stack.items.len = handler.stack_height;
+                    handler.cutStack(self);
                     env = handler.env;
                     ip = handler.catch_ip;
                 } else {
@@ -223,7 +223,7 @@ fn resumeGenerator(
             .throw_err => {
                 self.thrown = arg;
                 if (self.takeHandler(&try_stack)) |handler| {
-                    self.stack.items.len = handler.stack_height;
+                    handler.cutStack(self);
                     env = handler.env;
                     ip = handler.catch_ip;
                 } else {
@@ -309,7 +309,7 @@ fn resumeGenerator(
                     return try self.makeIterResult(val_v, false);
                 } else |err| {
                     if (self.handlerFor(err, &try_stack)) |handler| {
-                        self.stack.items.len = handler.stack_height;
+                        handler.cutStack(self);
                         env = handler.env;
                         ip = handler.catch_ip;
                         continue;
@@ -319,7 +319,7 @@ fn resumeGenerator(
                 }
             } else |err| {
                 if (self.handlerFor(err, &try_stack)) |handler| {
-                    self.stack.items.len = handler.stack_height;
+                    handler.cutStack(self);
                     env = handler.env;
                     ip = handler.catch_ip;
                     continue;
@@ -352,7 +352,7 @@ fn resumeGenerator(
             }
         } else |err| {
             if (self.handlerFor(err, &try_stack)) |handler| {
-                self.stack.items.len = handler.stack_height;
+                handler.cutStack(self);
                 env = handler.env;
                 ip = handler.catch_ip;
                 continue;

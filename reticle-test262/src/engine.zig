@@ -13,6 +13,7 @@ const wire = test262.wire;
 pub const limits: js.Limits = .{
     .max_instructions = std.math.maxInt(usize),
     .max_microtasks = 100_000,
+    .shared_memory = true,
     .heap = .{ .max_heap_objects = 1_000_000, .max_string_bytes = 128 * 1024 * 1024 },
 };
 

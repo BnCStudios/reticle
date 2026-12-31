@@ -148,3 +148,32 @@ test "resources survive collections until they are disposed of" {
     const out = try vm.eval("[...out].sort().join('')");
     try std.testing.expectEqualStrings("abcdef", out.string.bytes);
 }
+
+test "a loop with using that fails while it waits leaves nothing old on the stack" {
+    for ([_][]const u8{
+        "(async () => { for (await using x of [r]) { await wait(); } })().catch(note);",
+        "(async () => { for await (await using x of [r]) { await wait(); } })().catch(note);",
+        "(async function* () { for (await using x of [r]) { await wait(); } })().next().catch(note);",
+        "(async function* () { for await (await using x of [r]) { await wait(); } })().next().catch(note);",
+        "(async () => { for (using x of [r]) { await wait(); } })().catch(note);",
+        "(async () => { for (await using x of [r]) { try { await wait(); } finally { await [{}]; } } })().catch(note);",
+    }) |loop| {
+        errdefer std.debug.print("in {s}\n", .{loop});
+        var vm = try js.vm.Vm.init(gpa, .{ .heap = .{ .stress = true } });
+        defer vm.deinit();
+        _ = try vm.eval(
+            \\var out = "", reject;
+            \\const note = (e) => { out += e; }, wait = () => new Promise((_, no) => { reject = no; });
+            \\const r = { [Symbol.dispose]() { [{}]; out += "disposed,"; }, async [Symbol.asyncDispose]() { for (let i = 0; i < 5; i++) await [{}]; out += "disposed,"; } };
+        );
+        _ = try vm.eval(loop);
+        try vm.drainMicrotasks();
+        // Others use the stack in the meantime, and what they put there is freed.
+        _ = try vm.eval("[[[[[[[[[[[[{}]]]]]]]]]]]];");
+        _ = try vm.eval("for (let i = 0; i < 50; i++) { [{}]; }");
+        _ = try vm.eval("reject('t');");
+        try vm.drainMicrotasks();
+        const out = try vm.eval("out");
+        try std.testing.expectEqualStrings("disposed,t", out.string.bytes);
+    }
+}

@@ -69,3 +69,21 @@ test "a FinalizationRegistry hears of targets that are gone" {
     try vm.drainMicrotasks();
     try expectText(&vm, "log.length + log[3]", "4kept");
 }
+
+test "a FinalizationRegistry goes on after its job was dropped" {
+    var vm = try Vm.init(testing.allocator, .{ .max_instructions = 100_000, .heap = .{ .stress = false } });
+    defer vm.deinit();
+    try expectText(&vm,
+        \\var log = [], reg = new FinalizationRegistry((x) => { log.push(x); });
+        \\reg.register({}, "a"); Promise.resolve().then(() => { for (;;) ; }); "ready"
+    , "ready");
+    vm.collect();
+    // The first job leaves nothing for that of the registry.
+    try testing.expectError(error.InstructionLimitExceeded, vm.drainMicrotasks());
+    vm.resetInstructionCount();
+    try expectText(&vm, "reg.register({}, 'b'); log.length", "0");
+    try vm.drainMicrotasks();
+    vm.collect();
+    try vm.drainMicrotasks();
+    try expectText(&vm, "log.sort().join()", "a,b");
+}

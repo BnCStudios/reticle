@@ -27,6 +27,12 @@ pub const TryHandler = struct {
     catch_ip: u32,
     stack_height: usize,
     env: *value.Env,
+
+    /// Take what the code under the handler left off the operand stack. Never makes the stack
+    /// longer: what lies above its end is old and may be freed.
+    pub fn cutStack(self: TryHandler, vm: *Vm) void {
+        vm.stack.items.len = @min(vm.stack.items.len, self.stack_height);
+    }
 };
 
 pub fn declareLets(self: *Vm, env: *value.Env, names: []const []const u8) Error!void {

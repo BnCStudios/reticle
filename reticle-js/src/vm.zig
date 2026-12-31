@@ -80,7 +80,7 @@ pub const Limits = struct {
     /// Machine code for numeric loops. Without it they run in compiled Zig and give the same.
     code_memory: ?jit.CodeMemory = null,
     /// Whether script gets `SharedArrayBuffer`. A page only does when it is isolated from others.
-    shared_memory: bool = true,
+    shared_memory: bool = false,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
 };

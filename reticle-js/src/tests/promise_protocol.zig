@@ -6,7 +6,11 @@ const gpa = std.testing.allocator;
 
 /// Runs `source`, which logs to `out`, with all its microtasks.
 pub fn expectLog(source: []const u8, expected: []const u8) !void {
-    var eng = try js.Engine.init(gpa, .{});
+    try expectLogWith(.{}, source, expected);
+}
+
+pub fn expectLogWith(limits: js.Limits, source: []const u8, expected: []const u8) !void {
+    var eng = try js.Engine.init(gpa, limits);
     defer eng.deinit();
     _ = try eng.eval("const out = [], log = (x) => { out.push(String(x)); }, name = (f) => { try { f(); return 'none'; } catch (e) { return e.name; } };");
     _ = try eng.eval(source);

@@ -5,10 +5,12 @@ const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
 const internal = @import("../value/internal.zig");
+const realms = @import("../realm.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Error = vm_mod.Error;
+const Microtask = @import("../vm/promises.zig").Microtask;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 const arg = common.arg;
@@ -86,6 +88,10 @@ const Registry = struct {
 
     /// What the callback throws rejects a promise that nothing handles.
     fn schedule(self: *Registry, vm: *Vm) Error!void {
+        // The window of the callback hears of that, not the one whose script ran when the
+        // collection came, which can be of another origin.
+        const before = vm.enter(realms.ofFunction(vm, self.cleanup));
+        defer _ = vm.enter(before);
         try vm.enqueueMicrotask(.{
             .reaction = .{
                 .on_fulfilled = .{ .native_fn = try vm.heap.newClosure("", cleanUp, self, 0) },
@@ -127,6 +133,14 @@ const Registry = struct {
         }
     }
 };
+
+/// `task` will not run. The next collection makes another job if it was one of a registry.
+pub fn dropped(task: Microtask) void {
+    const callback = task.reaction.on_fulfilled;
+    if (callback != .native_fn or callback.native_fn.func != &Registry.cleanUp) return;
+    const registry: *Registry = @ptrCast(@alignCast(callback.native_fn.ctx.?));
+    registry.is_due = false;
+}
 
 const RegistrySlot = internal.Slot(Registry, "FinalizationRegistry");
 

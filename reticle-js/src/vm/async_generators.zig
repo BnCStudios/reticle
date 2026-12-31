@@ -245,7 +245,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
         if (failure) |err| {
             failure = null;
             if (self.handlerFor(err, &try_stack)) |handler| {
-                self.stack.items.len = handler.stack_height;
+                handler.cutStack(self);
                 env = handler.env;
                 ip = handler.catch_ip;
             } else {

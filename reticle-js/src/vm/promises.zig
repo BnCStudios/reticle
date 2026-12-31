@@ -9,6 +9,7 @@ const origins = @import("origins.zig");
 const realms = @import("../realm.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
+const weak_references = @import("../builtins/weak_references.zig");
 
 const AsyncResumeMode = async_functions.AsyncResumeMode;
 const Error = vm_mod.Error;
@@ -232,12 +233,15 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
         self.job_number += 1;
     }
 
-    if (self.waiters.items.len > 0) try atomics.expire(self);
-    runJobs(self) catch |err| {
+    runAll(self) catch |err| {
         self.microtask_drops += 1;
         // Ending modules can add more, which will not run either.
         const done = &self.microtasks_done;
-        while (done.* < self.microtasks.items.len) : (done.* += 1) evaluating.dropped(self, self.microtasks.items[done.*], err);
+        while (done.* < self.microtasks.items.len) : (done.* += 1) {
+            const task = self.microtasks.items[done.*];
+            weak_references.dropped(task);
+            evaluating.dropped(self, task, err);
+        }
         try tellRejected(self);
         return err;
     };
@@ -247,6 +251,11 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
 /// Whether no other job waits behind the one that runs.
 pub fn isLastMicrotask(self: *const Vm) bool {
     return self.microtasks.items.len == self.microtasks_done + 1;
+}
+
+fn runAll(self: *Vm) Error!void {
+    if (self.waiters.items.len > 0) atomics.expire(self) catch |err| return self.heap.reasonFor(err);
+    try runJobs(self);
 }
 
 fn runJobs(self: *Vm) Error!void {
