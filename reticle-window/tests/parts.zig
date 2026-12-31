@@ -468,3 +468,20 @@ test "capitals are found in small letters" {
     session_mod.find.fold(&text);
     try testing.expectEqualStrings("äöü straße αβγ привет ёж łódź × ÷ \xff\xc3", &text);
 }
+
+test "the browser of a person looks like a desktop browser and says its own name" {
+    const user_agent = session_mod.user_agent;
+    inline for (.{
+        .{ .linux, .x86_64, "(X11; Linux x86_64)" },
+        .{ .linux, .aarch64, "(X11; Linux aarch64)" },
+        .{ .windows, .x86_64, "(Windows NT 10.0; Win64; x64)" },
+        .{ .macos, .aarch64, "(Macintosh; Intel Mac OS X 10_15_7)" },
+    }) |case| {
+        const text = user_agent.of(case[0], case[1]);
+        try testing.expect(std.mem.startsWith(u8, text, "Mozilla/5.0 " ++ case[2] ++ " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"));
+        try testing.expect(std.mem.endsWith(u8, text, " Reticle/0.1"));
+        try testing.expect(std.mem.indexOf(u8, text, "compatible") == null);
+        try testing.expect(user_agent.isValid(text));
+    }
+    for ([_][]const u8{ "", " a", "a ", "a\r\nb: c", "caf\u{e9}" }) |text| try testing.expect(!user_agent.isValid(text));
+}

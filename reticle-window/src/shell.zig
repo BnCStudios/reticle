@@ -233,6 +233,8 @@ pub const Shell = struct {
     /// What became of files, from the threads that save them.
     news: struct { lock: std.Io.Mutex = .init, text: ?[]u8 = null } = .{},
     picture: []gate.Pixel = &.{},
+    /// The one before, to see whether anything is different.
+    last_picture: []gate.Pixel = &.{},
     is_picture_old: bool = true,
     page_pixels: []gate.Pixel = &.{},
     painted: ?struct { tab: u64, stamp: gate.Stamp, size: view.Size, factor: f32, find: ?FindKey } = null,
@@ -271,6 +273,7 @@ pub const Shell = struct {
         self.bar.deinit();
         self.gpa.free(self.title);
         self.gpa.free(self.picture);
+        self.gpa.free(self.last_picture);
         self.gpa.free(self.page_pixels);
         self.gpa.destroy(self);
     }
@@ -1280,6 +1283,7 @@ pub const Shell = struct {
 
         const size = self.view.size;
         const count = @as(usize, size.width) * size.height;
+        std.mem.swap([]gate.Pixel, &self.picture, &self.last_picture);
         if (self.picture.len != count) {
             self.gpa.free(self.picture);
             self.picture = &.{};
@@ -1291,8 +1295,10 @@ pub const Shell = struct {
         self.shade();
         self.put(self.bar.top.pixels, bar_box);
         if (self.finder != null) self.put(self.bar.finder.pixels, self.view.finder());
+        // Many pages note in their elements where the pointer is, which nobody sees.
+        const is_same = !self.is_picture_old and std.mem.eql(u8, std.mem.sliceAsBytes(self.picture), std.mem.sliceAsBytes(self.last_picture));
         self.is_picture_old = false;
-        return self.picture;
+        return if (is_same) null else self.picture;
     }
 
     fn paintPage(self: *Shell) !bool {

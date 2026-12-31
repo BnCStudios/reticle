@@ -54,14 +54,14 @@ const Fixture = struct {
     shell: *Shell,
     queue: session_mod.queue.Queue,
 
-    fn open(served: []const server_mod.File, options: struct { scale: f32 = 1, needs_controls: bool = false, is_mac: bool = false, downloads: ?[]const u8 = null }) !*Fixture {
+    fn open(served: []const server_mod.File, options: struct { scale: f32 = 1, needs_controls: bool = false, is_mac: bool = false, downloads: ?[]const u8 = null, network: @FieldType(session_mod.Session.Options, "network") = .{} }) !*Fixture {
         const self = try testing.allocator.create(Fixture);
         errdefer testing.allocator.destroy(self);
         self.desk = .{};
         self.queue = .init(testing.allocator);
         try self.server.start(testing.io, served);
         errdefer self.server.stop();
-        self.network = try .create(testing.allocator, testing.io, .{});
+        self.network = try .create(testing.allocator, testing.io, options.network);
         errdefer self.network.destroy();
         self.shell = try .create(testing.allocator, testing.io, self.network, .{
             .desk = .{ .ctx = &self.desk, .stir = Desk.stir, .setTitle = Desk.setTitle, .setCursor = Desk.setCursor, .control = Desk.control, .isStopped = Desk.isStopped },
@@ -208,6 +208,8 @@ const files = [_]server_mod.File{
     .{ .target = "/keeps", .bytes = "<!doctype html><title>Keeps</title><body style='margin:0;height:4000px'><script>addEventListener('wheel', e => { e.preventDefault(); document.title = 'wheel ' + e.deltaY }, { passive: false })</script>" },
     .{ .target = "/hears", .bytes = "<!doctype html><title>Hears</title><script>addEventListener('storage', e => { document.title = e.key + ' ' + e.newValue })</script>" },
     .{ .target = "/tells", .bytes = "<!doctype html><title>Tells</title><button id=now onclick=\"localStorage.setItem('now', 1)\">now</button><button id=soon onclick=\"setTimeout(() => localStorage.setItem('soon', 2), 20)\">soon</button>" },
+    .{ .target = "/follows", .bytes = "<!doctype html><title>Follows</title><p id=still>still</p><p id=lit>lit</p><script>const still = document.getElementById('still'), lit = document.getElementById('lit'); addEventListener('mousemove', e => still.setAttribute('data-at', e.clientX)); lit.onmousemove = () => { lit.style.background = 'red' }</script>" },
+    .{ .target = "/agent", .bytes = "<!doctype html><title>Agent</title><p id=said></p><script>document.getElementById('said').textContent = navigator.userAgent</script>" },
     .{ .target = "/file", .bytes = "bytes", .content_type = "application/zip" },
 };
 
@@ -558,6 +560,50 @@ test "the wheel moves the page over some frames, and what is in it first" {
     try f.settle();
     try testing.expectEqual(0, f.tab().session.?.engine.state.scroll_y);
     try testing.expectEqualStrings("wheel 100", f.tab().title);
+}
+
+test "a pointer that moves over a page makes no new picture until something looks different" {
+    var f: *Fixture = try .open(&files, .{});
+    defer f.close();
+    try f.visit("/follows");
+    const still = try f.middle("still");
+    const lit = try f.middle("lit");
+    try f.shell.input(.{ .move = .{ .at = still } });
+    try f.settle();
+    _ = try f.shell.draw();
+    // The page writes down every place, which nobody sees.
+    for (1..20) |i| {
+        try f.shell.input(.{ .move = .{ .at = .{ .x = still.x + @as(i32, @intCast(i)), .y = still.y } } });
+        try f.settle();
+        try testing.expectEqual(null, try f.shell.draw());
+    }
+    const seen = f.tab().session.?.engine.dom().getAttribute(f.tab().session.?.engine.dom().getElementById("still").?, "data-at").?;
+    const wanted = try std.fmt.allocPrint(testing.allocator, "{d}", .{still.x + 19});
+    defer testing.allocator.free(wanted);
+    try testing.expectEqualStrings(wanted, seen);
+    try f.shell.input(.{ .move = .{ .at = lit } });
+    try f.settle();
+    try testing.expect(try f.shell.draw() != null);
+    try testing.expectEqual(null, try f.shell.draw());
+    // The bar lights up under the pointer once, and not again for each step.
+    const reload = try f.barMiddle("reload");
+    try f.shell.input(.{ .move = .{ .at = reload } });
+    try testing.expect(try f.shell.draw() != null);
+    try f.shell.input(.{ .move = .{ .at = .{ .x = reload.x + 1, .y = reload.y } } });
+    try testing.expectEqual(null, try f.shell.draw());
+}
+
+test "servers and scripts are told the same user agent" {
+    const user_agent = session_mod.user_agent;
+    for ([_][]const u8{ user_agent.default, "Own/1" }) |wanted| {
+        var f: *Fixture = try .open(&files, .{ .network = .{ .user_agent = wanted } });
+        defer f.close();
+        try f.visit("/agent");
+        try f.expectText("said", wanted);
+        const line = try std.fmt.allocPrint(testing.allocator, "User-Agent: {s}\r\n", .{wanted});
+        defer testing.allocator.free(line);
+        try testing.expect(std.mem.indexOf(u8, f.server.requests[0].raw(), line) != null);
+    }
 }
 
 test "scale and zoom move everything together" {

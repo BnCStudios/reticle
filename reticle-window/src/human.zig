@@ -24,6 +24,7 @@ pub const Wanted = struct {
     address: ?[]const u8,
     profile: ?[]const u8,
     is_ephemeral: bool,
+    user_agent: []const u8,
 };
 
 const Shared = struct {
@@ -270,7 +271,7 @@ pub fn run(init: std.process.Init, wanted: Wanted) !void {
 
     const fonts = try session_mod.InstalledFonts.create(gpa, init.io);
     defer fonts.destroy();
-    const network: *session_mod.Network = try .create(gpa, init.io, .{});
+    const network: *session_mod.Network = try .create(gpa, init.io, .{ .user_agent = wanted.user_agent });
     defer network.destroy();
     if (profile) |one| one.readStore(&network.context) catch |err| warn("Cookies and storage were not read", err);
     const saved: profile_mod.Saved = if (profile) |one| (one.readTabs(arena) catch |err| blk: {

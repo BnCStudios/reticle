@@ -23,6 +23,7 @@ pub const queue = @import("queue.zig");
 pub const shell = @import("shell.zig");
 pub const shortcuts = @import("shortcuts.zig");
 pub const tabs = @import("tabs.zig");
+pub const user_agent = @import("user_agent.zig");
 pub const view = @import("view.zig");
 pub const Outcome = engine_mod.input.Outcome;
 pub const TimeZone = engine_mod.engine.TimeZone;

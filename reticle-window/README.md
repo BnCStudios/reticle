@@ -4,7 +4,7 @@ A web browser for Linux (Wayland), macOS and Windows on `reticle-engine`. The sa
 that an agent shares with the desktop.
 
 ```
-reticle-window [ADDRESS] [MAX_SECONDS] [--profile DIR | --ephemeral] [--human | --agent]
+reticle-window [ADDRESS] [MAX_SECONDS] [--profile DIR | --ephemeral] [--human | --agent] [--user-agent UA]
 ```
 
 An address is what a person types: `https://example.org/`, `example.org`, or the path of a file.
@@ -47,6 +47,10 @@ ends it with exit code 3.
 - One browser at a time has a profile. A second one says so on standard error and keeps nothing.
 - Files that are no pages go to `~/Downloads`, `$XDG_DOWNLOAD_DIR` or `%USERPROFILE%\Downloads`.
 - When a script does not let go for a second, Esc or closing the tab ends it.
+- To servers and to `navigator.userAgent` it is a desktop browser on this system that names the version of Chrome
+  it is compared with, and `Reticle`. `--user-agent` sets something else. The agent window keeps the name that
+  other programs on `reticle-host` have, unless it gets one too.
+- A move of the pointer paints nothing unless the page or the bar looks different afterwards.
 - The program's own bar is an HTML page in an engine that loads nothing and runs no script.
 
 What it cannot do yet:
