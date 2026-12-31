@@ -64,6 +64,7 @@ pub const OpCode = enum(u8) {
     array_spread,
     array_slice_from,
     make_object, // operand = properties to have room for
+    new_record, // operand = record const; stack: [val0..valN-1] -> [obj], with a property for each
     make_regex,
     object_set, // operand = ObjectSetFlags; stack: [obj, key, val] -> [obj]
     object_accessor, // operand = 0 getter, 1 setter; stack: [obj, key, fn] -> [obj]
@@ -151,7 +152,8 @@ pub const OpCode = enum(u8) {
     ushr,
     in_op,
     instanceof_op,
-    to_string,
+    to_piece, // operand = PieceKind; stack: [val] -> [primitive that `concat` takes], after what script does for it
+    concat, // operand = how many, at most `max_pieces`; stack: [piece0..pieceN-1] -> [string]
 
     // The value of a script: that of the last statement that has one
     set_completion, // stack: [val] -> []
@@ -266,7 +268,7 @@ fn classify(op: OpCode) Metadata {
         .with_typeof, .with_typeof_strict, .with_delete, .array_hole, .array_slice_from, .require_object => info(op, 0, 1),
         .to_prop_key, .ref_key, .super_base, .set_home, .make_private, .await_op => info(op, 0, 1),
         .yield_op, .yield_star_op, .neg, .pos, .to_numeric, .inc => info(op, 0, 1),
-        .dec, .bit_not, .log_not, .to_string, .clear_completion, .jump => info(op, 0, 1),
+        .dec, .bit_not, .log_not, .to_piece, .clear_completion, .jump => info(op, 0, 1),
         .iter_close_at, .iter_async_closed, .push_try, .push_finally, .pop_try, .set_local => info(op, 0, 1),
         .inc_local, .dec_local, .uninit_locals => info(op, 0, 1),
         .push_const, .push_undef, .push_null, .push_true, .push_false, .push_this => info(op, 1, 1),
@@ -293,7 +295,7 @@ fn classify(op: OpCode) Metadata {
         .set_super_ref, .define_field, .add_private => info(op, -3, 1),
         .declare_script, .delete_super, .make_class, .call, .call_eval, .call_method => info(op, null, 1),
         .call_new, .call_super, .typeof_op, .keys_next, .iter_next, .iter_async_check => info(op, null, 1),
-        .reserve_locals, .const_local => info(op, null, 1),
+        .reserve_locals, .const_local, .new_record, .concat => info(op, null, 1),
         .local_const, .local_local => info(.get_local, 2, 2),
         .local_named => info(.get_local, 1, 3),
         .method_named => info(.dup, 1, 3),
@@ -369,6 +371,12 @@ pub const SetFlags = packed struct(u32) {
     _: u30 = 0,
 };
 
+/// Operand of `to_piece`: what an object is converted for.
+pub const PieceKind = enum(u32) { operand_of_add, template };
+
+/// The most that one `concat` takes.
+pub const max_pieces = 16;
+
 pub const PrivateKind = enum(u32) { field, method, getter, setter };
 
 /// Operand of `get_prop` for the function of a call, so that an error can name it.
@@ -413,7 +421,24 @@ pub const ConstVal = union(enum) {
     },
     func_proto: FuncProto,
     names: []const []const u8,
+    record: Record,
     template: struct { cooked: []?[]const u8, raw: [][]const u8 },
+};
+
+/// The properties that an object literal starts with. Their names are different, no longer than
+/// `max_name` and no array indices.
+pub const Record = struct {
+    names: []const []const u8,
+    /// The same as text of the heap, once `is_made`.
+    keys: [][]const u8,
+    is_made: bool = false,
+    /// How many properties the whole literal has.
+    room: u32,
+
+    /// As many as an object has without an index.
+    pub const max_len = @import("value/key_index.zig").min_length;
+    /// The longest text that `Heap.newName` shares.
+    pub const max_name = 64;
 };
 
 pub const Chunk = struct {

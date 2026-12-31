@@ -1,6 +1,9 @@
 //! Work on strings that is charged for its size.
 
 const std = @import("std");
+const budget = @import("budget.zig");
+const bytecode = @import("../bytecode.zig");
+const numbers = @import("../numbers.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -34,6 +37,49 @@ pub fn substring(self: *Vm, s: *JsString, start: usize, end: usize) Error!*JsStr
 pub fn concat(self: *Vm, a: *JsString, b: *JsString) Error!*JsString {
     const s = try string.concat(&self.heap, a, b);
     if (s != a and s != b and s.bytes.len >= string.long) try self.chargeBytes(if (s.bytes.ptr == a.bytes.ptr) b.bytes.len else s.bytes.len);
+    return s;
+}
+
+/// The text of `pieces`, which `to_piece` has made, after each other. All of it is copied once.
+pub fn joinPieces(self: *Vm, pieces: []const Value) Error!*JsString {
+    self.noteParts(budget.piece_parts * pieces.len);
+    var numerals: [bytecode.max_pieces][numbers.max_len]u8 = undefined;
+    var texts: [bytecode.max_pieces][]const u8 = undefined;
+    var count: usize = 0;
+    var len: usize = 0;
+    var units: usize = 0;
+    var last: ?*JsString = null;
+    for (pieces, numerals[0..pieces.len]) |piece, *numeral| {
+        const made: ?*JsString = switch (piece) {
+            .string => |s| s,
+            .number, .bool_val, .undefined, .null_val => null,
+            else => try self.valueToString(piece),
+        };
+        const text = if (made) |s| s.bytes else switch (piece) {
+            .number => |n| numbers.format(numeral, n),
+            .bool_val => |b| if (b) "true" else "false",
+            .undefined => "undefined",
+            else => "null",
+        };
+        if (text.len == 0) continue;
+        // It may begin with half of a pair, which the end of the one before can complete.
+        if (text[0] == 0xED and count > 0) return try joinOneByOne(self, pieces);
+        texts[count] = text;
+        count += 1;
+        len += text.len;
+        units += if (made) |s| s.len else text.len;
+        last = made;
+    }
+    if (count == 0) return try self.heap.newString("");
+    if (count == 1) return last orelse try self.heap.newString(texts[0]);
+    const s = try string.join(&self.heap, texts[0..count], len, units);
+    if (len >= string.long) try self.chargeBytes(if (s.bytes.ptr == texts[0].ptr) len - texts[0].len else len);
+    return s;
+}
+
+fn joinOneByOne(self: *Vm, pieces: []const Value) Error!*JsString {
+    var s = try self.valueToString(pieces[0]);
+    for (pieces[1..]) |piece| s = try concat(self, s, try self.valueToString(piece));
     return s;
 }
 

@@ -408,23 +408,9 @@ pub fn fromUnit(heap: *Heap, unit: u16) HeapError!*JsString {
 pub fn concat(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
     if (a.bytes.len == 0) return b;
     if (b.bytes.len == 0) return a;
-    if (a.bytes.len + b.bytes.len <= 16 and a.isAscii() and b.isAscii()) {
-        var small: [16]u8 = undefined;
-        @memcpy(small[0..a.len], a.bytes);
-        @memcpy(small[a.len..][0..b.len], b.bytes);
-        return try asciiPart(heap, small[0 .. a.len + b.len]);
-    }
     const high = if (b.bytes[0] == 0xED) lastHigh(a.bytes) else null;
     const second = if (high != null) decode(b.bytes).cp.? else 0;
-    if (!isLow(second)) {
-        if (a.bytes.len >= long) return try grown(heap, a, b);
-        const bytes = try heap.newText(a.bytes.len + b.bytes.len);
-        @memcpy(bytes[0..a.bytes.len], a.bytes);
-        @memcpy(bytes[a.bytes.len..], b.bytes);
-        const s = try heap.alloc().create(JsString);
-        s.* = .{ .bytes = bytes, .len = a.len + b.len };
-        return s;
-    }
+    if (!isLow(second)) return try join(heap, &.{ a.bytes, b.bytes }, a.bytes.len + b.bytes.len, a.len + b.len);
     const bytes = try heap.newText(a.bytes.len + b.bytes.len - 2);
     const head = a.bytes.len - 3;
     @memcpy(bytes[0..head], a.bytes[0..head]);
@@ -435,23 +421,47 @@ pub fn concat(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
     return s;
 }
 
+/// The texts of some strings after each other, which are `len` bytes and `units` units. No half of a
+/// pair may be next to its other half. The first can be continued as `concat` says.
+pub fn join(heap: *Heap, parts: []const []const u8, len: usize, units: usize) HeapError!*JsString {
+    if (len <= 16 and units == len) {
+        var small: [16]u8 = undefined;
+        copyParts(small[0..len], parts);
+        return try asciiPart(heap, small[0..len]);
+    }
+    if (parts[0].len >= long) return try grown(heap, parts, len, units);
+    const bytes = try heap.newText(len);
+    copyParts(bytes, parts);
+    const s = try heap.alloc().create(JsString);
+    s.* = .{ .bytes = bytes, .len = units };
+    return s;
+}
+
+fn copyParts(to: []u8, parts: []const []const u8) void {
+    var at: usize = 0;
+    for (parts) |part| {
+        @memcpy(to[at..][0..part.len], part);
+        at += part.len;
+    }
+}
+
 /// Text with room behind it.
 pub const Growing = struct {
     text: []u8 = "",
     used: usize = 0,
 };
 
-fn grown(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
-    const len = a.bytes.len + b.bytes.len;
+fn grown(heap: *Heap, parts: []const []const u8, len: usize, units: usize) HeapError!*JsString {
+    const first = parts[0];
     const known = for (&heap.growing) |*growing| {
-        if (growing.text.ptr == a.bytes.ptr and growing.used == a.bytes.len) break growing;
+        if (growing.text.ptr == first.ptr and growing.used == first.len) break growing;
     } else null;
     if (known) |growing| if (growing.text.len >= len) {
         try heap.countObj();
         const s = try heap.alloc().create(JsString);
-        @memcpy(growing.text[a.bytes.len..len], b.bytes);
+        copyParts(growing.text[first.len..len], parts[1..]);
         growing.used = len;
-        s.* = .{ .bytes = growing.text[0..len], .len = a.len + b.len };
+        s.* = .{ .bytes = growing.text[0..len], .len = units };
         return s;
     };
     try heap.checkText(len);
@@ -460,14 +470,13 @@ fn grown(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
     const left = heap.limits.max_string_bytes -| heap.string_bytes -| len;
     const text = try heap.takeText(if (known == null) len else len + @min(len, left / 2));
     const s = try heap.alloc().create(JsString);
-    @memcpy(text[0..a.bytes.len], a.bytes);
-    @memcpy(text[a.bytes.len..len], b.bytes);
+    copyParts(text[0..len], parts);
     const entry = known orelse next: {
         defer heap.next_growing +%= 1;
         break :next &heap.growing[heap.next_growing];
     };
     entry.* = .{ .text = text, .used = len };
-    s.* = .{ .bytes = text[0..len], .len = a.len + b.len };
+    s.* = .{ .bytes = text[0..len], .len = units };
     return s;
 }
 

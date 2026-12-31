@@ -20,6 +20,9 @@ const Vm = vm_mod.Vm;
 pub const parts_per_instruction = 48;
 /// What a call of a native function there takes besides, in parts, as those do next to nothing.
 pub const quick_call_cost = 5;
+/// What each property of `new_record` and each piece of `concat` takes besides, in parts.
+pub const record_member_parts = 6;
+pub const piece_parts = 12;
 pub const elements_per_instruction = 16;
 const element_cost = @divExact(parts_per_instruction, elements_per_instruction);
 /// How much of the fastest loops costs as much as an element.
@@ -109,8 +112,8 @@ pub inline fn noteOp(self: *Vm, op: OpCode) void {
 inline fn costOf(op: OpCode) usize {
     return switch (op) {
         // These make objects or text.
-        .make_object, .make_array, .make_closure, .make_regex, .make_class, .push_env, .clone_env => 48,
-        .add, .to_string, .typeof_op, .instanceof_op, .call_new, .call_spread, .object_set, .object_spread => 32,
+        .make_object, .new_record, .make_array, .make_closure, .make_regex, .make_class, .push_env, .clone_env => 48,
+        .add, .to_piece, .typeof_op, .instanceof_op, .call_new, .call_spread, .object_set, .object_spread => 32,
         // These look further than one object, or leave the loop for a while.
         .get_prop, .set_prop, .in_op, .iter_open, .iter_next, .iter_keys, .throw_op => 20,
         else => 12,

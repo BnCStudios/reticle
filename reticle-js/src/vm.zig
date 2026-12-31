@@ -248,6 +248,7 @@ pub const Vm = struct {
     pub const unitsOf = text.unitsOf;
     pub const unitString = text.unitString;
     pub const concat = text.concat;
+    pub const joinPieces = text.joinPieces;
     pub const substring = text.substring;
     pub const wellFormed = text.wellFormed;
     pub const decodeUtf8 = text.decodeUtf8;

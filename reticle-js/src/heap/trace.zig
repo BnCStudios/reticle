@@ -158,6 +158,7 @@ pub const Tracer = struct {
             for (code.consts) |*constant| switch (constant.*) {
                 .regex => |regex| self.visit(regex.made),
                 .made_string => |string| self.visit(string.made),
+                .record => |record| if (record.is_made) for (record.keys) |key| self.visit(key),
                 else => {},
             };
         }

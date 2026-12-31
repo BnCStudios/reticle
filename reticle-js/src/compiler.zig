@@ -56,6 +56,8 @@ const ChunkBuilder = struct {
     is_script: bool = false,
     /// A function whose parameters and body run in one go.
     is_plain: bool = false,
+    /// Where functions are defined that are not at the start of their block.
+    late_functions: std.ArrayListUnmanaged(u32) = .empty,
     body_ip: usize = 0,
     source: []const u8 = "",
 };
@@ -123,12 +125,16 @@ pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog:
     var temporary = std.heap.ArenaAllocator.init(scratch);
     defer temporary.deinit();
     const inputs = try temporary.allocator().alloc(locals.Input, comp.chunks.items.len);
-    for (comp.chunks.items, inputs) |*cb, *input| input.* = .{ .code = cb.code.items, .consts = &cb.consts, .body_ip = cb.body_ip, .is_plain = cb.is_plain };
-    var mentions: ?locals.Mentions = null;
+    for (comp.chunks.items, inputs) |*cb, *input| input.* = .{ .code = cb.code.items, .consts = &cb.consts, .body_ip = cb.body_ip, .is_plain = cb.is_plain, .late_functions = cb.late_functions.items };
+    var names: ?locals.Names = null;
     var own = std.heap.ArenaAllocator.init(scratch);
     defer own.deinit();
     const out_chunks = try comp.alloc.alloc(Chunk, comp.chunks.items.len);
-    for (comp.chunks.items, 0..) |*cb, i| {
+    // A function needs to know which variables those inside it use.
+    var i = comp.chunks.items.len;
+    while (i > 0) {
+        i -= 1;
+        const cb = &comp.chunks.items[i];
         const made: locals.Output = if (cb.is_script and for (cb.code.items) |inst| {
             if (inst.op == .push_env or inst.op == .define_fname) break false;
         } else true) .{
@@ -137,9 +143,9 @@ pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog:
             .body_ip = cb.body_ip,
             .needs = .{},
         } else try locals.straight(comp.alloc, inputs[i]) orelse blk: {
-            if (mentions == null) mentions = try locals.Mentions.collect(temporary.allocator(), inputs);
+            if (names == null) names = try locals.Names.collect(temporary.allocator(), inputs);
             defer _ = own.reset(.{ .retain_with_limit = 64 * 1024 });
-            break :blk try locals.rewrite(comp.alloc, own.allocator(), inputs, @intCast(i), &mentions.?);
+            break :blk try locals.rewrite(comp.alloc, own.allocator(), inputs, @intCast(i), &names.?);
         };
         const is_leaf = for (made.code) |inst| {
             if (inst.op == .make_closure or inst.op == .call_eval) break false;
@@ -149,7 +155,6 @@ pub fn compileAs(allocator: std.mem.Allocator, scratch: std.mem.Allocator, prog:
         out_chunks[i] = .{
             .blocks = if (is_closed) try @import("vm/hot_blocks.zig").index(comp.alloc, made.code, cb.consts.items) else null,
             .code = made.code,
-            // A later chunk can still trigger capture analysis of this one.
             .consts = cb.consts.items,
             .is_leaf = is_leaf,
             .needs = made.needs,

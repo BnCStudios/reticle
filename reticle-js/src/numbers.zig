@@ -68,45 +68,53 @@ pub fn parseDigits(text: []const u8, radix: u8) ?f64 {
 
 /// ECMA-262 `Number::toString` with radix 10.
 pub fn formatAlloc(allocator: std.mem.Allocator, n: f64) std.mem.Allocator.Error![]u8 {
-    if (std.math.isNan(n)) return try allocator.dupe(u8, "NaN");
-    if (std.math.isInf(n)) return try allocator.dupe(u8, if (n > 0) "Infinity" else "-Infinity");
-    if (n == 0) return try allocator.dupe(u8, "0");
+    var buf: [max_len]u8 = undefined;
+    return try allocator.dupe(u8, format(&buf, n));
+}
+
+/// More than any number takes: a sign, 17 digits and `0.00000` before them, or an exponent.
+pub const max_len = 32;
+
+/// `formatAlloc` without memory of its own.
+pub fn format(buf: *[max_len]u8, n: f64) []const u8 {
+    if (std.math.isNan(n)) return "NaN";
+    if (std.math.isInf(n)) return if (n > 0) "Infinity" else "-Infinity";
+    if (n == 0) return "0";
     if (@trunc(n) == n and @abs(n) < 1e15) {
         const i: i64 = @intFromFloat(n);
-        return try std.fmt.allocPrint(allocator, "{d}", .{i});
+        return std.fmt.bufPrint(buf, "{d}", .{i}) catch unreachable;
     }
-    var buf: [40]u8 = undefined;
-    const text = std.fmt.bufPrint(&buf, "{e}", .{@abs(n)}) catch unreachable;
+    var spelled: [40]u8 = undefined;
+    const text = std.fmt.bufPrint(&spelled, "{e}", .{@abs(n)}) catch unreachable;
     const e_pos = std.mem.indexOfScalar(u8, text, 'e').?;
     const exp = std.fmt.parseInt(i32, text[e_pos + 1 ..], 10) catch unreachable;
     var digits_buf: [32]u8 = undefined;
     var digits: std.ArrayListUnmanaged(u8) = .initBuffer(&digits_buf);
     for (text[0..e_pos]) |ch| if (ch != '.') digits.appendAssumeCapacity(ch);
-    return layOut(allocator, n < 0, digits.items, exp + 1);
+    var out: std.ArrayListUnmanaged(u8) = .initBuffer(buf);
+    layOut(&out, n < 0, digits.items, exp + 1);
+    return out.items;
 }
 
 /// Write `0.digits * 10^point` as JavaScript does.
-fn layOut(allocator: std.mem.Allocator, negative: bool, digits: []const u8, point: i32) std.mem.Allocator.Error![]u8 {
-    var out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    if (negative) try out.append(allocator, '-');
+fn layOut(out: *std.ArrayListUnmanaged(u8), negative: bool, digits: []const u8, point: i32) void {
+    if (negative) out.appendAssumeCapacity('-');
     const len: i32 = @intCast(digits.len);
     if (point > 21 or point < -5) {
-        try appendExponential(allocator, &out, digits, point - 1);
+        appendExponential(.failing, out, digits, point - 1) catch unreachable;
     } else if (point <= 0) {
-        try out.appendSlice(allocator, "0.");
-        try out.appendNTimes(allocator, '0', @intCast(-point));
-        try out.appendSlice(allocator, digits);
+        out.appendSliceAssumeCapacity("0.");
+        out.appendNTimesAssumeCapacity('0', @intCast(-point));
+        out.appendSliceAssumeCapacity(digits);
     } else if (point >= len) {
-        try out.appendSlice(allocator, digits);
-        try out.appendNTimes(allocator, '0', @intCast(point - len));
+        out.appendSliceAssumeCapacity(digits);
+        out.appendNTimesAssumeCapacity('0', @intCast(point - len));
     } else {
         const at: usize = @intCast(point);
-        try out.appendSlice(allocator, digits[0..at]);
-        try out.append(allocator, '.');
-        try out.appendSlice(allocator, digits[at..]);
+        out.appendSliceAssumeCapacity(digits[0..at]);
+        out.appendAssumeCapacity('.');
+        out.appendSliceAssumeCapacity(digits[at..]);
     }
-    return try out.toOwnedSlice(allocator);
 }
 
 pub fn appendExponential(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), digits: []const u8, exp: i32) std.mem.Allocator.Error!void {

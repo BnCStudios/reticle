@@ -174,7 +174,7 @@ fn execute(
                     chunk.consts[inst.operand] = .{ .made_string = .{ .text = text, .made = made } };
                     try self.push(.{ .string = made });
                 },
-                .regex, .template, .names => return self.throwJsError("TypeError", "Unexpected constant"),
+                .regex, .template, .names, .record => return self.throwJsError("TypeError", "Unexpected constant"),
                 .func_proto => return self.throwJsError("TypeError", "Unexpected func_proto constant"),
             }
         },
@@ -394,6 +394,10 @@ fn execute(
         .make_object => {
             const obj = try self.heap.newObject(self.realm.object_proto);
             if (inst.operand > 0) try obj.props.ensureTotalCapacityPrecise(self.heap.alloc(), inst.operand);
+            try self.push(.{ .object = obj });
+        },
+        .new_record => {
+            const obj = try objects.newRecord(self, &chunk.consts[inst.operand].record);
             try self.push(.{ .object = obj });
         },
         .make_regex => {
@@ -903,9 +907,22 @@ fn execute(
             const obj = try self.pop();
             try self.push(.{ .bool_val = try self.instanceOf(obj, ctor) });
         },
-        .to_string => {
-            const v = try self.pop();
-            try self.push(.{ .string = try self.valueToString(v) });
+        .to_piece => {
+            const val = try self.peek();
+            const kind: bytecode.PieceKind = @fromBackingInt(@intCast(inst.operand));
+            const piece: Value = if (!val.isObjectLike()) val else switch (kind) {
+                .operand_of_add => try self.toPrimitive(val, .default),
+                .template => .{ .string = try self.valueToString(val) },
+            };
+            // Only of this the conversion to text fails.
+            if (piece == .symbol) _ = try self.valueToString(piece);
+            self.stack.items[self.stack.items.len - 1] = piece;
+        },
+        .concat => {
+            const at = self.stack.items.len - inst.operand;
+            const joined = try self.joinPieces(self.stack.items[at..]);
+            self.stack.items.len = at;
+            try self.push(.{ .string = joined });
         },
         .set_completion => self.completion = try self.pop(),
         .clear_completion => self.completion = .undefined,

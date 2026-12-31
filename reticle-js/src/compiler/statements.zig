@@ -359,7 +359,11 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
 
             self.patchJump(cidx, done_fin);
         },
-        .func_decl => |func| try self.compileFuncDecl(cidx, func),
+        // Under an `if` or behind a label, so that a condition can leave it out.
+        .func_decl => |func| {
+            try self.compileFuncDecl(cidx, func);
+            try self.chunks.items[cidx].late_functions.append(self.alloc, self.currentIp(cidx) - 1);
+        },
         .export_default => |expr| try modules.compileDefault(self, cidx, expr),
         .class_decl => |class| {
             try self.compileClassDef(cidx, class, class.name.?);

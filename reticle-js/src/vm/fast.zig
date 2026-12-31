@@ -234,6 +234,13 @@ pub noinline fn run(self: *Vm, chunk: *const bytecode.Chunk, start: usize, base:
             if (hasEnded(&ip, &left, 1)) return ip;
             continue :next code[ip].op;
         },
+        .to_piece => switch ((sp - 1)[0]) {
+            .string, .number, .bool_val, .undefined, .null_val => {
+                if (hasEnded(&ip, &left, 1)) return ip;
+                continue :next code[ip].op;
+            },
+            else => return ip,
+        },
         .log_not => {
             const is_true = (sp - 1)[0].isTruthy();
             sp -= 1;

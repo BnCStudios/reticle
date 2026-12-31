@@ -1,6 +1,7 @@
 //! Moves variables that nothing but their own function can see from environments to
 //! slots of the operand stack. Runs on finished code: a variable stays where it is when
-//! a function inside mentions its name, or when code that is not known yet could.
+//! a function inside uses it, or when code that is not known yet could. A function that has
+//! a variable of the same name for itself does not use the one outside.
 //!
 //! An environment that has no variable left is not made at all.
 
@@ -27,6 +28,8 @@ pub const Input = struct {
     body_ip: usize,
     /// Whether the outermost variables belong to one call, which starts at 0 and gets to the end.
     is_plain: bool,
+    /// Which instructions define a variable that others of its block can come before, in order.
+    late_functions: []const u32,
 };
 
 pub const Output = struct {
@@ -35,20 +38,24 @@ pub const Output = struct {
     needs: bytecode.Needs,
 };
 
-/// Which chunks mention a name.
-pub const Mentions = struct {
+/// What the chunks need from those around them. They have to be rewritten from the last to the
+/// first, so that those inside another one come before it.
+pub const Names = struct {
     scratch: Allocator,
     ids: std.StringHashMapUnmanaged(Id) = .empty,
-    /// The chunks, in their order, by id.
+    /// The chunks that mention an internal name, in their order, by id.
     chunks: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
+    /// The chunks that use a name without having a variable for it, by id. A chunk stands here for
+    /// those inside it once it was looked at. The last is the one that comes first in the code.
+    open: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
     /// The last chunk inside each, itself included.
     ends: []u32 = &.{},
 
     /// Stands for all names.
     const any = "%any";
 
-    pub fn collect(scratch: Allocator, inputs: []const Input) Error!Mentions {
-        var self: Mentions = .{ .scratch = scratch };
+    pub fn collect(scratch: Allocator, inputs: []const Input) Error!Names {
+        var self: Names = .{ .scratch = scratch };
         self.ends = try scratch.alloc(u32, inputs.len);
         var i = inputs.len;
         while (i > 0) {
@@ -61,39 +68,43 @@ pub const Mentions = struct {
         for ([_][]const u8{ any, bytecode.args_name, bytecode.this_name, bytecode.new_target_name, "arguments" }) |name| _ = try self.idOf(name);
         for (inputs, 0..) |input, chunk| for (input.code, 0..) |inst, ip| switch (inst.op) {
             .call_eval => try self.note(any, chunk),
-            .get_this, .ret_derived, .call_super, .call_super_spread => {
-                try self.note(bytecode.this_name, chunk);
-                try self.note(bytecode.new_target_name, chunk);
-            },
+            .get_this, .ret_derived, .call_super, .call_super_spread => try self.note(bytecode.this_name, chunk),
             .make_closure => {
                 const proto = input.consts.items[inst.operand].func_proto;
                 if (proto.is_arrow and proto.uses_this) try self.note(bytecode.this_name, chunk);
             },
-            .get_var => if (!isRest(input.code, ip, input.consts.items)) try self.note(textOf(input.consts.items, inst.operand), chunk),
-            else => if (nameConst(inst)) |c| try self.note(textOf(input.consts.items, c), chunk),
+            .get_var => if (std.mem.eql(u8, textOf(input.consts.items, inst.operand), bytecode.args_name) and !isRest(input.code, ip, input.consts.items)) try self.note(bytecode.args_name, chunk),
+            else => {},
         };
         return self;
     }
 
-    fn idOf(self: *Mentions, name: []const u8) Error!Id {
+    fn idOf(self: *Names, name: []const u8) Error!Id {
         const entry = try self.ids.getOrPut(self.scratch, name);
         if (!entry.found_existing) {
             entry.value_ptr.* = @intCast(self.chunks.items.len);
             try self.chunks.append(self.scratch, .empty);
+            try self.open.append(self.scratch, .empty);
         }
         return entry.value_ptr.*;
     }
 
-    fn note(self: *Mentions, name: []const u8, chunk: usize) Error!void {
+    fn note(self: *Names, name: []const u8, chunk: usize) Error!void {
         const list = &self.chunks.items[try self.idOf(name)];
         if (list.items.len == 0 or list.items[list.items.len - 1] != chunk) try list.append(self.scratch, @intCast(chunk));
     }
 
-    /// Whether a chunk from `first` to `last` has it.
-    fn isIn(self: *const Mentions, id: Id, first: u32, last: u32) bool {
+    /// Whether a chunk from `first` to `last` mentions an internal name.
+    fn isIn(self: *const Names, id: Id, first: u32, last: u32) bool {
         const list = self.chunks.items[id].items;
         const at = std.sort.lowerBound(u32, list, first, orderOf);
         return at < list.len and list[at] <= last;
+    }
+
+    /// Note that `chunk` uses a variable from outside.
+    fn leaveOpen(self: *Names, id: Id, chunk: u32) Error!void {
+        const list = &self.open.items[id];
+        if (list.getLastOrNull() != chunk) try list.append(self.scratch, chunk);
     }
 };
 
@@ -130,6 +141,8 @@ pub fn isJump(op: OpCode) bool {
 const Binding = struct {
     /// Where it is defined or declared first.
     since: u32,
+    /// The same, but without the places that a condition can leave out.
+    sure_since: u32 = none,
     slot: u32 = none,
     is_const: bool = false,
     must_stay: bool = false,
@@ -146,10 +159,13 @@ const Scope = struct {
     stays: bool,
 };
 
+/// Where a function inside is made.
+const Closure = struct { chunk: u32, ip: u32 };
+
 const Pass = struct {
     scratch: Allocator,
     input: Input,
-    mentions: *Mentions,
+    names: *Names,
     chunk: u32,
     scopes: std.ArrayListUnmanaged(Scope) = .empty,
     bindings: std.AutoHashMapUnmanaged([2]u32, Binding) = .empty,
@@ -157,6 +173,10 @@ const Pass = struct {
     scope_at: []u32,
     /// The scope that an instruction makes.
     made_at: []u32,
+    /// The variable that an instruction uses by its name, if it is one of these.
+    uses: []?*Binding,
+    /// In the order of the code, which is also that of their chunks.
+    closures: std.ArrayListUnmanaged(Closure) = .empty,
     is_target: std.DynamicBitSetUnmanaged,
     todo: std.ArrayListUnmanaged(u32) = .empty,
 
@@ -176,7 +196,7 @@ const Pass = struct {
     }
 
     fn declare(self: *Pass, scope: u32, name: []const u8, ip: u32, is_const: bool, must_stay: bool) Error!void {
-        const id = try self.mentions.idOf(name);
+        const id = try self.names.idOf(name);
         const entry = try self.bindings.getOrPut(self.scratch, .{ scope, id });
         if (!entry.found_existing) {
             entry.value_ptr.* = .{ .since = ip };
@@ -184,6 +204,7 @@ const Pass = struct {
         }
         const b = entry.value_ptr;
         b.since = @min(b.since, ip);
+        if (std.sort.binarySearch(u32, self.input.late_functions, ip, orderOf) == null) b.sure_since = @min(b.sure_since, ip);
         if (is_const) b.is_const = true;
         if (must_stay) b.must_stay = true;
     }
@@ -214,7 +235,8 @@ const Pass = struct {
                     try self.declare(scope, self.text(inst.operand), ip, false, outermost_stays);
                 },
                 .define_let, .define_const, .define_var => try self.declare(scope, self.text(inst.operand), ip, inst.op == .define_const, outermost_stays),
-                .define_fname => try self.declare(scope, self.text(inst.operand), ip, true, false),
+                // Nothing runs between making the function, two instructions before, and naming it.
+                .define_fname => try self.declare(scope, self.text(inst.operand), ip - 2, true, false),
                 .make_private => try self.declare(scope, self.text(inst.operand), ip, true, true),
                 .call_eval, .push_params_env, .push_vars_env, .define_eval_func, .push_with_env => return false,
                 .with_find, .with_get, .with_get_strict, .with_typeof, .with_typeof_strict, .with_delete => return false,
@@ -237,9 +259,67 @@ const Pass = struct {
         return true;
     }
 
+    /// The variable that a name means at `ip`, or null when it can be none of these. What only the
+    /// search at run time can tell apart stays in environments, and so does what a function made
+    /// there finds, as that can run later.
+    fn resolve(self: *Pass, id: Id, ip: u32, by_closure: bool) ?*Binding {
+        var is_searched = by_closure;
+        var scope = self.scope_at[ip];
+        while (scope != none) : (scope = self.scopes.items[scope].parent) {
+            const b = self.bindings.getPtr(.{ scope, id }) orelse continue;
+            const is_sure = b.sure_since <= ip;
+            if (is_searched or (b.since <= ip and !is_sure)) b.must_stay = true;
+            if (is_sure) return b;
+            // Up to there the name means a variable further out.
+            is_searched = true;
+        }
+        return null;
+    }
+
+    /// Find what every name means, here and in the functions inside.
+    fn connect(self: *Pass) Error!void {
+        const consts = self.input.consts.items;
+        for (self.input.code, 0..) |inst, i| {
+            const ip: u32 = @intCast(i);
+            if (self.scope_at[i] == none) continue;
+            if (inst.op == .make_closure) try self.closures.append(self.scratch, .{ .chunk = consts[inst.operand].func_proto.chunk_index, .ip = ip });
+            const id = try self.names.idOf(textOf(consts, nameConst(inst) orelse continue));
+            self.uses[i] = self.resolve(id, ip, false);
+            if (self.uses[i] == null) try self.names.leaveOpen(id, self.chunk);
+        }
+        for (self.scopes.items) |scope| for (scope.names.items) |id| try self.closeName(id);
+    }
+
+    /// Find what a name means that functions inside leave open.
+    fn closeName(self: *Pass, id: Id) Error!void {
+        const open = &self.names.open.items[id];
+        const end = self.names.ends[self.chunk];
+        var stays_open = false;
+        while (open.getLastOrNull()) |user| {
+            if (user > end) break;
+            _ = open.pop();
+            if (user == self.chunk or self.resolve(id, self.madeAt(user) orelse {
+                stays_open = true;
+                continue;
+            }, true) == null) stays_open = true;
+        }
+        if (stays_open) try self.names.leaveOpen(id, self.chunk);
+    }
+
+    /// Where the function is made that `chunk` is, or is in. Null when no code gets there.
+    fn madeAt(self: *const Pass, chunk: u32) ?u32 {
+        const at = std.sort.upperBound(Closure, self.closures.items, chunk, struct {
+            fn order(wanted: u32, closure: Closure) std.math.Order {
+                return std.math.order(wanted, closure.chunk);
+            }
+        }.order);
+        if (at == 0) return null;
+        const closure = self.closures.items[at - 1];
+        return if (chunk <= self.names.ends[closure.chunk]) closure.ip else null;
+    }
+
     /// Give slots to the variables that can have one. Returns how many there are at most at a time.
     fn place(self: *Pass) u32 {
-        const end = self.mentions.ends[self.chunk];
         var most: u32 = 0;
         // A scope comes after the one around it.
         for (self.scopes.items, 0..) |*scope, n| {
@@ -250,8 +330,7 @@ const Pass = struct {
                 const is_internal = n == 0 and id < 5;
                 // The parameters of a generator are bound before it runs.
                 const is_early = !self.input.is_plain and scope.ip < self.input.body_ip;
-                const is_seen = self.chunk < end and self.mentions.isIn(id, self.chunk + 1, end);
-                if (b.must_stay or is_internal or is_early or is_seen or scope.below + scope.count >= max_slots) {
+                if (b.must_stay or is_internal or is_early or scope.below + scope.count >= max_slots) {
                     scope.stays = true;
                     continue;
                 }
@@ -261,24 +340,6 @@ const Pass = struct {
             most = @max(most, scope.below + scope.count);
         }
         return most;
-    }
-
-    /// The variable `name` as `ip` sees it, or null when it is none of these.
-    fn find(self: *Pass, ip: u32, name: []const u8) error{Unknown}!?Binding {
-        const id = self.mentions.ids.get(name) orelse return null;
-        var scope = self.scope_at[ip];
-        while (scope != none) : (scope = self.scopes.items[scope].parent) {
-            const b = self.bindings.get(.{ scope, id }) orelse continue;
-            if (b.since <= ip) return b;
-            // Up to there the name means a variable further out, which only the search at run time finds.
-            var outer = scope;
-            while (outer != none) : (outer = self.scopes.items[outer].parent) {
-                const other = self.bindings.get(.{ outer, id }) orelse continue;
-                if (other.slot != none) return error.Unknown;
-            }
-            return null;
-        }
-        return null;
     }
 };
 
@@ -322,7 +383,7 @@ pub fn straight(alloc: Allocator, input: Input) Error!?Output {
                 if (declared.len > names.len - count) return null;
                 break :lets .{ .op = .uninit_locals, .operand = @bitCast(bytecode.Slots{ .first = @intCast(count), .count = @intCast(declared.len) }) };
             },
-            .get_arg, .push_const, .push_undef, .push_null, .push_true, .push_false, .add, .sub, .mul, .div, .mod, .neg, .pos, .bit_and, .bit_or, .bit_xor, .ret => inst,
+            .get_arg, .push_const, .push_undef, .push_null, .push_true, .push_false, .add, .sub, .mul, .div, .mod, .neg, .pos, .bit_and, .bit_or, .bit_xor, .to_piece, .concat, .new_record, .ret => inst,
             else => return null,
         };
     }
@@ -343,28 +404,31 @@ pub fn straight(alloc: Allocator, input: Input) Error!?Output {
 }
 
 /// The code of `inputs[chunk]` with slots. `alloc` keeps what is part of the code.
-pub fn rewrite(alloc: Allocator, scratch: Allocator, inputs: []const Input, chunk: u32, mentions: *Mentions) Error!Output {
+pub fn rewrite(alloc: Allocator, scratch: Allocator, inputs: []const Input, chunk: u32, names: *Names) Error!Output {
     const input = inputs[chunk];
-    const end = mentions.ends[chunk];
+    const end = names.ends[chunk];
     var pass: Pass = .{
         .scratch = scratch,
         .input = input,
-        .mentions = mentions,
+        .names = names,
         .chunk = chunk,
         .scope_at = try scratch.alloc(u32, input.code.len),
         .made_at = try scratch.alloc(u32, input.code.len),
+        .uses = try scratch.alloc(?*Binding, input.code.len),
         .is_target = try .initEmpty(scratch, input.code.len + 1),
     };
     @memset(pass.scope_at, none);
-    const is_known = !mentions.isIn(mentions.ids.get(Mentions.any).?, chunk, end) and try pass.walk();
-    if (!is_known) return try unchanged(alloc, input);
+    @memset(pass.uses, null);
+    if (names.isIn(names.ids.get(Names.any).?, chunk, end) or !try pass.walk()) {
+        // Any of its names can mean something outside.
+        for (input.code) |inst| if (nameConst(inst)) |c| try names.leaveOpen(try names.idOf(textOf(input.consts.items, c)), chunk);
+        return .{ .code = try alloc.dupe(Instruction, input.code), .body_ip = input.body_ip, .needs = .{} };
+    }
+    try pass.connect();
     const count = pass.place();
-    const written = write(&pass, alloc, count) catch |err| switch (err) {
-        error.Unknown => return try unchanged(alloc, input),
-        else => |e| return e,
-    };
-    const args = mentions.isIn(mentions.ids.get(bytecode.args_name).?, chunk, end);
-    const this = mentions.isIn(mentions.ids.get(bytecode.this_name).?, chunk, end);
+    const written = try write(&pass, alloc, count);
+    const args = names.isIn(names.ids.get(bytecode.args_name).?, chunk, end);
+    const this = names.isIn(names.ids.get(bytecode.this_name).?, chunk, end);
     const outermost = &pass.scopes.items[0];
     const env = args or this or for (outermost.names.items) |id| {
         if (pass.bindings.get(.{ 0, id }).?.slot == none) break true;
@@ -372,11 +436,7 @@ pub fn rewrite(alloc: Allocator, scratch: Allocator, inputs: []const Input, chun
     return .{ .code = written.code, .body_ip = written.body_ip, .needs = .{ .args = args, .this = this, .env = env } };
 }
 
-fn unchanged(alloc: Allocator, input: Input) Error!Output {
-    return .{ .code = try alloc.dupe(Instruction, input.code), .body_ip = input.body_ip, .needs = .{} };
-}
-
-fn write(pass: *Pass, alloc: Allocator, count: u32) (Error || error{Unknown})!struct { code: []Instruction, body_ip: usize } {
+fn write(pass: *Pass, alloc: Allocator, count: u32) Error!struct { code: []Instruction, body_ip: usize } {
     const scratch = pass.scratch;
     const input = pass.input;
     var out: Writer = .{ .alloc = scratch };
@@ -385,7 +445,6 @@ fn write(pass: *Pass, alloc: Allocator, count: u32) (Error || error{Unknown})!st
     var body_ip: usize = 0;
     var skip: usize = 0;
     for (input.code, 0..) |inst, i| {
-        const ip: u32 = @intCast(i);
         if (i == input.body_ip) body_ip = out.code.items.len;
         if (i == entry and count > 0) try out.put(.reserve_locals, count);
         new_ip[i] = @intCast(out.code.items.len);
@@ -407,12 +466,12 @@ fn write(pass: *Pass, alloc: Allocator, count: u32) (Error || error{Unknown})!st
             .clone_env => if (pass.scopes.items[scope].stays) try out.put(.clone_env, 0),
             .declare_lets => if (try declare(pass, alloc, &out, scope, input.consts.items[inst.operand].names)) |c| try out.put(.declare_lets, c),
             .declare_var, .define_let, .define_const, .define_var, .define_fname => {
-                const b = pass.bindings.get(.{ scope, pass.mentions.ids.get(pass.text(inst.operand)).? }).?;
+                const b = pass.bindings.get(.{ scope, pass.names.ids.get(pass.text(inst.operand)).? }).?;
                 if (b.slot == none) {
                     try out.put(inst.op, inst.operand);
                 } else if (inst.op != .declare_var) try out.put(.init_local, b.slot);
             },
-            .get_var => if (try slotOf(pass, ip, inst.operand)) |b| {
+            .get_var => if (slotOf(pass, i)) |b| {
                 if (if (b.is_const) null else changeAt(pass, i)) |change| {
                     try out.put(change.op, b.slot);
                     skip = change.len - 1;
@@ -421,7 +480,7 @@ fn write(pass: *Pass, alloc: Allocator, count: u32) (Error || error{Unknown})!st
                 try out.put(.rest_args, input.code[i + 1].operand);
                 skip = 1;
             } else try out.put(.get_var, inst.operand),
-            .set_var, .set_var_strict => if (try slotOf(pass, ip, inst.operand)) |b| {
+            .set_var, .set_var_strict => if (slotOf(pass, i)) |b| {
                 if (b.is_const) {
                     try out.put(.const_local, b.slot);
                 } else if (i + 1 < input.code.len and input.code[i + 1].op == .pop and !pass.is_target.isSet(i + 1)) {
@@ -431,11 +490,11 @@ fn write(pass: *Pass, alloc: Allocator, count: u32) (Error || error{Unknown})!st
             } else try out.put(inst.op, inst.operand),
             .typeof_op => if (inst.operand == 0) {
                 try out.put(.typeof_op, 0);
-            } else if (try slotOf(pass, ip, inst.operand - 1)) |b| {
+            } else if (slotOf(pass, i)) |b| {
                 try out.put(.get_local, b.slot);
                 try out.put(.typeof_op, 0);
             } else try out.put(.typeof_op, inst.operand),
-            .delete_var => if (try slotOf(pass, ip, inst.operand)) |_| try out.put(.push_false, 0) else try out.put(.delete_var, inst.operand),
+            .delete_var => if (slotOf(pass, i)) |_| try out.put(.push_false, 0) else try out.put(.delete_var, inst.operand),
             else => try out.put(inst.op, inst.operand),
         }
     }
@@ -466,9 +525,10 @@ fn changeAt(pass: *const Pass, at: usize) ?struct { op: OpCode, len: usize } {
     return null;
 }
 
-fn slotOf(pass: *Pass, ip: u32, name: u32) error{Unknown}!?Binding {
-    const b = try pass.find(ip, pass.text(name)) orelse return null;
-    return if (b.slot == none) null else b;
+/// The variable that the instruction at `ip` uses, if it is in a slot.
+fn slotOf(pass: *const Pass, ip: usize) ?Binding {
+    const b = pass.uses[ip] orelse return null;
+    return if (b.slot == none) null else b.*;
 }
 
 /// Make the slots among `names` unusable until they are defined. Returns a constant with the others.
@@ -477,7 +537,7 @@ fn declare(pass: *Pass, alloc: Allocator, out: *Writer, scope: u32, names: []con
     var first: u32 = 0;
     var count: u32 = 0;
     for (names) |name| {
-        const b = pass.bindings.get(.{ scope, pass.mentions.ids.get(name).? }).?;
+        const b = pass.bindings.get(.{ scope, pass.names.ids.get(name).? }).?;
         if (b.slot == none) {
             try kept.append(pass.scratch, name);
         } else if (count > 0 and b.slot == first + count) {
