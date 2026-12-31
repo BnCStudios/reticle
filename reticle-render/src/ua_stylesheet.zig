@@ -96,6 +96,7 @@ pub const ua_stylesheet =
     \\}
     \\legend { padding-left: 2px; padding-right: 2px; }
     \\label { cursor: default; }
+    \\button, input, meter, progress, select, textarea { appearance: auto; }
     \\button, input, select, textarea {
     \\  display: inline-block; color: black; cursor: default; font-family: Arial; font-size: 13.3333px;
     \\  font-style: normal; font-weight: normal; letter-spacing: normal; line-height: normal;
@@ -147,7 +148,7 @@ pub const ua_stylesheet =
     \\  padding-top: 0; padding-right: 0; padding-bottom: 0; padding-left: 0;
     \\}
     \\input[type=radio i] { margin-bottom: 0; margin-left: 5px; }
-    \\input[type=hidden i] { display: none; }
+    \\input[type=hidden i] { display: none !important; }
     \\
     \\dialog {
     \\  position: absolute; left: 0; right: 0; width: fit-content; height: fit-content;

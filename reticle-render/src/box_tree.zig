@@ -8,6 +8,7 @@ const table_boxes = @import("table_boxes.zig");
 const page_images = @import("page_images.zig");
 const replaced_elements = @import("replaced_elements.zig");
 const text_field = @import("text_field.zig");
+const drop_down = @import("drop_down.zig");
 const effects = @import("style/effects.zig");
 const counters_mod = @import("counters.zig");
 
@@ -119,6 +120,9 @@ pub const BuildCtx = struct {
             } else drawField(&style, &extra);
         }
 
+        const is_drop_down = drop_down.isDropDown(&self.page.doc, dom_id);
+        if (is_drop_down) drop_down.shape(&style);
+
         const is_interactive = std.mem.eql(u8, tag, "a") or
             std.mem.eql(u8, tag, "input") or
             std.mem.eql(u8, tag, "button") or
@@ -133,6 +137,11 @@ pub const BuildCtx = struct {
         try self.page.tree.appendChild(parent_layout, lid);
 
         if (text_field.isTextField(&self.page.doc, dom_id)) return text_field.build(self.page, dom_id, lid, style, extra, &shared.style);
+
+        if (is_drop_down) {
+            const has_arrow = !std.mem.eql(u8, shared.style.getOrInitial("appearance"), "none");
+            return drop_down.build(self.page, dom_id, lid, style, extra, has_arrow);
+        }
 
         // The buttons among the inputs carry their label in the value attribute.
         if (std.mem.eql(u8, tag, "input")) {

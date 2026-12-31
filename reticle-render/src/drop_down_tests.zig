@@ -1,0 +1,48 @@
+const std = @import("std");
+const render = @import("render");
+
+const testing = std.testing;
+
+/// Without a font every character is 0.6 em wide, so 10 px here.
+const style = "<!doctype html><style>body { margin: 0; } select { position: absolute; left: 20px; top: 20px; margin: 0; border: 0; padding: 0; font-size: 16.6666667px; line-height: 20px; color: #000000; background: #ffffff; }</style>";
+
+/// Lists what is drawn over the background: `x,y:text`, and `v` with a position for the arrow.
+fn expectDrawn(html: []const u8, expected: []const u8) !void {
+    errdefer std.debug.print("html: {s}\n", .{html});
+    const source = try std.mem.concat(testing.allocator, u8, &.{ style, html });
+    defer testing.allocator.free(source);
+    var page = try render.buildPage(testing.allocator, source, .{ .viewport_width = 320, .viewport_height = 240 });
+    defer page.deinit();
+
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    for (page.render_list.commands.items) |cmd| switch (cmd.kind) {
+        .draw_text => try out.writer.print("{d:.0},{d:.0}:{s};", .{ cmd.rect.x, cmd.rect.y, cmd.text }),
+        .stroke_rect => try out.writer.print("v{d:.0},{d:.0};", .{ cmd.rect.x, cmd.rect.y }),
+        else => {},
+    };
+    try testing.expectEqualStrings(expected, out.written());
+}
+
+test "a closed select shows its chosen option and an arrow, and is as wide as its widest option" {
+    // The widest label, "Python", ends at 84. The arrow is in the middle of the 16 px after it.
+    try expectDrawn("<select><option>3.14<option>Python</select>", "24,21:3.14;v88,28;");
+    try expectDrawn("<select><option>3.14<option selected>Python</select>", "24,21:Python;v88,28;");
+}
+
+test "the option that a select shows follows the reset rules of HTML" {
+    // What a person or script chose is `checked` in a live page, and comes before the markup.
+    try expectDrawn("<select><option checked>aa<option selected>bb</select>", "24,21:aa;v48,28;");
+    try expectDrawn("<select><option selected>aa<option selected>bb</select>", "24,21:bb;v48,28;");
+    try expectDrawn("<select><option disabled>aa<option>bb</select>", "24,21:bb;v48,28;");
+    try expectDrawn("<select><optgroup label=group><option>aa</optgroup><option>bb</select>", "24,21:aa;v48,28;");
+    try expectDrawn("<select><option label=ll>\n text </select>", "24,21:ll;v48,28;");
+    try expectDrawn("<select><option>\n a \n b\n</select>", "24,21:a b;v58,28;");
+    try expectDrawn("<select></select>", "v28,28;");
+}
+
+test "a select without the look of the platform has no arrow, and a list box shows all options" {
+    try expectDrawn("<select style='appearance: none'><option>aa<option>bb</select>", "20,21:aa;");
+    try expectDrawn("<select style='-webkit-appearance: none'><option>aa<option>bb</select>", "20,21:aa;");
+    try expectDrawn("<select multiple style='line-height: 20px'><option>aa<option>bb</select>", "22,21:aa;22,42:bb;");
+}
