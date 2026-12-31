@@ -4,6 +4,7 @@ const bigint_builtins = @import("../builtins/bigint.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
 const copy_props = @import("copy_props.zig");
+const disposal = @import("disposal.zig");
 const dynamic_import = @import("../modules/dynamic_import.zig");
 const eval = @import("eval.zig");
 const globals = @import("globals.zig");
@@ -1048,6 +1049,21 @@ fn execute(
             self.thrown = val;
             return error.JsException;
         },
+        .dispose_start => try self.push(try disposal.openScope(self)),
+        .dispose_add => {
+            const resources = disposal.Scope.of(try self.pop()).?;
+            try resources.add(self, try self.peek(), if (inst.operand == 1) .async else .sync);
+        },
+        .dispose_next => {
+            const to_await = try disposal.Scope.of(try self.pop()).?.next(self);
+            try self.push(to_await orelse .undefined);
+            try self.push(.{ .bool_val = to_await != null });
+        },
+        .dispose_fail => {
+            const resources = disposal.Scope.of(try self.pop()).?;
+            try resources.fail(self, try self.pop());
+        },
+        .dispose_end => try disposal.Scope.of(try self.pop()).?.finish(self),
         .get_caught => {
             const exc = self.thrown orelse .undefined;
             self.thrown = null;

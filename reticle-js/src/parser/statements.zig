@@ -66,7 +66,7 @@ fn parseSubStmt(self: *Parser, allow_function: bool) Error!*Stmt {
             // A variable of that name, and a line end in place of a semicolon.
             return try parseExprStmt(self);
         },
-        .ident => if (self.atAsyncFunction()) return error.InvalidSyntax,
+        .ident => if (self.atAsyncFunction() or usingKind(self) != null) return error.InvalidSyntax,
         else => {},
     }
     return try parseStmt(self);
@@ -83,6 +83,26 @@ fn startsLetDecl(self: *const Parser) bool {
         .ident, .l_bracket, .l_brace, .kw_of, .kw_static, .kw_let, .escaped_keyword => true,
         else => false,
     };
+}
+
+/// The kind of declaration that begins with `using` or `await using`, if one does. Both are
+/// only that before a name on the same line.
+fn usingKind(self: *Parser) ?VarKind {
+    const is_await = self.in_async and self.atWord("await");
+    const word = self.peekAt(@intFromBool(is_await));
+    if (word.kind != .ident or word.escaped or !std.mem.eql(u8, word.lexeme, "using")) return null;
+    if (is_await and word.had_newline_before) return null;
+    const name = self.peekAt(@as(usize, 1) + @intFromBool(is_await));
+    if (name.had_newline_before or !self.isBindingName(name)) return null;
+    return if (is_await) .await_using_kind else .using_kind;
+}
+
+/// Skip the words before the names of a declaration.
+fn skipKind(self: *Parser, kind: VarKind) void {
+    _ = self.advance();
+    if (kind != .await_using_kind) return;
+    _ = self.advance();
+    self.suspend_count += 1;
 }
 
 pub fn parseStmt(self: *Parser) Error!*Stmt {
@@ -151,6 +171,9 @@ pub fn parseStmt(self: *Parser) Error!*Stmt {
         } else if (self.atAsyncFunction()) blk: {
             _ = self.advance();
             break :blk try self.parseFuncDecl(true);
+        } else if (usingKind(self)) |kind| blk: {
+            if (!self.scope.allows_using) return self.refuse("A using declaration must be in a block, a function or a module{s}", "");
+            break :blk try parseVarDeclStmt(self, kind);
         } else try parseExprStmt(self),
     };
 }
@@ -202,10 +225,14 @@ fn parseBlockStmt(self: *Parser) Error!*Stmt {
 }
 
 fn parseVarDeclStmt(self: *Parser, kind: VarKind) Error!*Stmt {
-    _ = self.advance(); // let/const/var
-    const stmt = try parseVarDecls(self, kind, try self.parsePattern());
+    skipKind(self, kind);
+    const stmt = try parseVarDecls(self, kind, try parseDeclared(self, kind));
     try self.consumeSemicolon();
     return stmt;
+}
+
+fn parseDeclared(self: *Parser, kind: VarKind) Error!*Pattern {
+    return if (kind.isUsing()) try self.newPattern(.{ .ident = try self.expectBindingName() }) else try self.parsePattern();
 }
 
 /// The declarations after `first`, the pattern of the first one, and its value.
@@ -213,7 +240,7 @@ fn parseVarDecls(self: *Parser, kind: VarKind, first: *Pattern) Error!*Stmt {
     var decls: std.ArrayListUnmanaged(VarDecl) = .empty;
     var next: ?*Pattern = first;
     while (true) {
-        const pat = next orelse try self.parsePattern();
+        const pat = next orelse try parseDeclared(self, kind);
         next = null;
         var init_expr: ?*Expr = null;
         if (self.match(.eq)) {
@@ -222,6 +249,8 @@ fn parseVarDecls(self: *Parser, kind: VarKind, first: *Pattern) Error!*Stmt {
             return self.refuse("Missing initializer in destructuring declaration{s}", "");
         } else if (kind == .const_kind) {
             return self.refuse("Missing initializer in const declaration{s}", "");
+        } else if (kind.isUsing()) {
+            return self.refuse("Missing initializer in using declaration{s}", "");
         }
         try self.declarePattern(pat, kind);
         try decls.append(self.alloc, .{ .pattern = pat, .init = init_expr });
@@ -297,13 +326,14 @@ fn parseForStmt(self: *Parser) Error!*Stmt {
         .kw_let => if (startsLetDecl(self) and !(self.peekAt(1).kind == .kw_of and self.peekAt(2).kind != .kw_of and self.peekAt(2).kind != .eq and self.peekAt(2).kind != .semicolon and self.peekAt(2).kind != .kw_in)) .let_kind else null,
         .kw_const => .const_kind,
         .kw_var => .var_kind,
-        else => null,
+        // In `for (using of` it is a variable, unless `of` gets a value.
+        else => if (usingKind(self)) |kind| if (kind == .using_kind and self.peekAt(1).kind == .kw_of and self.peekAt(2).kind != .eq) null else kind else null,
     };
     var init_stmt: ?*Stmt = null;
     if (decl_kind) |kind| {
-        _ = self.advance();
-        const pat = try self.parsePattern();
-        if (self.peek().kind == .kw_of or (!is_await and self.peek().kind == .kw_in)) {
+        skipKind(self, kind);
+        const pat = try parseDeclared(self, kind);
+        if (self.peek().kind == .kw_of or (!is_await and !kind.isUsing() and self.peek().kind == .kw_in)) {
             try self.declarePattern(pat, kind);
             return try parseForEach(self, .{ .kind = kind, .pattern = pat, .iter = undefined, .body = undefined, .is_in = false, .is_await = is_await });
         }
@@ -362,7 +392,7 @@ fn parseSwitchStmt(self: *Parser) Error!*Stmt {
     const disc = try self.parseExpr();
     _ = try self.expect(.r_paren);
     _ = try self.expect(.l_brace);
-    var scope = Scope{ .parent = self.scope };
+    var scope = Scope{ .parent = self.scope, .allows_using = false };
     self.scope = &scope;
     defer self.scope = scope.parent.?;
     var has_default = false;

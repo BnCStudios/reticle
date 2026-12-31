@@ -1,6 +1,7 @@
 //! How promises settle, and the queue of microtasks.
 
 const std = @import("std");
+const atomics = @import("../builtins/atomics.zig");
 const async_functions = @import("async_functions.zig");
 const evaluating = @import("../modules/evaluating.zig");
 const muting = @import("muting.zig");
@@ -228,8 +229,10 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
         self.microtasks.items.len = 0;
         self.microtasks_done = 0;
         self.kept_during_job.clearRetainingCapacity();
+        self.job_number += 1;
     }
 
+    if (self.waiters.items.len > 0) try atomics.expire(self);
     runJobs(self) catch |err| {
         self.microtask_drops += 1;
         // Ending modules can add more, which will not run either.
@@ -295,6 +298,8 @@ fn finish(self: *Vm, reaction: Reaction, fulfilled: bool, val: Value) Error!void
     if (reaction.next_promise) |p| {
         return if (fulfilled) try self.resolvePromise(p, val) else try self.settlePromise(p, false, val);
     }
+    // Native code goes on in `on_fulfilled` or `on_rejected`.
+    if (reaction.resolve == .undefined) return;
     // Nobody can catch what these throw.
     _ = self.callVisible(if (fulfilled) reaction.resolve else reaction.reject, .undefined, &.{val}) catch |err| {
         _ = try caught(self, err);

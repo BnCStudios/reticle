@@ -45,7 +45,7 @@ fn intrinsicProto(vm: *const Vm, val: Value) ?*JsObject {
         .regexp => realm.regexp_proto,
         .url => realm.url_proto,
         .url_search_params => realm.url_search_params_proto,
-        .array_buffer => realm.array_buffer_proto,
+        .array_buffer => |ab| if (ab.is_shared) realm.shared_array_buffer_proto else realm.array_buffer_proto,
         .data_view => realm.data_view_proto,
         .typed_array => |ta| realm.typed_array_protos.get(ta.kind),
         .text_encoder => realm.text_encoder_proto,

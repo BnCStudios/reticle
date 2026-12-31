@@ -16,9 +16,13 @@ pub fn make(vm: *Vm) Error!Value {
     try install_fn.toStringTag(vm, namespace, "Temporal");
     try lazy.property(vm, namespace, "Duration", .temporal_duration);
     try lazy.property(vm, namespace, "Instant", .temporal_instant);
+    try lazy.property(vm, namespace, "Now", .temporal_now);
     try lazy.property(vm, namespace, "PlainDate", .temporal_plain_date);
     try lazy.property(vm, namespace, "PlainDateTime", .temporal_plain_date_time);
+    try lazy.property(vm, namespace, "PlainMonthDay", .temporal_plain_month_day);
     try lazy.property(vm, namespace, "PlainTime", .temporal_plain_time);
+    try lazy.property(vm, namespace, "PlainYearMonth", .temporal_plain_year_month);
+    try lazy.property(vm, namespace, "ZonedDateTime", .temporal_zoned_date_time);
     return .{ .object = namespace };
 }
 

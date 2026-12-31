@@ -17,6 +17,7 @@ const text = @import("text.zig");
 const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
+const zoned_date_time = @import("zoned_date_time.zig");
 
 const Duration = durations.Duration;
 const Error = vm_mod.Error;
@@ -75,7 +76,14 @@ fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {
 /// `ToTemporalTime`
 pub fn fromValue(vm: *Vm, val: Value, options: Value) Error!i64 {
     if (val.isObjectLike()) {
-        const known: ?i64 = if (Slot.of(val)) |state| state.time else if (plain_date_time.Slot.of(val)) |state| state.date_time.time else null;
+        const known: ?i64 = if (Slot.of(val)) |state|
+            state.time
+        else if (plain_date_time.Slot.of(val)) |state|
+            state.date_time.time
+        else if (zoned_date_time.Slot.of(val)) |state|
+            state.local().time
+        else
+            null;
         const given: Fields = if (known == null) try .read(vm, val, &fields_mod.time_fields) else .{};
         const overflow = try opts.overflow(vm, try opts.object(vm, options));
         return known orelse given.toTime(vm, overflow);

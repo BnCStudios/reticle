@@ -1,4 +1,4 @@
-//! Temporal.Instant. `toZonedDateTimeISO` and named time zones are not there yet.
+//! Temporal.Instant.
 
 const std = @import("std");
 const bigint = @import("../../bigint.zig");
@@ -18,6 +18,7 @@ const time_zone = @import("time_zone.zig");
 const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
+const zoned_date_time = @import("zoned_date_time.zig");
 
 const Duration = durations.Duration;
 const Error = vm_mod.Error;
@@ -51,9 +52,10 @@ pub fn make(vm: *Vm) Error!Value {
     try install_fn.getter(vm, proto, "epochMilliseconds", native(epochMilliseconds));
     try install_fn.getter(vm, proto, "epochNanoseconds", native(epochNanoseconds));
     inline for (.{
-        .{ "add", 1, add },                  .{ "subtract", 1, subtract }, .{ "until", 1, difference(.until) },
-        .{ "since", 1, difference(.since) }, .{ "round", 1, round },       .{ "equals", 1, equals },
-        .{ "toString", 0, toString },        .{ "toJSON", 0, toJson },     .{ "toLocaleString", 0, toJson },
+        .{ "add", 1, add },                               .{ "subtract", 1, subtract }, .{ "until", 1, difference(.until) },
+        .{ "since", 1, difference(.since) },              .{ "round", 1, round },       .{ "equals", 1, equals },
+        .{ "toString", 0, toString },                     .{ "toJSON", 0, toJson },     .{ "toLocaleString", 0, toJson },
+        .{ "toZonedDateTimeISO", 1, toZonedDateTimeIso },
     }) |entry| try install_fn.method(vm, proto, entry[0], entry[1], native(entry[2]));
     return .{ .native_fn = ctor };
 }
@@ -72,7 +74,7 @@ fn need(vm: *Vm, this: Value) Error!i128 {
 }
 
 /// Saturates, as everything beyond 127 bits is out of range anyway.
-fn fromBigInt(vm: *Vm, val: Value) Error!i128 {
+pub fn fromBigInt(vm: *Vm, val: Value) Error!i128 {
     const big = try bigint_builtins.toBigInt(vm, val);
     if (big.limbs.len > 2) return std.math.maxInt(i128);
     var magnitude: u128 = 0;
@@ -81,7 +83,7 @@ fn fromBigInt(vm: *Vm, val: Value) Error!i128 {
     return if (big.negative) -ns else ns;
 }
 
-fn toBigInt(vm: *Vm, ns: i128) Error!Value {
+pub fn toBigInt(vm: *Vm, ns: i128) Error!Value {
     const magnitude = @abs(ns);
     const limbs = [2]u64{ @truncate(magnitude), @intCast(magnitude >> 64) };
     try vm.heap.countObj();
@@ -98,6 +100,7 @@ fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {
 /// `ToTemporalInstant`
 fn fromValue(vm: *Vm, val: Value) Error!i128 {
     if (Slot.of(val)) |state| return state.ns;
+    if (zoned_date_time.Slot.of(val)) |state| return state.ns;
     const prim = try vm.toPrimitive(val, .string);
     if (prim != .string) return vm.throwJsError("TypeError", "An instant must be a Temporal.Instant or a string");
     const text = prim.string.bytes;
@@ -141,7 +144,11 @@ fn compare(vm: *Vm, _: Value, args: []const Value) Error!Value {
 }
 
 fn epochMilliseconds(vm: *Vm, this: Value, _: []const Value) Error!Value {
-    return .{ .number = @floatFromInt(@divFloor(try need(vm, this), ns_per_ms)) };
+    return milliseconds(try need(vm, this));
+}
+
+pub fn milliseconds(ns: i128) Value {
+    return .{ .number = @floatFromInt(@divFloor(ns, ns_per_ms)) };
 }
 
 fn epochNanoseconds(vm: *Vm, this: Value, _: []const Value) Error!Value {
@@ -173,13 +180,17 @@ fn difference(comptime direction: opts.Difference.Direction) common.Method {
             const ns = try need(vm, this);
             const other = try fromValue(vm, arg(args, 0));
             const settings: opts.Difference = try .init(vm, arg(args, 1), direction, .time, .nanosecond, .second);
-            const increment = @as(i128, settings.increment) * settings.smallest.nanoseconds();
-            // Always from this instant to the other; `since` turns the result around.
-            const rounded = units.round(other - ns, increment, settings.mode);
-            const signed = if (direction == .since) -rounded else rounded;
-            return duration_class.create(vm, (Duration{}).withTime(signed, settings.largest));
+            return differenceOf(vm, ns, other, settings, direction);
         }
     }.call;
+}
+
+/// The duration between two instants, in units of time.
+pub fn differenceOf(vm: *Vm, ns: i128, other: i128, settings: opts.Difference, direction: opts.Difference.Direction) Error!Value {
+    const increment = @as(i128, settings.increment) * settings.smallest.nanoseconds();
+    // Always from the first to the other; `since` turns the result around.
+    const rounded = units.round(other - ns, increment, settings.mode);
+    return duration_class.createSigned(vm, (Duration{}).withTime(rounded, settings.largest), direction);
 }
 
 fn round(vm: *Vm, this: Value, args: []const Value) Error!Value {
@@ -199,6 +210,11 @@ fn equals(vm: *Vm, this: Value, args: []const Value) Error!Value {
     return .{ .bool_val = ns == try fromValue(vm, arg(args, 0)) };
 }
 
+fn toZonedDateTimeIso(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    const ns = try need(vm, this);
+    return zoned_date_time.create(vm, ns, try time_zone.fromValue(vm, arg(args, 0)));
+}
+
 fn toString(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const ns = try need(vm, this);
     const options = try opts.object(vm, arg(args, 0));
@@ -208,7 +224,7 @@ fn toString(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const zone = try opts.get(vm, options, "timeZone");
     const smallest = try opts.plainUnit(vm, smallest_option, "smallestUnit", .time);
     if (smallest == .hour) return opts.invalid(vm, "smallestUnit");
-    const offset = if (zone == .undefined) null else try time_zone.offsetOf(vm, zone);
+    const offset = if (zone == .undefined) null else (try time_zone.fromValue(vm, zone)).offset;
 
     const precision: opts.Precision = .init(smallest, digits);
     const rounded = units.roundAsIfPositive(ns, precision.increment, mode);
@@ -230,7 +246,5 @@ fn textOf(vm: *Vm, ns: i128, offset: ?i16, precision: opts.Precision) Error!Valu
 fn writeText(writer: *std.Io.Writer, ns: i128, offset: ?i16, precision: opts.Precision) std.Io.Writer.Error!void {
     const local = ns + @as(i128, offset orelse 0) * Unit.minute.nanoseconds();
     try text_mod.writeDateTime(writer, .fromNanoseconds(local), precision);
-    const minutes_off = offset orelse return writer.writeByte('Z');
-    const amount = @abs(minutes_off);
-    try writer.print("{c}{d:0>2}:{d:0>2}", .{ @as(u8, if (minutes_off < 0) '-' else '+'), amount / 60, amount % 60 });
+    try time_zone.writeOffset(writer, offset orelse return writer.writeByte('Z'));
 }

@@ -42,6 +42,9 @@ pub const DateTime = struct {
     }
 };
 
+/// The year of a month and day without one: a leap year, so that February can have 29 days.
+pub const reference_year = 1972;
+
 const Failure = error{InvalidText};
 
 const Reader = struct {
@@ -101,9 +104,8 @@ const Reader = struct {
         return .{ .year = year, .month = try self.pair(1, 12), .day = 1 };
     }
 
-    /// In a leap year, so that February can have 29 days.
     fn monthDay(self: *Reader) Failure!civil.Date {
-        const year = 1972;
+        const year = reference_year;
         if (self.skip('-')) try self.need('-');
         const month = try self.pair(1, 12);
         _ = self.skip('-');
@@ -253,11 +255,7 @@ pub fn parseCalendar(text: []const u8) ?[]const u8 {
     const default = "iso8601";
     if (parseDateTime(text)) |full| return full.calendar orelse default;
     inline for (.{ Reader.yearMonth, Reader.monthDay }) |read| {
-        var reader: Reader = .{ .rest = text };
-        if (read(&reader)) |date| {
-            var result: DateTime = .{ .date = date };
-            if (reader.annotations(&result)) |_| return result.calendar orelse default else |_| {}
-        } else |_| {}
+        if (readPartial(text, read)) |partial| return partial.calendar orelse default else |_| {}
     }
     if (parseTime(text) != null) {
         const start = std.mem.indexOfScalar(u8, text, '[') orelse return default;
@@ -272,6 +270,23 @@ pub fn parseCalendar(text: []const u8) ?[]const u8 {
 /// A date with an optional time, or null when `text` is something else.
 pub fn parseDateTime(text: []const u8) ?DateTime {
     return readDateTime(text) catch null;
+}
+
+/// A year and month, alone or in a date.
+pub fn parseYearMonth(text: []const u8) ?DateTime {
+    return parseDateTime(text) orelse readPartial(text, Reader.yearMonth) catch null;
+}
+
+/// A month and day, alone or in a date.
+pub fn parseMonthDay(text: []const u8) ?DateTime {
+    return parseDateTime(text) orelse readPartial(text, Reader.monthDay) catch null;
+}
+
+fn readPartial(text: []const u8, comptime read: fn (*Reader) Failure!civil.Date) Failure!DateTime {
+    var reader: Reader = .{ .rest = text };
+    var result: DateTime = .{ .date = try read(&reader) };
+    try reader.annotations(&result);
+    return result;
 }
 
 fn readDateTime(text: []const u8) Failure!DateTime {
@@ -320,6 +335,19 @@ test "dates and times from text" {
     }
     try std.testing.expectEqual(-90, parseOffsetMinutes("-0130"));
     try std.testing.expectEqual(null, parseOffsetMinutes("+01:30:00"));
+}
+
+test "months from text" {
+    const month = parseYearMonth("2020-02[UTC][u-ca=iso8601]").?;
+    try std.testing.expectEqual(civil.Date{ .year = 2020, .month = 2, .day = 1 }, month.date);
+    try std.testing.expectEqualStrings("iso8601", month.calendar.?);
+    try std.testing.expectEqual(7, parseYearMonth("2020-02-07T01:00").?.date.day);
+    try std.testing.expectEqual(civil.Date{ .year = reference_year, .month = 2, .day = 29 }, parseMonthDay("--02-29").?.date);
+    try std.testing.expectEqual(2021, parseMonthDay("20210228").?.date.year);
+    for ([_][]const u8{ "", "2020", "2020-13", "2020-2", "-000000-01", "2020-01T00", "2020-01+01:00" }) |text| {
+        try std.testing.expectEqual(null, parseYearMonth(text));
+    }
+    for ([_][]const u8{ "", "-02-29", "02-30", "0229T00", "02-29Z" }) |text| try std.testing.expectEqual(null, parseMonthDay(text));
 }
 
 test "times and calendars from text" {

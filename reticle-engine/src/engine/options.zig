@@ -114,6 +114,8 @@ pub const EngineOptions = struct {
         limits.text_codec = @import("text_codec.zig").codec;
         limits.stop = self.stop;
         limits.time_zone = self.time_zone;
+        // As in Chrome, where only cross-origin isolated pages get it. None are here.
+        limits.shared_memory = false;
         return limits;
     }
 };

@@ -1,5 +1,6 @@
 const std = @import("std");
 const common = @import("common.zig");
+const ExactSum = @import("../exact_sum.zig").ExactSum;
 const install_fn = @import("install.zig");
 const number_mod = @import("number.zig");
 const numbers = @import("../numbers.zig");
@@ -37,6 +38,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, math, "min", 2, mathMin);
     try install_fn.method(vm, math, "pow", 2, mathPow);
     try install_fn.method(vm, math, "random", 0, mathRandom);
+    try install_fn.method(vm, math, "sumPrecise", 1, common.native(sumPrecise));
     quick.install(math, "imul", quick.binary(imul));
     math.getOwn("imul").?.native_fn.intrinsic = .math_imul;
     quick.install(math, "max", quick.binary(max));
@@ -95,6 +97,9 @@ const unary = struct {
     }
     pub fn cosh(x: f64) f64 {
         return std.math.cosh(x);
+    }
+    pub fn f16round(x: f64) f64 {
+        return @as(f16, @floatCast(x));
     }
     pub fn exp(x: f64) f64 {
         return @exp(x);
@@ -203,6 +208,25 @@ fn extreme(best: f64, n: f64, comptime order: std.math.Order) f64 {
     if (std.math.isNan(n) or std.math.isNan(best)) return nan;
     if (n == 0 and best == 0) return if (std.math.signbit(n) == (order == .lt)) n else best;
     return if (std.math.order(n, best) == order) n else best;
+}
+
+fn sumPrecise(vm: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
+    const items = common.arg(args, 0);
+    if (items.isNullish()) return vm.throwJsError("TypeError", "Value is not iterable");
+    const iteration = try vm.iterateWith(items, try vm.getProperty(items, .{ .symbol = vm.sym_iterator }));
+    defer iteration.deinit();
+    var sum: ExactSum = .{};
+    // What is not finite adds up without rounding.
+    var special: f64 = 0;
+    var is_negative_zero = true;
+    while (try iteration.next()) |item| {
+        if (item != .number) return iteration.fail(vm.throwJsError("TypeError", "Math.sumPrecise takes only numbers"));
+        const n = item.number;
+        is_negative_zero = is_negative_zero and n == 0 and std.math.signbit(n);
+        if (std.math.isFinite(n)) sum.add(n) else special += n;
+    }
+    if (special != 0) return .{ .number = special };
+    return .{ .number = if (is_negative_zero) -0.0 else sum.round() };
 }
 
 fn mathMax(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

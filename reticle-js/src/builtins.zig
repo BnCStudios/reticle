@@ -3,6 +3,7 @@
 const array_buffers = @import("builtins/array_buffers.zig");
 const arrays = @import("builtins/arrays.zig");
 const bigint_builtins = @import("builtins/bigint.zig");
+const byte_text = @import("builtins/byte_text.zig");
 const code_from_strings = @import("builtins/code_from_strings.zig");
 const collection_iterators = @import("builtins/collection_iterators.zig");
 const collections = @import("builtins/collections.zig");
@@ -64,10 +65,17 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try text_coding.install(vm);
     try array_buffers.install(vm);
     try typed_arrays.install(vm);
+    try byte_text.install(vm);
     try weak_collections.install(vm);
     try reflection.install(vm);
     try generators.install(vm);
     try bigint_builtins.install(vm);
     try structured_clone.install(vm);
     try lazy.global(vm, "Temporal", .temporal);
+    try lazy.global(vm, "Atomics", .atomics);
+    try lazy.global(vm, "DisposableStack", .disposable_stack);
+    try lazy.global(vm, "FinalizationRegistry", .finalization_registry);
+    try lazy.global(vm, "WeakRef", .weak_ref);
+    try lazy.global(vm, "AsyncDisposableStack", .async_disposable_stack);
+    if (vm.limits.shared_memory) try lazy.global(vm, "SharedArrayBuffer", .shared_array_buffer);
 }

@@ -69,7 +69,7 @@ pub fn parseIn(allocator: std.mem.Allocator, src: []const u8, limits: Limits, co
     p.ctx = &ctx;
     var privates = PrivateScope{ .parent = null };
     if (context.lists_private_names) p.private_scope = &privates;
-    var scope = Scope{ .is_function = true };
+    var scope = Scope{ .is_function = true, .allows_using = false };
     p.scope = &scope;
     const stmts = try p.parseProgram();
     return .{

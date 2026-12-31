@@ -1,5 +1,6 @@
 const std = @import("std");
 const common = @import("common.zig");
+const disposal = @import("../vm/disposal.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
 const objects = @import("../vm/objects.zig");
@@ -21,11 +22,16 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
         .{ "EvalError", instances.Intrinsic.eval_error_proto },
         .{ "URIError", instances.Intrinsic.uri_error_proto },
         .{ "AggregateError", instances.Intrinsic.aggregate_error_proto },
+        .{ "SuppressedError", instances.Intrinsic.suppressed_error_proto },
     };
     inline for (classes) |class| {
         const name, const field = class;
         const proto = @field(vm.realm, @tagName(field));
-        const length = if (field == .aggregate_error_proto) 2 else 1;
+        const length = switch (field) {
+            .aggregate_error_proto => 2,
+            .suppressed_error_proto => 3,
+            else => 1,
+        };
         const ctor = try install_fn.constructor(vm, name, length, constructor(name, field), proto);
         try proto.defineHidden(vm.heap.alloc(), "name", .{ .string = try vm.heap.newString(name) });
         try proto.defineHidden(vm.heap.alloc(), "message", .{ .string = try vm.heap.newString("") });
@@ -80,12 +86,17 @@ fn constructor(comptime name: []const u8, comptime default: instances.Intrinsic)
     return common.native(struct {
         fn call(vm: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
             const proto = try instances.instanceProto(vm, instances.takeNewTarget(vm), default);
-            // An AggregateError gets the errors first.
-            const rest = if (default == .aggregate_error_proto) args[@min(args.len, 1)..] else args;
+            // An AggregateError gets the errors first, a SuppressedError the two that it is about.
+            const before_message: usize = switch (default) {
+                .aggregate_error_proto => 1,
+                .suppressed_error_proto => 2,
+                else => 0,
+            };
+            const rest = args[@min(args.len, before_message)..];
             const message = common.arg(rest, 0);
             const text = if (message == .undefined) "" else (try vm.valueToString(message)).bytes;
             const err = try vm.heap.newError(name, text);
-            try installErrorCause(vm, err, common.arg(rest, 1));
+            if (default != .suppressed_error_proto) try installErrorCause(vm, err, common.arg(rest, 1));
             if (default == .aggregate_error_proto) {
                 const errors = try vm.collectIterable(common.arg(args, 0));
                 if (errors.items.items.len > vm.limits.max_collection_entries) return vm.throwJsError("RangeError", "AggregateError errors exceeds collection limit");
@@ -95,6 +106,7 @@ fn constructor(comptime name: []const u8, comptime default: instances.Intrinsic)
             if (message != .undefined and text.len == 0) {
                 try (try objects.ensureProps(vm, .{ .err = err })).?.defineHidden(vm.heap.alloc(), "message", .{ .string = try vm.heap.newString("") });
             }
+            if (default == .suppressed_error_proto) try disposal.defineSuppressed(vm, .{ .err = err }, common.arg(args, 0), common.arg(args, 1));
             return .{ .err = err };
         }
     }.call);

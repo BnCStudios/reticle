@@ -23,10 +23,8 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, symbol_ctor.props.?, "keyFor", 1, symbolKeyFor);
     try install_fn.constant(vm, symbol_ctor.props.?, "iterator", .{ .symbol = vm.sym_iterator });
     try install_fn.constant(vm, symbol_ctor.props.?, "asyncIterator", .{ .symbol = vm.sym_async_iterator });
-    for ([_][]const u8{ "asyncDispose", "dispose" }) |name| {
-        const description = try std.mem.concat(vm.heap.alloc(), u8, &.{ "Symbol.", name });
-        try install_fn.constant(vm, symbol_ctor.props.?, name, .{ .symbol = try vm.heap.newSymbol(description) });
-    }
+    try install_fn.constant(vm, symbol_ctor.props.?, "asyncDispose", .{ .symbol = vm.sym_async_dispose });
+    try install_fn.constant(vm, symbol_ctor.props.?, "dispose", .{ .symbol = vm.sym_dispose });
     try install_fn.constant(vm, symbol_ctor.props.?, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
     try install_fn.constant(vm, symbol_ctor.props.?, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
     try install_fn.constant(vm, symbol_ctor.props.?, "hasInstance", .{ .symbol = vm.sym_has_instance });

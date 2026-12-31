@@ -9,11 +9,14 @@ const iso_text = @import("../../dates/iso_text.zig");
 const plain = @import("../../dates/plain.zig");
 const plain_date = @import("plain_date.zig");
 const plain_date_time = @import("plain_date_time.zig");
+const plain_month_day = @import("plain_month_day.zig");
 const plain_time = @import("plain_time.zig");
+const plain_year_month = @import("plain_year_month.zig");
 const time_zone = @import("time_zone.zig");
 const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
+const zoned_date_time = @import("zoned_date_time.zig");
 
 const Date = civil.Date;
 const Error = vm_mod.Error;
@@ -56,8 +59,7 @@ pub const Fields = struct {
     month_code: ?struct { number: u8, is_leap: bool } = null,
     /// From UTC, in nanoseconds.
     offset: ?i64 = null,
-    /// The offset of a time zone in minutes.
-    zone: ?i16 = null,
+    zone: ?time_zone.Zone = null,
 
     pub fn ofDate(date: Date) Fields {
         var result: Fields = .{ .month_code = .{ .number = date.month, .is_leap = false } };
@@ -76,6 +78,11 @@ pub const Fields = struct {
 
     /// Read `names` from `obj`, which must have one of them.
     pub fn read(vm: *Vm, obj: Value, comptime names: []const Field) Error!Fields {
+        return readNeeding(vm, obj, names, null);
+    }
+
+    /// `read` where the field `needed` must not be missing.
+    pub fn readNeeding(vm: *Vm, obj: Value, comptime names: []const Field, comptime needed: ?Field) Error!Fields {
         comptime std.debug.assert(std.sort.isSorted(Field, names, {}, struct {
             fn lessThan(_: void, a: Field, b: Field) bool {
                 return @backingInt(a) < @backingInt(b);
@@ -103,11 +110,11 @@ pub const Fields = struct {
                         const parsed = iso_text.parseOffset(prim.string.bytes);
                         result.offset = (parsed orelse return vm.throwJsError("RangeError", "Invalid offset")).nanoseconds;
                     },
-                    .timeZone => result.zone = try time_zone.offsetOf(vm, val),
+                    .timeZone => result.zone = try time_zone.fromValue(vm, val),
                     .day, .month => result.numbers.set(name, try toPositiveInteger(vm, val)),
                     else => result.numbers.set(name, try toInteger(vm, val)),
                 }
-            }
+            } else if (name == needed) return vm.throwJsError("TypeError", "The " ++ @tagName(name) ++ " is missing");
         }
         if (!found) return vm.throwJsError("TypeError", "The object has no field of a date or time");
         return result;
@@ -117,6 +124,7 @@ pub const Fields = struct {
     pub fn merge(self: Fields, newer: Fields) Fields {
         var result = self;
         for (&result.numbers.values, newer.numbers.values) |*n, given| n.* = given orelse n.*;
+        result.offset = newer.offset orelse self.offset;
         if (newer.month_code != null or newer.numbers.get(.month) != null) {
             result.month_code = newer.month_code;
             result.numbers.set(.month, newer.numbers.get(.month));
@@ -128,6 +136,34 @@ pub const Fields = struct {
     pub fn toDate(self: Fields, vm: *Vm, overflow: Overflow) Error!Date {
         const year = self.numbers.get(.year) orelse return vm.throwJsError("TypeError", "The year is missing");
         const day = self.numbers.get(.day) orelse return vm.throwJsError("TypeError", "The day is missing");
+        return dateFrom(year, try self.toMonth(vm), day, overflow) catch outOfRange(vm);
+    }
+
+    /// `CalendarYearMonthFromFields`: the first day of the month.
+    pub fn toYearMonth(self: Fields, vm: *Vm, overflow: Overflow) Error!Date {
+        const year = self.numbers.get(.year) orelse return vm.throwJsError("TypeError", "The year is missing");
+        const date = regulate(year, try self.toMonth(vm), 1, overflow) catch return outOfRange(vm);
+        plain.checkYearMonth(date) catch return outOfRange(vm);
+        return date;
+    }
+
+    /// `CalendarMonthDayFromFields`: a date in `iso_text.reference_year`. A year only
+    /// says whether February has 29 days, and can be any number.
+    pub fn toMonthDay(self: Fields, vm: *Vm, overflow: Overflow) Error!Date {
+        const day = self.numbers.get(.day) orelse return vm.throwJsError("TypeError", "The day is missing");
+        const month = try self.toMonth(vm);
+        const year = @mod(self.numbers.get(.year) orelse iso_text.reference_year, 400);
+        var date = regulate(year, month, day, overflow) catch return outOfRange(vm);
+        date.year = iso_text.reference_year;
+        return date;
+    }
+
+    pub fn toDateTime(self: Fields, vm: *Vm, overflow: Overflow) Error!plain.DateTime {
+        return .{ .date = try self.toDate(vm, overflow), .time = try self.toTime(vm, overflow) };
+    }
+
+    /// The month that both of its fields agree on. It can still be out of range.
+    fn toMonth(self: Fields, vm: *Vm) Error!f64 {
         if (self.month_code == null and self.numbers.get(.month) == null) return vm.throwJsError("TypeError", "The month is missing");
         const month = self.numbers.get(.month) orelse @as(f64, @floatFromInt(self.month_code.?.number));
         if (self.month_code) |code| {
@@ -135,7 +171,7 @@ pub const Fields = struct {
                 return vm.throwJsError("RangeError", "The calendar has no such month");
             }
         }
-        return dateFrom(year, month, day, overflow) catch outOfRange(vm);
+        return month;
     }
 
     /// `RegulateTime`: missing fields count as 0.
@@ -154,14 +190,18 @@ pub const Fields = struct {
 
 /// A date within the limits of Temporal from integers of any size.
 fn dateFrom(year: f64, month: f64, day: f64, overflow: Overflow) plain.OutOfRange!Date {
+    return plain.dateFromDays(civil.toDays(try regulate(year, month, day, overflow)));
+}
+
+/// `RegulateISODate`: a date in years far beyond the limits of Temporal.
+pub fn regulate(year: f64, month: f64, day: f64, overflow: Overflow) plain.OutOfRange!Date {
     if (!(@abs(year) <= 1e6)) return error.OutOfRange;
     if (overflow == .reject and !(month >= 1 and month <= 12)) return error.OutOfRange;
     const y: i32 = @intFromFloat(year);
     const m: u8 = @intFromFloat(std.math.clamp(month, 1, 12));
     const last: f64 = @floatFromInt(civil.daysInMonth(y, m));
     if (overflow == .reject and !(day >= 1 and day <= last)) return error.OutOfRange;
-    const date: Date = .{ .year = y, .month = m, .day = @intFromFloat(std.math.clamp(day, 1, last)) };
-    return plain.dateFromDays(civil.toDays(date));
+    return .{ .year = y, .month = m, .day = @intFromFloat(std.math.clamp(day, 1, last)) };
 }
 
 /// The numbers that a constructor got for a date and, after it, for a time. Those
@@ -216,7 +256,10 @@ pub fn readCalendar(vm: *Vm, obj: Value) Error!void {
 }
 
 fn hasCalendar(val: Value) bool {
-    return plain_date.Slot.of(val) != null or plain_date_time.Slot.of(val) != null;
+    inline for (.{ plain_date, plain_date_time, plain_month_day, plain_year_month, zoned_date_time }) |class| {
+        if (class.Slot.of(val) != null) return true;
+    }
+    return false;
 }
 
 /// The argument of `with`: an object that is not of Temporal and names neither a
@@ -232,10 +275,15 @@ pub fn needPartial(vm: *Vm, val: Value) Error!void {
 
 /// Text that must be a date, without a time zone that says which instant it is.
 pub fn parseText(vm: *Vm, val: Value) Error!iso_text.DateTime {
+    return parseTextWith(vm, val, iso_text.parseDateTime);
+}
+
+/// `parseText` for text that `parse` takes.
+pub fn parseTextWith(vm: *Vm, val: Value, comptime parse: fn ([]const u8) ?iso_text.DateTime) Error!iso_text.DateTime {
     if (val != .string) return vm.throwJsError("TypeError", "A date must be an object or a string");
     const text = val.string.bytes;
     try vm.chargeText(text.len);
-    const parsed = iso_text.parseDateTime(text);
+    const parsed = parse(text);
     if (parsed == null or parsed.?.zone == .utc) return vm.throwJsError("RangeError", "Invalid date text");
     if (parsed.?.calendar) |name| try checkCalendarName(vm, name);
     return parsed.?;
@@ -243,7 +291,12 @@ pub fn parseText(vm: *Vm, val: Value) Error!iso_text.DateTime {
 
 /// The getters of a class that has a date; `read` gets that.
 pub fn installDate(vm: *Vm, proto: *value.JsObject, comptime read: fn (*Vm, Value) Error!Date) Error!void {
-    inline for (comptime std.enums.values(DateGetter)) |which| {
+    try installGetters(vm, proto, read, comptime std.enums.values(DateGetter));
+}
+
+/// Some of the getters of `installDate`.
+pub fn installGetters(vm: *Vm, proto: *value.JsObject, comptime read: fn (*Vm, Value) Error!Date, comptime names: []const DateGetter) Error!void {
+    inline for (names) |which| {
         try install_fn.getter(vm, proto, @tagName(which), common.native(struct {
             fn get(inner: *Vm, this: Value, _: []const Value) Error!Value {
                 return which.of(inner, try read(inner, this));
@@ -252,7 +305,7 @@ pub fn installDate(vm: *Vm, proto: *value.JsObject, comptime read: fn (*Vm, Valu
     }
 }
 
-const DateGetter = enum {
+pub const DateGetter = enum {
     calendarId,
     era,
     eraYear,

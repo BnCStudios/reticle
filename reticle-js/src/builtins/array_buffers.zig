@@ -1,6 +1,7 @@
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
+const lazy = @import("lazy.zig");
 const typed_arrays = @import("typed_arrays.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -19,17 +20,17 @@ const relative = common.relative;
 
 pub fn install(vm: *Vm) Error!void {
     const buffer = vm.realm.array_buffer_proto;
-    const buffer_ctor = try install_fn.constructor(vm, "ArrayBuffer", 1, native(bufferCtor), buffer);
+    const buffer_ctor = try install_fn.constructor(vm, "ArrayBuffer", 1, native(bufferCtor(.plain)), buffer);
     vm.realm.array_buffer_ctor = buffer_ctor;
     try install_fn.method(vm, buffer_ctor.props.?, "isView", 1, native(bufferIsView));
     try install_fn.species(vm, buffer_ctor);
     try install_fn.toStringTag(vm, buffer, "ArrayBuffer");
-    try install_fn.getter(vm, buffer, "byteLength", native(bufferByteLength));
-    try install_fn.getter(vm, buffer, "maxByteLength", native(bufferMaxByteLength));
-    try install_fn.getter(vm, buffer, "resizable", native(bufferResizable));
+    try install_fn.getter(vm, buffer, "byteLength", native(bufferByteLength(.plain)));
+    try install_fn.getter(vm, buffer, "maxByteLength", native(bufferMaxByteLength(.plain)));
+    try install_fn.getter(vm, buffer, "resizable", native(bufferResizable(.plain)));
     try install_fn.getter(vm, buffer, "detached", native(bufferDetached));
     try install_fn.method(vm, buffer, "resize", 1, native(bufferResize));
-    try install_fn.method(vm, buffer, "slice", 2, native(bufferSlice));
+    try install_fn.method(vm, buffer, "slice", 2, native(bufferSlice(.plain)));
     try install_fn.method(vm, buffer, "transfer", 0, native(bufferTransfer(true)));
     try install_fn.method(vm, buffer, "transferToFixedLength", 0, native(bufferTransfer(false)));
 
@@ -41,21 +42,51 @@ pub fn install(vm: *Vm) Error!void {
     try install_fn.getter(vm, view, "byteOffset", native(viewByteOffset));
 }
 
-fn bufferCtor(vm: *Vm, _: Value, args: []const Value) Error!Value {
-    const new_target = try instances.needNewTarget(vm, "ArrayBuffer");
-    const len = try typed_arrays.toIndex(vm, arg(args, 0), "Invalid ArrayBuffer length");
-    var max_len: ?usize = null;
-    if (arg(args, 1).isObjectLike()) {
-        const max_val = try getNamed(vm, args[1], "maxByteLength");
-        if (max_val != .undefined) {
-            max_len = try typed_arrays.toIndex(vm, max_val, "Invalid ArrayBuffer maximum length");
-            if (len > max_len.?) return vm.throwJsError("RangeError", "ArrayBuffer length exceeds its maximum");
-        }
+/// SharedArrayBuffer, which `Limits.shared_memory` allows.
+pub fn makeShared(vm: *Vm) Error!Value {
+    const proto = try vm.heap.newObject(vm.realm.object_proto);
+    vm.realm.shared_array_buffer_proto = proto;
+    const ctor = try install_fn.hiddenConstructor(vm, "SharedArrayBuffer", 1, native(bufferCtor(.shared)), null, proto);
+    try install_fn.species(vm, ctor);
+    try install_fn.toStringTag(vm, proto, "SharedArrayBuffer");
+    try install_fn.getter(vm, proto, "byteLength", native(bufferByteLength(.shared)));
+    try install_fn.getter(vm, proto, "maxByteLength", native(bufferMaxByteLength(.shared)));
+    try install_fn.getter(vm, proto, "growable", native(bufferResizable(.shared)));
+    try install_fn.method(vm, proto, "grow", 1, native(bufferGrow));
+    try install_fn.method(vm, proto, "slice", 2, native(bufferSlice(.shared)));
+    return .{ .native_fn = ctor };
+}
+
+/// Whose methods they are. Neither class has methods for the buffers of the other.
+const Class = enum {
+    plain,
+    shared,
+
+    fn name(comptime self: Class) []const u8 {
+        return if (self == .shared) "SharedArrayBuffer" else "ArrayBuffer";
     }
-    const proto = try instances.instanceProto(vm, new_target, .array_buffer_proto);
-    const made = Value{ .array_buffer = try vm.heap.allocArrayBuffer(len, max_len) };
-    try instances.setInstanceProto(vm, made, proto);
-    return made;
+};
+
+fn bufferCtor(comptime class: Class) Method {
+    return struct {
+        fn call(vm: *Vm, _: Value, args: []const Value) Error!Value {
+            const new_target = try instances.needNewTarget(vm, class.name());
+            const len = try typed_arrays.toIndex(vm, arg(args, 0), "Invalid buffer length");
+            var max_len: ?usize = null;
+            if (arg(args, 1).isObjectLike()) {
+                const max_val = try getNamed(vm, args[1], "maxByteLength");
+                if (max_val != .undefined) {
+                    max_len = try typed_arrays.toIndex(vm, max_val, "Invalid maximum length of a buffer");
+                    if (len > max_len.?) return vm.throwJsError("RangeError", "The buffer length exceeds its maximum");
+                }
+            }
+            const proto = try instances.instanceProto(vm, new_target, if (class == .shared) .shared_array_buffer_proto else .array_buffer_proto);
+            const made = try vm.heap.allocArrayBuffer(len, max_len);
+            made.is_shared = class == .shared;
+            try instances.setInstanceProto(vm, .{ .array_buffer = made }, proto);
+            return .{ .array_buffer = made };
+        }
+    }.call;
 }
 
 fn bufferIsView(_: *Vm, _: Value, args: []const Value) Error!Value {
@@ -63,8 +94,10 @@ fn bufferIsView(_: *Vm, _: Value, args: []const Value) Error!Value {
     return .{ .bool_val = val == .typed_array or val == .data_view };
 }
 
-fn requireBuffer(vm: *Vm, this_val: Value) Error!*JsArrayBuffer {
-    if (this_val != .array_buffer) return vm.throwJsError("TypeError", "Receiver is not an ArrayBuffer");
+fn requireBuffer(vm: *Vm, comptime class: Class, this_val: Value) Error!*JsArrayBuffer {
+    if (this_val != .array_buffer or this_val.array_buffer.is_shared != (class == .shared)) {
+        return vm.throwJsError("TypeError", "Receiver is not of the class " ++ comptime class.name());
+    }
     return this_val.array_buffer;
 }
 
@@ -72,25 +105,37 @@ pub fn requireAttached(vm: *Vm, ab: *const JsArrayBuffer) Error!void {
     if (ab.detached) return vm.throwJsError("TypeError", "ArrayBuffer is detached");
 }
 
-fn bufferByteLength(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
-    return number((try requireBuffer(vm, this_val)).bytes.len);
+fn bufferByteLength(comptime class: Class) Method {
+    return struct {
+        fn call(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
+            return number((try requireBuffer(vm, class, this_val)).bytes.len);
+        }
+    }.call;
 }
 
-fn bufferMaxByteLength(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
-    const ab = try requireBuffer(vm, this_val);
-    return number(ab.max_len orelse ab.bytes.len);
+fn bufferMaxByteLength(comptime class: Class) Method {
+    return struct {
+        fn call(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
+            const ab = try requireBuffer(vm, class, this_val);
+            return number(ab.max_len orelse ab.bytes.len);
+        }
+    }.call;
 }
 
-fn bufferResizable(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
-    return .{ .bool_val = (try requireBuffer(vm, this_val)).max_len != null };
+fn bufferResizable(comptime class: Class) Method {
+    return struct {
+        fn call(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
+            return .{ .bool_val = (try requireBuffer(vm, class, this_val)).max_len != null };
+        }
+    }.call;
 }
 
 fn bufferDetached(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
-    return .{ .bool_val = (try requireBuffer(vm, this_val)).detached };
+    return .{ .bool_val = (try requireBuffer(vm, .plain, this_val)).detached };
 }
 
 fn bufferResize(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
-    const ab = try requireBuffer(vm, this_val);
+    const ab = try requireBuffer(vm, .plain, this_val);
     if (ab.max_len == null) return vm.throwJsError("TypeError", "ArrayBuffer is not resizable");
     const len = try typed_arrays.toIndex(vm, arg(args, 0), "Invalid ArrayBuffer length");
     try requireAttached(vm, ab);
@@ -99,32 +144,45 @@ fn bufferResize(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     return .undefined;
 }
 
-fn bufferSlice(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
-    const ab = try requireBuffer(vm, this_val);
-    try requireAttached(vm, ab);
-    const len = ab.bytes.len;
-    const start = try relative(vm, arg(args, 0), len, 0);
-    const end = try relative(vm, arg(args, 1), len, len);
-    const count = end -| start;
-    const ctor = try typed_arrays.speciesConstructor(vm, this_val, vm.realm.array_buffer_ctor);
-    const out_val = try vm.constructValue(ctor, &.{number(count)});
-    const out = try requireBuffer(vm, out_val);
-    try requireAttached(vm, out);
-    if (out == ab or out.bytes.len < count) return vm.throwJsError("TypeError", "Species constructor returned an unsuitable ArrayBuffer");
-    try requireAttached(vm, ab);
-    if (start < @min(end, ab.bytes.len)) {
-        const src = ab.bytes[start..@min(end, ab.bytes.len)];
-        try vm.chargeBytes(src.len);
-        @memcpy(out.bytes[0..src.len], src);
-    }
-    return out_val;
+fn bufferSlice(comptime class: Class) Method {
+    return struct {
+        fn call(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
+            const ab = try requireBuffer(vm, class, this_val);
+            try requireAttached(vm, ab);
+            const len = ab.bytes.len;
+            const start = try relative(vm, arg(args, 0), len, 0);
+            const end = try relative(vm, arg(args, 1), len, len);
+            const count = end -| start;
+            const ctor = try typed_arrays.speciesConstructor(vm, this_val, if (class == .shared) (try lazy.get(vm, .shared_array_buffer)).native_fn else vm.realm.array_buffer_ctor);
+            const out_val = try vm.constructValue(ctor, &.{number(count)});
+            const out = try requireBuffer(vm, class, out_val);
+            try requireAttached(vm, out);
+            if (out == ab or out.bytes.len < count) return vm.throwJsError("TypeError", "Species constructor returned an unsuitable buffer");
+            try requireAttached(vm, ab);
+            if (start < @min(end, ab.bytes.len)) {
+                const src = ab.bytes[start..@min(end, ab.bytes.len)];
+                try vm.chargeBytes(src.len);
+                @memcpy(out.bytes[0..src.len], src);
+            }
+            return out_val;
+        }
+    }.call;
+}
+
+fn bufferGrow(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
+    const ab = try requireBuffer(vm, .shared, this_val);
+    if (ab.max_len == null) return vm.throwJsError("TypeError", "SharedArrayBuffer is not growable");
+    const len = try typed_arrays.toIndex(vm, arg(args, 0), "Invalid buffer length");
+    if (len < ab.bytes.len or len > ab.max_len.?) return vm.throwJsError("RangeError", "A SharedArrayBuffer can only grow, up to its maximum");
+    ab.resize(len);
+    return .undefined;
 }
 
 /// Move the contents to a new buffer and detach this one.
 fn bufferTransfer(comptime keep_resizable: bool) Method {
     return struct {
         fn call(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
-            const ab = try requireBuffer(vm, this_val);
+            const ab = try requireBuffer(vm, .plain, this_val);
             const requested: ?usize = if (arg(args, 0) == .undefined) null else try typed_arrays.toIndex(vm, args[0], "Invalid ArrayBuffer length");
             try requireAttached(vm, ab);
             const len = requested orelse ab.bytes.len;

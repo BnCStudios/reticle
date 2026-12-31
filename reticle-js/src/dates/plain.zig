@@ -49,6 +49,17 @@ pub fn dateFromDays(days: i64) OutOfRange!Date {
     return civil.fromDays(days);
 }
 
+/// `ISOYearMonthWithinLimits`: whether a Temporal object can hold a day of the month.
+pub fn checkYearMonth(date: Date) OutOfRange!void {
+    const month = @as(i64, date.year) * 12 + date.month;
+    if (month < -271821 * 12 + 4 or month > 275760 * 12 + 9) return error.OutOfRange;
+}
+
+/// `CheckISODaysRange`: a day less than `dateFromDays` allows, for local times next to an offset.
+pub fn checkDays(date: Date) OutOfRange!void {
+    if (@abs(civil.toDays(date)) > 100_000_000) return error.OutOfRange;
+}
+
 /// The part of a duration that is made of days and larger units.
 pub const DateDuration = struct {
     years: i64 = 0,

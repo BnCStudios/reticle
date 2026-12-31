@@ -53,6 +53,26 @@ pub fn put(vm: *Vm, list: anytype, entry: List(@TypeOf(list)).Entry, comptime na
     try charge(vm, list);
 }
 
+/// The value for `key`, or `val` once that was added for it.
+pub fn getOrPut(vm: *Vm, list: anytype, key: Value, val: Value, comptime name: []const u8) Error!Value {
+    if ((try find(vm, list, key)).place) |place| return list.items.items[place].val;
+    try put(vm, list, .{ .key = key, .val = val }, name);
+    return val;
+}
+
+/// The value for `key`, or what `callback` returns for it once that was added. `holder` is
+/// the collection.
+pub fn getOrCompute(vm: *Vm, holder: Value, list: anytype, key_in: Value, callback: Value, comptime name: []const u8) Error!Value {
+    if (!callback.isCallable()) return vm.throwJsError("TypeError", "Callback is not a function");
+    // -0 becomes 0.
+    const key: Value = if (key_in == .number and key_in.number == 0) .{ .number = 0 } else key_in;
+    if ((try find(vm, list, key)).place) |place| return list.items.items[place].val;
+    const val = try vm.callHolding(.{ holder, key }, callback, .undefined, &.{key});
+    // The callback can have added it too.
+    try put(vm, list, .{ .key = key, .val = val }, name);
+    return val;
+}
+
 /// Whether there was an entry with this key, which is gone now.
 pub fn remove(vm: *Vm, list: anytype, removals: ?*collections.Removals, key: Value) Error!bool {
     const place = (try find(vm, list, key)).place orelse return false;

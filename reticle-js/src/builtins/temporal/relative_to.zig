@@ -10,9 +10,9 @@ const plain = @import("../../dates/plain.zig");
 const plain_date = @import("plain_date.zig");
 const plain_date_time = @import("plain_date_time.zig");
 const time_zone = @import("time_zone.zig");
-const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
+const zoned_date_time = @import("zoned_date_time.zig");
 
 const Duration = durations.Duration;
 const Error = vm_mod.Error;
@@ -20,8 +20,6 @@ const Origin = plain.Origin;
 const OutOfRange = plain.OutOfRange;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
-
-const minute = units.Unit.minute.nanoseconds();
 
 const all_fields = [_]fields_mod.Field{
     .day, .hour, .microsecond, .millisecond, .minute, .month, .monthCode, .nanosecond, .offset, .second, .timeZone, .year,
@@ -72,13 +70,14 @@ pub fn outOfRange(vm: *Vm) Error {
 fn fromObject(vm: *Vm, obj: Value) Error!Origin {
     if (plain_date.Slot.of(obj)) |state| return .{ .at = .{ .date = state.date } };
     if (plain_date_time.Slot.of(obj)) |state| return .{ .at = .{ .date = state.date_time.date } };
+    if (zoned_date_time.Slot.of(obj)) |state| return state.origin();
     try fields_mod.readCalendar(vm, obj);
     const fields: fields_mod.Fields = try .read(vm, obj, &all_fields);
     const date = try fields.toDate(vm, .constrain);
     const time = try fields.toTime(vm, .constrain);
     const zone = fields.zone orelse return .{ .at = .{ .date = date } };
-    if (fields.offset) |offset| if (offset != zone * minute) return wrongOffset(vm);
-    return .{ .at = .{ .date = date, .time = time }, .offset = zone };
+    if (fields.offset) |offset| if (offset != zone.nanoseconds()) return wrongOffset(vm);
+    return .{ .at = .{ .date = date, .time = time }, .offset = zone.offset };
 }
 
 fn wrongOffset(vm: *Vm) Error {
@@ -93,14 +92,17 @@ fn fromText(vm: *Vm, text: []const u8) Error!Origin {
         if (parsed.zone == .utc) return invalidText(vm);
         return .{ .at = .{ .date = plain.dateFromDays(civil.toDays(parsed.date)) catch return outOfRange(vm) } };
     };
-    const zone = time_zone.offsetOfName(name) orelse return time_zone.unknown(vm);
+    const zone = time_zone.ofName(name) orelse return time_zone.unknown(vm);
     var ns = parsed.nanoseconds();
     switch (parsed.zone) {
         .none => {},
-        .utc => ns += zone * minute,
-        .offset => |offset| if (offset.nanoseconds != zone * minute) return wrongOffset(vm),
+        .utc => ns += zone.nanoseconds(),
+        .offset => |offset| {
+            plain.checkDays(parsed.date) catch return outOfRange(vm);
+            if (offset.nanoseconds != zone.nanoseconds()) return wrongOffset(vm);
+        },
     }
-    return .{ .at = .fromNanoseconds(ns), .offset = zone };
+    return .{ .at = .fromNanoseconds(ns), .offset = zone.offset };
 }
 
 fn invalidText(vm: *Vm) Error {

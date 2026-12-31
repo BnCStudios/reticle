@@ -31,6 +31,7 @@ pub fn install(vm: *Vm) Error!void {
     try joins.install(vm, statics);
 
     const methods = [_]struct { []const u8, u8, value.NativeFnPtr }{
+        .{ "chunks", 1, native(chunks) },
         .{ "drop", 1, native(limited(.drop)) },
         .{ "every", 1, native(consumer(.every)) },
         .{ "filter", 1, native(transformed(.filter)) },
@@ -44,6 +45,7 @@ pub fn install(vm: *Vm) Error!void {
         .{ "some", 1, native(consumer(.some)) },
         .{ "take", 1, native(limited(.take)) },
         .{ "toArray", 0, native(toArray) },
+        .{ "windows", 1, native(windows) },
     };
     for (methods) |method| try install_fn.method(vm, proto, method[0], method[1], method[2]);
 
@@ -277,6 +279,18 @@ const Source = union(enum) {
     drop: f64,
     concat: joins.Concat,
     zip: joins.Zip,
+    chunks: Group,
+    windows: Group,
+};
+
+/// Values that come in one array.
+const Group = struct {
+    size: usize,
+    /// The last values of `windows`, which the next array begins with.
+    kept: ?*value.JsArray = null,
+    allows_partial: bool = false,
+    /// The iterator is used up.
+    is_over: bool = false,
 };
 
 const Helper = struct {
@@ -323,6 +337,29 @@ fn limited(comptime what: enum { take, drop }) Method {
     }.call;
 }
 
+fn sizeArg(vm: *Vm, unread: Record, val: Value) Error!usize {
+    if (val != .number or !std.math.isFinite(val.number) or @trunc(val.number) != val.number) return unread.reject(vm, "TypeError", "The size must be an integer");
+    if (val.number < 1 or val.number > std.math.maxInt(u32)) return unread.reject(vm, "RangeError", "Invalid size");
+    return @intFromFloat(val.number);
+}
+
+fn chunks(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
+    const size = try sizeArg(vm, try requireObject(vm, this_val), arg(args, 0));
+    return try createHelper(vm, try .direct(vm, this_val), .{ .chunks = .{ .size = size } });
+}
+
+fn windows(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
+    const unread = try requireObject(vm, this_val);
+    var group: Group = .{ .size = try sizeArg(vm, unread, arg(args, 0)), .kept = try vm.heap.newArray() };
+    const undersized = arg(args, 1);
+    if (undersized != .undefined) {
+        const word = if (undersized == .string) undersized.string.bytes else "";
+        group.allows_partial = std.mem.eql(u8, word, "allow-partial");
+        if (!group.allows_partial and !std.mem.eql(u8, word, "only-full")) return unread.reject(vm, "TypeError", "Expected 'only-full' or 'allow-partial'");
+    }
+    return try createHelper(vm, try .direct(vm, this_val), .{ .windows = group });
+}
+
 fn helperNext(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
     const helper = try HelperSlot.need(vm, this_val);
     switch (helper.state) {
@@ -349,6 +386,7 @@ fn helperReturn(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
     defer helper.state = .done;
     switch (helper.source) {
         .map, .filter, .take, .drop => try helper.underlying.close(vm),
+        .chunks, .windows => |group| if (!group.is_over) try helper.underlying.close(vm),
         .flat_map => |*flat| {
             if (flat.inner) |inner| inner.close(vm) catch |err| return helper.underlying.fail(vm, err);
             try helper.underlying.close(vm);
@@ -397,6 +435,37 @@ fn advance(vm: *Vm, helper: *Helper) Error!?Value {
             return try underlying.stepValue(vm);
         },
         inline .concat, .zip => |*several| return try several.advance(vm),
+        .chunks => |*group| {
+            if (group.is_over) return null;
+            const chunk = try vm.heap.newArray();
+            while (chunk.items.items.len < group.size) {
+                try vm.appendTo(chunk, try underlying.stepValue(vm) orelse {
+                    group.is_over = true;
+                    if (chunk.items.items.len == 0) return null;
+                    break;
+                });
+            }
+            return .{ .array = chunk };
+        },
+        .windows => |*group| {
+            if (group.is_over) return null;
+            const kept = group.kept.?;
+            while (true) {
+                const val = try underlying.stepValue(vm) orelse {
+                    group.is_over = true;
+                    const count = kept.items.items.len;
+                    if (!group.allows_partial or count == 0 or count == group.size) return null;
+                    return .{ .array = kept };
+                };
+                if (kept.items.items.len == group.size) _ = kept.items.orderedRemove(0);
+                try vm.appendTo(kept, val);
+                if (kept.items.items.len == group.size) break;
+            }
+            try vm.chargeElements(group.size);
+            const window = try vm.heap.newArray();
+            try window.items.appendSlice(vm.heap.alloc(), kept.items.items);
+            return .{ .array = window };
+        },
     }
 }
 

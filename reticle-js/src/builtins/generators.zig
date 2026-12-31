@@ -1,5 +1,6 @@
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const native_async = @import("../vm/native_async.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -51,8 +52,33 @@ fn installAsyncGenerators(vm: *Vm) vm_mod.Error!void {
     // %AsyncIteratorPrototype%
     const iterator_proto = try vm.heap.newObject(vm.realm.object_proto);
     try install_fn.symbolMethod(vm, iterator_proto, vm.sym_async_iterator, "[Symbol.asyncIterator]", common.returnThis);
+    try install_fn.symbolMethod(vm, iterator_proto, vm.sym_async_dispose, "[Symbol.asyncDispose]", common.native(asyncDispose));
     vm.realm.async_generator_proto.proto = iterator_proto;
 }
+
+fn asyncDispose(vm: *Vm, this_val: Value, _: []const Value) vm_mod.Error!Value {
+    return try native_async.start(vm, Disposing{ .iterator = this_val });
+}
+
+/// Closes an async iterator.
+const Disposing = struct {
+    iterator: Value,
+
+    pub fn step(self: *Disposing, vm: *Vm, input: native_async.Input) vm_mod.Error!native_async.Output {
+        switch (input) {
+            .start => {
+                const method = try vm.getNamed(self.iterator, "return");
+                if (method.isNullish()) return .{ .returns = .undefined };
+                return .{ .awaits = try vm.callValue(method, self.iterator, &.{.undefined}) };
+            },
+            .value => return .{ .returns = .undefined },
+            .thrown => |thrown| {
+                vm.thrown = thrown;
+                return error.JsException;
+            },
+        }
+    }
+};
 
 fn asyncGenMethod(comptime kind: value.AsyncGenRequestKind) value.NativeFnPtr {
     return struct {

@@ -88,7 +88,7 @@ This is a first version. It reads, crawls, pictures and drives many pages, but i
 
 | Area | Works | Missing |
 |---|---|---|
-| JavaScript | an interpreter for ES2020 and later, modules, `fetch`, `WebSocket`, `EventSource` | `Intl`, `Atomics`, `SharedArrayBuffer`, WebAssembly |
+| JavaScript | an interpreter for ES2020 and later, modules, `fetch`, `WebSocket`, `EventSource` | `Intl`, `SharedArrayBuffer` in pages, WebAssembly |
 | Page interfaces | DOM, events, forms, observers, cookies, web storage, IndexedDB | workers and service workers, custom elements, `ReadableStream`, `crypto.subtle`, `Notification` |
 | Graphics | block, inline, flex, grid and table layout, SVG, PNG and JPEG | canvas (2D and WebGL), WebGPU, GIF and WebP pictures, `FontFace` |
 | Media | | playing sound and video, WebRTC |

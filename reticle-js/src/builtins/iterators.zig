@@ -22,6 +22,13 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.toStringTag(vm, proto, "Array Iterator");
     vm.realm.iterator_proto = proto.proto.?;
     try install_fn.symbolMethod(vm, vm.realm.iterator_proto, vm.sym_iterator, "[Symbol.iterator]", common.returnThis);
+    try install_fn.symbolMethod(vm, vm.realm.iterator_proto, vm.sym_dispose, "[Symbol.dispose]", common.native(dispose));
+}
+
+fn dispose(vm: *Vm, this_val: Value, _: []const Value) vm_mod.Error!Value {
+    const method = try vm.getNamed(this_val, "return");
+    if (!method.isNullish()) _ = try vm.callValue(method, this_val, &.{});
+    return .undefined;
 }
 
 fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

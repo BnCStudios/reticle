@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const array_changes = @import("array_changes.zig");
+const array_from_async = @import("array_from_async.zig");
 const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
@@ -37,6 +38,7 @@ pub fn install(vm: *Vm) Error!void {
     try install_fn.species(vm, ctor);
     try install_fn.method(vm, ctor.props.?, "isArray", 1, native(isArrayMethod));
     try install_fn.method(vm, ctor.props.?, "from", 1, native(from));
+    try install_fn.method(vm, ctor.props.?, "fromAsync", 1, native(array_from_async.fromAsync));
     try install_fn.method(vm, ctor.props.?, "of", 0, native(of));
 
     const methods = [_]struct { []const u8, u8, value.NativeFnPtr }{
@@ -280,8 +282,11 @@ fn isArrayMethod(vm: *Vm, _: Value, args: []const Value) Error!Value {
 }
 
 /// What `from` and `of` fill: made by `ctor` if that is a constructor.
-fn createWith(vm: *Vm, ctor: Value, args: []const Value) Error!Value {
-    if (!ctor.isConstructor() or ctor.strictEquals(.{ .native_fn = vm.realm.array_ctor })) return try newArray(vm);
+/// An array, or what `ctor` constructs in its place. An argument is the length to come.
+pub fn createWith(vm: *Vm, ctor: Value, args: []const Value) Error!Value {
+    if (!ctor.isConstructor() or ctor.strictEquals(.{ .native_fn = vm.realm.array_ctor })) {
+        return try newArrayFor(vm, if (args.len > 0) @intFromFloat(args[0].number) else 0);
+    }
     return try vm.constructValue(ctor, args);
 }
 

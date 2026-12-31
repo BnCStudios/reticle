@@ -5,6 +5,7 @@ const compiler = @import("../compiler.zig");
 const modules = @import("modules.zig");
 const names_mod = @import("names.zig");
 const patterns = @import("patterns.zig");
+const using = @import("using.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
@@ -14,7 +15,7 @@ const OpCode = bytecode.OpCode;
 pub fn defineOp(kind: ast.VarKind) OpCode {
     return switch (kind) {
         .let_kind => .define_let,
-        .const_kind => .define_const,
+        .const_kind, .using_kind, .await_using_kind => .define_const,
         .var_kind, .param_kind => .define_var,
     };
 }
@@ -30,9 +31,11 @@ pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt) Error!void {
         for (stmts) |st| if (st.* == .func_decl) try self.compileFuncDecl(cidx, st.func_decl);
     }
 
+    const region = try using.beginFor(self, cidx, stmts);
     for (stmts) |st| {
         if (st.* != .func_decl) try compileStmt(self, cidx, st);
     }
+    if (region) |r| try using.end(self, cidx, r);
 }
 
 pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
@@ -86,6 +89,7 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 } else {
                     try self.emit(cidx, .push_undef, 0);
                 }
+                if (vd.kind.isUsing()) try using.add(self, cidx, vd.kind);
                 try self.compilePatternBind(cidx, d.pattern, vd.kind);
             }
         },
@@ -128,10 +132,12 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
         },
         .for_stmt => |fs| {
             try self.emitPushEnv(cidx);
+            var region: ?using.Region = null;
             if (fs.init) |init_st| {
                 var names: Names = .empty;
                 try self.addLexicalNames(&names, init_st);
                 try self.declareLets(cidx, names);
+                region = try using.beginFor(self, cidx, &.{init_st});
                 try compileStmt(self, cidx, init_st);
                 // Closures in it keep the variables from before the first round.
                 if (fs.has_closures and names.items.len > 0) try self.emit(cidx, .clone_env, 0);
@@ -155,6 +161,7 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
             if (exit_jmp) |ej| self.patchJump(cidx, ej);
             const loop_end = self.currentIp(cidx);
             self.popLoop(cidx, loop_end, update_ip);
+            if (region) |r| try using.end(self, cidx, r);
             try self.emitPopEnv(cidx);
         },
         .for_of_stmt => |fo| {
@@ -182,10 +189,7 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 try self.emit(cidx, .iter_async_next, 0);
                 try self.emit(cidx, .await_op, 0);
                 const done_jmp = try self.emitJump(cidx, .iter_async_check);
-                try self.emitPushEnv(cidx);
-                try compileLoopTarget(self, cidx, fo.pattern, fo.kind, fo.target);
-                try compileStmt(self, cidx, fo.body);
-                try self.emitPopEnv(cidx);
+                try compileRound(self, cidx, fo);
                 try self.emit(cidx, .jump, loop_start);
                 self.patchJump(cidx, done_jmp);
                 const loop_end = self.currentIp(cidx);
@@ -215,10 +219,7 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 try self.pushLoop(cidx, .loop, labels);
                 const loop_start = self.currentIp(cidx);
                 const done_jmp = try self.emitJump(cidx, if (fo.is_in) .keys_next else .iter_next);
-                try self.emitPushEnv(cidx);
-                try compileLoopTarget(self, cidx, fo.pattern, fo.kind, fo.target);
-                try compileStmt(self, cidx, fo.body);
-                try self.emitPopEnv(cidx);
+                try compileRound(self, cidx, fo);
                 try self.emit(cidx, .jump, loop_start);
                 self.patchJump(cidx, done_jmp);
                 const loop_end = self.currentIp(cidx);
@@ -375,6 +376,18 @@ fn declareLoopNames(self: *Compiler, cidx: u32, pattern: *const ast.Pattern, kin
     var names: Names = .empty;
     try self.addPatternNames(&names, pattern);
     try self.declareLets(cidx, names);
+}
+
+/// A round of a loop, whose value is on top of the stack.
+fn compileRound(self: *Compiler, cidx: u32, loop: anytype) Error!void {
+    try self.emitPushEnv(cidx);
+    const kind = loop.kind orelse .var_kind;
+    const region = if (kind.isUsing()) try using.begin(self, cidx, kind == .await_using_kind) else null;
+    if (region != null) try using.add(self, cidx, kind);
+    try compileLoopTarget(self, cidx, loop.pattern, loop.kind, loop.target);
+    try compileStmt(self, cidx, loop.body);
+    if (region) |r| try using.end(self, cidx, r);
+    try self.emitPopEnv(cidx);
 }
 
 /// Give the value on top of the stack to the variables of a `for` round.
