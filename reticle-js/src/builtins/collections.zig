@@ -2,6 +2,8 @@ const common = @import("common.zig");
 const constructors = @import("collection_constructors.zig");
 const install_fn = @import("install.zig");
 const keyed = @import("keyed.zig");
+const keyed_list = @import("../value/keyed_list.zig");
+const quick = @import("quick.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -17,6 +19,9 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, vm.realm.map_proto, "delete", 1, mapDelete);
     try install_fn.method(vm, vm.realm.map_proto, "clear", 0, mapClear);
     try install_fn.method(vm, vm.realm.map_proto, "forEach", 1, mapForEach);
+    quick.install(vm.realm.map_proto, "get", quickly(mapGetNow));
+    quick.install(vm.realm.map_proto, "set", quickly(mapSetNow));
+    quick.install(vm.realm.map_proto, "has", quickly(mapHasNow));
     try install_fn.species(vm, try install_fn.constructor(vm, "Map", 0, constructors.map, vm.realm.map_proto));
 
     // Set
@@ -25,7 +30,86 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, vm.realm.set_proto, "delete", 1, setDelete);
     try install_fn.method(vm, vm.realm.set_proto, "clear", 0, setClear);
     try install_fn.method(vm, vm.realm.set_proto, "forEach", 1, setForEach);
+    quick.install(vm.realm.set_proto, "add", quickly(setAddNow));
+    quick.install(vm.realm.set_proto, "has", quickly(setHasNow));
     try install_fn.species(vm, try install_fn.constructor(vm, "Set", 0, constructors.set, vm.realm.set_proto));
+}
+
+/// What is looked for without leaving the loop of script. Longer keys are left to the usual way,
+/// which asks whether the budget has room for them before it reads them.
+const max_quick_key = 64;
+
+/// `func` as a `JsNativeFn.quick`: with a key that takes no time to read.
+fn quickly(comptime func: fn (vm: *Vm, this: Value, key: Value, args: []const Value) ?Value) @typeInfo(@FieldType(value.JsNativeFn, "quick")).optional.child {
+    return struct {
+        fn call(vm_ptr: *anyopaque, this: Value, args: []const Value) ?Value {
+            if (args.len == 0) return null;
+            const key = args[0];
+            if (key == .bigint or (key == .string and key.string.bytes.len > max_quick_key)) return null;
+            return func(vmFromOpaque(vm_ptr), this, key, args);
+        }
+    }.call;
+}
+
+/// The most steps of a table that a quick call takes for its price. Longer searches are done again
+/// by the usual way, which charges for them: the loop of script does not see here what that costs.
+const max_quick_work = 8;
+
+fn mapGetNow(_: *Vm, this: Value, key: Value, _: []const Value) ?Value {
+    if (this != .map) return null;
+    const entries = &this.map.entries;
+    const found = entries.find(key);
+    if (!entries.takeLittleWork(max_quick_work)) return null;
+    return if (found.place) |place| entries.items.items[place].val else .undefined;
+}
+
+fn mapHasNow(_: *Vm, this: Value, key: Value, _: []const Value) ?Value {
+    return if (this == .map) hasNow(&this.map.entries, key) else null;
+}
+
+fn setHasNow(_: *Vm, this: Value, key: Value, _: []const Value) ?Value {
+    return if (this == .set) hasNow(&this.set.items, key) else null;
+}
+
+inline fn hasNow(list: anytype, key: Value) ?Value {
+    const found = list.find(key);
+    return if (list.takeLittleWork(max_quick_work)) .{ .bool_val = found.place != null } else null;
+}
+
+fn mapSetNow(vm: *Vm, this: Value, key: Value, args: []const Value) ?Value {
+    if (this != .map or args.len != 2) return null;
+    const entries = &this.map.entries;
+    const found = entries.find(key);
+    if (found.place) |place| {
+        if (!entries.takeLittleWork(max_quick_work)) return null;
+        entries.items.items[place].val = args[1];
+    } else if (!addNow(vm, entries, value.MapEntry{ .key = kept(key), .val = args[1] }, found.hash)) return null;
+    return this;
+}
+
+fn setAddNow(vm: *Vm, this: Value, key: Value, _: []const Value) ?Value {
+    if (this != .set) return null;
+    const items = &this.set.items;
+    const found = items.find(key);
+    if (found.place == null) {
+        if (!addNow(vm, items, kept(key), found.hash)) return null;
+    } else if (!items.takeLittleWork(max_quick_work)) return null;
+    return this;
+}
+
+/// -0 becomes 0.
+inline fn kept(key: Value) Value {
+    return if (key == .number and key.number == 0) .{ .number = 0 } else key;
+}
+
+/// Add an entry that is not there, if that is allowed and there is memory for it.
+inline fn addNow(vm: *Vm, list: anytype, entry: anytype, hash: keyed_list.Hash) bool {
+    if (list.count() >= vm.limits.max_collection_entries or !list.hasRoom()) return false;
+    if (!list.takeLittleWork(max_quick_work)) return false;
+    list.appendAssumeRoom(entry, hash);
+    // What is too much here is for the next call that is charged.
+    _ = list.takeLittleWork(max_quick_work);
+    return true;
 }
 
 fn mapGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

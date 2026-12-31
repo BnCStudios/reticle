@@ -6,6 +6,7 @@ const cells_mod = @import("heap/cells.zig");
 const collections = @import("value/collections.zig");
 const env_mod = @import("value/env.zig");
 const function_mod = @import("value/function.zig");
+const keyed_list = @import("value/keyed_list.zig");
 const host_types = @import("value/host_types.zig");
 const object_mod = @import("value/object.zig");
 const regexp = @import("regexp.zig");
@@ -83,6 +84,13 @@ const max_name = 64;
 /// How much may be made before the first collection.
 const first_bytes = 8 * 1024 * 1024;
 const first_objects = 100_000;
+/// Script that builds something up keeps most of what a collection looks at, and the next one
+/// would look at it again. So when at least half of the objects and of the memory were alive, a heap
+/// that is not large yet may grow by this many times that, but by no more than so many bytes or objects.
+/// After any other collection it may double.
+const building_growth = 4;
+const max_building_bytes = 32 * 1024 * 1024;
+const max_building_objects = 400_000;
 
 pub const Heap = struct {
     /// Kept apart, as the heap itself is moved after it is made.
@@ -119,7 +127,7 @@ pub const Heap = struct {
     pub fn init(backing: std.mem.Allocator, limits: HeapLimits) std.mem.Allocator.Error!Heap {
         const cells = try backing.create(Cells);
         cells.* = .{ .child = backing, .max_bytes = limits.max_heap_bytes +| slack };
-        return .{ .cells = cells, .limits = limits, .due_at = dueAfter(limits, .{ .memory = 0, .objects = 0, .text = 0, .buffers = 0 }) };
+        return .{ .cells = cells, .limits = limits, .due_at = dueAfter(limits, .{ .memory = 0, .objects = 0, .text = 0, .buffers = 0 }, false) };
     }
 
     pub fn deinit(self: *Heap) void {
@@ -183,39 +191,44 @@ pub const Heap = struct {
 
     /// Tells how much was found alive.
     pub fn noteCollected(self: *Heap, objects: usize, string_bytes: usize, buffer_bytes: usize) void {
+        // Less memory than `due_at` was in use, or hardly more. After `hurry` it is not known how much.
+        const due = self.due_at.memory;
+        const is_building = objects >= self.object_count / 2 and due > 0 and self.cells.used_bytes >= due / 2;
         self.object_count = objects;
         self.string_bytes = string_bytes;
         self.array_buffer_bytes = buffer_bytes;
         self.collections += 1;
         self.made_before = self.cells.made;
         self.weak_entries = 0;
-        self.due_at = dueAfter(self.limits, self.usage());
+        self.due_at = dueAfter(self.limits, self.usage(), is_building);
     }
 
     /// Put off a collection that could not be done.
     pub fn notePutOff(self: *Heap) void {
         self.made_before = self.cells.made;
         self.weak_entries = 0;
-        self.due_at = dueAfter(self.limits, self.usage());
+        self.due_at = dueAfter(self.limits, self.usage(), false);
     }
 
     fn usage(self: *const Heap) Usage {
         return .{ .memory = self.cells.used_bytes, .objects = self.object_count, .text = self.string_bytes, .buffers = self.array_buffer_bytes };
     }
 
-    /// When as much was made as is alive, or half of what a limit leaves. Never
-    /// before a 32nd of the limit, as a nearly full heap would collect all the time.
-    fn dueAfter(limits: HeapLimits, live: Usage) Usage {
+    /// When as much was made as is alive, or more by a script that builds something up, or half of
+    /// what a limit leaves. Never before a 32nd of the limit, as a nearly full heap would collect
+    /// all the time.
+    fn dueAfter(limits: HeapLimits, live: Usage, is_building: bool) Usage {
         const next = struct {
-            fn next(used: usize, first: usize, limit: usize) usize {
-                return used +| @min(@max(used, first), @max((limit -| used) / 2, limit / 32));
+            fn next(used: usize, first: usize, building: usize, limit: usize) usize {
+                const wanted = @max(used, first, @min(used *| building_growth, building));
+                return used +| @min(wanted, @max((limit -| used) / 2, limit / 32));
             }
         }.next;
         return .{
-            .memory = next(live.memory, first_bytes, limits.max_heap_bytes),
-            .objects = next(live.objects, first_objects, limits.max_heap_objects),
-            .text = next(live.text, first_bytes, limits.max_string_bytes),
-            .buffers = next(live.buffers, first_bytes, limits.max_array_buffer_bytes),
+            .memory = next(live.memory, first_bytes, if (is_building) max_building_bytes else 0, limits.max_heap_bytes),
+            .objects = next(live.objects, first_objects, if (is_building) max_building_objects else 0, limits.max_heap_objects),
+            .text = next(live.text, first_bytes, 0, limits.max_string_bytes),
+            .buffers = next(live.buffers, first_bytes, 0, limits.max_array_buffer_bytes),
         };
     }
 
@@ -264,8 +277,8 @@ pub const Heap = struct {
     /// `newString` for what is often the name of a property.
     pub fn newName(self: *Heap, bytes: []const u8) HeapError!*JsString {
         if (bytes.len < 2 or bytes.len > max_name) return try self.newString(bytes);
-        const place = &self.names[@as(u8, @truncate(std.hash.Wyhash.hash(0, bytes)))];
-        if (place.*) |known| if (std.mem.eql(u8, known.bytes, bytes)) return known;
+        const place = &self.names[@as(u8, @truncate(keyed_list.textHash(bytes)))];
+        if (place.*) |known| if (known.bytes.len == bytes.len and (known.bytes.ptr == bytes.ptr or std.mem.eql(u8, known.bytes, bytes))) return known;
         const made = try self.newLongString(bytes);
         // Bytes that are no text become others.
         if (made.bytes.len == bytes.len) place.* = made;

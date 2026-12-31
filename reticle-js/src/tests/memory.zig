@@ -535,3 +535,29 @@ test "no function takes more memory than the heap may have" {
         try expectText(&vm, "Array(3e5).fill(0).slice().length", "300000");
     }
 }
+
+test "script that builds something up is looked at less often" {
+    var vm = try Vm.init(gpa, .{ .heap = .{ .stress = false } });
+    defer vm.deinit();
+    const heap = &vm.heap;
+    const mb = 1024 * 1024;
+    for ([_]struct { made: usize, alive: usize, room: [2]usize, is_hurried: bool = false }{
+        // More than half of the objects were garbage.
+        .{ .made = 3 * mb, .alive = 499, .room = .{ 8 * mb, 8 * mb } },
+        .{ .made = 3 * mb, .alive = 500, .room = .{ 24 * mb, 26 * mb } },
+        // The objects are alive, but most of the memory was garbage.
+        .{ .made = 1 * mb, .alive = 1000, .room = .{ 8 * mb, 8 * mb } },
+        // Nobody knows how much there was.
+        .{ .made = 0, .alive = 1000, .room = .{ 8 * mb, 8 * mb }, .is_hurried = true },
+        // Never more than twice as much once there is a lot.
+        .{ .made = 40 * mb, .alive = 1000, .room = .{ 47 * mb, 50 * mb } },
+        .{ .made = 0, .alive = 10, .room = .{ 47 * mb, 50 * mb } },
+    }) |case| {
+        for (0..case.made / mb) |_| _ = try heap.alloc().alloc(u8, mb);
+        heap.object_count = 1000;
+        if (case.is_hurried) heap.hurry();
+        heap.noteCollected(case.alive, 0, 0);
+        const room = heap.due_at.memory - heap.cells.used_bytes;
+        try testing.expect(room >= case.room[0] and room <= case.room[1]);
+    }
+}
