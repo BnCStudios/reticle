@@ -275,6 +275,7 @@ const Content = struct {
         nothing,
     },
     type: dom_runtime_mod.documents.Type = .html,
+    is_srcdoc: bool = false,
     /// What the markup was read from. Null for that of the document around it.
     encoding: ?net_mod.charset.Encoding = null,
     csp_header: ?[]const u8 = null,
@@ -306,6 +307,7 @@ fn open(self: *BrowserEngine, id: NodeId, content: Content, loader: u64, asker: 
     if (content.csp_header) |header| sandbox = sandbox.with(.ofHeader(header));
     var limits = st.options.limits.dom.htmlLimits();
     limits.scripting = !sandbox.scripts and !st.devtools.overrides.scripts_are_off;
+    limits.cannot_change_mode = content.is_srcdoc;
     var parsed: ?html_mod.Document = if (content.type == .html) try html_mod.parse(st.allocator, content.markup, limits) else null;
     defer if (parsed) |*tree| tree.deinit();
     const page = &st.page.dom;
@@ -468,7 +470,7 @@ fn contentOf(self: *BrowserEngine, load: *loads_mod.Load, source: Source) !Conte
     const response = if (load.response) |*known| known else return .nothing;
     switch (source) {
         .nothing => return .nothing,
-        .markup => return .{ .url = load.url, .markup = response.body, .kind = .made, .encoding = .utf8 },
+        .markup => return .{ .url = load.url, .markup = response.body, .kind = .made, .encoding = .utf8, .is_srcdoc = true },
         .blank => return .{ .url = load.url, .markup = response.body, .kind = .made },
         .address => {},
     }

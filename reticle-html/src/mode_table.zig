@@ -25,8 +25,8 @@ pub fn modeInTable(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeni
                 return .reprocess;
             }
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,
@@ -122,7 +122,7 @@ pub fn modeInTable(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeni
 
 pub fn modeInTableText(self: *Builder, tok: tokenizer.Token) Error!StepResult {
     if (tok == .text) {
-        const data = tok.text;
+        const data = try self.withoutNulls(tok.text);
         if (!isWhitespaceOnly(data)) self.pending_table_has_non_ws = true;
         try self.pending_table_chars.appendSlice(self.arenaAlloc(), data);
         return .done;
@@ -204,8 +204,8 @@ pub fn modeInColumnGroup(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.
                 return .done;
             }
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,

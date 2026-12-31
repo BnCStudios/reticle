@@ -77,12 +77,19 @@ pub fn adjustForeignAttrs(self: *Builder, ns: Namespace, attrs: []tokenizer.Attr
 pub fn processForeignToken(self: *Builder, tok: tokenizer.Token) Error!StepResult {
     switch (tok) {
         .text => |data| {
-            if (!isWhitespaceOnly(data)) self.frameset_ok = false;
-            try self.insertTextAt(self.appropriateInsertionLocation(null), data);
+            if (std.mem.indexOfScalar(u8, data, 0) != null) {
+                // A replacement for a NUL does not clear the frameset-ok flag.
+                if (!isWhitespaceOnly(try self.withoutNulls(data))) self.frameset_ok = false;
+                const text = try std.mem.replaceOwned(u8, self.arenaAlloc(), data, "\x00", "\u{fffd}");
+                try self.insertTextAt(self.appropriateInsertionLocation(null), text);
+            } else {
+                if (!isWhitespaceOnly(data)) self.frameset_ok = false;
+                try self.insertTextAt(self.appropriateInsertionLocation(null), data);
+            }
             return .done;
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,

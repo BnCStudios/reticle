@@ -14,11 +14,11 @@ const Builder = tree_builder.Builder;
 pub fn modeInSelect(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokenizer) Error!StepResult {
     switch (tok) {
         .text => |data| {
-            try self.insertTextAt(self.appropriateInsertionLocation(null), data);
+            try self.insertTextAt(self.appropriateInsertionLocation(null), try self.withoutNulls(data));
             return .done;
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,
@@ -121,7 +121,7 @@ pub fn modeInSelectInTable(self: *Builder, tok: tokenizer.Token, lex: ?*tokenize
 
 pub fn modeInTemplate(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokenizer) Error!StepResult {
     switch (tok) {
-        .text, .comment, .doctype => return try self.modeInBody(tok, lex),
+        .text, .comment, .processing_instruction, .doctype => return try self.modeInBody(tok, lex),
         .start_tag => |st| {
             const tag = st.name;
             if (std.mem.eql(u8, tag, "base") or std.mem.eql(u8, tag, "basefont") or

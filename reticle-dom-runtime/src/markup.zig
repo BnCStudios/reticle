@@ -58,6 +58,22 @@ pub fn mapHtmlShadowMode(mode: ?html_mod.tree.ShadowRootMode) shadow.ShadowMode 
     };
 }
 
+/// The element and document in which to parse markup for the inside of `id`.
+pub fn fragmentContext(self: *const Dom, id: NodeId) html_mod.tree.FragmentContext {
+    const n = self.get(id) orelse return .{ .tag = "body" };
+    if (n.isShadowRoot()) return fragmentContext(self, n.shadow_host);
+    const mode = self.nodes.at(self.documentOf(id)).document_mode;
+    if (n.kind != .element) return .{ .tag = "body", .mode = mode };
+    const namespace = names.namespaceOf(n) orelse return .{ .tag = "div", .mode = mode };
+    var context: html_mod.tree.FragmentContext = .{ .tag = names.localName(n), .mode = mode };
+    if (std.mem.eql(u8, namespace, names.svg)) context.namespace = .svg;
+    if (std.mem.eql(u8, namespace, names.mathml)) {
+        context.namespace = .mathml;
+        context.encoding = self.getAttribute(id, "encoding");
+    }
+    return context;
+}
+
 pub fn insertAdjacentHTML(
     self: *Dom,
     target_id: NodeId,
@@ -84,11 +100,10 @@ pub fn insertAdjacentHTML(
         .afterend => target.next_sibling,
     };
 
-    var parsed = try html_mod.parse(self.allocator, html_fragment, self.limits.htmlLimits());
+    var parsed = try html_mod.parseFragment(self.allocator, html_fragment, self.fragmentContext(dest_parent), self.limits.htmlLimits());
     defer parsed.deinit();
 
-    const src_container = if (parsed.body_id != html_mod.tree.none) parsed.body_id else parsed.root;
-    var imported = try importChildren(self, &parsed, src_container, dest_parent);
+    var imported = try importChildren(self, &parsed, parsed.root, dest_parent);
     defer imported.deinit(self.allocator);
     if (imported.items.len == 0) return;
 
@@ -161,7 +176,7 @@ fn serializeNode(
             try out.appendSlice(allocator, n.text);
             try out.appendSlice(allocator, "-->");
         },
-        .processing_instruction => for ([_][]const u8{ "<?", n.tag, " ", n.text, ">" }) |part| try out.appendSlice(allocator, part),
+        .processing_instruction => for ([_][]const u8{ "<?", n.tag, " ", n.text, "?>" }) |part| try out.appendSlice(allocator, part),
         .element => {
             try out.append(allocator, '<');
             for (names.qualifiedParts(n)) |part| try out.appendSlice(allocator, part);
@@ -199,17 +214,15 @@ pub fn setInnerHTML(self: *Dom, target: NodeId, html_fragment: []const u8) !void
     const n = self.nodes.at(id);
     if (n.kind != .element and n.kind != .document) return error.HierarchyRequestError;
 
-    var parsed = try html_mod.parse(self.allocator, html_fragment, self.limits.htmlLimits());
+    var parsed = try html_mod.parseFragment(self.allocator, html_fragment, self.fragmentContext(target), self.limits.htmlLimits());
     defer parsed.deinit();
-
-    const src_container = if (parsed.body_id != html_mod.tree.none) parsed.body_id else parsed.root;
 
     var removed_list: std.ArrayList(NodeId) = .empty;
     defer removed_list.deinit(self.allocator);
     if (self.nodes.observers.items.len > 0) {
         try collectDirectChildren(self, id, &removed_list);
     }
-    var added_list = try importChildren(self, &parsed, src_container, id);
+    var added_list = try importChildren(self, &parsed, parsed.root, id);
     defer added_list.deinit(self.allocator);
 
     removeAllChildren(self, id);

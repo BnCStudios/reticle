@@ -6,8 +6,8 @@ Standalone, bounded pure-Zig 0.17.1 real-web HTML5 tokenizer, entity decoder, tr
 
 The top of `src/root.zig` sums up the files. The main ones:
 
-- `src/entities.zig` - Decimal, hexadecimal, Windows-1252 C1 compat, surrogate/range replacement (`U+FFFD`), legacy semicolon-less rules, and 255+ sorted named HTML5 entities.
-- `src/tokenizer.zig` - Bounded streaming state machine for data, tags, double/single/unquoted attributes (ASCII-lowercased, first-wins duplicate rejection), standard & bogus comments, `<!DOCTYPE>`, CDATA, RAWTEXT (`<script>`, `<style>`, `<noscript>`, `<xmp>`), and RCDATA (`<textarea>`, `<title>`).
+- `src/entities.zig` - Decimal, hexadecimal, Windows-1252 C1 compat, surrogate/range replacement (`U+FFFD`), all 2,125 WHATWG named character references, and the 106 legacy names allowed without a semicolon.
+- `src/tokenizer.zig` - Bounded streaming tokenizer for tags and attributes, comments, processing instructions, DOCTYPE, foreign CDATA, script data, RAWTEXT, RCDATA, and plaintext. The `doctype` token carries an optional name, public and system identifiers, and a force-quirks flag. The tree exposes the initial declaration and document mode through `Document.doctype` and `Document.mode`.
 - `src/tree.zig` - Arena-backed DOM tree builder with implicit `<html>`/`<head>`/`<body>`, void elements, `<p>` auto-closing on block tags, `<li>`/`<dt>`/`<dd>`/`<option>`/`<tr>`/`<td>`/`<th>` implicit closing, implicit `<tbody>` insertion, and active formatting element / adoption-agency recovery.
 - `src/extract.zig` - Extracts `<base href>`, `<title>`, meta charset/viewport/description, ordered `<style>`/`<link rel="stylesheet">`, ordered `<script>` (`src`, inline, `defer`, `async`, `type`), `<img>`, `<a>`, `<form>` controls, and a compact semantic/accessibility tree (`role`, `name`, `href`, `disabled`, `checked`, `value`).
 - `src/root.zig` - Public API facade (`parse`, `parseAndExtract`).

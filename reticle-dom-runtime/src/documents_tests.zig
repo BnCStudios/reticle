@@ -39,6 +39,24 @@ test "a node that is put into another document belongs to it with all that is in
     try testing.expect(rt.names.foldsCase(doc.get(p).?));
 }
 
+test "inner and adjacent markup follow the owner's document mode" {
+    for ([_][2][]const u8{
+        .{ "<!doctype html><div>", "<p>x</p><table></table>" },
+        .{ "<div>", "<p>x<table></table></p>" },
+    }) |case| {
+        var doc = try load(case[0]);
+        defer doc.deinit();
+        const div = doc.get(doc.body_id).?.first_child;
+        try doc.setInnerHTML(div, "<p>x<table>");
+        try doc.insertAdjacentHTML(div, .beforeend, "<p>x<table>");
+        const out = try doc.getInnerHTML(testing.allocator, div);
+        defer testing.allocator.free(out);
+        try testing.expectEqual(case[1].len * 2, out.len);
+        try testing.expectEqualStrings(case[1], out[0..case[1].len]);
+        try testing.expectEqualStrings(case[1], out[case[1].len..]);
+    }
+}
+
 test "every way of inserting adopts" {
     var doc = try load("<body><p id=p></p></body>");
     defer doc.deinit();
@@ -339,7 +357,7 @@ test "CDATA sections and processing instructions keep their kind" {
     try testing.expectEqual(7, doc.get(instruction).?.nodeType());
     const html = try doc.getInnerHTML(testing.allocator, p);
     defer testing.allocator.free(html);
-    try testing.expectEqualStrings("a&lt;b<?t u<v>", html);
+    try testing.expectEqualStrings("a&lt;b<?t u<v?>", html);
     // The text of an element leaves instructions out, as it does comments.
     const text = try doc.getTextContent(testing.allocator, p);
     defer testing.allocator.free(text);
