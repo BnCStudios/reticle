@@ -1,4 +1,3 @@
-const std = @import("std");
 const stylesheet = @import("stylesheet.zig");
 const selector = @import("selector.zig");
 const selector_match = @import("selector_match.zig");
