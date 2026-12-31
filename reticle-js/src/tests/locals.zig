@@ -66,6 +66,17 @@ test "a variable means the same in a slot as in an environment" {
     try support.expectAll(&cases);
 }
 
+test "a loop comes back to a name after a condition has defined it" {
+    try support.expectAll(&.{
+        .{ "(function () { var f = 1, r; for (let i = 0; i < 2; i++) if (i) r = f(); else function f() { return 42 } return r; })()", "42" },
+        // Without a scope of the loop, from an inner loop, and in a function that is suspended.
+        .{ "var f = 1; (function () { var i = 0; while (true) if (i++) return typeof f; else function f() {} })()", "function" },
+        .{ "(function () { var f = 1, s = ''; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if (j) s += typeof f; else if (i) function f() {} return s; })()", "numberfunction" },
+        .{ "(function () { var f = 1, s = ''; for (let i = 0; i < 3; i++) if (i !== 1) s += typeof f; else function f() {} return s; })()", "numberfunction" },
+        .{ "[...(function* () { var f = 1; for (let i = 0; i < 2; i++) if (i) yield f(); else function f() { return 42 } })()].join()", "42" },
+    });
+}
+
 /// A function uses the variable that its name leads to, whatever else has that name.
 const same_names = [_]support.Case{
     // Its own, and those of others beside it.

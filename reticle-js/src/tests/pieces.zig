@@ -125,6 +125,15 @@ test "pieces are kept while everything else is freed" {
     try testing.expect(vm.heap.collections > 10);
 }
 
+test "a piece that may begin with half of a pair does not make the others cost more" {
+    // Converting `n` twice would take more instructions than there are.
+    try support.expectScripts(&.{
+        .{ "let n = 1n << 4000n; for (let i = 0; i < 25; i++) { '' + n + '\\uD55C' } 'done'", "done" },
+        .{ "let n = 1n << 4000n; for (let i = 0; i < 25; i++) { `${n}${'\\uDC00'}` } 'done'", "done" },
+        .{ "var e = '', h = '\\uD83D', l = '\\uDE00'; [e + 1n + l === '1' + l, `${h}${e}${l}` === '\\u{1F600}', (h + 2n + l).length, e + l + 3 === l + '3'].join()", "true,true,3,true" },
+    });
+}
+
 test "a text over the limit is refused" {
     var vm = try Vm.init(testing.allocator, .{ .heap = .{ .max_string_bytes = 1 << 20 } });
     defer vm.deinit();

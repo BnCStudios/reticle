@@ -43,6 +43,8 @@ pub fn concat(self: *Vm, a: *JsString, b: *JsString) Error!*JsString {
 /// The text of `pieces`, which `to_piece` has made, after each other. All of it is copied once.
 pub fn joinPieces(self: *Vm, pieces: []const Value) Error!*JsString {
     self.noteParts(budget.piece_parts * pieces.len);
+    // Found out before anything is converted, which is charged for.
+    if (canCompletePair(pieces)) return try joinOneByOne(self, pieces);
     var numerals: [bytecode.max_pieces][numbers.max_len]u8 = undefined;
     var texts: [bytecode.max_pieces][]const u8 = undefined;
     var count: usize = 0;
@@ -62,12 +64,10 @@ pub fn joinPieces(self: *Vm, pieces: []const Value) Error!*JsString {
             else => "null",
         };
         if (text.len == 0) continue;
-        // It may begin with half of a pair, which the end of the one before can complete.
-        if (text[0] == 0xED and count > 0) return try joinOneByOne(self, pieces);
         texts[count] = text;
         count += 1;
-        len += text.len;
-        units += if (made) |s| s.len else text.len;
+        len = std.math.add(usize, len, text.len) catch return error.StringLimitExceeded;
+        units = std.math.add(usize, units, if (made) |s| s.len else text.len) catch return error.StringLimitExceeded;
         last = made;
     }
     if (count == 0) return try self.heap.newString("");
@@ -75,6 +75,14 @@ pub fn joinPieces(self: *Vm, pieces: []const Value) Error!*JsString {
     const s = try string.join(&self.heap, texts[0..count], len, units);
     if (len >= string.long) try self.chargeBytes(if (s.bytes.ptr == texts[0].ptr) len - texts[0].len else len);
     return s;
+}
+
+/// Whether a piece may begin with half of a pair, which the end of the one before can complete.
+fn canCompletePair(pieces: []const Value) bool {
+    for (pieces[1..]) |piece| {
+        if (piece == .string and piece.string.bytes.len > 0 and piece.string.bytes[0] == 0xED) return true;
+    }
+    return false;
 }
 
 fn joinOneByOne(self: *Vm, pieces: []const Value) Error!*JsString {

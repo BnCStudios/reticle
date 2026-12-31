@@ -178,6 +178,11 @@ const Pass = struct {
     /// In the order of the code, which is also that of their chunks.
     closures: std.ArrayListUnmanaged(Closure) = .empty,
     is_target: std.DynamicBitSetUnmanaged,
+    /// The last instruction that jumps back to each, or 0.
+    loop_ends: []u32,
+    /// The loops around the instruction that `connect` is at, by their starts. One that is over
+    /// can still stand below another.
+    loops: std.ArrayListUnmanaged(u32) = .empty,
     todo: std.ArrayListUnmanaged(u32) = .empty,
 
     fn text(self: *const Pass, i: u32) []const u8 {
@@ -207,6 +212,27 @@ const Pass = struct {
         if (std.sort.binarySearch(u32, self.input.late_functions, ip, orderOf) == null) b.sure_since = @min(b.sure_since, ip);
         if (is_const) b.is_const = true;
         if (must_stay) b.must_stay = true;
+    }
+
+    fn noteJump(self: *Pass, ip: u32, target: u32) void {
+        self.is_target.set(target);
+        if (target <= ip) self.loop_ends[target] = @max(self.loop_ends[target], ip);
+    }
+
+    /// Go on to `ip` in `loops`.
+    fn enterLoops(self: *Pass, ip: u32) Error!void {
+        while (self.loops.getLastOrNull()) |start| {
+            if (self.loop_ends[start] > ip) break;
+            _ = self.loops.pop();
+        }
+        if (self.loop_ends[ip] > ip) try self.loops.append(self.scratch, ip);
+    }
+
+    /// Whether the instruction that `connect` is at can run again in the same `scope`. A loop
+    /// around the whole scope makes another one each time.
+    fn runsAgain(self: *const Pass, scope: u32) bool {
+        const start = self.loops.getLastOrNull() orelse return false;
+        return self.scopes.items[scope].parent == none or start > self.scopes.items[scope].ip;
     }
 
     /// Find the scope of every instruction and what is declared in it. False when the code
@@ -243,7 +269,7 @@ const Pass = struct {
                 .ref_find, .ref_set, .ref_set_strict => return false,
                 .ret, .ret_derived, .throw_op => continue,
                 .jump => {
-                    self.is_target.set(inst.operand);
+                    self.noteJump(ip, inst.operand);
                     if (!try self.reach(inst.operand, scope)) return false;
                     continue;
                 },
@@ -251,7 +277,7 @@ const Pass = struct {
             }
             if (isJump(inst.op)) {
                 if (inst.operand >= self.input.code.len) return false;
-                self.is_target.set(inst.operand);
+                self.noteJump(ip, inst.operand);
                 if (!try self.reach(inst.operand, scope)) return false;
             }
             if (!try self.reach(ip + 1, scope)) return false;
@@ -268,7 +294,8 @@ const Pass = struct {
         while (scope != none) : (scope = self.scopes.items[scope].parent) {
             const b = self.bindings.getPtr(.{ scope, id }) orelse continue;
             const is_sure = b.sure_since <= ip;
-            if (is_searched or (b.since <= ip and !is_sure)) b.must_stay = true;
+            // A definition further on can have run in an earlier round of a loop.
+            if (is_searched or (!is_sure and (b.since <= ip or self.runsAgain(scope)))) b.must_stay = true;
             if (is_sure) return b;
             // Up to there the name means a variable further out.
             is_searched = true;
@@ -281,6 +308,7 @@ const Pass = struct {
         const consts = self.input.consts.items;
         for (self.input.code, 0..) |inst, i| {
             const ip: u32 = @intCast(i);
+            try self.enterLoops(ip);
             if (self.scope_at[i] == none) continue;
             if (inst.op == .make_closure) try self.closures.append(self.scratch, .{ .chunk = consts[inst.operand].func_proto.chunk_index, .ip = ip });
             const id = try self.names.idOf(textOf(consts, nameConst(inst) orelse continue));
@@ -416,7 +444,9 @@ pub fn rewrite(alloc: Allocator, scratch: Allocator, inputs: []const Input, chun
         .made_at = try scratch.alloc(u32, input.code.len),
         .uses = try scratch.alloc(?*Binding, input.code.len),
         .is_target = try .initEmpty(scratch, input.code.len + 1),
+        .loop_ends = try scratch.alloc(u32, input.code.len),
     };
+    @memset(pass.loop_ends, 0);
     @memset(pass.scope_at, none);
     @memset(pass.uses, null);
     if (names.isIn(names.ids.get(Names.any).?, chunk, end) or !try pass.walk()) {

@@ -33,6 +33,14 @@ test "the last of several values under one name counts, at the place of the firs
     });
 }
 
+test "names that are written differently can be one key" {
+    // Half a pair as an escape and the other half as it is, which the parser leaves apart.
+    try support.expectScripts(&.{
+        .{ "let o = eval(\"({'\\\\uD800\\uDC00':1,'\\\\u{10000}':2})\"); [o['\\u{10000}'], Object.keys(o).length].join()", "2,1" },
+        .{ "let o = eval(\"({a:0,'\\\\u{10000}':1,'\\\\uD800\\uDC00':2,b:3})\"); [o['\\u{10000}'], Object.keys(o).length, o.a, o.b].join()", "2,3,0,3" },
+    });
+}
+
 test "`__proto__` sets the prototype only with a colon and a plain name" {
     try support.expectScripts(&.{
         .{ "var o = { a: 1, __proto__: { p: 2 }, b: 3 }; o.p + Object.keys(o).join()", "2a,b" },

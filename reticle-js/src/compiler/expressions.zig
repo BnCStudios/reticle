@@ -4,6 +4,7 @@ const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
 const functions = @import("functions.zig");
 const names_mod = @import("names.zig");
+const string = @import("../value/string.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
@@ -310,6 +311,8 @@ fn recordLen(props: []const ast.ObjectProp) usize {
     const most = @min(props.len, Record.max_len);
     for (props[0..most], 0..) |p, i| {
         const name = recordName(p) orelse return i;
+        // As a key it has other bytes, which can be those of another name here.
+        if (string.shapeOf(name).changed) return i;
         for (props[0..i]) |other| if (std.mem.eql(u8, recordName(other).?, name)) return i;
     }
     return most;
