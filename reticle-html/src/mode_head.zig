@@ -14,20 +14,24 @@ pub fn modeInitial(self: *Builder, tok: tokenizer.Token) Error!StepResult {
     switch (tok) {
         .text => |data| {
             if (isWhitespaceOnly(data)) return .done;
+            self.doc.mode = .quirks;
             self.mode = .before_html;
             return .reprocess;
         },
-        .comment => |data| {
-            try self.insertCommentAt(.{ .parent = self.doc.root }, data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(.{ .parent = self.doc.root }, tok);
             return .done;
         },
         .doctype => |data| {
-            const id = try self.createNode(.{ .kind = .doctype, .text = data });
+            self.doc.doctype = data;
+            self.doc.mode = data.mode();
+            const id = try self.createNode(.{ .kind = .doctype, .text = try data.payload(self.arenaAlloc()) });
             self.doc.appendChild(self.doc.root, id);
             self.mode = .before_html;
             return .done;
         },
         else => {
+            self.doc.mode = .quirks;
             self.mode = .before_html;
             return .reprocess;
         },
@@ -37,8 +41,8 @@ pub fn modeInitial(self: *Builder, tok: tokenizer.Token) Error!StepResult {
 pub fn modeBeforeHtml(self: *Builder, tok: tokenizer.Token) Error!StepResult {
     switch (tok) {
         .doctype => return .done,
-        .comment => |data| {
-            try self.insertCommentAt(.{ .parent = self.doc.root }, data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(.{ .parent = self.doc.root }, tok);
             return .done;
         },
         .text => |data| {
@@ -85,8 +89,8 @@ pub fn modeBeforeHead(self: *Builder, tok: tokenizer.Token) Error!StepResult {
         .text => |data| {
             if (isWhitespaceOnly(data)) return .done;
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,
@@ -127,8 +131,8 @@ pub fn modeInHead(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
                 return .done;
             }
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,
@@ -168,7 +172,7 @@ pub fn modeInHead(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             }
             if (std.mem.eql(u8, tag, "script")) {
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
-                if (lex) |l| l.setContentMode(.rawtext, tag);
+                if (lex) |l| l.setContentMode(.script_data, tag);
                 self.original_mode = self.mode;
                 self.mode = .text;
                 return .done;
@@ -236,7 +240,7 @@ pub fn modeInHeadNoscript(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer
         .text => |data| {
             if (isWhitespaceOnly(data)) return try self.modeInHead(tok, lex);
         },
-        .comment => return try self.modeInHead(tok, lex),
+        .comment, .processing_instruction => return try self.modeInHead(tok, lex),
         .eof => {},
     }
     _ = self.popStack();
@@ -252,8 +256,8 @@ pub fn modeAfterHead(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Toke
                 return .done;
             }
         },
-        .comment => |data| {
-            try self.insertCommentAt(self.appropriateInsertionLocation(null), data);
+        .comment, .processing_instruction => {
+            try self.insertMiscAt(self.appropriateInsertionLocation(null), tok);
             return .done;
         },
         .doctype => return .done,

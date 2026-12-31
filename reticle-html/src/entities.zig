@@ -3,8 +3,7 @@
 //! Handles decimal (`&#123;`), hexadecimal (`&#x1f600;`), Windows-1252 C1
 //! compatibility replacements, surrogate / out-of-range replacement with
 //! U+FFFD (each surrogate replaced individually), legacy semicolon-less
-//! references, and sorted tables of 500+ single- and multi-codepoint WHATWG
-//! named HTML5 character references.
+//! references, and the full WHATWG table of named character references.
 
 const std = @import("std");
 const entity_tables = @import("entity_tables.zig");
@@ -245,7 +244,10 @@ pub fn decodeAlloc(
     return try out.toOwnedSlice(allocator);
 }
 
-test "named entity tables are strictly sorted" {
+test "named entity tables have the WHATWG counts and are strictly sorted" {
+    try std.testing.expectEqual(2032, named_entities.len);
+    try std.testing.expectEqual(93, multi_codepoint_entities.len);
+    try std.testing.expectEqual(106, legacy_no_semicolon.len);
     for (1..named_entities.len) |i| {
         try std.testing.expect(
             std.mem.order(u8, named_entities[i - 1].name, named_entities[i].name) == .lt,
@@ -261,6 +263,30 @@ test "named entity tables are strictly sorted" {
             std.mem.order(u8, legacy_no_semicolon[i - 1].name, legacy_no_semicolon[i].name) == .lt,
         );
     }
-    try std.testing.expect(named_entities.len >= 500);
-    try std.testing.expect(multi_codepoint_entities.len >= 70);
+    for (legacy_no_semicolon) |entry| {
+        try std.testing.expectEqual(entry.codepoint, lookupNamed(entry.name).?);
+    }
+}
+
+test "named references preserve case and decode long names, astral symbols and pairs" {
+    const allocator = std.testing.allocator;
+    const text = try decodeAlloc(
+        allocator,
+        "&CounterClockwiseContourIntegral;&lscr;&nparsl;&Implies;&implies;",
+        false,
+        128,
+    );
+    defer allocator.free(text);
+    try std.testing.expectEqualStrings("\u{2233}\u{1D4C1}\u{2AFD}\u{20E5}\u{21D2}&implies;", text);
+}
+
+test "longest named match takes precedence over a legacy prefix in attributes" {
+    const allocator = std.testing.allocator;
+    const input = "&notinE; &notinE &not=";
+    const attr = try decodeAlloc(allocator, input, true, 64);
+    defer allocator.free(attr);
+    try std.testing.expectEqualStrings("\u{22F9}\u{0338} &notinE &not=", attr);
+    const text = try decodeAlloc(allocator, input, false, 64);
+    defer allocator.free(text);
+    try std.testing.expectEqualStrings("\u{22F9}\u{0338} \u{AC}inE \u{AC}=", text);
 }

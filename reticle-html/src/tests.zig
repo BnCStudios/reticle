@@ -55,7 +55,7 @@ test "tokenizer: tags, attributes, lowercasing, duplicate first-wins, comments, 
     var tok = try html.tokenizer.Tokenizer.init(arena.allocator(), input, .{});
 
     const t1 = try tok.next();
-    try std.testing.expectEqualStrings("html", t1.doctype);
+    try std.testing.expectEqualStrings("html", t1.doctype.name.?);
 
     const t2 = try tok.next();
     try std.testing.expectEqualStrings(" standard comment ", t2.comment);
@@ -64,7 +64,7 @@ test "tokenizer: tags, attributes, lowercasing, duplicate first-wins, comments, 
     try std.testing.expectEqualStrings("", t3.comment);
 
     const t4 = try tok.next();
-    try std.testing.expectEqualStrings("xml version=\"1.0\"?", t4.comment);
+    try std.testing.expectEqualStrings("?xml version=\"1.0\"?", t4.comment);
 
     const t5 = try tok.next();
     try std.testing.expectEqualStrings("bogus", t5.comment);
@@ -81,6 +81,7 @@ test "tokenizer: tags, attributes, lowercasing, duplicate first-wins, comments, 
     try std.testing.expectEqualStrings("", t6.start_tag.attrs[2].value);
     try std.testing.expectEqualStrings("checked", t6.start_tag.attrs[3].name);
 
+    tok.allow_cdata = true;
     const t7 = try tok.next();
     try std.testing.expectEqualStrings("raw <tag> & data", t7.text);
 
@@ -91,7 +92,82 @@ test "tokenizer: tags, attributes, lowercasing, duplicate first-wins, comments, 
     try std.testing.expect(t9 == .eof);
 }
 
-test "tokenizer & tree: RAWTEXT script with </div> and a < b, style, noscript, xmp, and RCDATA" {
+test "input folding precedes reference expansion, and NUL handling depends on context" {
+    const a = std.testing.allocator;
+    const input = "<body><A\x00 B\x00='\r\n&#13;\x00'>x\r\ny\rz&#13;\x00" ++
+        "<svg><![CDATA[<x>\x00\r]]></svg><textarea>&amp;\x00</textarea>" ++
+        "<![CDATA[plain]]>";
+    var doc = try html.parse(a, input, .{});
+    defer doc.deinit();
+    const id = doc.findFirst("a\u{fffd}").?;
+    try std.testing.expectEqualStrings("\n\r\u{fffd}", doc.getAttr(id, "b\u{fffd}").?);
+    const text = try doc.textContent(id, a);
+    defer a.free(text);
+    try std.testing.expectEqualStrings("x\ny\nz\r<x>\u{fffd}\n&\u{fffd}", text);
+    const comment = doc.get(doc.get(id).last_child);
+    try std.testing.expectEqual(.comment, comment.kind);
+    try std.testing.expectEqualStrings("[CDATA[plain]]", comment.text);
+}
+
+test "processing instructions preserve target case and reject reserved and invalid targets" {
+    const a = std.testing.allocator;
+    var doc = try html.parse(a, "<?Job_2   do??><body><?xMl-stylesheet a?><?2no><?unfinished", .{});
+    defer doc.deinit();
+    const pi = doc.get(doc.get(doc.root).first_child);
+    try std.testing.expectEqual(.processing_instruction, pi.kind);
+    try std.testing.expectEqualStrings("Job_2", pi.tag);
+    try std.testing.expectEqualStrings("do?", pi.text);
+    const serialized = try html.serializeHtml(a, &doc, doc.get(doc.root).first_child, .{});
+    defer a.free(serialized);
+    try std.testing.expectEqualStrings("<?Job_2 do??>", serialized);
+    const first = doc.get(doc.get(doc.body_id).first_child);
+    try std.testing.expectEqual(.comment, first.kind);
+    try std.testing.expectEqualStrings("?xMl-stylesheet a?", first.text);
+    const last = doc.get(first.next_sibling);
+    try std.testing.expectEqualStrings("?2no", last.text);
+    try std.testing.expectEqual(html.tree.none, last.next_sibling);
+}
+
+test "EOF discards incomplete tags and pending comment delimiters" {
+    const a = std.testing.allocator;
+    for ([_][]const u8{ "<x", "<x a=ok b='>'", "</x a='>'", "<?test data" }) |source| {
+        var tok = try html.tokenizer.Tokenizer.init(a, source, .{});
+        try std.testing.expect(try tok.next() == .eof);
+    }
+    for ([_][]const u8{ "<!--body-", "<!--body--", "<!--body--!" }) |source| {
+        var tok = try html.tokenizer.Tokenizer.init(a, source, .{});
+        const comment = try tok.next();
+        defer tok.freeToken(comment);
+        try std.testing.expectEqualStrings("body", comment.comment);
+    }
+    var tok = try html.tokenizer.Tokenizer.init(a, "</></><!doctype html PUBLIC 'X' 'Y'><?p data?>", .{});
+    const decl = try tok.next();
+    defer tok.freeToken(decl);
+    try std.testing.expectEqualStrings("Y", decl.doctype.system_id.?);
+    const pi = try tok.next();
+    defer tok.freeToken(pi);
+    try std.testing.expectEqualStrings("data", pi.processing_instruction.data);
+}
+
+test "document mode controls whether a table closes a paragraph" {
+    for ([_][]const u8{ "", "<!DOCTYPE HTML PUBLIC 'HTML'>", "<!DOCTYPE HTML>", "<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Transitional//EN'>" }, 0..) |decl, index| {
+        const a = std.testing.allocator;
+        const input = try std.mem.concat(a, u8, &.{ decl, "<p><table>" });
+        defer a.free(input);
+        var doc = try html.parse(a, input, .{});
+        defer doc.deinit();
+        const parent = doc.get(doc.findFirst("table").?).parent;
+        try std.testing.expectEqual(index < 2, doc.mode == .quirks);
+        try std.testing.expectEqual(if (index < 2) doc.findFirst("p").? else doc.body_id, parent);
+        if (decl.len > 0) {
+            const serialized = try html.serializeHtml(a, &doc, doc.get(doc.root).first_child, .{});
+            defer a.free(serialized);
+            try std.testing.expectEqualStrings("<!DOCTYPE html>", serialized);
+        }
+    }
+}
+
+test "tokenizer & tree: script with </div> and a < b, style, noscript, xmp, and RCDATA" {
     const alloc = std.testing.allocator;
     const input =
         "<title>News &amp; Updates</title>" ++
@@ -715,7 +791,7 @@ test "entities: expanded WHATWG named, multi-codepoint, adjacent surrogates, and
 
     const expanded = try html.entities.decodeAlloc(
         alloc,
-        "&implies; &iff; &mapsto; &checkmark; &frac13; &Copf; &hbar;",
+        "&Implies; &iff; &mapsto; &checkmark; &frac13; &Copf; &hbar;",
         false,
         1024,
     );
@@ -740,7 +816,7 @@ test "entities: expanded WHATWG named, multi-codepoint, adjacent surrogates, and
 
 fn oomFullHtml5Features(alloc: std.mem.Allocator) !void {
     const sample =
-        "<!doctype html><html><head><title>Full &fjlig; &implies;</title></head><body>" ++
+        "<!doctype html><html><head><title>Full &fjlig; &Implies;</title></head><body>" ++
         "<b><i>1</b>2</i><b><p>a</b>b</p>" ++
         "<table>foster<b>x</b><caption>C</caption><col><tr><td>1<td>2</table>" ++
         "<template><tr><td>t</td></tr><template><span>n</span></template></template>" ++

@@ -39,7 +39,7 @@ pub const NodeKind = enum {
     element,
     text,
     comment,
-    /// Only for writing one; the HTML parser makes comments of them. `tag` is the target.
+    /// The target is in `tag` and the data in `text`.
     processing_instruction,
 };
 
@@ -93,6 +93,9 @@ pub const Document = struct {
     arena: std.heap.ArenaAllocator,
     nodes: std.ArrayListUnmanaged(Node) = .empty,
     root: NodeId = 0,
+    /// The initial DOCTYPE, including the distinction between empty and missing IDs.
+    doctype: ?tokenizer.Doctype = null,
+    mode: @import("doctype.zig").Mode = .no_quirks,
     html_id: NodeId = none,
     head_id: NodeId = none,
     /// The `<body>`, or the `<frameset>` that a page has instead of one.
@@ -157,6 +160,8 @@ pub const Document = struct {
         return self.getAttr(id, name) != null;
     }
 
+    /// Search all allocated elements, including shadow trees, template contents
+    /// and detached nodes. Use body_id for the active body or frameset.
     pub fn findFirst(self: *const Document, tag: []const u8) ?NodeId {
         for (self.nodes.items, 0..) |n, i| {
             if (n.kind == .element and std.mem.eql(u8, n.tag, tag)) {

@@ -164,12 +164,13 @@ pub fn parseFragment(
     if (context.namespace == .html) {
         if (std.mem.eql(u8, ctx_tag, "title") or std.mem.eql(u8, ctx_tag, "textarea")) {
             tok.setContentMode(.rcdata, "");
+        } else if (std.mem.eql(u8, ctx_tag, "script")) {
+            tok.setContentMode(.script_data, "");
         } else if (std.mem.eql(u8, ctx_tag, "style") or
             std.mem.eql(u8, ctx_tag, "xmp") or
             std.mem.eql(u8, ctx_tag, "iframe") or
             std.mem.eql(u8, ctx_tag, "noembed") or
             std.mem.eql(u8, ctx_tag, "noframes") or
-            std.mem.eql(u8, ctx_tag, "script") or
             (limits.scripting and std.mem.eql(u8, ctx_tag, "noscript")))
         {
             tok.setContentMode(.rawtext, "");
@@ -192,6 +193,7 @@ pub fn parseFragment(
     }
 
     builder.resetInsertionModeAppropriately();
+    tok.allow_cdata = context.namespace != .html;
 
     while (true) {
         const token = try tok.next();
