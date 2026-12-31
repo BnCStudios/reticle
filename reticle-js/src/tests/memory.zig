@@ -321,6 +321,10 @@ test "a collection keeps what regular expressions, strings and dates use" {
         .{ "const child = Object.create((() => { const a = [mk('el' + 1)]; a.p = mk('pr' + 1); return a; })()); mk(0); child[0].v + child.p.v + child.length", "el1pr11" },
         .{ "const viaFn = Object.create((function () { function own() {} own.tag = mk('fn' + 1); return own; })()); mk(0); Object.getPrototypeOf(viaFn).name + viaFn.tag.v", "ownfn1" },
         .{ "const acc = Object.defineProperty({}, 'x', { get: undefined, set: undefined }); mk(0); String(acc.x) + Object.keys(Object.getOwnPropertyDescriptor(acc, 'x')).length", "undefined4" },
+        // The functions of an accessor, which only its property leads to.
+        .{ "let kept = ''; const own = { get x() { return mk('got' + 1).v; }, set x(v) { kept += v; } }; mk(0); mk(1); own.x = 'set'; mk(0); own.x + kept", "got1set" },
+        .{ "const turned = { y: mk('data' + 1) }; Object.defineProperty(turned, 'y', { get: () => mk('later' + 1).v }); mk(0); mk(1); const got = turned.y; Object.defineProperty(turned, 'y', { set(v) { this.z = v; } }); mk(0); turned.y = 3; got + turned.y + turned.z", "later1later13" },
+        .{ "class Halves { static get h() { return mk('s' + 1).v; } static set h(v) { mk(0); this.got = v; } get [mk('c').v]() { return mk('i' + 1).v; } } mk(0); Halves.h = 4; mk(0); Halves.h + Halves.got + new Halves().c", "s14i1" },
         .{ "const viaProxy = new Proxy({ q: mk('q' + 1) }, { get(t, k, r) { mk(0); return Reflect.get(t, k, r); }, getPrototypeOf() { mk(0); return Array.prototype; } }); mk(0); viaProxy.q.v + (viaProxy instanceof Array)", "q1true" },
         .{ "const day = new Date(Date.UTC(2020, 1, 29)); day.own = mk('d' + 1); mk(0); day.toISOString() + day.own.v + new Date({ valueOf: () => mk(5).v }).getTime()", "2020-02-29T00:00:00.000Zd15" },
         .{ "class D extends Date { constructor(...a) { mk(0); super(...a); mk(0); this.own = mk('sub' + 1); } } const sub = new D(7); mk(0); sub.getTime() + sub.own.v", "7sub1" },

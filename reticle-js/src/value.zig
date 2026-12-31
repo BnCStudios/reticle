@@ -24,6 +24,7 @@ const bigint = @import("bigint.zig");
 pub const HeapLimits = heap.HeapLimits;
 pub const HeapError = heap.HeapError;
 pub const Property = property.Property;
+pub const StoredProperty = property.StoredProperty;
 pub const SymbolProperty = property.SymbolProperty;
 pub const PropDescriptorInput = property.PropDescriptorInput;
 pub const ArrayIterState = object_mod.ArrayIterState;

@@ -6,8 +6,10 @@ const property = @import("property.zig");
 const value = @import("../value.zig");
 
 const JsSymbol = value.JsSymbol;
+const Accessor = property.Accessor;
 const PropDescriptorInput = property.PropDescriptorInput;
 const Property = property.Property;
+const StoredProperty = property.StoredProperty;
 const SymbolProperty = property.SymbolProperty;
 const Value = value.Value;
 
@@ -27,7 +29,7 @@ const max_proto_depth = 64;
 
 /// Searches of a few short keys are not counted. How many of them a chain makes
 /// is bounded by `max_proto_depth`.
-fn isLongSearch(items: []const Property, key: []const u8) bool {
+fn isLongSearch(items: []const StoredProperty, key: []const u8) bool {
     return items.len > key_index.min_length or key.len > 64;
 }
 
@@ -46,7 +48,7 @@ pub inline fn sameKey(a: []const u8, b: []const u8) bool {
 }
 
 pub const JsObject = struct {
-    props: std.ArrayListUnmanaged(Property) = .empty,
+    props: std.ArrayListUnmanaged(StoredProperty) = .empty,
     symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
     proto: ?*JsObject = null,
     /// What few objects need. Kept apart, as every plain object pays for its size.
@@ -102,7 +104,7 @@ pub const JsObject = struct {
     }
 
     /// Add a property that is not there yet. The object keeps the key.
-    pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: Property) !void {
+    pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: StoredProperty) !void {
         if (prop.key.len > 0 and prop.key[0] >= '0' and prop.key[0] <= '9') self.has_index = true;
         if (self.props.items.len < self.props.capacity and self.props.items.len < key_index.min_length) {
             self.props.appendAssumeCapacity(prop);
@@ -116,7 +118,7 @@ pub const JsObject = struct {
 
     /// Small records whose string properties can be read in place, in key order.
     /// The caller must finish reading before any script can run.
-    pub fn dataProperties(self: *const JsObject) ?[]const Property {
+    pub fn dataProperties(self: *const JsObject) ?[]const StoredProperty {
         if (self.rare != null or self.has_index or self.has_lazy or self.is_arguments or
             self.props.items.len > max_data_properties) return null;
         for (self.props.items) |*p| {
@@ -135,7 +137,7 @@ pub const JsObject = struct {
     }
 
     /// Put properties that are not there yet before the one at `at`.
-    pub fn insert(self: *JsObject, alloc: std.mem.Allocator, at: usize, props: []const Property) !void {
+    pub fn insert(self: *JsObject, alloc: std.mem.Allocator, at: usize, props: []const StoredProperty) !void {
         try self.props.ensureUnusedCapacity(alloc, props.len);
         if (self.rare) |rare| if (rare.index) |*index| index.insert(alloc, at, props) catch {
             index.deinit(alloc);
@@ -171,7 +173,7 @@ pub const JsObject = struct {
         return null;
     }
 
-    fn findOwn(self: *JsObject, key: []const u8) ?*Property {
+    fn findOwn(self: *JsObject, key: []const u8) ?*StoredProperty {
         return if (self.placeUncounted(key)) |i| &self.props.items[i] else null;
     }
 
@@ -270,7 +272,7 @@ pub const JsObject = struct {
     }
 
     pub fn defineProperty(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, desc: PropDescriptorInput) !bool {
-        if (self.findOwn(key)) |p| return property.applyDescriptorToProp(p, desc);
+        if (self.findOwn(key)) |p| return try p.apply(alloc, desc);
         if (!self.extensible or self.frozen or self.sealed) return false;
         const k = try alloc.dupe(u8, key);
         var prop = Property{
@@ -286,7 +288,7 @@ pub const JsObject = struct {
             prop.configurable = false;
             prop.writable = false;
         }
-        try self.append(alloc, prop);
+        try self.append(alloc, try .from(alloc, prop));
         return true;
     }
 
@@ -333,11 +335,11 @@ pub const JsObject = struct {
     /// `getOwnProp` that adds the pieces of keys it compared to `compared`, if that
     /// was a long search.
     pub fn searchOwn(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
-        return if (self.locate(key, compared)) |p| p.* else null;
+        return if (self.locate(key, compared)) |p| p.whole() else null;
     }
 
     /// `searchOwn` that says where the property is.
-    pub inline fn locate(self: *const JsObject, key: []const u8, compared: *usize) ?*const Property {
+    pub inline fn locate(self: *const JsObject, key: []const u8, compared: *usize) ?*const StoredProperty {
         return if (self.placeOf(key, compared)) |i| &self.props.items[i] else null;
     }
 
@@ -350,7 +352,7 @@ pub const JsObject = struct {
 
     /// Add an accessor of the embedder that is made when it is first used.
     pub fn appendLazyAccessor(self: *JsObject, alloc: std.mem.Allocator, key: []const u8) !void {
-        try self.append(alloc, .{ .key = key, .getter = .undefined, .setter = .undefined, .writable = false, .lazy = .host_accessor });
+        try self.append(alloc, .{ .key = key, .accessor = &Accessor.unmade, .writable = false, .lazy = .host_accessor });
         self.has_lazy = true;
     }
 
@@ -363,15 +365,14 @@ pub const JsObject = struct {
     }
 
     /// Put a value or an accessor where the search for `key` finds one that was not made yet.
-    pub fn fillLazy(self: *const JsObject, key: []const u8, val: Value, getter: ?Value, setter: ?Value) Property {
+    pub fn fillLazy(self: *const JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value, getter: ?Value, setter: ?Value) !Property {
         var compared: usize = 0;
         const p = @constCast(self.holderOf(key).locate(key, &compared).?);
         std.debug.assert(p.lazy != null);
+        p.accessor = try Accessor.create(alloc, getter, setter);
         p.val = val;
-        p.getter = getter;
-        p.setter = setter;
         p.lazy = null;
-        return p.*;
+        return p.whole();
     }
 
     /// `getProp` that counts like `searchOwn`.
@@ -380,7 +381,7 @@ pub const JsObject = struct {
         var depth: usize = 0;
         while (cur) |obj| : (depth += 1) {
             if (depth >= max_proto_depth) break;
-            if (obj.locate(key, compared)) |p| return p.*;
+            if (obj.locate(key, compared)) |p| return p.whole();
             cur = obj.proto;
         }
         return null;
@@ -389,8 +390,8 @@ pub const JsObject = struct {
     /// The own property `key`, which was at `index` when its key was listed.
     pub fn searchOwnNear(self: *const JsObject, index: usize, key: []const u8, compared: *usize) ?Property {
         if (index < self.props.items.len) {
-            const p = self.props.items[index];
-            if (p.key.ptr == key.ptr or std.mem.eql(u8, p.key, key)) return p;
+            const p = &self.props.items[index];
+            if (p.key.ptr == key.ptr or std.mem.eql(u8, p.key, key)) return p.whole();
         }
         return self.searchOwn(key, compared);
     }
@@ -407,7 +408,7 @@ pub const JsObject = struct {
 
     /// Change what `locate` found if that holds a value and can be written. Returns
     /// false for any other, which needs a closer look.
-    pub fn replace(self: *JsObject, found: *const Property, val: Value) bool {
+    pub fn replace(self: *JsObject, found: *const StoredProperty, val: Value) bool {
         if (self.frozen or !found.writable or found.isAccessor()) return false;
         const p = @constCast(found);
         p.val = val;
@@ -421,8 +422,7 @@ pub const JsObject = struct {
             if (!p.writable) return false;
             p.val = val;
             p.lazy = null;
-            p.getter = null;
-            p.setter = null;
+            p.accessor = null;
             return true;
         }
         if (!self.extensible or self.sealed) return false;
@@ -438,25 +438,25 @@ pub const JsObject = struct {
     pub fn setGetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, getter_fn: Value) !void {
         if (self.frozen) return;
         if (self.findOwn(key)) |p| {
-            p.getter = getter_fn;
+            p.accessor = try Accessor.create(alloc, getter_fn, if (p.accessor) |a| a.setter else null);
             p.val = .undefined;
             p.lazy = null;
             return;
         }
         const k = try alloc.dupe(u8, key);
-        try self.append(alloc, .{ .key = k, .val = .undefined, .getter = getter_fn });
+        try self.append(alloc, .{ .key = k, .accessor = try Accessor.create(alloc, getter_fn, null) });
     }
 
     pub fn setSetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, setter_fn: Value) !void {
         if (self.frozen) return;
         if (self.findOwn(key)) |p| {
-            p.setter = setter_fn;
+            p.accessor = try Accessor.create(alloc, p.getter(), setter_fn);
             p.val = .undefined;
             p.lazy = null;
             return;
         }
         const k = try alloc.dupe(u8, key);
-        try self.append(alloc, .{ .key = k, .val = .undefined, .setter = setter_fn });
+        try self.append(alloc, .{ .key = k, .accessor = try Accessor.create(alloc, null, setter_fn) });
     }
 
     pub fn delete(self: *JsObject, key: []const u8) bool {

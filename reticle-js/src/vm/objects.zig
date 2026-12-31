@@ -162,7 +162,7 @@ fn defineFunctionFields(vm: *Vm, val: Value, f: anytype, length: u16) Error!void
     const alloc = vm.heap.alloc();
     const pr = try functionProps(vm, val);
     const name = try vm.heap.newString(f.name);
-    var fields: [2]Property = .{
+    var fields: [2]value.StoredProperty = .{
         .{ .key = "length", .val = .{ .number = @floatFromInt(length) }, .writable = false, .enumerable = false },
         .{ .key = "name", .val = .{ .string = name }, .writable = false, .enumerable = false },
     };
@@ -188,7 +188,7 @@ pub fn storePrototype(vm: *Vm, f: *value.JsFunction, val: Value, writable: bool)
     const pr = (try ensureProps(vm, .{ .function = f })).?;
     f.prototype = null;
     // It follows `length` and `name`.
-    try pr.insert(vm.heap.alloc(), @min(2, pr.props.items.len), &.{dataProp("prototype", val, writable, false, false)});
+    try pr.insert(vm.heap.alloc(), @min(2, pr.props.items.len), &.{.{ .key = "prototype", .val = val, .writable = writable, .enumerable = false, .configurable = false }});
     return true;
 }
 
@@ -448,7 +448,7 @@ pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
     const pr = (try ensureProps(vm, val)).?;
     // The properties after it move up.
     try vm.chargeSearch(pr.searchLength(), key.len);
-    try vm.chargeBytes(pr.props.items.len * @sizeOf(Property));
+    try vm.chargeBytes(pr.props.items.len * @sizeOf(value.StoredProperty));
     return pr.delete(key);
 }
 

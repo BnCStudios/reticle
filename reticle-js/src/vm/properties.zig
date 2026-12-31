@@ -32,7 +32,7 @@ pub fn isBareHole(self: *Vm, arr: *value.JsArray, i: usize) Error!bool {
 }
 
 fn readProp(self: *Vm, prop: anytype, receiver: Value) Error!Value {
-    const getter = prop.getter orelse return prop.val;
+    const getter = (if (@TypeOf(prop) == *const value.StoredProperty) prop.getter() else prop.getter) orelse return prop.val;
     return if (saysNothing(self, getter, receiver)) .undefined else try self.callValue(getter, receiver, &.{});
 }
 
@@ -62,7 +62,7 @@ pub fn getNamed(self: *Vm, obj: Value, name: []const u8) Error!Value {
 const Found = union(enum) {
     none,
     /// Until script runs or the object changes.
-    property: *const value.Property,
+    property: *const value.StoredProperty,
     /// Of the `Names` of an object.
     listed: value.Property,
     symbol: *const value.SymbolProperty,
@@ -255,7 +255,7 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
         if (key == .text and try objects.slotValue(self, holder, key.text) != null) return false;
         switch (try searchInherited(self, holder, key)) {
             .none => break null,
-            .property => |p| break p.*,
+            .property => |p| break p.whole(),
             .listed => |p| break p,
             .symbol => |p| break objects.ofSymbol(p.*),
             .other => |other| holder = other,

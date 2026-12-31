@@ -4,7 +4,7 @@
 const std = @import("std");
 const property = @import("property.zig");
 
-const Property = property.Property;
+const StoredProperty = property.StoredProperty;
 
 /// What comparing keys with `key` costs, each: the pieces it has.
 pub inline fn piecesOf(key: []const u8) usize {
@@ -39,7 +39,7 @@ pub const KeyIndex = struct {
 
     /// The place of `key`. Adds the pieces of it that were compared to `compared`,
     /// and what changes did since the last call, which its length has no part in.
-    pub fn find(self: *KeyIndex, items: []const Property, key: []const u8, compared: *usize) ?usize {
+    pub fn find(self: *KeyIndex, items: []const StoredProperty, key: []const u8, compared: *usize) ?usize {
         const hash = hashOf(key);
         const start = self.startOf(hash);
         var at = start;
@@ -64,7 +64,7 @@ pub const KeyIndex = struct {
     }
 
     /// Take in what was added at the end of `items`.
-    pub fn extend(self: *KeyIndex, alloc: std.mem.Allocator, items: []const Property) !void {
+    pub fn extend(self: *KeyIndex, alloc: std.mem.Allocator, items: []const StoredProperty) !void {
         const known = self.hashes.items.len;
         const added = items[known..];
         try self.hashes.ensureUnusedCapacity(alloc, added.len);
@@ -77,7 +77,7 @@ pub const KeyIndex = struct {
     }
 
     /// To be called before `props`, which are not there yet, are put at `at`.
-    pub fn insert(self: *KeyIndex, alloc: std.mem.Allocator, at: usize, props: []const Property) !void {
+    pub fn insert(self: *KeyIndex, alloc: std.mem.Allocator, at: usize, props: []const StoredProperty) !void {
         if (at > self.hashes.items.len) return;
         try self.hashes.ensureUnusedCapacity(alloc, props.len);
         try self.makeRoom(alloc, props.len);
@@ -141,7 +141,7 @@ test "an index follows its properties" {
     const alloc = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    var items: std.ArrayListUnmanaged(Property) = .empty;
+    var items: std.ArrayListUnmanaged(StoredProperty) = .empty;
     defer items.deinit(alloc);
     var index: KeyIndex = .{};
     defer index.deinit(alloc);
@@ -156,7 +156,7 @@ test "an index follows its properties" {
             try std.testing.expectEqual(null, index.find(items.items, key, &compared));
         } else if (i % 100 == 7) {
             const at = prng.random().uintAtMost(usize, items.items.len);
-            const props = [_]Property{ .{ .key = try std.fmt.allocPrint(arena.allocator(), "a{d}", .{i}) }, .{ .key = try std.fmt.allocPrint(arena.allocator(), "b{d}", .{i}) } };
+            const props = [_]StoredProperty{ .{ .key = try std.fmt.allocPrint(arena.allocator(), "a{d}", .{i}) }, .{ .key = try std.fmt.allocPrint(arena.allocator(), "b{d}", .{i}) } };
             try index.insert(alloc, at, &props);
             try items.insertSlice(alloc, at, &props);
         } else {
@@ -187,7 +187,7 @@ test "changes of an index cost no more than the properties that move" {
     const alloc = std.testing.allocator;
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    var items: std.ArrayListUnmanaged(Property) = .empty;
+    var items: std.ArrayListUnmanaged(StoredProperty) = .empty;
     defer items.deinit(alloc);
     var index: KeyIndex = .{};
     defer index.deinit(alloc);

@@ -129,7 +129,7 @@ pub noinline fn fillProperty(vm: *Vm, obj: *const JsObject, key: []const u8, id:
     if (id == .host_accessor) {
         const host = vm.realm.host.?;
         const getter, const setter = try host.make_accessor.?(host.ctx, holder, key);
-        return obj.fillLazy(key, .undefined, getter, setter);
+        return obj.fillLazy(vm.heap.alloc(), key, .undefined, getter, setter);
     }
-    return obj.fillLazy(key, try getNamed(vm, key, id), null, null);
+    return obj.fillLazy(vm.heap.alloc(), key, try getNamed(vm, key, id), null, null);
 }

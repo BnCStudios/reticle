@@ -59,7 +59,7 @@ fn Parser(comptime recorded: bool) type {
         elements: std.ArrayListUnmanaged(Value) = .empty,
         /// The preceding object's distinct keys at this depth. No script runs
         /// during parsing. A reviver only sees the finished tree.
-        previous: [16][]const value.Property = @splat(&.{}),
+        previous: [16][]const value.StoredProperty = @splat(&.{}),
         /// Large arrays often repeat labels. This direct-mapped cache belongs
         /// to one parse and only points to strings allocated by the heap.
         labels: []?*value.JsString = &.{},
@@ -774,7 +774,7 @@ const Stringifier = struct {
     inline fn dataAt(obj: *const value.JsObject, index: usize, key: []const u8) ?Value {
         if (index >= obj.props.items.len) return null;
         const p = &obj.props.items[index];
-        if (p.key.ptr != key.ptr or p.key.len != key.len or p.getter != null or p.setter != null or p.lazy != null) return null;
+        if (p.key.ptr != key.ptr or p.key.len != key.len or p.accessor != null or p.lazy != null) return null;
         return p.val;
     }
 

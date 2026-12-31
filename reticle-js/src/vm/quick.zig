@@ -9,7 +9,7 @@ const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const JsObject = value.JsObject;
-const Property = value.Property;
+const StoredProperty = value.StoredProperty;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
@@ -90,7 +90,7 @@ inline fn isSame(a: []const u8, b: []const u8) bool {
 }
 
 /// The own property `key`. `near` is where one of that name was found last.
-inline fn ownIn(self: *Vm, obj: *JsObject, key: []const u8, near: *u16) error{LongSearch}!?*Property {
+inline fn ownIn(self: *Vm, obj: *JsObject, key: []const u8, near: *u16) error{LongSearch}!?*StoredProperty {
     const items = obj.props.items;
     if (near.* < items.len and isSame(items[near.*].key, key)) return &items[near.*];
     if (items.len > key_index.min_length) {
@@ -102,7 +102,7 @@ inline fn ownIn(self: *Vm, obj: *JsObject, key: []const u8, near: *u16) error{Lo
             return error.LongSearch;
         }
         const found = place orelse return null;
-        near.* = std.math.lossyCast(u16, (@intFromPtr(found) - @intFromPtr(items.ptr)) / @sizeOf(Property));
+        near.* = std.math.lossyCast(u16, (@intFromPtr(found) - @intFromPtr(items.ptr)) / @sizeOf(StoredProperty));
         return @constCast(found);
     }
     for (items, 0..) |*p, i| if (value.sameKey(p.key, key)) {
@@ -120,7 +120,7 @@ inline fn get(self: *Vm, start: *JsObject, key: []const u8, near: *u16) ?*const 
         const obj = cur orelse return null;
         // A long search without an index has to be charged for.
         if (!isPlain(obj) or isUnindexed(obj)) return null;
-        if (ownIn(self, obj, key, near) catch return null) |p| return if (p.getter == null and p.setter == null and p.lazy == null) &p.val else null;
+        if (ownIn(self, obj, key, near) catch return null) |p| return if (p.accessor == null and p.lazy == null) &p.val else null;
         cur = obj.proto;
     }
     return null;
@@ -130,14 +130,14 @@ inline fn get(self: *Vm, start: *JsObject, key: []const u8, near: *u16) ?*const 
 inline fn ofFunction(self: *Vm, obj: *JsObject, key: []const u8, near: *u16) ?Value {
     if (key.len > budget.key_piece or isUnindexed(obj)) return null;
     const p = (ownIn(self, obj, key, near) catch return null) orelse return null;
-    return if (p.getter == null and p.setter == null and p.lazy == null) p.val else null;
+    return if (p.accessor == null and p.lazy == null) p.val else null;
 }
 
 /// The own property `key` of `obj` if it can be assigned to.
-inline fn own(self: *Vm, obj: *JsObject, key: []const u8, near: *u16) ?*Property {
+inline fn own(self: *Vm, obj: *JsObject, key: []const u8, near: *u16) ?*StoredProperty {
     if (key.len > budget.key_piece or obj.frozen or !isPlain(obj) or isUnindexed(obj)) return null;
     const p = (ownIn(self, obj, key, near) catch return null) orelse return null;
-    return if (p.writable and p.getter == null and p.setter == null and p.lazy == null) p else null;
+    return if (p.writable and p.accessor == null and p.lazy == null) p else null;
 }
 
 inline fn isUnindexed(obj: *const JsObject) bool {
@@ -161,7 +161,7 @@ pub inline fn variable(self: *const Vm, env: *value.Env, name: []const u8, near:
 }
 
 /// The property of the global object that is the variable `name`.
-pub inline fn global(self: *Vm, name: []const u8, near: *u16) ?*Property {
+pub inline fn global(self: *Vm, name: []const u8, near: *u16) ?*StoredProperty {
     const obj = self.realm.global_object;
     const items = obj.props.items;
     if (near.* >= items.len or !isSame(items[near.*].key, name)) {
@@ -171,7 +171,7 @@ pub inline fn global(self: *Vm, name: []const u8, near: *u16) ?*Property {
         if (near.* != found) return null;
     }
     const p = &items[near.*];
-    return if (p.getter == null and p.setter == null and p.lazy == null) p else null;
+    return if (p.accessor == null and p.lazy == null) p else null;
 }
 
 /// A hint is usable without a search only while it still names a plain
@@ -179,6 +179,6 @@ pub inline fn global(self: *Vm, name: []const u8, near: *u16) ?*Property {
 pub fn cachedData(obj: *JsObject, key: []const u8, near: u16) ?Value {
     if (!isPlain(obj) or isUnindexed(obj) or key.len > budget.key_piece or near >= obj.props.items.len) return null;
     const p = &obj.props.items[near];
-    if (!isSame(p.key, key) or p.getter != null or p.setter != null or p.lazy != null) return null;
+    if (!isSame(p.key, key) or p.accessor != null or p.lazy != null) return null;
     return p.val;
 }
