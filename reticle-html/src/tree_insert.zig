@@ -84,10 +84,17 @@ pub fn insertTextAt(self: *Builder, loc: InsertLocation, data: []const u8) Error
                 changes.note(.{ .text = .{ .node = prev_id, .at = .{ .parent = loc.parent, .before = loc.before }, .data = try self.arenaAlloc().dupe(u8, data) } });
                 return;
             }
-            const merged = try self.arenaAlloc().alloc(u8, prev_node.text.len + data.len);
-            @memcpy(merged[0..prev_node.text.len], prev_node.text);
-            @memcpy(merged[prev_node.text.len..], data);
-            prev_node.text = merged;
+            const old_len = prev_node.text.len;
+            const new_len = old_len + data.len;
+            var buffer: []u8 = self.text_buffers.get(prev_id) orelse &.{};
+            if (new_len > buffer.len) {
+                // Doubling bounds the sum of all prefixes retained by the document arena.
+                buffer = try self.arenaAlloc().alloc(u8, @max(new_len, old_len *| 2));
+                @memcpy(buffer[0..old_len], prev_node.text);
+                try self.text_buffers.put(self.arenaAlloc(), prev_id, buffer);
+            }
+            @memcpy(buffer[old_len..new_len], data);
+            prev_node.text = buffer[0..new_len];
             return;
         }
     }

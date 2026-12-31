@@ -360,6 +360,30 @@ test "extract: full real-world page resources, forms, and accessibility tree" {
     try std.testing.expect(saw_link and saw_heading and saw_disabled_btn);
 }
 
+test "adjacent text separated by ignored end tags fits a linear allocation budget" {
+    const alloc = std.testing.allocator;
+    const count = 250_000; // One text token and one end tag each, up to the default token limit.
+    const pairs = try alloc.alloc([5]u8, count);
+    defer alloc.free(pairs);
+    @memset(pairs, "x</z>".*);
+    const input = std.mem.sliceAsBytes(pairs);
+
+    // Bound the arena even on failure. Copying every prefix would need over 31 GB.
+    const memory = try alloc.alloc(u8, 4 * input.len);
+    defer alloc.free(memory);
+    var fixed = std.heap.FixedBufferAllocator.init(memory);
+    var doc = try html.parse(fixed.allocator(), input, .{});
+    defer doc.deinit();
+
+    const body = doc.get(doc.body_id);
+    try std.testing.expect(body.first_child != html.tree.none);
+    try std.testing.expectEqual(body.first_child, body.last_child);
+    const node = doc.get(body.first_child);
+    try std.testing.expectEqual(.text, node.kind);
+    try std.testing.expectEqual(count, node.text.len);
+    try std.testing.expect(std.mem.allEqual(u8, node.text, 'x'));
+}
+
 test "negative: limits, truncation, and deterministic fuzzing (0 panics, 0 leaks)" {
     const alloc = std.testing.allocator;
 
