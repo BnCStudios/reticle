@@ -28,14 +28,28 @@ pub fn loadDocumentInternal(
     csp_header: ?[]const u8,
     encoding: net_mod.charset.Encoding,
 ) !void {
+    // History traversal can lose its entry to a script during the load.
+    const source = if (kind == .html) try self.state.allocator.dupe(u8, text) else null;
+    defer if (source) |copy| self.state.allocator.free(copy);
+    return load(self, url, source orelse text, kind, csp_header, encoding, source);
+}
+
+/// The writer only reads the source during this call. On a new navigation the
+/// caller already owns a private copy for the history entry it will publish.
+pub fn load(
+    self: *BrowserEngine,
+    url: []const u8,
+    text: []const u8,
+    kind: dom_runtime_mod.documents.Type,
+    csp_header: ?[]const u8,
+    encoding: net_mod.charset.Encoding,
+    source: ?[]u8,
+) !void {
     const st = self.state;
     const new_dom = try parse(st.allocator, text, kind, limitsOf(st));
-    if (kind == .html) st.writers.keepSource(st.allocator, text) catch |err| {
-        var unused = new_dom;
-        unused.deinit();
-        return err;
-    };
-    defer st.writers.dropSource(st.allocator);
+    const previous = st.writers.source;
+    st.writers.source = source;
+    defer st.writers.source = previous;
     const response = &st.devtools.response;
     st.devtools.bodies.next = .{ .content_type = if (response.body != null) security_mod.typeIn(response.all) else "text/html", .bytes = response.body orelse text };
     defer st.devtools.bodies.next = null;
@@ -80,6 +94,9 @@ pub fn loadDocumentFromDom(
     errdefer if (!swapped) new_origin.deinit(alloc);
 
     var new_csp = if (st.devtools.overrides.bypasses_csp) null else try collectCsp(alloc, csp_header, &new_dom);
+    // All parser policies have just been considered. Later insertions and
+    // attribute changes set this again before returning to script.
+    new_dom.meta_changed = false;
     errdefer if (!swapped) {
         if (new_csp) |*c| c.deinit();
     };

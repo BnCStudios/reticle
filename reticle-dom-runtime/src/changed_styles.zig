@@ -112,8 +112,11 @@ fn noteInsertedStylesTo(self: *Dom, walk: *NodeTable.Walk, id: NodeId, n: *const
         noteMetaChange(self, id);
         changed_files.noteInserted(self, id);
     }
-    if (levels == 0) return;
+    if (levels == 0 or (n.first_child == none and n.shadow_root == none)) return;
     if (walk.get(n.shadow_root)) |shadow| noteInsertedStylesTo(self, walk, n.shadow_root, shadow, levels - 1);
     var child = n.first_child;
-    while (walk.get(child)) |c| : (child = c.next_sibling) noteInsertedStylesTo(self, walk, child, c, levels - 1);
+    while (walk.get(child)) |c| : (child = c.next_sibling) {
+        if (c.kind == .text or c.kind == .comment) continue;
+        noteInsertedStylesTo(self, walk, child, c, levels - 1);
+    }
 }

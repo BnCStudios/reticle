@@ -67,6 +67,7 @@ pub fn notifyChildList(
 ) DomError!void {
     if (added.len == 0 and removed.len == 0) return;
     if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, target);
+    if (self.nodes.observers.items.len == 0) return;
     try notify(self, .{
         .kind = .childList,
         .target = target,
@@ -79,11 +80,13 @@ pub fn notifyChildList(
 
 /// `name` can have a prefix if there is a namespace.
 pub fn notifyAttribute(self: *Dom, target: NodeId, name: []const u8, namespace: ?[]const u8, old_value: ?[]const u8) DomError!void {
+    if (self.nodes.observers.items.len == 0) return;
     const local = if (namespace == null) name else name[if (std.mem.indexOfScalar(u8, name, ':')) |colon| colon + 1 else 0..];
     try notify(self, .{ .kind = .attributes, .target = target, .attribute_name = local, .attribute_namespace = namespace, .old_value = old_value });
 }
 
 pub fn notifyCharacterData(self: *Dom, target: NodeId, old_value: []const u8) DomError!void {
+    if (self.nodes.observers.items.len == 0) return;
     try notify(self, .{ .kind = .characterData, .target = target, .old_value = old_value });
 }
 

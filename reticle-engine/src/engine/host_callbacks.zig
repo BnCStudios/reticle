@@ -102,6 +102,12 @@ fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8, source: b
 /// that one call inserts do not apply to the styles that it inserts.
 fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
     var eng = engineFromCtx(ctx);
+    const dom = &eng.state.dom;
+    // Ordinary changes already advanced the live collection and layout generations.
+    // Only the queues below need the window's realm, even for detached nodes.
+    if (!dom.nodes.is_frame_due and !dom.meta_changed and
+        dom.first_changed_style == dom_runtime_mod.none and dom.first_changed_file == dom_runtime_mod.none and
+        dom.first_changed_script == dom_runtime_mod.none) return;
     const before = eng.state.bridge.enter();
     defer eng.state.bridge.leave(before);
     try followChanges(&eng, .any);
@@ -112,11 +118,12 @@ fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
 /// Lets what a change did to the document of a window have its effect, but for scripts. That window can
 /// be one that goes with it.
 pub fn followChanges(eng: *BrowserEngine, order: files_mod.Order) !void {
-    try frames_mod.closeLeft(eng);
-    if (eng.state.dom.is_closed) return;
-    try eng.decideStyles();
-    try notePolicies(eng);
-    try eng.updateFiles(order);
+    const dom = &eng.state.dom;
+    if (dom.nodes.is_frame_due) try frames_mod.closeLeft(eng);
+    if (dom.is_closed) return;
+    if (dom.first_changed_style != dom_runtime_mod.none) try eng.decideStyles();
+    if (dom.meta_changed) try notePolicies(eng);
+    if (dom.first_changed_file != dom_runtime_mod.none) try eng.updateFiles(order);
 }
 
 fn hostWriteDocument(ctx: ?*anyopaque, document: NodeId, step: markup_writing.Step) anyerror!void {
@@ -140,7 +147,6 @@ pub fn loadForScript(ctx: ?*anyopaque, url: []const u8, has_credentials: bool) a
 
 fn notePolicies(eng: *BrowserEngine) !void {
     const st = eng.state;
-    if (!st.dom.meta_changed) return;
     if (st.devtools.overrides.bypasses_csp or newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
         st.dom.meta_changed = false;
         return;

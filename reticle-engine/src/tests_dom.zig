@@ -31,6 +31,74 @@ const open = recorded_mod.open;
 const page = recorded_mod.page;
 const replay = recorded_mod.replay;
 
+test "detached changes queue records and insertion exposes landmarks to script" {
+    var engine = try open(.{}, "<!doctype html><body id=old>");
+    defer engine.deinit();
+    try expectJs(&engine,
+        \\var b = document.createElement('body'), seen = '', delivered = 0;
+        \\var watch = new MutationObserver(records => delivered += records.length);
+        \\watch.observe(b, {attributes:true, childList:true});
+        \\b.id = 'new';
+        \\var s = document.createElement('script');
+        \\s.textContent = 'seen = document.body.id';
+        \\b.appendChild(s);
+        \\var before = seen + document.body.id;
+        \\document.documentElement.replaceChild(b, document.body);
+        \\[before, seen, delivered, watch.takeRecords().map(r => r.type)].join('|')
+    , "old|new|0|attributes,childList");
+    try expectJs(&engine, "b.appendChild(document.createTextNode('x')); delivered", "0");
+    try expectJs(&engine, "delivered", "1");
+}
+
+test "live children follow detached inserts moves and removal immediately" {
+    var engine = try open(.{}, "<!doctype html><body>");
+    defer engine.deinit();
+    try expectJs(&engine,
+        \\var box = document.createElement('div'), live = box.children;
+        \\var a = document.createElement('p'), b = document.createElement('p');
+        \\var sizes = [live.length];
+        \\box.appendChild(a); sizes.push(live.length);
+        \\box.appendChild(b); sizes.push(live.length);
+        \\box.insertBefore(b, a); sizes.push(live[0] === b);
+        \\document.body.appendChild(box); a.remove();
+        \\sizes.push(live.length, live[0] === b, box.children === live);
+        \\sizes.join(',')
+    , "0,1,2,true,1,true,true");
+}
+
+test "a wrapper distinguishes text and both serializations across collection" {
+    var engine = try open(.{ .js = .{ .heap = .{ .stress = true } } }, "<body><p><b>a</b></p>");
+    defer engine.deinit();
+    try expectJs(&engine,
+        \\var p = document.body.firstChild, old = p.innerHTML;
+        \\[p.textContent, p.outerHTML, p.innerHTML, p.textContent].join('|')
+    , "a|<p><b>a</b></p>|<b>a</b>|a");
+    try expectJs(&engine,
+        \\p.firstChild.textContent = '<';
+        \\[p.innerHTML, p.outerHTML, p.textContent, old].join('|')
+    , "<b>&lt;</b>|<p><b>&lt;</b></p>|<|<b>a</b>");
+}
+
+test "navigation isolates realm timers policies and origin data" {
+    var engine = try BrowserEngine.init(testing.allocator, .{});
+    defer engine.deinit();
+    const first = "https://one.example/";
+    try engine.navigateHtmlWithHeaders(first, "<body><script>window.blocked = 1</script>", .{ .content_security_policy = "script-src 'none'" });
+    try expectJs(&engine,
+        \\Object.prototype.oldPage = 1;
+        \\window.name = 'old';
+        \\document.cookie = 'a=1';
+        \\localStorage.setItem('k', 'one');
+        \\setTimeout(() => localStorage.setItem('k', 'late'), 0);
+        \\[typeof blocked, document.cookie, localStorage.getItem('k')].join('|')
+    , "undefined|a=1|one");
+    try engine.navigateHtml("https://two.example/", "<body><script>window.fresh = 2</script>");
+    try expectJs(&engine, "[fresh, typeof ({}).oldPage, window.name, document.cookie, localStorage.getItem('k')].join('|')", "2|undefined|||");
+    try testing.expectEqual(0, engine.state.timers.entries.items.len);
+    try engine.navigateHtml(first, "<body>");
+    try expectJs(&engine, "[typeof fresh, typeof ({}).oldPage, document.cookie, localStorage.getItem('k')].join('|')", "undefined|undefined|a=1|one");
+}
+
 test "the document answers scripts as in Chrome" {
     var engine = try open(.{}, page);
     defer engine.deinit();

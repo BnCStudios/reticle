@@ -65,6 +65,12 @@ pub fn install(self: *Bridge) !void {
         .handled_late = rejections_mod.handledLate,
     };
     if (self.has_shared) shared.listeners_due = nextDue(0, shared.listeners.len);
+
+    // The window gets these names in several batches. Growing its property
+    // array repeatedly leaves every previous array on the heap until GC.
+    const constructors = comptime std.enums.values(@import("interface_names.zig").Interface);
+    const handlers = comptime @import("handler_names.zig").of(.window);
+    try vm.realm.global_object.props.ensureUnusedCapacity(vm.heap.alloc(), constructors.len + handlers.len);
 }
 
 /// To be called before something is added to a table that only a collection makes room in.

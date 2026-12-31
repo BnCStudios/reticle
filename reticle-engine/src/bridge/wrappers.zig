@@ -1,7 +1,6 @@
 //! The script object of each node. It holds nothing of the document itself: what script reads and
 //! sets are accessors on the prototypes of its interfaces.
 
-const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
@@ -33,11 +32,23 @@ pub const Key = packed struct(u64) {
 
 pub const WrapperEntry = struct {
     obj: *JsObject,
-    content: std.EnumArray(content_mod.ContentProperty, content_mod.ContentText) = .initFill(.{}),
+    content: ContentCache = .{},
     /// The string that the last read of `value` gave.
     value: strings_mod.SharedText = .{},
     /// For the current collection.
     place: collection_mod.Place = .{},
+};
+
+/// Keep the last serialization. Most nodes never have their contents read,
+/// and a read of another property can always compute its own text.
+const ContentCache = struct {
+    property: content_mod.ContentProperty = .textContent,
+    last: content_mod.ContentText = .{},
+
+    pub fn getPtr(self: *ContentCache, property: content_mod.ContentProperty) *content_mod.ContentText {
+        if (self.property != property) self.* = .{ .property = property };
+        return &self.last;
+    }
 };
 
 /// `result` is what the change is about to return. Scripts that it inserted run before that.
@@ -58,6 +69,8 @@ pub fn documentChanged(self: *Bridge, result: Value) !void {
 }
 
 fn noteObservers(self: *Bridge) !void {
+    const nodes = self.dom.nodes;
+    if (!nodes.mutation_microtask_pending and nodes.observer_steps == 0 and nodes.late_error == null) return;
     mutation_observer.noteChange(self) catch |err| return self.noteFailure(err);
 }
 
@@ -73,17 +86,20 @@ pub fn valueString(self: *Bridge, node_id: NodeId, text: []const u8) !*JsString 
 
 pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     const node = self.dom.get(node_id) orelse return .null_val;
-    if (self.shared.wrappers.getPtr(.of(self, node_id))) |w| return .{ .object = w.obj };
+    const key = Key.of(self, node_id);
+    const wrappers = &self.shared.wrappers;
+    if (wrappers.getPtr(key)) |w| return .{ .object = w.obj };
     collection_mod.hurryForNodes(self);
-    try self.shared.wrappers.ensureUnusedCapacity(self.allocator, 1);
+    if (wrappers.count() == wrappers.capacity()) try wrappers.ensureUnusedCapacity(self.allocator, 1);
     const own = self.at(node_id);
     const before = own.enter();
     defer own.leave(before);
-    const interface = if (self.dom.isDocument(node_id)) interface_names.ofDocument(self.dom, node_id) else interface_names.ofNode(node);
+    const is_document = node.extendedKind() == .document;
+    const interface = if (is_document) interface_names.ofDocument(self.dom, node_id) else interface_names.ofNode(node);
     const proto = try own.interfacePrototype(interface);
     const obj = (try host_fn_mod.NodeObject.create(&self.js.inner, proto, .{ .node = node_id })).object;
-    if (node.extendedKind() == .document) try location.addTo(own, obj);
-    self.shared.wrappers.putAssumeCapacityNoClobber(.of(self, node_id), .{ .obj = obj });
+    if (is_document) try location.addTo(own, obj);
+    wrappers.putAssumeCapacityNoClobber(key, .{ .obj = obj });
     return .{ .object = obj };
 }
 

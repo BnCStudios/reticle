@@ -114,14 +114,9 @@ pub fn detach(it: *Call, id: NodeId) !void {
     if (top != none) _ = try it.dom().removeChild(top, id);
 }
 
-fn finish(it: *Call) !void {
-    it.dom().refreshLandmarks();
-}
-
 fn appendChild(it: *Call) !Value {
     const new = try newNode(it, 0) orelse return it.wrongType(0, "Node");
     try insert(it, it.id, new, none);
-    try finish(it);
     return it.arg(0);
 }
 
@@ -129,7 +124,6 @@ fn insertBefore(it: *Call) !Value {
     const new = try newNode(it, 0) orelse return it.wrongType(0, "Node");
     const next = if (it.arg(1).isNullish()) none else try it.nodeArg(1);
     try insert(it, it.id, new, next);
-    try finish(it);
     return it.arg(0);
 }
 
@@ -143,7 +137,6 @@ fn replaceChild(it: *Call) !Value {
         if (!calm) try check(it, it.id, new, doc.get(old).?.next_sibling, old);
         _ = try doc.replaceChild(it.id, new, old);
     }
-    try finish(it);
     return it.arg(1);
 }
 
@@ -152,13 +145,11 @@ fn removeChild(it: *Call) !Value {
     const old = if (is_attribute) none else try it.nodeArg(0);
     if (is_attribute or it.dom().get(old).?.parent != it.id) return it.fail("NotFoundError", "The node to be removed is not a child of this node.", .{});
     try detach(it, old);
-    try finish(it);
     return it.arg(0);
 }
 
 fn remove(it: *Call) !Value {
     try detach(it, it.id);
-    try finish(it);
     return .undefined;
 }
 
@@ -210,7 +201,6 @@ fn append(it: *Call) !Value {
     var given = try Given.read(it);
     defer given.deinit(it);
     try given.insertInto(it, it.id, none);
-    try finish(it);
     return .undefined;
 }
 
@@ -219,7 +209,6 @@ fn prepend(it: *Call) !Value {
     defer given.deinit(it);
     const first = it.node().first_child;
     try given.insertInto(it, it.id, if (first != none and given.has(first)) given.sibling(it, first, .next_sibling) else first);
-    try finish(it);
     return .undefined;
 }
 
@@ -234,7 +223,6 @@ fn replaceChildren(it: *Call) !Value {
         _ = try it.dom().removeChild(it.id, it.node().first_child);
     }
     try given.insertInto(it, it.id, none);
-    try finish(it);
     return .undefined;
 }
 
@@ -248,7 +236,6 @@ fn before(it: *Call) !Value {
     var next = if (previous == none) it.dom().get(top).?.first_child else it.dom().get(previous).?.next_sibling;
     if (next != none and given.has(next)) next = given.sibling(it, next, .next_sibling);
     try given.insertInto(it, top, next);
-    try finish(it);
     return .undefined;
 }
 
@@ -259,7 +246,6 @@ fn after(it: *Call) !Value {
     const top = it.node().parent;
     if (top == none) return .undefined;
     try given.insertInto(it, top, given.sibling(it, it.id, .next_sibling));
-    try finish(it);
     return .undefined;
 }
 
@@ -273,7 +259,6 @@ fn replaceWith(it: *Call) !Value {
     try checkAll(it, top, given.ids.items, next, it.id);
     if (!given.has(it.id)) try detach(it, it.id);
     try given.insertInto(it, top, next);
-    try finish(it);
     return .undefined;
 }
 
@@ -347,7 +332,6 @@ fn insertAdjacent(it: *Call, where: InsertPosition, new: NodeId) !bool {
             try insert(it, n.parent, new, if (where == .beforebegin) it.id else n.next_sibling);
         },
     }
-    try finish(it);
     return true;
 }
 
