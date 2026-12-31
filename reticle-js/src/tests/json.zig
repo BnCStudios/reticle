@@ -303,3 +303,35 @@ test "a toJSON that appears while stringify runs is seen" {
         "JSON.parse('{\"a\": 0, \"b\": [0]}', (k, v) => v === 0 ? -0 : v).b[0] === 0 && Object.is(JSON.parse('[0]', (k, v) => v === 0 ? -0 : v)[0], -0)",
     });
 }
+
+test "numbers are written as String writes them" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 50_000_000 });
+    defer eng.deinit();
+    const wrong = try eng.eval(
+        \\const wrong = [], check = (n) => { for (const v of [n, -n]) if (JSON.stringify(v) !== String(v) || JSON.stringify({ v }) !== '{"v":' + v + '}') wrong.push(v); };
+        \\[0, 1, 9, 10, 0.1, 0.5, 0.25, 0.001, 0.0011, 0.00099, 0.0001, 1e-6, 1e-7, 1.1, 0.1 + 0.2, 1 / 3, 4.35, 1.005, 1.0005, 1.00005, 99999.9999, 99999999999.9999, 1e11 + 0.5, 1e11 - 0.0001,
+        \\  2 ** 31, 2 ** 53, 2 ** 53 - 1, 1e15 - 1, 1e15, 999999999999999.5, 1e20, 1e21, 1.5e300, 5e-324].forEach(check);
+        \\let x = 7;
+        \\for (let i = 0; i < 4000; i++) {
+        \\  x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
+        \\  for (const by of [1, 10, 100, 1000, 10000, 100000, 3, 1024]) check(x / by);
+        \\}
+        \\wrong.slice(0, 5).join()
+    );
+    try testing.expectEqualStrings("", wrong.string.bytes);
+}
+
+test "records whose keys or values change on the way" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 5_000_000 });
+    defer eng.deinit();
+    const text = try eng.eval(
+        \\const late = { a: { toJSON() { late.b = 5; delete late.c; Object.defineProperty(late, 'd', { get: () => 'got' }); return 1; } }, b: 2, c: 3, d: 4 };
+        \\const own = { x: 1, toJSON: () => 'own' }, plain = { x: 1 };
+        \\const long = 'k'.repeat(33), many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['p' + i, i]));
+        \\many.toJSON = () => 'many';
+        \\const like = JSON.parse('[{"1":1,"a":2},{"1":3,"a":4},{"1":5,"b":6,"0":7}]');
+        \\[JSON.stringify(late), JSON.stringify([plain, own, many]), JSON.stringify({ [long]: 1, 'a"b': 2, '\ud800': 3, u: undefined, z: 4 }),
+        \\  JSON.stringify(like), Object.keys(like[2]).join(), like[1][1], [].concat(like.map((o) => o['1'])).join()].join('|').replace(long, 'K')
+    );
+    try testing.expectEqualStrings("{\"a\":1,\"b\":5,\"d\":\"got\"}|[{\"x\":1},\"own\",\"many\"]|{\"K\":1,\"a\\\"b\":2,\"\\ud800\":3,\"z\":4}|[{\"1\":1,\"a\":2},{\"1\":3,\"a\":4},{\"0\":7,\"1\":5,\"b\":6}]|0,1,b|3|1,3,5", text.string.bytes);
+}

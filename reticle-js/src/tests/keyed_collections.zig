@@ -96,3 +96,78 @@ test "a collection of memory at every safe point disturbs no table" {
     try expectText(&vm, "15,o29,20", "const m = new Map(Array.from(Array(30), (_, i) => [{ i }, { t: 'o' + i }])), it = m.entries(); for (let i = 0; i < 10; i++) it.next(); { let n = 0; for (const k of m.keys()) if (n++ < 20 && n % 2) m.delete(k); } { const rest = [...it]; [rest.length, rest.at(-1)[1].t, m.size] }");
     try testing.expectEqual(19, (try vm.getGlobal("wm")).?.weak_map.entries.count());
 }
+
+test "a quick call and any other leave the same entries" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 50_000_000 });
+    defer vm.deinit();
+    // `Reflect.apply` never takes the quick way.
+    try expectText(&vm, "",
+        \\const keys = [0, -0, NaN, 1, -1, 1.5, Infinity, '', '0', 'NaN', null, undefined, true, false, {}, [], () => {}, Symbol('a'), Symbol('a'), 1n, 2n ** 70n];
+        \\for (let i = 1; i < 70; i++) keys.push('x'.repeat(i), 'x'.repeat(i - 1) + 'y', 'y' + 'x'.repeat(i - 1), '\u00e9'.repeat(i));
+        \\const same = (a, b) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+        \\let x = 7, wrong = '';
+        \\for (const few of [5, 12, keys.length]) {
+        \\  const m = new Map(), n = new Map(), s = new Set(), t = new Set();
+        \\  for (let i = 0; i < 3000; i++) {
+        \\    x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff;
+        \\    // Another string of the same text for some.
+        \\    let k = keys[(x >> 8) % few]; if (typeof k === 'string' && x & 128) k = (k + '!').slice(0, -1);
+        \\    const what = (x >> 4) % 8;
+        \\    if (what < 4) {
+        \\      if (m.set(k, i) !== m || s.add(k) !== s) wrong += 'this ';
+        \\      Reflect.apply(n.set, n, [k, i]); Reflect.apply(t.add, t, [k]);
+        \\    } else if (what === 4) {
+        \\      if (m.delete(k) !== n.delete(k) || s.delete(k) !== t.delete(k)) wrong += 'delete ';
+        \\    }
+        \\    if (m.get(k) !== Reflect.apply(n.get, n, [k])) wrong += 'get ';
+        \\    if (m.has(k) !== Reflect.apply(n.has, n, [k]) || s.has(k) !== Reflect.apply(t.has, t, [k])) wrong += 'has ';
+        \\  }
+        \\  if (!same([...m.keys()], [...n.keys()]) || !same([...m.values()], [...n.values()]) || !same([...s], [...t])) wrong += 'order ';
+        \\  if ([...m.keys(), ...s].some((k) => Object.is(k, -0))) wrong += 'zero ';
+        \\}
+        \\wrong
+    );
+}
+
+test "quick calls keep what they are given, the order and the first key" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 5_000_000 });
+    defer vm.deinit();
+    // Below and above the size from which on there is a table.
+    for ([_][]const u8{ "4", "40" }) |count| {
+        const source = try std.fmt.allocPrint(testing.allocator,
+            \\{{ const m = new Map(), s = new Set(), n = {s};
+            \\for (let i = 0; i < n; i++) {{ m.set('k' + i, i); s.add('k' + i); }}
+            \\for (const z of [-0, 0, NaN, -NaN]) {{ m.set(z, 'z' + m.size); s.add(z); }}
+            \\for (const k of ['k1', 'k2']) {{ m.delete(k); s.delete(k); }}
+            \\m.set('k0', 'same place').set('k1', 'last'); s.add('k0').add('k1');
+            \\const all = [...m.keys()], end = [...s];
+            \\[m.size === n + 1, all[0], all.at(-1), end.at(-1), Object.is(all.at(-3), 0), Object.is(end.at(-3), 0), Object.is(all.at(-2), NaN), m.get(-0) === 'z' + (n + 1), m.get(NaN) === 'z' + (n + 2), m.has('k2'), s.has('k2'), m.get('k2'), m.get(), m.has(), s.has(undefined)].join() }}
+        , .{count});
+        defer testing.allocator.free(source);
+        try expectText(&vm, "true,k0,k1,k1,true,true,true,true,true,false,false,,,false,false", source);
+    }
+    try expectText(&vm, "TypeError,TypeError,TypeError,TypeError,TypeError", "{ const m = new Map(), s = new Set(), r = []; for (const f of [() => m.get.call(s, 1), () => m.set.call({}, 1, 2), () => m.has.call(s, 1), () => s.add.call(m, 1), () => s.has.call(m, 1)]) { try { f(); r.push('none'); } catch (e) { r.push(e.name); } } r }");
+}
+
+test "quick calls keep to the budget and to the most entries" {
+    const max = 200_000;
+    for ([_][]const u8{
+        "{ const m = new Map([[1, 2]]); for (;;) m.get(1); }",
+        "{ const m = new Map(Array(100).entries()); for (;;) { m.set(7, 1); m.has('none'); } }",
+        "{ const s = new Set(); for (let i = 0;; i++) { s.add(i); if (i % 500 === 0) s.clear(); } }",
+    }) |source| {
+        var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = max, .min_instructions = 1 });
+        defer vm.deinit();
+        try testing.expectError(error.InstructionLimitExceeded, vm.eval(source));
+        try testing.expect(vm.instruction_count <= max + max / 100);
+    }
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_collection_entries = 100 });
+    defer vm.deinit();
+    try expectText(&vm, "RangeError,100,RangeError,100", "{ const m = new Map(), s = new Set(), r = []; for (const [c, add] of [[m, (i) => m.set(i, i)], [s, (i) => s.add(i)]]) { try { for (let i = 0; i < 200; i++) add(i); } catch (e) { r.push(e.name, c.size); } } r }");
+}
+
+test "quick entries live through a collection at every safe point" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 50_000_000, .heap = .{ .stress = true } });
+    defer vm.deinit();
+    try expectText(&vm, "60,1770,true,60", "{ const m = new Map(), s = new Set(); for (let i = 0; i < 60; i++) { m.set('k' + i, { v: [i] }); s.add({ i }); } let n = 0; for (let i = 0; i < 60; i++) n += m.get('k' + i).v[0]; [m.size, n, [...s].every((o, i) => o.i === i), JSON.parse(JSON.stringify([...m.values()])).filter((o, i) => o.v[0] === i).length] }");
+}

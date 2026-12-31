@@ -6,6 +6,7 @@ const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const internal = @import("../value/internal.zig");
+const keyed_list = @import("../value/keyed_list.zig");
 const objects = @import("../vm/objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -179,7 +180,7 @@ fn Parser(comptime recorded: bool) type {
                     self.labels = try self.vm.backing.alloc(?*value.JsString, 2048);
                     @memset(self.labels, null);
                 }
-                const slot = &self.labels[std.hash.Wyhash.hash(0, text) & (self.labels.len - 1)];
+                const slot = &self.labels[@intCast(keyed_list.textHash(text) & (self.labels.len - 1))];
                 if (slot.*) |s| if (value.sameKey(text, s.bytes)) return s;
                 const s = try self.vm.heap.newAscii(text);
                 slot.* = s;
@@ -288,7 +289,9 @@ fn Parser(comptime recorded: bool) type {
                 try self.vm.chargeElements(budget.property_cost + key.len / 16);
                 // As long as the entire prefix matches, this key cannot be a duplicate.
                 if (prefix.len != 0 and key.ptr == prefix[0].key.ptr and key.len == prefix[0].key.len) {
-                    try obj.append(self.vm.heap.alloc(), .{ .key = key, .val = val });
+                    // There is room for all that the preceding object had.
+                    if (key.len > 0 and std.ascii.isDigit(key[0])) obj.has_index = true;
+                    obj.props.appendAssumeCapacity(.{ .key = key, .val = val });
                     prefix = prefix[1..];
                 } else {
                     prefix = &.{};
@@ -502,6 +505,9 @@ const Key = union(enum) {
     }
 };
 
+/// Longer keys are copied by the usual way.
+const max_whole_key = 32;
+
 const Stringifier = struct {
     vm: *Vm,
     out: std.ArrayListUnmanaged(u8) = .empty,
@@ -599,6 +605,11 @@ const Stringifier = struct {
     fn prepareValue(self: *Stringifier, holder: Value, key: Key, raw_val: Value) vm_mod.Error!Value {
         try self.vm.chargeElements(budget.text_cost);
         var val = raw_val;
+        // Nothing is asked of these.
+        if (self.replacer != .func) switch (val) {
+            .undefined, .null_val, .bool_val, .number, .string => return val,
+            else => {},
+        };
         if ((val.isObjectLike() or val == .bigint) and !try self.lacksToJson(val)) {
             self.plain = @splat(null);
             const to_json = try self.vm.getNamed(val, "toJSON");
@@ -628,8 +639,10 @@ const Stringifier = struct {
             else => return false,
         };
         if (own) |o| {
-            if (val == .object and (o.owner() != null or internal.namesOf(o) != null)) return false;
-            if (try self.vm.findOwn(o, "toJSON") != null) return false;
+            if (val == .object and o.rare != null and (o.owner() != null or internal.namesOf(o) != null)) return false;
+            if (o.rare == null and o.props.items.len <= value.JsObject.max_data_properties) {
+                for (o.props.items) |*p| if (value.sameKey(p.key, "toJSON")) return false;
+            } else if (try self.vm.findOwn(o, "toJSON") != null) return false;
         }
         const first = proto orelse return true;
         const cached = &self.plain[@intFromBool(val == .array)];
@@ -658,11 +671,8 @@ const Stringifier = struct {
             .number => |n| {
                 if (std.math.isNan(n) or std.math.isInf(n)) {
                     try self.appendSlice("null");
-                } else if (n >= 0 and n < 10 and @trunc(n) == n) {
-                    try self.appendByte('0' + @as(u8, @intFromFloat(n)));
-                } else if (@trunc(n) == n and @abs(n) < 1e15) {
-                    var buf: [20]u8 = undefined;
-                    try self.appendSlice(std.fmt.bufPrint(&buf, "{d}", .{@as(i64, @intFromFloat(n))}) catch unreachable);
+                } else if (shortNumber(n)) |short| {
+                    try self.appendSlice(short.text());
                 } else if (@abs(n) >= 1e-6 and @abs(n) < 1e21) {
                     // Number::toString uses fixed notation here. The same shortest
                     // digits as formatNumberAlloc, without an allocated copy.
@@ -729,7 +739,8 @@ const Stringifier = struct {
                     count += 1;
                 }
                 for (keys[0..count], 0..) |key, i| {
-                    const own = if (try self.vm.findOwnNear(obj, i, key)) |p| if (p.isAccessor()) null else p.val else null;
+                    const own = dataAt(obj, i, key) orelse
+                        if (try self.vm.findOwnNear(obj, i, key)) |p| if (p.isAccessor()) null else p.val else null;
                     try self.serializeMember(val, key, own, depth, &first);
                 }
                 if (!first) try self.appendIndent(depth);
@@ -759,6 +770,14 @@ const Stringifier = struct {
         try self.appendByte('}');
     }
 
+    /// The value of the property at `index` if that is still the one whose key was listed.
+    inline fn dataAt(obj: *const value.JsObject, index: usize, key: []const u8) ?Value {
+        if (index >= obj.props.items.len) return null;
+        const p = &obj.props.items[index];
+        if (p.key.ptr != key.ptr or p.key.len != key.len or p.getter != null or p.setter != null or p.lazy != null) return null;
+        return p.val;
+    }
+
     /// `known` is the value, when it is known without running script.
     fn serializeMember(self: *Stringifier, holder: Value, key: []const u8, known: ?Value, depth: usize, first: *bool) vm_mod.Error!void {
         const val = known orelse blk: {
@@ -767,14 +786,78 @@ const Stringifier = struct {
         };
         const prepared = try self.prepareValue(holder, .{ .name = key }, val);
         if (isOmitted(prepared)) return;
-        if (!first.*) try self.appendByte(',');
+        const is_first = first.*;
         first.* = false;
-        try self.appendIndent(depth + 1);
-        try self.appendJsonString(key);
-        try self.appendSlice(if (self.indent.len > 0) ": " else ":");
+        if (self.indent.len == 0 and key.len <= max_whole_key and plainLen(key) == key.len) {
+            // Most members: a comma, the key in quotes and a colon at once.
+            try self.vm.chargeElements(key.len);
+            const len = key.len + 3 + @intFromBool(!is_first);
+            try self.checkBudget(len);
+            var dest = try self.out.addManyAsSlice(self.vm.backing, len);
+            if (!is_first) {
+                dest[0] = ',';
+                dest = dest[1..];
+            }
+            dest[0] = '"';
+            for (dest[1..][0..key.len], key) |*to, c| to.* = c;
+            dest[key.len + 1 ..][0..2].* = "\":".*;
+        } else {
+            if (!is_first) try self.appendByte(',');
+            try self.appendIndent(depth + 1);
+            try self.appendJsonString(key);
+            try self.appendSlice(if (self.indent.len > 0) ": " else ":");
+        }
         try self.serializeVal(prepared, depth + 1);
     }
 };
+
+/// The text of a number that takes no search for its shortest digits.
+const Short = struct {
+    buf: [20]u8,
+    start: u8,
+
+    fn text(self: *const Short) []const u8 {
+        return self.buf[self.start..];
+    }
+
+    fn put(self: *Short, char: u8) void {
+        self.start -= 1;
+        self.buf[self.start] = char;
+    }
+};
+
+/// Integers, and numbers with few decimals. Null for any other.
+fn shortNumber(n: f64) ?Short {
+    const size = @abs(n);
+    if (!(size < 1e15)) return null;
+    var decimals: usize = 0;
+    var digits: u64 = @intFromFloat(size);
+    if (@as(f64, @floatFromInt(digits)) != size) {
+        if (size >= 1e11 or size < 1e-3) return null;
+        // No two decimal numbers of at most 15 digits are the same f64, and a quotient of two exact
+        // numbers is the nearest one. So the first that gives `size` back has its shortest digits.
+        digits = while (decimals < max_decimals) {
+            decimals += 1;
+            const scaled = @round(size * powers_of_ten[decimals]);
+            if (scaled / powers_of_ten[decimals] == size) break @intFromFloat(scaled);
+        } else return null;
+    }
+    var short: Short = .{ .buf = undefined, .start = 20 };
+    for (0..decimals) |_| {
+        short.put('0' + @as(u8, @intCast(digits % 10)));
+        digits /= 10;
+    }
+    if (decimals > 0) short.put('.');
+    while (true) {
+        short.put('0' + @as(u8, @intCast(digits % 10)));
+        digits /= 10;
+        if (digits == 0) break;
+    }
+    if (n < 0) short.put('-');
+    return short;
+}
+
+const max_decimals = 4;
 
 /// The keys that a replacer array allows, in its order. The caller frees the map.
 fn allowedKeys(vm: *Vm, list: Value) vm_mod.Error!std.StringArrayHashMapUnmanaged(void) {

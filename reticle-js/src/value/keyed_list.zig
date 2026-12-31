@@ -30,7 +30,7 @@ const scanned_at_once = 8;
 const compared_at_once = 64;
 
 /// What a key hashes to: never 0.
-const Hash = u32;
+pub const Hash = u32;
 
 const Table = struct {
     /// Each holds `empty`, `gone` or the place of an entry and `first`. The length is
@@ -101,13 +101,47 @@ fn hashOf(key: Value) Hash {
         .null_val => 2,
         .bool_val => |b| 3 + @as(u64, @intFromBool(b)),
         .number => |n| std.hash.int(@as(u64, @bitCast(if (std.math.isNan(n)) std.math.nan(f64) else if (n == 0) 0 else n))),
-        .string => |s| std.hash.Wyhash.hash(0, s.bytes),
+        .string => |s| textHash(s.bytes),
         .bigint => |b| std.hash.Wyhash.hash(1 + @as(u64, @intFromBool(b.negative)), std.mem.sliceAsBytes(b.limbs)),
         .symbol => |s| std.hash.int(s.id),
         // An object has no number of its own, but its cell does.
         inline else => |object| std.hash.int(cells.numberAt(@intFromPtr(object))),
     };
     return @max(1, @as(Hash, @truncate(mixed)));
+}
+
+/// Of the bytes of a text. Nearly all keys are short, and then this reads each byte once or twice
+/// and multiplies twice. All bytes and the length count.
+pub fn textHash(bytes: []const u8) u64 {
+    const len = bytes.len;
+    if (len > 16) return std.hash.Wyhash.hash(0, bytes);
+    const low: u64, const high: u64 = if (len >= 8)
+        .{ std.mem.readInt(u64, bytes[0..8], .little), std.mem.readInt(u64, bytes[len - 8 ..][0..8], .little) }
+    else if (len >= 4)
+        .{ std.mem.readInt(u32, bytes[0..4], .little), std.mem.readInt(u32, bytes[len - 4 ..][0..4], .little) }
+    else if (len > 0)
+        .{ @as(u64, bytes[0]) << 16 | @as(u64, bytes[len / 2]) << 8 | bytes[len - 1], 0 }
+    else
+        .{ 0, 0 };
+    // Above the bytes of a text of less than eight, so that none of them can make up for it.
+    const count = @as(u64, len) << 56;
+    return fold((low ^ count ^ 0xa0761d6478bd642f) *% 0x9E3779B97F4A7C15 ^ high, 0xe7037ed1a0b428db);
+}
+
+/// Both halves of the product, one over the other.
+inline fn fold(a: u64, b: u64) u64 {
+    const product = @as(u128, a) * b;
+    return @as(u64, @truncate(product)) ^ @as(u64, @truncate(product >> 64));
+}
+
+/// `SameValueZero` of two keys that hash alike, so that they are nearly always the same.
+inline fn isSameKey(a: Value, b: Value) bool {
+    if (a == .string and b == .string) {
+        const x = a.string;
+        const y = b.string;
+        return x == y or (x.bytes.len == y.bytes.len and (x.bytes.ptr == y.bytes.ptr or std.mem.eql(u8, x.bytes, y.bytes)));
+    }
+    return a.sameValueZero(b);
 }
 
 pub fn KeyedList(comptime Element: type) type {
@@ -136,6 +170,15 @@ pub fn KeyedList(comptime Element: type) type {
             return t.work;
         }
 
+        /// Take the work since the last call if that is at most `most` steps. Otherwise it stays, for
+        /// the next `takeWork`.
+        pub fn takeLittleWork(self: *const Self, most: usize) bool {
+            const t = self.table orelse return true;
+            if (t.work > most) return false;
+            t.work = 0;
+            return true;
+        }
+
         pub const Found = struct {
             place: ?usize,
             /// For `append`; 0 when it was not needed.
@@ -162,7 +205,7 @@ pub fn KeyedList(comptime Element: type) type {
                     .bigint => |b| b.limbs.len * 8 / compared_at_once,
                     else => 0,
                 };
-                if (keyOf(self.items.items[place]).sameValueZero(key)) return .{ .place = place, .hash = hash };
+                if (isSameKey(keyOf(self.items.items[place]), key)) return .{ .place = place, .hash = hash };
             }
         }
 
@@ -184,6 +227,23 @@ pub fn KeyedList(comptime Element: type) type {
                 const known = if (hash != 0) hash else hashOf(keyOf(entry));
                 t.hashes.appendAssumeCapacity(known);
                 t.put(known, place);
+            }
+            self.items.appendAssumeCapacity(entry);
+        }
+
+        /// Whether `append` would take no memory.
+        pub fn hasRoom(self: *const Self) bool {
+            const place = self.items.items.len;
+            if (place == self.items.capacity) return false;
+            const t = self.table orelse return place < max_short;
+            return t.hashes.items.len < t.hashes.capacity and t.hasRoom();
+        }
+
+        /// `append` when `hasRoom`.
+        pub fn appendAssumeRoom(self: *Self, entry: Entry, hash: Hash) void {
+            if (self.table) |t| {
+                t.hashes.appendAssumeCapacity(hash);
+                t.put(hash, self.items.items.len);
             }
             self.items.appendAssumeCapacity(entry);
         }
@@ -533,5 +593,31 @@ test "keys that are equal hash alike" {
     _ = try other.newString("key 1");
     for (0..2000) |_| {
         try testing.expectEqual(hashOf(.{ .object = try heap.newObject(null) }), hashOf(.{ .object = try other.newObject(null) }));
+    }
+}
+
+test "every byte of a text and its length count in its hash" {
+    var bytes: [40]u8 = undefined;
+    for (&bytes, 0..) |*b, i| b.* = @intCast('a' + i % 26);
+    for (0..bytes.len) |len| {
+        const hash = textHash(bytes[0..len]);
+        for (len + 1..bytes.len) |other| try std.testing.expect(hash != textHash(bytes[0..other]));
+        for (0..len) |i| {
+            bytes[i] ^= 1;
+            defer bytes[i] ^= 1;
+            try std.testing.expect(hash != textHash(bytes[0..len]));
+        }
+    }
+    // Names that differ in a number share few slots of a table.
+    for ([_][]const u8{ "", "n", "key", "a longer name " }) |name| {
+        var taken: [2048]bool = @splat(false);
+        var slots: usize = 0;
+        for (0..1000) |i| {
+            var buf: [32]u8 = undefined;
+            const slot = &taken[@intCast(textHash(std.fmt.bufPrint(&buf, "{s}{d}", .{ name, i }) catch unreachable) % taken.len)];
+            slots += @intFromBool(!slot.*);
+            slot.* = true;
+        }
+        try std.testing.expect(slots > 700);
     }
 }
