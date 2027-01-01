@@ -13,6 +13,12 @@ pub const routes = [_]Route{
         \\<button class="far" name="go" value="1">Order now</button></form>
         \\<p style="display: none">hidden words</p>
     },
+    .{
+        "/picker",
+        \\<!doctype html><form action="/done" method="post"><input aria-label="User">
+        \\<select><button id="picker"><selectedcontent></selectedcontent></button><option>A</option></select>
+        \\<button id="send" name="via" value="send">Send</button></form>
+    },
     .{ "/done", "<!doctype html><title>Done</title><h1>Thank you</h1><a href='/form'>Again</a>" },
     .{
         "/slow",

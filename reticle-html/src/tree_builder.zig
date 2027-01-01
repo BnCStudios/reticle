@@ -60,6 +60,8 @@ pub const Builder = struct {
     selects: std.ArrayList(selectedcontent.Select) = .empty,
     /// Count attempted copies, including excluded children that allocate no nodes.
     clone_visits: usize = 0,
+    clone_bytes: usize = 0,
+    clone_attrs: usize = 0,
     /// Only text nodes that have grown need a buffer. Foster parenting can revisit several.
     text_buffers: std.AutoHashMapUnmanaged(NodeId, []u8) = .empty,
     pending_table_chars: std.ArrayListUnmanaged(u8) = .empty,

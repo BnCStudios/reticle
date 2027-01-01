@@ -320,8 +320,15 @@ pub const Ability = enum {
         switch (kind) {
             .optgroup => return .enabled,
             .option => {
-                const group = tree.parent(id) orelse return .enabled;
-                return if (std.mem.eql(u8, tree.tagOf(group), "optgroup") and tree.marked(group)) .disabled else .enabled;
+                // Options can be wrapped inside a group. Stop at the nearest
+                // group or an element that cuts off inheritance from it.
+                const Boundary = enum { optgroup, select, hr, datalist, option };
+                var parent = tree.parent(id);
+                while (parent) |above| : (parent = tree.parent(above)) {
+                    const boundary = std.meta.stringToEnum(Boundary, tree.tagOf(above)) orelse continue;
+                    return if (boundary == .optgroup and tree.marked(above)) .disabled else .enabled;
+                }
+                return .enabled;
             },
             .button, .input, .select, .textarea, .fieldset => {},
         }

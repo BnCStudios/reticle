@@ -10,6 +10,10 @@ pub const none: NodeId = std.math.maxInt(NodeId);
 
 pub const Limits = struct {
     max_nodes: usize = 100_000,
+    /// Total payload and attribute slots copied into selectedcontent across the document.
+    /// A live DOM owns each copy even when the parser shares its storage.
+    max_clone_bytes: usize = 8 << 20,
+    max_clone_attrs: usize = 65_536,
     max_depth: usize = 256,
     max_active_formatting: usize = 64,
     max_shadow_depth: usize = 32,
@@ -77,6 +81,8 @@ pub const Node = struct {
     shadow_serializable: bool = false,
     /// Internal parser marker for `<template shadowrootmode="...">` while open.
     is_declarative_shadow: bool = false,
+    /// A copy in selectedcontent has its own identity even if it inherited a node ID attribute.
+    is_selectedcontent_clone: bool = false,
 
     /// The tag of an HTML element, or nothing.
     pub fn htmlTag(self: *const Node) []const u8 {

@@ -222,8 +222,8 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
 
     for (page.own_boxes, 0..) |box, render_id| {
         if (box == layout_mod.invalid_node) continue;
-        const stamp = page.doc.getAttr(@intCast(render_id), node_id_attribute) orelse continue;
-        const known = try page.boxes.getOrPut(st.allocator, std.fmt.parseInt(NodeId, stamp, 10) catch continue);
+        const live = liveNodeId(&page, @intCast(render_id)) orelse continue;
+        const known = try page.boxes.getOrPut(st.allocator, live);
         // The parser may copy an element. The first copy with a box stands for it.
         if (!known.found_existing or box < known.value_ptr.*) known.value_ptr.* = box;
     }
@@ -368,17 +368,20 @@ pub fn hitTestLaidOut(page: *const render_mod.PageContext, x: f32, y: f32) ?Node
     return resolveRenderHitToDom(page, hit.dom_node);
 }
 
+/// The render parse fills selectedcontent again. Its copies carry the numbers of
+/// the original option and its children, whose boxes and hits belong to them alone.
+fn liveNodeId(page: *const render_mod.PageContext, id: html_mod.tree.NodeId) ?NodeId {
+    if (page.doc.get(id).is_selectedcontent_clone) return null;
+    const stamp = page.doc.getAttr(id, node_id_attribute) orelse return null;
+    return std.fmt.parseInt(NodeId, stamp, 10) catch null;
+}
+
 /// The live element of a node of the page, or the one that it is in when the page is shown.
 pub fn resolveRenderHitToDom(page: *const render_mod.PageContext, hit_dom: html_mod.tree.NodeId) ?NodeId {
     var cur = hit_dom;
     var depth: usize = 0;
     while (cur != html_mod.tree.none and cur < page.doc.nodes.items.len and depth < 256) : (depth += 1) {
-        const n = page.doc.get(cur);
-        if (n.kind == .element) {
-            if (page.doc.getAttr(cur, "data-zbe-nid")) |raw| {
-                return std.fmt.parseInt(NodeId, raw, 10) catch null;
-            }
-        }
+        if (liveNodeId(page, cur)) |id| return id;
         cur = page.parentOf(cur);
     }
     return null;

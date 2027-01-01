@@ -168,6 +168,24 @@ test "excluded option children still count against the copy budget" {
     try std.testing.expectError(error.TooManyNodes, repeatedSelect(8, "<option selected><script></script></option>", 40));
 }
 
+test "selectedcontent charges each copy of text, tags and attribute names and values" {
+    const input = "<select><selectedcontent></selectedcontent><selectedcontent></selectedcontent>" ++
+        "<option><b key=val>xy</b></option></select>";
+    const bytes = 2 * "bkeyvalxy".len;
+    var doc = try tree.parse(allocator, input, .{ .max_clone_bytes = bytes });
+    defer doc.deinit();
+    try std.testing.expectError(error.OutputTooLarge, tree.parse(allocator, input, .{ .max_clone_bytes = bytes - 1 }));
+}
+
+test "selectedcontent counts attribute slots across selects and replaced copies" {
+    const input = "<select><selectedcontent></selectedcontent><option><b a b></b></option>" ++
+        "<option selected><i c></i></option></select>" ++
+        "<select multiple><selectedcontent></selectedcontent><option d></option></select>";
+    var doc = try tree.parse(allocator, input, .{ .max_clone_attrs = 4 });
+    defer doc.deinit();
+    try std.testing.expectError(error.TooManyAttributes, tree.parse(allocator, input, .{ .max_clone_attrs = 3 }));
+}
+
 test "selectedcontent respects option association and disabled target boundaries" {
     try expectSelected(
         "<select><button><selectedcontent></button><datalist><option selected>ignored</option></datalist><option>chosen",

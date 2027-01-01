@@ -189,6 +189,16 @@ fn cloneNode(b: *Builder, from: NodeId, to: Target) Error!void {
         eql(u8, tag, "embed") or eql(u8, tag, "object") or
         doc.isElementInNs(from, .svg, "script")) return;
     if (source.kind == .element and to.depth >= b.limits.max_depth) return error.MaxDepthExceeded;
+
+    // The live DOM duplicates these slices. Charge even copies that a later
+    // selection detaches, since they remain in the parsed node array.
+    if (source.attrs.len > b.limits.max_clone_attrs - b.clone_attrs) return error.TooManyAttributes;
+    b.clone_attrs += source.attrs.len;
+    var bytes = source.tag.len +| source.text.len;
+    for (source.attrs) |attr| bytes +|= attr.name.len +| attr.value.len;
+    if (bytes > b.limits.max_clone_bytes - b.clone_bytes) return error.OutputTooLarge;
+    b.clone_bytes += bytes;
+
     const content = if (source.template_content != none)
         try b.createNode(.{ .kind = .document_fragment })
     else
@@ -200,6 +210,7 @@ fn cloneNode(b: *Builder, from: NodeId, to: Target) Error!void {
         .attrs = source.attrs,
         .text = source.text,
         .self_closing = source.self_closing,
+        .is_selectedcontent_clone = true,
         .template_content = content,
     });
     if (doc.namespaces.get(from)) |ns| try doc.namespaces.put(b.arenaAlloc(), id, ns);

@@ -104,9 +104,13 @@ test "Enter skips the select's own button when choosing a form submitter" {
     try testing.expect(try engine.focusNode(nodeById(&engine, "q")));
     try cdpKey(&engine, "Enter", "\\r", 0);
     try expectJs(&engine, "submitted", "send");
+    try expectJs(&engine, "picker.type + ',' + document.getElementById('send').type", "button,submit");
     try expectJs(&engine, "submitPicker()", "TypeError");
     try expectJs(&engine, "picker.setAttribute('type', 'other'); submitPicker()", "TypeError");
+    try expectJs(&engine, "picker.type", "button");
     try expectJs(&engine, "picker.setAttribute('type', 'SuBmIt'); submitPicker()", "picker");
+    try expectJs(&engine, "picker.type", "submit");
+    try expectJs(&engine, "picker.type = 'ReSeT'; picker.type", "reset");
 }
 
 test "a cancelled keydown inserts no text and runs no default action" {

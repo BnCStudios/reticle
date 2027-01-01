@@ -5,6 +5,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const forms_mod = @import("../forms.zig");
 const host_fn_mod = @import("host_fn.zig");
 const strings_mod = @import("strings.zig");
 
@@ -115,9 +116,6 @@ fn typeName(bridge: *Bridge, id: NodeId) []const u8 {
     const tag = doc.get(id).?.tag;
     if (std.mem.eql(u8, tag, "textarea")) return "textarea";
     if (std.mem.eql(u8, tag, "select")) return if (doc.hasAttribute(id, "multiple")) "select-multiple" else "select-one";
-    const named = doc.getAttribute(id, "type") orelse return "submit";
-    for ([_][]const u8{ "reset", "button" }) |other| {
-        if (std.ascii.eqlIgnoreCase(named, other)) return other;
-    }
-    return "submit";
+    if (forms_mod.isSubmitButton(doc, id)) return "submit";
+    return if (std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "", "reset")) "reset" else "button";
 }

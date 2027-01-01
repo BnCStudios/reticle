@@ -345,13 +345,15 @@ const Extractor = struct {
         controls: *std.ArrayListUnmanaged(FormControl),
         inside_select: bool,
     ) !void {
-        var child = self.doc.get(id).first_child;
+        const parent = self.doc.get(id);
+        var child = parent.first_child;
         while (child != tree.none) {
             const cn = self.doc.get(child);
             if (cn.kind == .element and cn.namespace == .html) {
                 const tag = cn.tag;
-                if (std.mem.eql(u8, tag, "template") or (inside_select and std.mem.eql(u8, tag, "selectedcontent"))) {
-                    // Skip inert contents and copies of controls from options.
+                const picker = std.mem.eql(u8, tag, "button") and std.mem.eql(u8, parent.tag, "select") and !self.doc.hasAttr(child, "type");
+                if (picker or std.mem.eql(u8, tag, "template") or (inside_select and std.mem.eql(u8, tag, "selectedcontent"))) {
+                    // Skip the select's own button, inert contents and copies of controls from options.
                 } else if (std.mem.eql(u8, tag, "input") or
                     std.mem.eql(u8, tag, "button") or
                     std.mem.eql(u8, tag, "select") or

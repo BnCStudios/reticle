@@ -49,19 +49,7 @@ const Controls = struct {
 
     pub fn marked(self: Controls, id: dom.NodeId) bool {
         const n = self.doc.get(id).?;
-        if (n.form_state.disabled orelse self.doc.hasAttribute(id, "disabled")) return true;
-        if (OptionNode.of(n) != .option) return false;
-
-        // An option inherits disabledness from its nearest group even through wrappers.
-        var cur = n.parent;
-        while (self.doc.get(cur)) |ancestor| : (cur = ancestor.parent) {
-            switch (OptionNode.of(ancestor)) {
-                .optgroup => return ancestor.form_state.disabled orelse self.doc.hasAttribute(cur, "disabled"),
-                .select, .hr, .datalist, .option => return false,
-                .selectedcontent, .other => {},
-            }
-        }
-        return false;
+        return n.form_state.disabled orelse self.doc.hasAttribute(id, "disabled");
     }
 
     pub fn parent(self: Controls, id: dom.NodeId) ?dom.NodeId {
