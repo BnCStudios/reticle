@@ -186,6 +186,39 @@ test "selectedcontent counts attribute slots across selects and replaced copies"
     try std.testing.expectError(error.TooManyAttributes, tree.parse(allocator, input, .{ .max_clone_attrs = 3 }));
 }
 
+test "a soft byte limit discards a partial copy and stops even smaller later copies" {
+    const target = "<selectedcontent></selectedcontent>";
+    const input = "<select>" ++ target ++ target ++ "<option><b>XX</b></option></select>" ++
+        "<select><option>Y</option><selectedcontent>old</selectedcontent></select>";
+    var doc = try tree.parse(allocator, input, .{ .max_clone_bytes = 5, .soft_stop_clones = true });
+    defer doc.deinit();
+    const body = try serialize.serializeInnerHtml(allocator, &doc, doc.body_id, .{});
+    defer allocator.free(body);
+    try std.testing.expectEqualStrings("<select><selectedcontent><b>XX</b></selectedcontent>" ++ target ++
+        "<option><b>XX</b></option></select><select><option>Y</option>" ++ target ++ "</select>", body);
+}
+
+test "a soft attribute limit leaves only complete lists in a multiple select" {
+    const input = "<select multiple><selectedcontent></selectedcontent><selectedcontent></selectedcontent>" ++
+        "<option a>A</option><option b>B</option></select>";
+    for ([_]usize{ 1, 3 }) |limit| {
+        var doc = try tree.parse(allocator, input, .{ .max_clone_attrs = limit, .soft_stop_clones = true });
+        defer doc.deinit();
+        const first = doc.get(doc.findFirst("selectedcontent").?);
+        try std.testing.expectEqual(limit == 3, first.first_child != tree.none);
+        try std.testing.expectEqual(tree.none, doc.get(first.next_sibling).first_child);
+    }
+}
+
+test "soft stopping applies to copied nodes but preserves document and depth limits" {
+    const input = "<select><button><selectedcontent></button><option><b>X</b></option></select>";
+    var doc = try tree.parse(allocator, input, .{ .max_nodes = 11, .soft_stop_clones = true });
+    defer doc.deinit();
+    try std.testing.expectEqual(tree.none, doc.get(doc.findFirst("selectedcontent").?).first_child);
+    try std.testing.expectError(error.TooManyNodes, tree.parse(allocator, input, .{ .max_nodes = 9, .soft_stop_clones = true }));
+    try std.testing.expectError(error.MaxDepthExceeded, tree.parse(allocator, input, .{ .max_depth = 5, .soft_stop_clones = true }));
+}
+
 test "selectedcontent respects option association and disabled target boundaries" {
     try expectSelected(
         "<select><button><selectedcontent></button><datalist><option selected>ignored</option></datalist><option>chosen",

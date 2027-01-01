@@ -44,6 +44,15 @@ test "the first HTML load checks all node text before making the live copies" {
     try testing.expectError(error.TextLimitExceeded, Dom.loadHtml(testing.allocator, input, .{ .max_text_bytes = bytes - 1 }));
 }
 
+test "HTML loads enforce the configured selectedcontent copy budgets" {
+    const input = "<select><selectedcontent></selectedcontent><option><b a=v>X</b></option></select>";
+    const bytes = "bavX".len;
+    var doc = try Dom.loadHtml(testing.allocator, input, .{ .max_clone_bytes = bytes, .max_clone_attrs = 1 });
+    defer doc.deinit();
+    try testing.expectError(error.OutputTooLarge, Dom.loadHtml(testing.allocator, input, .{ .max_clone_bytes = bytes - 1 }));
+    try testing.expectError(error.TooManyAttributes, Dom.loadHtml(testing.allocator, input, .{ .max_clone_attrs = 0 }));
+}
+
 test "whatever keeps text counts for the limit" {
     for (std.enums.values(Way)) |way| {
         errdefer std.debug.print("{s}\n", .{@tagName(way)});

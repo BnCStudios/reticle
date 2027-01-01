@@ -43,6 +43,20 @@ test "wrapped options supply the label and width of a closed select" {
     );
 }
 
+test "selectedcontent copies leave room for the rest of the page" {
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(testing.allocator);
+    try html.appendSlice(testing.allocator, "<select>");
+    for (0..320) |_| try html.appendSlice(testing.allocator, "<selectedcontent></selectedcontent>");
+    try html.appendSlice(testing.allocator, "<option>");
+    for (0..320) |_| try html.appendSlice(testing.allocator, "<span></span>");
+    try html.appendSlice(testing.allocator, "</option></select><p id=end>End</p>");
+
+    var page = try render.buildPage(testing.allocator, html.items, .{});
+    defer page.deinit();
+    try testing.expect(page.findLayoutNodeById("end") != null);
+}
+
 test "option styles inherit disabledness through wrappers but not across a select" {
     var page = try render.buildPage(testing.allocator, style ++
         "<style>option:disabled { color: #120000 } option:enabled { color: #340000 }</style>" ++

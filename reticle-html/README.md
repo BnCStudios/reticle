@@ -16,7 +16,9 @@ The top of `src/root.zig` sums up the files. The main ones:
 
 The body and table rules handle customizable `select` elements. When parsing a whole `select`, the parser copies the chosen option's children into eligible `selectedcontent` elements. For a multiple select it copies each associated option in tree order when the select closes. Assigning `select.innerHTML` or changing the selection later in JavaScript does not update these copies. Form extraction skips the copies.
 
-Copies share immutable attributes with their sources. They obey the document's node, depth and shadow depth limits. The parser also bounds clone attempts by `max_nodes`, including children excluded from copying. Exceeding a limit fails the parse.
+Copies share immutable attributes with their sources. They obey the document's node, depth and shadow depth limits. The parser bounds clone attempts by `max_nodes`, including children excluded from copying. Across the document, copies may use up to 8 MiB for tags, text, attribute names and values (`max_clone_bytes`) and 65,536 attribute slots (`max_clone_attrs`) by default. Replaced copies still count.
+
+Exceeding a copy budget fails the load by default. With `Limits.soft_stop_clones` enabled, the parser stops copying and leaves unfinished and subsequent targets empty. The renderer enables this when it parses the live document for layout. The limits on the document itself still apply.
 
 For SVG and MathML, `Node.attrs` preserves qualified names such as `xlink:href`. When an attribute has a namespace, `Document.namespaces.get(id)` supplies the element URI and an attribute URI slice in the same order as `Node.attrs`. An empty URI means no namespace.
 

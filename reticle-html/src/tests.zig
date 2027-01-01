@@ -699,17 +699,21 @@ test "form options exclude selectedcontent copies and unrelated descendants" {
     try std.testing.expectEqualStrings("b", options[1]);
 }
 
-test "form extraction skips only a select's own typeless button" {
+test "form extraction skips direct select buttons with missing or invalid types" {
     var result = try html.parseAndExtract(std.testing.allocator, "<form><select><button name=picker><selectedcontent></button>" ++
-        "<option>A</option><button type=button name=typed>Other</button><div><button name=nested>Nested</button></div>" ++
+        "<option>A</option><button type=\"\" name=empty></button><button type=other name=invalid></button>" ++
+        "<button type=Button name=typed>Other</button><button type=SUBMIT name=submit></button>" ++
+        "<button type=ReSeT name=reset></button><div><button name=nested>Nested</button></div>" ++
         "</select><button name=send>Send</button></form>", .{});
     defer result.deinit();
     const controls = result.page.forms[0].controls;
-    try std.testing.expectEqual(4, controls.len);
+    try std.testing.expectEqual(6, controls.len);
     try std.testing.expectEqualStrings("select", controls[0].tag);
     try std.testing.expectEqualStrings("typed", controls[1].name.?);
-    try std.testing.expectEqualStrings("nested", controls[2].name.?);
-    try std.testing.expectEqualStrings("send", controls[3].name.?);
+    try std.testing.expectEqualStrings("submit", controls[2].name.?);
+    try std.testing.expectEqualStrings("reset", controls[3].name.?);
+    try std.testing.expectEqualStrings("nested", controls[4].name.?);
+    try std.testing.expectEqualStrings("send", controls[5].name.?);
 }
 
 test "form controls inside a select are extracted once in tree order" {

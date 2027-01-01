@@ -14,6 +14,8 @@ pub const Limits = struct {
     /// A live DOM owns each copy even when the parser shares its storage.
     max_clone_bytes: usize = 8 << 20,
     max_clone_attrs: usize = 65_536,
+    /// Leave unfinished selectedcontent targets empty when a copy budget runs out.
+    soft_stop_clones: bool = false,
     max_depth: usize = 256,
     max_active_formatting: usize = 64,
     max_shadow_depth: usize = 32,

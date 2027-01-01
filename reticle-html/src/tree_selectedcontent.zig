@@ -19,6 +19,8 @@ pub const Select = struct {
     // A new target can have author content. Until we copy again only the
     // newly appended suffix needs clearing, even for interleaved empty options.
     empty_prefix: usize = 0,
+    // A target after its option can receive author content after we skip it.
+    skipped_from: ?usize = null,
 };
 
 // A clone can be deeper than the original option, e.g. inside a button.
@@ -127,7 +129,10 @@ pub fn inserted(b: *Builder, id: NodeId, tag: []const u8) Error!void {
         if (!enabledTarget(doc, id, select.id)) return;
         const target = Target{ .id = id, .depth = b.stack.items.len, .shadow_depth = b.shadow_depth };
         try select.targets.append(b.arenaAlloc(), target);
-        if (select.selected != none and !select.pending) try cloneChildren(b, select.selected, target);
+        if (select.selected != none and !select.pending and select.skipped_from == null) {
+            if (try copyTargets(b, select.selected, &.{target}, .children) == 0)
+                select.skipped_from = select.targets.items.len - 1;
+        }
     } else if (!select.multiple and eql(u8, tag, "option")) {
         const owner = optionOwner(doc, id) orelse return;
         if (owner.select != select.id) return;
@@ -148,19 +153,28 @@ pub fn finishClosed(b: *Builder, eof: bool) Error!void {
         const select = &b.selects.items[b.selects.items.len - 1];
         if (select.pending and (eof or b.stackIndexOf(select.selected) == null)) {
             if (b.doc.get(select.selected).first_child != none) {
-                for (select.targets.items) |target| try cloneChildren(b, select.selected, target);
-                select.empty_prefix = 0;
+                const copied = try copyTargets(b, select.selected, select.targets.items, .children);
+                if (copied != 0) select.empty_prefix = 0;
             }
             select.pending = false;
         }
         if (!eof and b.stackIndexOf(select.id) != null) return;
+        if (select.skipped_from) |start| {
+            for (select.targets.items[start..]) |target| clear(b.doc, target.id);
+        }
         if (select.multiple and select.targets.items.len != 0) {
             for (select.targets.items) |target| clear(b.doc, target.id);
             // Foster parenting can change the order. Walk the finished tree
             // once, skipping the selectedcontent subtrees being populated.
             var options: SelectOptions = .{ .select = select.id };
             while (options.next(b.doc)) |option| {
-                for (select.targets.items) |target| try cloneNode(b, option, target);
+                const copied = try copyTargets(b, option, select.targets.items, .option);
+                if (copied != select.targets.items.len) {
+                    // Only targets that received the last option have a complete list.
+                    const complete = if (options.next(b.doc) == null) copied else 0;
+                    for (select.targets.items[complete..]) |target| clear(b.doc, target.id);
+                    break;
+                }
             }
         }
         _ = b.selects.pop();
@@ -169,6 +183,29 @@ pub fn finishClosed(b: *Builder, eof: bool) Error!void {
 
 fn clear(doc: *document.Document, target: NodeId) void {
     while (doc.get(target).first_child != none) doc.detachNode(doc.get(target).first_child);
+}
+
+/// Return the number of targets that received the entire copy.
+fn copyTargets(b: *Builder, from: NodeId, targets: []const Target, what: enum { children, option }) Error!usize {
+    if (b.limits.soft_stop_clones and (b.clone_visits >= b.limits.max_nodes or b.limits.max_clone_bytes == 0)) return 0;
+    for (targets, 0..) |target, i| {
+        const copy = switch (what) {
+            .children => cloneChildren(b, from, target),
+            .option => cloneNode(b, from, target),
+        };
+        copy catch |err| {
+            if (!b.limits.soft_stop_clones) return err;
+            switch (err) {
+                error.TooManyNodes, error.TooManyAttributes, error.OutputTooLarge => {},
+                else => return err,
+            }
+            // Exhaust the visit budget too, so later selections cannot resume copying.
+            b.clone_visits = b.limits.max_nodes;
+            clear(b.doc, target.id);
+            return i;
+        };
+    }
+    return targets.len;
 }
 
 fn cloneChildren(b: *Builder, from: NodeId, to: Target) Error!void {

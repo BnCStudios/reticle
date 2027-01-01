@@ -812,6 +812,28 @@ test "a closed select draws the live selectedIndex" {
     try expectDrawnText(&engine, "Bb");
 }
 
+test "layout survives the selectedcontent copy budget after adding node IDs" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(alloc);
+    // Each selection replaces 32 copies. At 8191 bytes each, 32 selections
+    // fit just under 8 MiB until the renderer adds data-zbe-nid to each span.
+    const value: [8191 - "spanx".len]u8 = @splat('a');
+    try html.appendSlice(alloc, "<h1 style='width:73px'>Heading</h1><select>");
+    for (0..32) |_| try html.appendSlice(alloc, "<selectedcontent></selectedcontent>");
+    for (0..32) |_| try html.appendSlice(alloc, "<option selected><span x='" ++ value ++ "'></span></option>");
+    try html.appendSlice(alloc, "</select>");
+    try engine.navigateHtml("https://site.example/", html.items);
+
+    const width = try engine.evalJs("String(document.querySelector('h1').getBoundingClientRect().width)");
+    try std.testing.expectEqualStrings("73", width.string.bytes);
+    const page = try engine.ensureLayout();
+    const last_target = page.doc.get(page.doc.findFirst("option").?).prev_sibling;
+    try std.testing.expectEqual(@import("html").tree.none, page.doc.get(last_target).first_child);
+}
+
 test "a chosen option in a multiple select keeps its own row below the first option" {
     var engine = try BrowserEngine.init(std.testing.allocator, .{});
     defer engine.deinit();
