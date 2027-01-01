@@ -562,6 +562,83 @@ test "nothing is looked up behind a text that is too long" {
     try testing.expectError(error.VarOutputTooLarge, css.values.resolveVars(testing.failing_allocator, &long ++ "var(--p)", &map, .{}));
 }
 
+test "a length over the highest limit does not wrap" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "0123456789abcdef";
+    var map: std.StringHashMap([]const u8) = .init(a);
+    // Each is 16 times as long as the one before, so `--v14` has 2^60 bytes and `--v15` has 2^64.
+    try map.put("--v0", text);
+    for (1..16) |i| {
+        const reference = try std.fmt.allocPrint(a, "var(--v{d})", .{i - 1});
+        const all = try a.alloc([]const u8, 16);
+        @memset(all, reference);
+        try map.put(try std.fmt.allocPrint(a, "--v{d}", .{i}), try std.mem.concat(a, u8, all));
+    }
+    const half: [8][]const u8 = @splat("var(--v14)");
+    try map.put("--half", try std.mem.concat(a, u8, &half));
+    const max = std.math.maxInt(usize);
+    for ([_]usize{ 4096, max / 2, max / 2 + 1, max - 1, max }) |limit| {
+        for ([_][]const u8{ "var(--v15)" ++ text, "var(--half)var(--half)" ++ text }) |raw| {
+            errdefer std.debug.print("{s} at {d}\n", .{ raw, limit });
+            try testing.expectError(error.VarOutputTooLarge, css.values.resolveVars(testing.allocator, raw, &map, .{ .max_var_bytes = limit }));
+        }
+    }
+    // What fits is there at any limit, and up to the last byte.
+    for ([_]usize{ 256, max / 2 + 1, max }) |limit| {
+        const all = try css.values.resolveVars(a, "var(--v1)", &map, .{ .max_var_bytes = limit });
+        try testing.expectEqualStrings(&@as([256]u8, @bitCast(@as([16][16]u8, @splat(text.*)))), all);
+    }
+    try testing.expectError(error.VarOutputTooLarge, css.values.resolveVars(a, "var(--v1)", &map, .{ .max_var_bytes = 255 }));
+}
+
+test "a long value that is slow to read is read once" {
+    const count = 16_384;
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var map: std.StringHashMap([]const u8) = .init(a);
+    const uses = try a.alloc([8]u8, count);
+    @memset(uses, "var(--b)".*);
+    try map.put("--p", try std.mem.concat(a, u8, &.{ "var(--missing)", @ptrCast(uses) }));
+    // Read at each use, the longer ones would be 16 GiB.
+    for ([_]usize{ 4096, 1 << 20 }) |len| for ([_][]const u8{ "", "var(--)", "var(--b" }) |end| {
+        const value = try a.alloc(u8, len);
+        for (value, 0..) |*c, i| c.* = "()"[i % 2];
+        @memcpy(value[len - end.len ..], end);
+        if (end.len % 2 == 1) value[len - end.len - 1] = ' ';
+        try map.put("--b", value);
+        for ([_][]const u8{ "var(--p,F)", "var(--p,F)var(--p,F)" }, [_][]const u8{ "F", "FF" }) |raw, expected| {
+            try testing.expectEqualStrings(expected, try css.values.resolveVars(a, raw, &map, .{ .max_var_bytes = len }));
+        }
+        try testing.expectError(error.VarNotFound, css.values.resolveVars(a, "var(--p)", &map, .{ .max_var_bytes = len }));
+    };
+}
+
+test "all that is read again for a cycle counts" {
+    const count = 10_000;
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var map: std.StringHashMap([]const u8) = .init(a);
+    const uses = try a.alloc([8]u8, count);
+    @memset(uses, "var(--s)".*);
+    try map.put("--a", try std.mem.concat(a, u8, &.{ "var(--missing)var(--b,x)", @ptrCast(uses) }));
+    try map.put("--b", "var(--a,y)");
+    const brackets: [4096]u8 = @bitCast(@as([2048][2]u8, @splat("()".*)));
+    // Short ones are read at each use, whether they are valid or not. Long ones are only read the first time.
+    for ([_][]const u8{ brackets[0..64], brackets[0..56] ++ " var(--)", &brackets, brackets[0..4088] ++ " var(--)" }) |value| {
+        try map.put("--s", value);
+        for ([_][]const u8{ "var(--a,A)", "var(--b,B)" }, [_][]const u8{ "A", "B" }) |raw, expected| {
+            try testing.expectEqualStrings(expected, try css.values.resolveVars(a, raw, &map, .{}));
+        }
+        const both = css.values.resolveVars(a, "var(--a,A)var(--b,B)", &map, .{});
+        errdefer std.debug.print("{d} bytes\n", .{value.len});
+        if (value.len == 64) try testing.expectError(error.VarCycleTooLarge, both) else try testing.expectEqualStrings("AB", try both);
+    }
+}
+
 test "custom properties without a value take no memory in a style" {
     const count = 4096;
     var definitions: std.ArrayList(u8) = .empty;

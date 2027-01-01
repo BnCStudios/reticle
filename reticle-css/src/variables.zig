@@ -111,7 +111,7 @@ const Resolver = struct {
     allocator: std.mem.Allocator,
     custom_props: *const std.StringHashMap([]const u8),
     limits: stylesheet.Limits,
-    /// Those with variables, in the order they were found.
+    /// Those with variables, and those that are too long or slow to read again, in the order they were found.
     known: std.StringArrayHashMapUnmanaged(Known) = .empty,
     /// Those that may still turn out to be in a cycle with an earlier one (Tarjan's algorithm).
     open: std.ArrayList(usize) = .empty,
@@ -186,7 +186,7 @@ const Resolver = struct {
     fn add(self: *const Resolver, length: *VarError!usize, part: VarError!usize, progress: *const Progress) VarError!void {
         if (part) |more| {
             const before = length.* catch return;
-            length.* = if (before + more > self.limits.max_var_bytes) error.VarOutputTooLarge else before + more;
+            length.* = if (more > self.limits.max_var_bytes - before) error.VarOutputTooLarge else before + more;
         } else |err| {
             if (endsAll(err)) return err;
             if (length.*) |_| length.* = err else |_| {}
@@ -215,20 +215,18 @@ const Resolver = struct {
     /// Counts what is read in another round through a cycle.
     fn countAgain(self: *Resolver, raw: []const u8) error{VarCycleTooLarge}!void {
         if (self.cycle == null) return;
+        if (raw.len > max_reread - self.reread) return error.VarCycleTooLarge;
         self.reread += raw.len;
-        if (self.reread > max_reread) return error.VarCycleTooLarge;
     }
 
     fn measureProperty(self: *Resolver, name: []const u8, depth: usize, progress: *Progress) VarError!usize {
         if (!progress.is_quick) if (self.known.getIndex(name)) |at| return self.measureKnown(at, depth, progress);
         const raw = self.custom_props.get(name) orelse return error.VarNotFound;
         try self.reach(depth, progress);
-        // One that is too long is kept, so that it is read once.
-        if (raw.len <= self.limits.max_var_bytes) {
-            if (try nextCall(raw, 0) == null) {
-                try self.countAgain(raw);
-                return raw.len;
-            }
+        // One that is too long or slow to read is kept, so that it is read once.
+        if (raw.len <= self.limits.max_var_bytes and !isSlow(raw)) {
+            try self.countAgain(raw);
+            if (raw.len > max_quick or try nextCall(raw, 0) == null) return raw.len;
             var left: usize = max_quick;
             if (progress.is_quick or (self.known.count() >= min_kept and self.isQuick(raw, &left))) {
                 var own: Progress = .{ .is_quick = true };
@@ -305,6 +303,11 @@ const Resolver = struct {
         return if (length) |_| error.VarCycle else |err| if (hasNoValue(err)) error.VarCycle else err;
     }
 
+    /// Whether it takes long to find out if `raw` has variables. What has no parenthesis has none.
+    fn isSlow(raw: []const u8) bool {
+        return raw.len > max_quick and std.mem.findScalar(u8, raw, '(') != null;
+    }
+
     /// Whether `value` and all that it may refer to have `left` bytes at most, without those that have no variables. Then
     /// it is in no cycle, as that has no end.
     fn isQuick(self: *const Resolver, value: []const u8, left: *usize) bool {
@@ -318,9 +321,9 @@ const Resolver = struct {
         var from: usize = 0;
         while (nextCall(raw, from) catch return false) |call| : (from = call.end) {
             if (self.custom_props.get(call.name)) |value| {
-                if (value.len > self.limits.max_var_bytes) return false;
+                if (value.len > self.limits.max_var_bytes or isSlow(value)) return false;
                 // It has a value for sure, so the fallback is not used.
-                if ((nextCall(value, 0) catch return false) == null) continue;
+                if (value.len > max_quick or (nextCall(value, 0) catch return false) == null) continue;
                 if (!self.isQuick(value, left)) return false;
             }
             if (call.fallback) |fallback| if (!self.needsQuick(fallback, left)) return false;
