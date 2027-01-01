@@ -259,6 +259,273 @@ test "all in a cycle have no value, wherever it is entered" {
     }
 }
 
+const Properties = []const [2][]const u8;
+
+/// Checks that what two references come to next to each other is what they come to on their own.
+fn expectAsAlone(properties: Properties, one: []const u8, other: []const u8, limits: css.Limits) !void {
+    errdefer std.debug.print("{s}{s} at {d}\n", .{ one, other, limits.max_var_depth });
+    var map: std.StringHashMap([]const u8) = .init(testing.allocator);
+    defer map.deinit();
+    for (properties) |property| try map.put(property[0], property[1]);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const first = css.values.resolveVars(a, one, &map, limits);
+    const second = css.values.resolveVars(a, other, &map, limits);
+    const both = css.values.resolveVars(a, try std.mem.concat(a, u8, &.{ one, other }), &map, limits);
+    // The first error ends the whole.
+    const left = first catch |err| return testing.expectError(err, both);
+    const right = second catch |err| return testing.expectError(err, both);
+    try testing.expectEqualStrings(try std.mem.concat(a, u8, &.{ left, right }), try both);
+}
+
+fn expectAt(max_depth: u8, expected: anyerror![]const u8, raw: []const u8, properties: Properties) !void {
+    errdefer std.debug.print("{s} at {d}\n", .{ raw, max_depth });
+    var map: std.StringHashMap([]const u8) = .init(testing.allocator);
+    defer map.deinit();
+    for (properties) |property| try map.put(property[0], property[1]);
+    const text = css.values.resolveVars(testing.allocator, raw, &map, .{ .max_var_depth = max_depth });
+    defer if (text) |known| testing.allocator.free(known) else |_| {};
+    if (expected) |wanted| try testing.expectEqualStrings(wanted, try text) else |err| try testing.expectError(err, text);
+}
+
+test "a cycle is as deep as it is from where it is entered" {
+    const two = [_][2][]const u8{ .{ "--a", "var(--b)" }, .{ "--b", "var(--a, x)" }, .{ "--u", "var(--b, U)" }, .{ "--w", "var(--a, W)var(--b, W)" } };
+    const too_deep = error.VarDepthExceeded;
+    // The fallback of `--b` is one step further down from `--a`.
+    try expectAt(1, too_deep, "var(--b, B)", &two);
+    try expectAt(2, "B", "var(--b, B)", &two);
+    try expectAt(2, too_deep, "var(--a, A)", &two);
+    try expectAt(2, too_deep, "var(--b, B)var(--a, A)", &two);
+    try expectAt(2, too_deep, "var(--a, A)var(--b, B)", &two);
+    try expectAt(3, "BA", "var(--b, B)var(--a, A)", &two);
+    try expectAt(3, "AB", "var(--a, A)var(--b, B)", &two);
+    try expectAt(2, too_deep, "var(--u)", &two);
+    try expectAt(3, "AU", "var(--a, A)var(--u)", &two);
+    try expectAt(3, "UA", "var(--u)var(--a, A)", &two);
+    // Also inside of another property.
+    try expectAt(3, too_deep, "var(--b, B)var(--w)", &two);
+    try expectAt(4, "BWW", "var(--b, B)var(--w)", &two);
+
+    // Two cycles, the second of which is entered at two places of the first.
+    const nested = [_][2][]const u8{ .{ "--a", "var(--b)var(--c, 1)" }, .{ "--b", "var(--a, 2)var(--d, 3)" }, .{ "--c", "var(--d)" }, .{ "--d", "var(--c, 4)" }, .{ "--e", "var(--d, 5)var(--b, 6)" } };
+    for ([_]Properties{ &two, &nested }) |properties| for (1..9) |max_depth| for (properties) |one| for (properties) |other| {
+        var buffers: [2][16]u8 = undefined;
+        const first = try std.fmt.bufPrint(&buffers[0], "var({s}, F)", .{one[0]});
+        const second = try std.fmt.bufPrint(&buffers[1], "var({s}, S)", .{other[0]});
+        try expectAsAlone(properties, first, second, .{ .max_var_depth = @intCast(max_depth) });
+    };
+}
+
+test "a long cycle can be entered anywhere at the default limit" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try testing.expectEqual(16, (css.Limits{}).max_var_depth);
+    for (13..18) |length| {
+        // Each names the next one, and only the last has a fallback. From `--v0` that is the longest way.
+        const properties = try a.alloc([2][]const u8, length + 1);
+        for (properties[0..length], 0..) |*property, i| property.* = .{
+            try std.fmt.allocPrint(a, "--v{d}", .{i}),
+            try std.fmt.allocPrint(a, "var(--v{d}{s})", .{ (i + 1) % length, if (i + 1 == length) ", x" else "" }),
+        };
+        properties[length] = .{ "--u", "var(--v1, U)" };
+        try expectResolved(if (length < 16) "A" else error.VarDepthExceeded, "var(--v0, A)", properties);
+        try expectResolved(if (length < 17) "B" else error.VarDepthExceeded, "var(--v1, B)", properties);
+        try expectResolved(if (length < 16) "BA" else error.VarDepthExceeded, "var(--v1, B)var(--v0, A)", properties);
+        try expectResolved(if (length < 16) "AU" else error.VarDepthExceeded, "var(--v0, A)var(--u)", properties);
+        for (properties) |one| for (properties) |other| {
+            const first = try std.fmt.allocPrint(a, "var({s}, F)", .{one[0]});
+            const second = try std.fmt.allocPrint(a, "var({s}, S)", .{other[0]});
+            try expectAsAlone(properties, first, second, .{});
+        };
+    }
+}
+
+test "a cycle is found behind a reference that has no value" {
+    const Case = struct { Properties, []const u8 };
+    for ([_]Case{
+        // The properties, and the single letters of those in a cycle.
+        .{ &.{ .{ "--a", "var(--missing) var(--c)" }, .{ "--c", "var(--a, ok)" } }, "ac" },
+        .{ &.{ .{ "--a", "var(--c) var(--missing)" }, .{ "--c", "var(--a, ok)" } }, "ac" },
+        .{ &.{ .{ "--a", "var(--missing, var(--missing) var(--c))" }, .{ "--c", "var(--a, ok)" } }, "ac" },
+        .{ &.{ .{ "--a", "var(--b)var(--c)" }, .{ "--b", "var(--b)" }, .{ "--c", "var(--a, ok)" } }, "abc" },
+        .{ &.{ .{ "--a", "var(--missing)var(--missing, var(--c))" }, .{ "--c", "var(--a, ok)" } }, "ac" },
+        // Not through a fallback that is not used.
+        .{ &.{ .{ "--a", "var(--missing)var(--b, var(--c))" }, .{ "--b", "1" }, .{ "--c", "var(--a, ok)" } }, "" },
+        // One that is not valid has no value either, but what it names counts.
+        .{ &.{ .{ "--a", "var(--missing)var(--b, var(--c))" }, .{ "--b", "var(--)" }, .{ "--c", "var(--a, ok)" } }, "ac" },
+        .{ &.{ .{ "--a", "var(--missing)var(--b)" }, .{ "--b", "var(--c)var(--)" }, .{ "--c", "var(--a, ok)" } }, "ac" },
+        .{ &.{ .{ "--a", "var(--missing)var(--)var(--c)" }, .{ "--c", "var(--a, ok)" } }, "" },
+    }) |case| {
+        const properties, const invalid = case;
+        const is_invalid = std.mem.findScalar(u8, invalid, 'c') != null;
+        try expectResolved(if (is_invalid) "F" else "ok", "var(--c, F)", properties);
+        try expectResolved("F", "var(--a, F)", properties);
+        try expectResolved(if (is_invalid) "FG" else "Fok", "var(--a, F)var(--c, G)", properties);
+        try expectResolved(if (is_invalid) "GF" else "okF", "var(--c, G)var(--a, F)", properties);
+        // The cascade says the same.
+        var sheet: std.ArrayList(u8) = .empty;
+        defer sheet.deinit(testing.allocator);
+        try sheet.appendSlice(testing.allocator, "html {");
+        for (properties) |property| try sheet.print(testing.allocator, "{s}:{s};", .{ property[0], property[1] });
+        try sheet.appendSlice(testing.allocator, "}");
+        try expectValues(@splat(if (is_invalid) null else "ok"), sheet.items, "--c");
+        try expectValues(@splat(null), sheet.items, "--a");
+    }
+    // Without a fallback, the first error is the one that counts.
+    const long: [4097]u8 = @splat('x');
+    try expectResolved(error.VarOutputTooLarge, "var(--p, 1)", &.{.{ "--p", &long ++ "var(--missing)" }});
+    try expectResolved("1", "var(--p, 1)", &.{.{ "--p", "var(--missing)" ++ &long }});
+    try expectResolved(error.VarNotFound, "var(--missing)var(--)", &.{});
+    try expectResolved(error.InvalidVarSyntax, "var(--)var(--missing)", &.{});
+}
+
+test "the highest limit for the depth is a limit" {
+    for ([_]usize{ 254, 255, 256, 300 }) |steps| {
+        var text: std.ArrayList(u8) = .empty;
+        defer text.deinit(testing.allocator);
+        try text.appendSlice(testing.allocator, "html { --x: ");
+        const start = text.items.len;
+        for (0..steps) |_| try text.appendSlice(testing.allocator, "var(--no,");
+        try text.appendSlice(testing.allocator, "1");
+        for (0..steps) |_| try text.appendSlice(testing.allocator, ")");
+        const fits = steps <= 255;
+        try expectAt(255, if (fits) "1" else error.VarDepthExceeded, text.items[start..], &.{});
+        try text.appendSlice(testing.allocator, "; --y: var(--x, 2) }");
+
+        var sheet = try css.parser.parseStylesheet(testing.allocator, text.items, .{});
+        defer sheet.deinit();
+        const styles = try css.cascade.computeStylesForTree(testing.allocator, elements[0..1], &.{.{ .sheet = &sheet }}, &.{}, .{}, .{ .max_var_depth = 255 });
+        defer {
+            for (styles) |*style| style.deinit();
+            testing.allocator.free(styles);
+        }
+        try testing.expectEqualStrings(if (fits) "1" else "2", styles[0].getCustomProp("--y").?);
+        try testing.expectEqual(fits, styles[0].getCustomProp("--x") != null);
+    }
+}
+
+/// Counts the bytes that are in use. Nothing can be resized, so what grows is there twice for a moment.
+const Counting = struct {
+    of: std.mem.Allocator,
+    used: usize = 0,
+    most: usize = 0,
+
+    fn allocator(self: *Counting) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = std.mem.Allocator.noResize, .remap = std.mem.Allocator.noRemap, .free = free } };
+    }
+
+    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, return_address: usize) ?[*]u8 {
+        const self: *Counting = @ptrCast(@alignCast(context));
+        const memory = self.of.rawAlloc(len, alignment, return_address) orelse return null;
+        self.used += len;
+        self.most = @max(self.most, self.used);
+        return memory;
+    }
+
+    fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, return_address: usize) void {
+        const self: *Counting = @ptrCast(@alignCast(context));
+        self.used -= memory.len;
+        self.of.rawFree(memory, alignment, return_address);
+    }
+};
+
+test "a fallback that is not used takes no memory" {
+    const count = 1024;
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const large: [4096]u8 = @splat('x');
+    // Quick to do again, or not, as it is long or needs another one with variables.
+    for ([_][]const u8{ "", "var(--no," ++ &@as([64]u8, @splat(' ')) ++ ")", "var(--other)" }, [_]usize{ 16 << 10, 384 << 10, 384 << 10 }) |more, most| {
+        var map: std.StringHashMap([]const u8) = .init(a);
+        try map.put("--large", &large);
+        try map.put("--other", "var(--no,)");
+        var raw: std.ArrayList(u8) = .empty;
+        for (0..count) |i| {
+            const text = try std.mem.concat(a, u8, &.{ "var(--no,var(--large))", more, "var(--absent)" });
+            try map.put(try std.fmt.allocPrint(a, "--p{d}", .{i}), text);
+            try raw.print(a, "var(--p{d},)", .{i});
+        }
+        var counting: Counting = .{ .of = testing.allocator };
+        const text = try css.values.resolveVars(counting.allocator(), raw.items, &map, .{});
+        try testing.expectEqualStrings("", text);
+        counting.allocator().free(text);
+        try testing.expectEqual(0, counting.used);
+        errdefer std.debug.print("{d} bytes\n", .{counting.most});
+        try testing.expect(counting.most <= most);
+    }
+}
+
+test "custom properties without a value take no memory in a style" {
+    const count = 4096;
+    var definitions: std.ArrayList(u8) = .empty;
+    defer definitions.deinit(testing.allocator);
+    for (0..count) |i| try definitions.print(testing.allocator, "@property --p{d} {{ syntax: '*'; inherits: false }}", .{i});
+    var resets: std.ArrayList(u8) = .empty;
+    defer resets.deinit(testing.allocator);
+    try resets.appendSlice(testing.allocator, "html, div, p {");
+    for (0..count) |i| try resets.print(testing.allocator, "--p{d}: initial;", .{i});
+    try resets.appendSlice(testing.allocator, "}");
+    var used: [3]usize = undefined;
+    for ([_][]const u8{ "", definitions.items, resets.items }, 0..) |text, which| {
+        var sheet = try css.parser.parseStylesheet(testing.allocator, text, .{});
+        defer sheet.deinit();
+        try testing.expectEqual(@as(usize, if (which == 1) count else 0), sheet.registrations.len);
+        const styles = try css.cascade.computeStylesForTree(testing.allocator, &elements, &.{.{ .sheet = &sheet }}, &.{}, .{}, .{});
+        defer {
+            for (styles) |*style| style.deinit();
+            testing.allocator.free(styles);
+        }
+        for (styles, 0..) |*style, i| {
+            try testing.expectEqual(0, style.custom_props.count());
+            try testing.expectEqual(0, style.custom_props.capacity());
+            const bytes = style.arena.queryCapacity();
+            if (which == 0) used[i] = bytes else try testing.expectEqual(used[i], bytes);
+        }
+    }
+}
+
+test "a shadow tree adds its registered properties to the inherited ones" {
+    const count = 1000;
+    var texts: [2]std.ArrayList(u8) = @splat(.empty);
+    defer for (&texts) |*text| text.deinit(testing.allocator);
+    try texts[0].appendSlice(testing.allocator, "html {");
+    for (0..count) |i| {
+        try texts[0].print(testing.allocator, "--outer{d}: {d};", .{ i, i });
+        // Every second one has no value.
+        try texts[1].print(testing.allocator, "@property --inner{d} {{ syntax: '*'; inherits: false; {s} }}", .{ i, if (i % 2 == 0) "initial-value: x" else "" });
+    }
+    try texts[0].appendSlice(testing.allocator, "}");
+    // One that both have counts once, and one that is not inherited stays behind.
+    try texts[1].appendSlice(testing.allocator, "@property --outer0 { syntax: '*'; inherits: true; initial-value: y } @property --outer1 { syntax: '*'; inherits: false }");
+
+    var outer = try css.parser.parseStylesheet(testing.allocator, texts[0].items, .{});
+    defer outer.deinit();
+    var inner = try css.parser.parseStylesheet(testing.allocator, texts[1].items, .{});
+    defer inner.deinit();
+    var styles: css.StyleSet = .init(testing.allocator, try .init(testing.allocator, &.{.{ .sheet = &outer }}, .{}, .{}));
+    defer styles.deinit();
+    var tree: css.StyleSet.Tree = .{ .cascade = try .init(testing.allocator, &.{.{ .sheet = &inner }}, .{}, .{}), .id = 1 };
+    defer tree.cascade.deinit();
+    try styles.beginPass();
+    const host = try styles.styleOf(elements[0..1], 0, null, null, null);
+    const inside = try styles.styleIn(.{ .tree = &tree }, &.{.{ .tag = "div" }}, 0, null, null, host);
+    const custom_props = &inside.style.custom_props;
+    try testing.expectEqual(count - 1 + count / 2, custom_props.count());
+    try testing.expectEqualStrings("0", custom_props.get("--outer0").?);
+    try testing.expectEqual(null, custom_props.get("--outer1"));
+    try testing.expectEqualStrings("999", custom_props.get("--outer999").?);
+    try testing.expectEqualStrings("x", custom_props.get("--inner998").?);
+    try testing.expectEqual(null, custom_props.get("--inner999"));
+    // There is room for these and no more.
+    var exact: std.StringHashMapUnmanaged(void) = .empty;
+    defer exact.deinit(testing.allocator);
+    try exact.ensureTotalCapacity(testing.allocator, custom_props.count());
+    try testing.expectEqual(exact.capacity(), custom_props.capacity());
+}
+
 test "an empty value is not a missing one" {
     const properties = [_][2][]const u8{ .{ "--empty", "" }, .{ "--also", "var(--empty)" }, .{ "--none", "var(--no)" }, .{ "--inner", "var(--no, var(--none, var(--also, 1)))" } };
     try expectResolved("", "var(--empty, 1)", &properties);
@@ -459,4 +726,31 @@ test "nothing leaks when memory runs out" {
             a.free(styles);
         }
     }.run, .{});
+}
+
+test "nothing leaks when memory runs out between variables" {
+    const large: [300]u8 = @splat('x');
+    var map: std.StringHashMap([]const u8) = .init(testing.allocator);
+    defer map.deinit();
+    for ([_][2][]const u8{
+        .{ "--large", &large },
+        .{ "--copy", "[var(--large)]" },
+        .{ "--twice", "var(--copy)var(--copy)" },
+        .{ "--lost", "var(--no, var(--twice))var(--absent)" },
+        .{ "--a", "var(--b)" },
+        .{ "--b", "var(--lost, var(--c))var(--a, x)" },
+        .{ "--c", "var(--lost)var(--b, y)" },
+    }) |property| try map.put(property[0], property[1]);
+    try testing.checkAllAllocationFailures(testing.allocator, struct {
+        fn run(a: std.mem.Allocator, properties: *const std.StringHashMap([]const u8)) !void {
+            const text = try css.values.resolveVars(a, "var(--twice)var(--lost, 1)var(--a, 2)var(--b, 3)var(--c, 4)", properties, .{});
+            defer a.free(text);
+            try testing.expectEqual(2 * (large.len + 2) + 4, text.len);
+            try testing.expectEqualStrings("1234", text[text.len - 4 ..]);
+            // An error takes the same way out.
+            const none = css.values.resolveVars(a, "var(--twice)var(--absent)", properties, .{}) catch |err| return if (err == error.VarNotFound) {} else err;
+            a.free(none);
+            return error.TestExpectedError;
+        }
+    }.run, .{&map});
 }
