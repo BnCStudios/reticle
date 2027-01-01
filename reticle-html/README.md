@@ -12,6 +12,14 @@ The top of `src/root.zig` sums up the files. The main ones:
 - `src/extract.zig` - Extracts `<base href>`, `<title>`, meta charset/viewport/description, ordered `<style>`/`<link rel="stylesheet">`, ordered `<script>` (`src`, inline, `defer`, `async`, `type`), `<img>`, `<a>`, `<form>` controls, and a compact semantic/accessibility tree (`role`, `name`, `href`, `disabled`, `checked`, `value`).
 - `src/root.zig` - Public API facade (`parse`, `parseAndExtract`).
 
+## Tree construction
+
+The body and table rules handle customizable `select` elements. The parser copies the chosen option's children into eligible `selectedcontent` elements. For a multiple select it copies each associated option when the select closes. Form extraction skips these copies.
+
+For SVG and MathML, `Node.attrs` preserves qualified names such as `xlink:href`. When an attribute has a namespace, `Document.namespaces.get(id)` supplies the element URI and an attribute URI slice in the same order as `Node.attrs`. An empty URI means no namespace.
+
+The default attribute name limit is 4,096 bytes. Set `Limits.tokenizer.max_attr_name_bytes` to choose a different bound.
+
 ## Verification
 ```sh
 zig build test --summary all

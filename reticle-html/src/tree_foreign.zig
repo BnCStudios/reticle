@@ -56,25 +56,54 @@ pub fn shouldUseForeignContentRules(self: *Builder, tok: tokenizer.Token) bool {
     return true;
 }
 
-pub fn adjustForeignAttrs(self: *Builder, ns: Namespace, attrs: []tokenizer.Attribute) Error![]tokenizer.Attribute {
-    if (attrs.len == 0) return attrs;
-    const out = try self.arenaAlloc().alloc(tokenizer.Attribute, attrs.len);
-    for (attrs, 0..) |a, i| {
-        var name = a.name;
-        if (ns == .svg) {
-            name = foreign.adjustSvgAttrName(name);
-        } else if (ns == .mathml) {
-            name = foreign.adjustMathMlAttrName(name);
+pub fn insertForeignElement(self: *Builder, ns: Namespace, st: tokenizer.StartTag) Error!void {
+    // Token strings live in the document arena. Adjusted names are static.
+    // Keep qualified names for serialization and allocate the parallel URI
+    // slice only when the first namespaced attribute appears.
+    var uris: ?[][]const u8 = null;
+    for (st.attrs, 0..) |*attr, i| {
+        attr.name = if (ns == .svg)
+            foreign.adjustSvgAttrName(attr.name)
+        else
+            foreign.adjustMathMlAttrName(attr.name);
+        const uri = foreign.attributeNamespace(attr.name);
+        if (uri.len == 0) continue;
+        if (uris == null) {
+            uris = try self.arenaAlloc().alloc([]const u8, st.attrs.len);
+            @memset(uris.?, "");
         }
-        out[i] = .{
-            .name = try self.arenaAlloc().dupe(u8, name),
-            .value = a.value,
-        };
+        uris.?[i] = uri;
     }
-    return out;
+    const id = try self.createNode(.{
+        .kind = .element,
+        .namespace = ns,
+        .tag = if (ns == .svg) foreign.adjustSvgTagName(st.name) else st.name,
+        .attrs = st.attrs,
+        .self_closing = st.self_closing,
+    });
+    if (uris) |attributes| {
+        try self.doc.namespaces.put(self.arenaAlloc(), id, .{
+            .element = foreign.namespaceUri(ns),
+            .attributes = attributes,
+        });
+    }
+    self.insertNodeAt(self.appropriateInsertionLocation(null), id);
+    if (!st.self_closing) try self.pushStack(id);
 }
 
-pub fn processForeignToken(self: *Builder, tok: tokenizer.Token) Error!StepResult {
+fn popToHtmlIntegrationPoint(self: *Builder) void {
+    while (self.stack.items.len > 0) {
+        const id = self.current();
+        const node = self.doc.get(id);
+        if (node.namespace == .html) return;
+        const encoding = if (node.namespace == .mathml) self.doc.getAttr(id, "encoding") else null;
+        if (foreign.isHtmlIntegrationPoint(node.namespace, node.tag, encoding) or
+            foreign.isMathMlTextIntegrationPoint(node.namespace, node.tag)) return;
+        _ = self.stack.pop();
+    }
+}
+
+pub fn processForeignToken(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokenizer) Error!StepResult {
     switch (tok) {
         .text => |data| {
             if (std.mem.indexOfScalar(u8, data, 0) != null) {
@@ -106,38 +135,22 @@ pub fn processForeignToken(self: *Builder, tok: tokenizer.Token) Error!StepResul
                     }
                 }
             }
-            if (is_breakout and !(self.fragment_context != none and self.stack.items.len == 1)) {
-                while (self.stack.items.len > 0) {
-                    const top_id = self.current();
-                    const top = self.doc.get(top_id);
-                    if (top.namespace == .html) break;
-                    const enc = if (top.namespace == .mathml) self.doc.getAttr(top_id, "encoding") else null;
-                    if (foreign.isHtmlIntegrationPoint(top.namespace, top.tag, enc)) break;
-                    if (top.namespace == .mathml and foreign.isMathMlTextIntegrationPoint(.mathml, top.tag)) break;
-                    _ = self.stack.pop();
-                }
-                return .reprocess;
+            if (is_breakout) {
+                popToHtmlIntegrationPoint(self);
+                // Dispatch directly. At a fragment root the adjusted current
+                // node still comes from the foreign context element.
+                return try self.processInMode(self.mode, tok, lex);
             }
 
             const cur_ns = self.doc.get(self.adjustedCurrentNode() orelse self.current()).namespace;
-            const adj_name = if (cur_ns == .svg) foreign.adjustSvgTagName(st.name) else st.name;
-            const owned_name = try self.arenaAlloc().dupe(u8, adj_name);
-            const adj_attrs = try self.adjustForeignAttrs(cur_ns, st.attrs);
-            const loc = self.appropriateInsertionLocation(null);
-            const id = try self.createNode(.{
-                .kind = .element,
-                .namespace = cur_ns,
-                .tag = owned_name,
-                .attrs = adj_attrs,
-                .self_closing = st.self_closing,
-            });
-            self.insertNodeAt(loc, id);
-            if (!st.self_closing) {
-                try self.pushStack(id);
-            }
+            try insertForeignElement(self, cur_ns, st);
             return .done;
         },
         .end_tag => |name| {
+            if (std.mem.eql(u8, name, "br") or std.mem.eql(u8, name, "p")) {
+                popToHtmlIntegrationPoint(self);
+                return try self.processInMode(self.mode, tok, lex);
+            }
             if (self.stack.items.len == 0) return .done;
             const top = self.doc.get(self.current());
             if (top.namespace == .svg and std.mem.eql(u8, top.tag, "script") and std.mem.eql(u8, name, "script")) {
@@ -145,11 +158,11 @@ pub fn processForeignToken(self: *Builder, tok: tokenizer.Token) Error!StepResul
                 return .done;
             }
             var idx = self.stack.items.len;
-            while (idx > 0) {
+            while (idx > 1) {
                 idx -= 1;
                 const node = self.doc.get(self.stack.items[idx]);
                 if (node.namespace == .html) {
-                    return try self.processInMode(self.mode, tok, null);
+                    return try self.processInMode(self.mode, tok, lex);
                 }
                 if (std.ascii.eqlIgnoreCase(node.tag, name)) {
                     self.stack.items.len = idx;
@@ -160,4 +173,8 @@ pub fn processForeignToken(self: *Builder, tok: tokenizer.Token) Error!StepResul
         },
         .eof => return .done,
     }
+}
+
+test {
+    _ = @import("foreign_tests.zig");
 }

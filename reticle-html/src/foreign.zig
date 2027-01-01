@@ -146,6 +146,34 @@ pub fn adjustMathMlAttrName(lower: []const u8) []const u8 {
     return lower;
 }
 
+pub fn namespaceUri(ns: Namespace) []const u8 {
+    return switch (ns) {
+        .html => "http://www.w3.org/1999/xhtml",
+        .svg => "http://www.w3.org/2000/svg",
+        .mathml => "http://www.w3.org/1998/Math/MathML",
+        .other => "",
+    };
+}
+
+/// Only the qualified names in the HTML foreign-attribute adjustment table
+/// acquire a namespace. Other names containing a colon remain unnamespaced.
+pub fn attributeNamespace(name: []const u8) []const u8 {
+    const xlink_names = [_][]const u8{
+        "xlink:actuate", "xlink:arcrole", "xlink:href", "xlink:role",
+        "xlink:show",    "xlink:title",   "xlink:type",
+    };
+    for (xlink_names) |known| {
+        if (std.mem.eql(u8, name, known)) return "http://www.w3.org/1999/xlink";
+    }
+    if (std.mem.eql(u8, name, "xml:lang") or std.mem.eql(u8, name, "xml:space")) {
+        return "http://www.w3.org/XML/1998/namespace";
+    }
+    if (std.mem.eql(u8, name, "xmlns") or std.mem.eql(u8, name, "xmlns:xlink")) {
+        return "http://www.w3.org/2000/xmlns/";
+    }
+    return "";
+}
+
 /// WHATWG HTML5 foreign content HTML breakout tags (excluding `<font>`, which
 /// breaks out only when carrying a `color`, `face`, or `size` attribute).
 pub fn isHtmlBreakoutTag(tag: []const u8) bool {

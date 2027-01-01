@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const tree = @import("tree.zig");
+const optionOwner = @import("tree_selectedcontent.zig").optionOwner;
 
 pub const StyleKind = enum {
     inline_style,
@@ -358,7 +359,7 @@ const Extractor = struct {
                 {
                     var opts: std.ArrayListUnmanaged([]const u8) = .empty;
                     if (std.mem.eql(u8, tag, "select")) {
-                        try self.collectSelectOptions(child, &opts);
+                        try self.collectSelectOptions(child, child, &opts);
                     }
                     const val = if (std.mem.eql(u8, tag, "textarea"))
                         try self.collectRawText(child)
@@ -388,26 +389,25 @@ const Extractor = struct {
 
     fn collectSelectOptions(
         self: *Extractor,
+        select: tree.NodeId,
         id: tree.NodeId,
         opts: *std.ArrayListUnmanaged([]const u8),
     ) !void {
         var child = self.doc.get(id).first_child;
-        while (child != tree.none) {
+        while (child != tree.none) : (child = self.doc.get(child).next_sibling) {
             const cn = self.doc.get(child);
-            if (cn.kind == .element and cn.namespace == .html) {
-                if (std.mem.eql(u8, cn.tag, "template")) {
-                    // Skip inert template content.
-                } else if (std.mem.eql(u8, cn.tag, "option")) {
-                    const txt = if (self.doc.getAttr(child, "value")) |v|
-                        try self.alloc.dupe(u8, v)
-                    else
-                        trimAscii(try self.doc.textContent(child, self.alloc));
-                    try opts.append(self.alloc, txt);
-                } else {
-                    try self.collectSelectOptions(child, opts);
-                }
+            if (cn.kind != .element) continue;
+            if (std.mem.eql(u8, cn.htmlTag(), "option")) {
+                const owner = optionOwner(self.doc, child) orelse continue;
+                if (owner.select != select) continue;
+                const txt = if (self.doc.getAttr(child, "value")) |v|
+                    try self.alloc.dupe(u8, v)
+                else
+                    trimAscii(try self.doc.textContent(child, self.alloc));
+                try opts.append(self.alloc, txt);
+            } else {
+                try self.collectSelectOptions(select, child, opts);
             }
-            child = cn.next_sibling;
         }
     }
 };

@@ -37,7 +37,8 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             return .done;
         },
         .start_tag => |st| {
-            const tag = st.name;
+            // The legacy image alias is specific to HTML. SVG has its own image element.
+            const tag = if (std.mem.eql(u8, st.name, "image")) "img" else st.name;
 
             if (std.mem.eql(u8, tag, "html")) {
                 if (self.findOpenHtmlIndex("template") == null and self.doc.html_id != none) {
@@ -238,6 +239,8 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             }
 
             if (std.mem.eql(u8, tag, "input")) {
+                if (self.fragment_context != none and self.doc.isElementInNs(self.fragment_context, .html, "select")) return .done;
+                if (self.hasInScope("select", .default)) self.popUntilHtml("select");
                 try self.reconstructActiveFormattingElements();
                 const id = try self.insertHtmlVoidElement(tag, st.attrs, st.self_closing);
                 const is_hidden = if (self.doc.getAttr(id, "type")) |t| std.ascii.eqlIgnoreCase(t, "hidden") else false;
@@ -252,6 +255,7 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
 
             if (std.mem.eql(u8, tag, "hr")) {
                 if (self.hasInScope("p", .button)) self.closePElement();
+                if (self.hasInScope("select", .default)) self.generateImpliedEndTags(null);
                 _ = try self.insertHtmlVoidElement(tag, st.attrs, st.self_closing);
                 self.frameset_ok = false;
                 return .done;
@@ -295,21 +299,23 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             }
 
             if (std.mem.eql(u8, tag, "select")) {
+                if (self.fragment_context != none and self.doc.isElementInNs(self.fragment_context, .html, "select")) return .done;
+                if (self.hasInScope("select", .default)) {
+                    self.popUntilHtml("select");
+                    return .done;
+                }
                 try self.reconstructActiveFormattingElements();
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 self.frameset_ok = false;
-                if (self.mode == .in_table or self.mode == .in_caption or
-                    self.mode == .in_table_body or self.mode == .in_row or self.mode == .in_cell)
-                {
-                    self.mode = .in_select_in_table;
-                } else {
-                    self.mode = .in_select;
-                }
                 return .done;
             }
 
-            if (std.mem.eql(u8, tag, "optgroup") or std.mem.eql(u8, tag, "option")) {
-                if (self.currentIsHtml("option")) _ = self.popStack();
+            if (std.mem.eql(u8, tag, "option") or std.mem.eql(u8, tag, "optgroup")) {
+                if (self.hasInScope("select", .default)) {
+                    self.generateImpliedEndTags(if (std.mem.eql(u8, tag, "option")) "optgroup" else null);
+                } else if (self.currentIsHtml("option")) {
+                    _ = self.popStack();
+                }
                 try self.reconstructActiveFormattingElements();
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 return .done;
@@ -327,35 +333,9 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
                 return .done;
             }
 
-            if (std.mem.eql(u8, tag, "math")) {
+            if (std.mem.eql(u8, tag, "math") or std.mem.eql(u8, tag, "svg")) {
                 try self.reconstructActiveFormattingElements();
-                const adj_attrs = try self.adjustForeignAttrs(.mathml, st.attrs);
-                const loc = self.appropriateInsertionLocation(null);
-                const id = try self.createNode(.{
-                    .kind = .element,
-                    .namespace = .mathml,
-                    .tag = tag,
-                    .attrs = adj_attrs,
-                    .self_closing = st.self_closing,
-                });
-                self.insertNodeAt(loc, id);
-                if (!st.self_closing) try self.pushStack(id);
-                return .done;
-            }
-
-            if (std.mem.eql(u8, tag, "svg")) {
-                try self.reconstructActiveFormattingElements();
-                const adj_attrs = try self.adjustForeignAttrs(.svg, st.attrs);
-                const loc = self.appropriateInsertionLocation(null);
-                const id = try self.createNode(.{
-                    .kind = .element,
-                    .namespace = .svg,
-                    .tag = tag,
-                    .attrs = adj_attrs,
-                    .self_closing = st.self_closing,
-                });
-                self.insertNodeAt(loc, id);
-                if (!st.self_closing) try self.pushStack(id);
+                try self.insertForeignElement(if (std.mem.eql(u8, tag, "math")) .mathml else .svg, st);
                 return .done;
             }
 
@@ -402,8 +382,8 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
                 std.mem.eql(u8, name, "main") or std.mem.eql(u8, name, "menu") or
                 std.mem.eql(u8, name, "nav") or std.mem.eql(u8, name, "ol") or
                 std.mem.eql(u8, name, "pre") or std.mem.eql(u8, name, "search") or
-                std.mem.eql(u8, name, "section") or std.mem.eql(u8, name, "summary") or
-                std.mem.eql(u8, name, "ul"))
+                std.mem.eql(u8, name, "section") or std.mem.eql(u8, name, "select") or
+                std.mem.eql(u8, name, "summary") or std.mem.eql(u8, name, "ul"))
             {
                 if (!self.hasInScope(name, .default)) return .done;
                 self.generateImpliedEndTags(null);
@@ -476,4 +456,8 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             return .done;
         },
     }
+}
+
+test {
+    _ = @import("select_tests.zig");
 }

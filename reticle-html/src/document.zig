@@ -84,7 +84,7 @@ pub const Node = struct {
     }
 };
 
-/// The namespaces of an element of XML, empty for none.
+/// Namespace URIs for XML elements and foreign content in HTML, empty for none.
 pub const NamespacesOf = struct {
     element: []const u8,
     /// One for each attribute.

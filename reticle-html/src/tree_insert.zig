@@ -3,6 +3,7 @@ const tokenizer = @import("tokenizer.zig");
 const document = @import("document.zig");
 const elements = @import("elements.zig");
 const tree_builder = @import("tree_builder.zig");
+const selectedcontent = @import("tree_selectedcontent.zig");
 
 const NodeId = document.NodeId;
 const none = document.none;
@@ -80,9 +81,9 @@ pub fn insertTextAt(self: *Builder, loc: InsertLocation, data: []const u8) Error
         const prev_node = self.doc.getMut(prev_id);
         if (prev_node.kind == .text) {
             if (self.doc.changes) |changes| {
-                // Whoever follows has the whole text, and joining it here too would cost with its length.
                 changes.note(.{ .text = .{ .node = prev_id, .at = .{ .parent = loc.parent, .before = loc.before }, .data = try self.arenaAlloc().dupe(u8, data) } });
-                return;
+                // Keep the complete text of options for copying into selectedcontent.
+                if (self.selects.items.len == 0) return;
             }
             const old_len = prev_node.text.len;
             const new_len = old_len + data.len;
@@ -207,6 +208,9 @@ pub fn insertHtmlElement(self: *Builder, tag: []const u8, attrs: []tokenizer.Att
     });
     self.insertNodeAt(loc, id);
     try self.pushStack(id);
+    if (std.mem.eql(u8, tag, "select") or self.selects.items.len != 0) {
+        try selectedcontent.inserted(self, id, tag);
+    }
     return id;
 }
 

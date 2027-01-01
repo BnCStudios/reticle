@@ -6,10 +6,11 @@ const tree_stack = @import("tree_stack.zig");
 const tree_insert = @import("tree_insert.zig");
 const tree_formatting = @import("tree_formatting.zig");
 const tree_foreign = @import("tree_foreign.zig");
+const selectedcontent = @import("tree_selectedcontent.zig");
 const mode_head = @import("mode_head.zig");
 const mode_body = @import("mode_body.zig");
 const mode_table = @import("mode_table.zig");
-const mode_select = @import("mode_select.zig");
+const mode_template = @import("mode_template.zig");
 const mode_after_body = @import("mode_after_body.zig");
 
 const NodeId = document.NodeId;
@@ -37,8 +38,6 @@ pub const InsertionMode = enum {
     in_table_body,
     in_row,
     in_cell,
-    in_select,
-    in_select_in_table,
     in_template,
     after_body,
     in_frameset,
@@ -58,6 +57,7 @@ pub const Builder = struct {
     stack: std.ArrayListUnmanaged(NodeId) = .empty,
     active_formatting: std.ArrayListUnmanaged(FormattingEntry) = .empty,
     template_modes: std.ArrayListUnmanaged(InsertionMode) = .empty,
+    selects: std.ArrayList(selectedcontent.Select) = .empty,
     /// Only text nodes that have grown need a buffer. Foster parenting can revisit several.
     text_buffers: std.AutoHashMapUnmanaged(NodeId, []u8) = .empty,
     pending_table_chars: std.ArrayListUnmanaged(u8) = .empty,
@@ -104,20 +104,6 @@ pub const Builder = struct {
                 self.stack.items[idx];
             const node = self.doc.get(node_id);
             if (node.kind == .element and node.namespace == .html) {
-                if (std.mem.eql(u8, node.tag, "select")) {
-                    var anc = idx;
-                    while (anc > 0) {
-                        anc -= 1;
-                        const an = self.doc.get(self.stack.items[anc]);
-                        if (an.namespace == .html and std.mem.eql(u8, an.tag, "template")) break;
-                        if (an.namespace == .html and std.mem.eql(u8, an.tag, "table")) {
-                            self.mode = .in_select_in_table;
-                            return;
-                        }
-                    }
-                    self.mode = .in_select;
-                    return;
-                }
                 if ((std.mem.eql(u8, node.tag, "td") or std.mem.eql(u8, node.tag, "th")) and !last) {
                     self.mode = .in_cell;
                     return;
@@ -205,11 +191,13 @@ pub const Builder = struct {
         var reprocess_count: usize = 0;
         while (reprocess_count < 16) : (reprocess_count += 1) {
             const step = if (self.shouldUseForeignContentRules(tok))
-                try self.processForeignToken(tok)
+                try self.processForeignToken(tok, lex)
             else
                 try self.processInMode(self.mode, tok, lex);
-            if (step == .done) return;
+            if (step == .done) break;
         }
+        // Error recovery can pop a whole subtree without visiting its end tags.
+        if (self.selects.items.len != 0) try selectedcontent.finishClosed(self, tok == .eof);
     }
 
     pub fn processInMode(self: *Builder, mode: InsertionMode, tok: tokenizer.Token, lex: ?*tokenizer.Tokenizer) Error!StepResult {
@@ -229,8 +217,6 @@ pub const Builder = struct {
             .in_table_body => try self.modeInTableBody(tok, lex),
             .in_row => try self.modeInRow(tok, lex),
             .in_cell => try self.modeInCell(tok, lex),
-            .in_select => try self.modeInSelect(tok, lex),
-            .in_select_in_table => try self.modeInSelectInTable(tok, lex),
             .in_template => try self.modeInTemplate(tok, lex),
             .after_body => try self.modeAfterBody(tok, lex),
             .in_frameset => try self.modeInFrameset(tok, lex),
@@ -279,7 +265,7 @@ pub const Builder = struct {
 
     pub const adjustedCurrentNode = tree_foreign.adjustedCurrentNode;
     pub const shouldUseForeignContentRules = tree_foreign.shouldUseForeignContentRules;
-    pub const adjustForeignAttrs = tree_foreign.adjustForeignAttrs;
+    pub const insertForeignElement = tree_foreign.insertForeignElement;
     pub const processForeignToken = tree_foreign.processForeignToken;
 
     pub const modeInitial = mode_head.modeInitial;
@@ -301,9 +287,7 @@ pub const Builder = struct {
     pub const closeCell = mode_table.closeCell;
     pub const modeInCell = mode_table.modeInCell;
 
-    pub const modeInSelect = mode_select.modeInSelect;
-    pub const modeInSelectInTable = mode_select.modeInSelectInTable;
-    pub const modeInTemplate = mode_select.modeInTemplate;
+    pub const modeInTemplate = mode_template.modeInTemplate;
 
     pub const modeAfterBody = mode_after_body.modeAfterBody;
     pub const modeInFrameset = mode_after_body.modeInFrameset;

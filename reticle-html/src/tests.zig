@@ -654,6 +654,51 @@ test "tables: full insertion modes, implicit wrappers, foster parenting, hidden 
     }
 }
 
+test "an html start tag in a template column group cannot change the document element" {
+    var doc = try html.parse(std.testing.allocator, "<html a=b><template><col><html b=c><col></template>", .{});
+    defer doc.deinit();
+    try std.testing.expectEqualStrings("b", doc.getAttr(doc.html_id, "a").?);
+    try std.testing.expect(!doc.hasAttr(doc.html_id, "b"));
+    const content = doc.templateContent(doc.findFirst("template").?).?;
+    const first = doc.get(content).first_child;
+    try std.testing.expect(doc.isElementInNs(first, .html, "col"));
+    try std.testing.expect(doc.isElementInNs(doc.get(first).next_sibling, .html, "col"));
+}
+
+test "image is an alias for a void img in HTML and remains image in SVG" {
+    var doc = try html.parse(std.testing.allocator, "<p><image src=x>after<svg><image href='y'/></svg>", .{});
+    defer doc.deinit();
+    const img = doc.findFirst("img").?;
+    try std.testing.expectEqualStrings("x", doc.getAttr(img, "src").?);
+    try std.testing.expectEqualStrings("after", doc.get(doc.get(img).next_sibling).text);
+    try std.testing.expect(doc.isElementInNs(doc.findFirst("image").?, .svg, "image"));
+}
+
+test "long attribute names remain distinct within the configured byte limit" {
+    const prefix = "data-" ++ @as([1024]u8, @splat('a'));
+    const input = "<p " ++ prefix ++ "x=1 " ++ prefix ++ "y=2>";
+    var doc = try html.parse(std.testing.allocator, input, .{});
+    defer doc.deinit();
+    const p = doc.findFirst("p").?;
+    try std.testing.expectEqualStrings("1", doc.getAttr(p, prefix ++ "x").?);
+    try std.testing.expectEqualStrings("2", doc.getAttr(p, prefix ++ "y").?);
+
+    var bounded = try html.parse(std.testing.allocator, input, .{ .tokenizer = .{ .max_attr_name_bytes = 8 } });
+    defer bounded.deinit();
+    try std.testing.expectEqualStrings("1", bounded.getAttr(bounded.findFirst("p").?, "data-aaa").?);
+}
+
+test "form options exclude selectedcontent copies and unrelated descendants" {
+    var result = try html.parseAndExtract(std.testing.allocator, "<form><select multiple><button><selectedcontent></button>" ++
+        "<datalist><option>X</option></datalist><div><option>A</option></div>" ++
+        "<optgroup><option value=b>B</select></form>", .{});
+    defer result.deinit();
+    const options = result.page.forms[0].controls[0].options;
+    try std.testing.expectEqual(2, options.len);
+    try std.testing.expectEqualStrings("A", options[0]);
+    try std.testing.expectEqualStrings("b", options[1]);
+}
+
 test "template: inert DocumentFragment ownership, table parts, nesting, and extractor isolation" {
     const alloc = std.testing.allocator;
 
