@@ -9,6 +9,8 @@ const findTopLevelComma = source_text.findTopLevelComma;
 
 pub const VarError = error{
     VarCycle,
+    /// The properties in a cycle name each other so often that it takes too long to find how deep each goes.
+    VarCycleTooLarge,
     VarDepthExceeded,
     VarOutputTooLarge,
     VarNotFound,
@@ -24,13 +26,14 @@ pub fn resolveVars(
     custom_props: *const std.StringHashMap([]const u8),
     limits: stylesheet.Limits,
 ) VarError![]u8 {
-    var arena: std.heap.ArenaAllocator = .init(allocator);
-    defer arena.deinit();
-    var resolver: Resolver = .{ .allocator = allocator, .a = arena.allocator(), .custom_props = custom_props, .limits = limits };
+    var resolver: Resolver = .{ .allocator = allocator, .custom_props = custom_props, .limits = limits };
     defer resolver.deinit();
     var top: Resolver.Progress = .{ .is_property = false };
-    try resolver.write(raw, 0, &top);
-    return resolver.text.toOwnedSlice(allocator);
+    const text = try allocator.alloc(u8, try resolver.measure(raw, 0, &top));
+    var out: std.ArrayList(u8) = .initBuffer(text);
+    resolver.write(&out, raw);
+    std.debug.assert(out.items.len == text.len);
+    return text;
 }
 
 fn isValidCustomPropName(name: []const u8) bool {
@@ -94,7 +97,7 @@ fn appendReferencesAt(a: std.mem.Allocator, out: *std.ArrayList(Reference), raw:
 
 /// Whether `err` ends the whole. All others are of one property, which has no text then.
 fn endsAll(err: VarError) bool {
-    return err == error.VarDepthExceeded or err == error.OutOfMemory;
+    return err == error.VarDepthExceeded or err == error.VarCycleTooLarge or err == error.OutOfMemory;
 }
 
 /// Whether a fallback stands in for a property that failed with `err`.
@@ -102,35 +105,34 @@ fn hasNoValue(err: VarError) bool {
     return err == error.VarCycle or err == error.VarNotFound;
 }
 
-/// Finds the value of each property once, however many others name it. Only a property that is missing or in a cycle
-/// lets a fallback stand in for it.
+/// Finds how long the value of each property is, once, however many others name it, and then writes what is needed.
+/// Only a property that is missing or in a cycle lets a fallback stand in for it.
 const Resolver = struct {
-    /// For what grows, so that the smaller ones are given back.
     allocator: std.mem.Allocator,
-    /// For the values, until the text is done.
-    a: std.mem.Allocator,
     custom_props: *const std.StringHashMap([]const u8),
     limits: stylesheet.Limits,
-    /// What is written so far. Who fails takes back its part, so text that is not used takes no room.
-    text: std.ArrayList(u8) = .empty,
     /// Those with variables, in the order they were found.
-    known: std.ArrayList(Known) = .empty,
-    places: std.StringHashMapUnmanaged(usize) = .empty,
+    known: std.StringArrayHashMapUnmanaged(Known) = .empty,
     /// Those that may still turn out to be in a cycle with an earlier one (Tarjan's algorithm).
     open: std.ArrayList(usize) = .empty,
     /// The cycle that is gone through again for the height of one in it, and which time that is.
     cycle: ?usize = null,
     round: usize = 0,
     rounds: usize = 0,
+    /// The bytes that were read again for that.
+    reread: usize = 0,
 
     const Known = struct {
         raw: []const u8,
         is_open: bool = true,
-        value: VarError![]const u8 = error.VarCycle,
+        /// Of its value.
+        length: VarError!usize = error.VarCycle,
+        /// Where its value is in the text, once it was written.
+        start: ?usize = null,
         /// How many steps it goes down from here. The limit is for the whole way, which is longer for some than for
         /// others. Null for one in a cycle that was not yet where it was entered, as the way around is another from
         /// each.
-        height: ?usize = null,
+        height: ?u8 = null,
         /// The first that was found of the cycle it is in.
         cycle: ?usize = null,
         /// The last round it was seen in.
@@ -140,71 +142,69 @@ const Resolver = struct {
     /// What is found out while a text is read.
     const Progress = struct {
         is_property: bool = true,
+        /// Whether all that it refers to is read again each time.
+        is_quick: bool = false,
         deepest: usize = 0,
         /// The first of the open ones that it leads back to.
         earliest: usize = std.math.maxInt(usize),
     };
 
-    /// Short enough to be read again each time instead of kept.
-    const max_short = 64;
+    /// After so many, a property is read again each time instead of kept when it and all that it refers to are no longer
+    /// than `max_quick`. So a lot of small ones take no memory.
+    const min_kept = 32;
+    const max_quick = 64;
+
+    /// The way around a cycle is another one from each property in it, and a style sheet decides how many there are.
+    const max_reread = 512 << 10;
 
     fn deinit(self: *Resolver) void {
-        self.text.deinit(self.allocator);
         self.known.deinit(self.allocator);
-        self.places.deinit(self.allocator);
         self.open.deinit(self.allocator);
     }
 
-    /// Adds `raw` with its variables replaced, or nothing when that fails. A property can be in a cycle through any of
-    /// its references, so it goes on to the last one after it has failed.
-    fn write(self: *Resolver, raw: []const u8, depth: usize, progress: *Progress) VarError!void {
+    /// The length of `raw` with its variables replaced. A property can be in a cycle through any of its references, so
+    /// it goes on to the last one after it has failed.
+    fn measure(self: *Resolver, raw: []const u8, depth: usize, progress: *Progress) VarError!usize {
         try self.reach(depth, progress);
-        const start = self.text.items.len;
-        var failed: ?VarError = null;
+        try self.countAgain(raw);
+        var length: VarError!usize = 0;
         var from: usize = 0;
         while (true) {
-            const call = nextCall(raw, from) catch |err| {
-                failed = failed orelse err;
-                break;
-            } orelse break;
-            // What it refers to counts also when there is no room for the rest.
-            const results = [_]VarError!void{
-                self.append(start, raw[from..call.start]),
-                self.writeReference(call, depth + 1, progress),
-                self.append(start, ""),
+            const next = nextCall(raw, from) catch |err| {
+                _ = try length;
+                return err;
             };
-            for (results) |result| result catch |err| {
-                if (endsAll(err) or !progress.is_property) return err;
-                failed = failed orelse err;
-            };
-            if (failed != null) self.text.shrinkRetainingCapacity(start);
+            const end = if (next) |call| call.start else raw.len;
+            try self.add(&length, end - from, progress);
+            const call = next orelse return length;
+            try self.add(&length, self.measureReference(call, depth + 1, progress), progress);
             from = call.end;
         }
-        if (failed == null) self.append(start, raw[from..]) catch |err| {
+    }
+
+    /// Adds a part to a length. The first error stays, and is returned when there is no need to go on.
+    fn add(self: *const Resolver, length: *VarError!usize, part: VarError!usize, progress: *const Progress) VarError!void {
+        if (part) |more| {
+            const before = length.* catch return;
+            length.* = if (before + more > self.limits.max_var_bytes) error.VarOutputTooLarge else before + more;
+        } else |err| {
             if (endsAll(err)) return err;
-            failed = err;
-        };
-        if (failed) |err| {
-            self.text.shrinkRetainingCapacity(start);
-            return err;
+            if (length.*) |_| length.* = err else |_| {}
         }
+        if (!progress.is_property) _ = try length.*;
     }
 
-    /// Adds the value of a `var()`.
-    fn writeReference(self: *Resolver, call: Call, depth: usize, progress: *Progress) VarError!void {
-        self.writeProperty(call.name, depth, progress) catch |err| {
+    /// The length of the value of a `var()`.
+    fn measureReference(self: *Resolver, call: Call, depth: usize, progress: *Progress) VarError!usize {
+        return self.measureProperty(call.name, depth, progress) catch |err| {
             const fallback = call.fallback orelse return err;
-            if (hasNoValue(err)) return self.write(fallback, depth, progress);
+            if (hasNoValue(err)) return self.measure(fallback, depth, progress);
             // The fallback of one that is not valid has no use but for what it refers to.
-            if (!endsAll(err) and progress.is_property) self.write(fallback, depth, progress) catch |other| if (endsAll(other)) return other;
+            if (!endsAll(err) and progress.is_property) {
+                if (self.measure(fallback, depth, progress)) |_| {} else |other| if (endsAll(other)) return other;
+            }
             return err;
         };
-    }
-
-    /// Adds to the text that starts at `start`.
-    fn append(self: *Resolver, start: usize, text: []const u8) VarError!void {
-        if (self.text.items.len - start + text.len > self.limits.max_var_bytes) return error.VarOutputTooLarge;
-        try self.text.appendSlice(self.allocator, text);
     }
 
     fn reach(self: *const Resolver, depth: usize, progress: *Progress) error{VarDepthExceeded}!void {
@@ -212,52 +212,59 @@ const Resolver = struct {
         progress.deepest = @max(progress.deepest, depth);
     }
 
-    /// Adds the value of a property, or nothing when it has none.
-    fn writeProperty(self: *Resolver, name: []const u8, depth: usize, progress: *Progress) VarError!void {
-        if (self.places.get(name)) |at| return self.writeKnown(at, depth, progress);
+    /// Counts what is read in another round through a cycle.
+    fn countAgain(self: *Resolver, raw: []const u8) error{VarCycleTooLarge}!void {
+        if (self.cycle == null) return;
+        self.reread += raw.len;
+        if (self.reread > max_reread) return error.VarCycleTooLarge;
+    }
+
+    fn measureProperty(self: *Resolver, name: []const u8, depth: usize, progress: *Progress) VarError!usize {
+        if (!progress.is_quick) if (self.known.getIndex(name)) |at| return self.measureKnown(at, depth, progress);
         const raw = self.custom_props.get(name) orelse return error.VarNotFound;
         try self.reach(depth, progress);
-        const start = self.text.items.len;
-        if (try nextCall(raw, 0) == null) return self.append(start, raw);
-        if (raw.len <= max_short and self.needsNoOther(raw)) {
-            var own: Progress = .{};
-            defer progress.deepest = @max(progress.deepest, own.deepest);
-            return self.write(raw, depth, &own);
+        // One that is too long is kept, so that it is read once.
+        if (raw.len <= self.limits.max_var_bytes) {
+            if (try nextCall(raw, 0) == null) {
+                try self.countAgain(raw);
+                return raw.len;
+            }
+            var left: usize = max_quick;
+            if (progress.is_quick or (self.known.count() >= min_kept and self.isQuick(raw, &left))) {
+                var own: Progress = .{ .is_quick = true };
+                defer progress.deepest = @max(progress.deepest, own.deepest);
+                return self.measure(raw, depth, &own);
+            }
         }
 
-        const at = self.known.items.len;
-        try self.known.append(self.allocator, .{ .raw = raw });
-        try self.places.put(self.allocator, name, at);
+        const at = self.known.count();
+        try self.known.putNoClobber(self.allocator, name, .{ .raw = raw });
         try self.open.append(self.allocator, at);
         var own: Progress = .{};
-        var failed: ?VarError = null;
-        self.write(raw, depth, &own) catch |err| {
-            if (endsAll(err)) return err;
-            failed = err;
-        };
+        var length = self.measure(raw, depth, &own);
+        if (length) |_| {} else |err| if (endsAll(err)) return err;
         progress.deepest = @max(progress.deepest, own.deepest);
         const in_cycle = own.earliest <= at;
-        if (in_cycle and (failed == null or hasNoValue(failed.?))) failed = error.VarCycle;
-        if (failed != null) self.text.shrinkRetainingCapacity(start);
+        if (in_cycle) length = withoutValue(length);
         if (own.earliest < at) {
             progress.earliest = @min(progress.earliest, own.earliest);
-            return failed.?;
+            return length;
         }
         // It and all that is open after it are a cycle when something led back to it. Else it is the only one.
         while (true) {
             const last = self.open.pop().?;
-            self.known.items[last].is_open = false;
-            if (in_cycle) self.known.items[last].cycle = at;
+            self.known.values()[last].is_open = false;
+            if (in_cycle) self.known.values()[last].cycle = at;
             if (last == at) break;
         }
-        const known = &self.known.items[at];
-        known.height = own.deepest - depth;
-        known.value = failed orelse try self.a.dupe(u8, self.text.items[start..]);
-        if (failed) |err| return err;
+        const known = &self.known.values()[at];
+        known.height = @intCast(own.deepest - depth);
+        known.length = length;
+        return length;
     }
 
-    fn writeKnown(self: *Resolver, at: usize, depth: usize, progress: *Progress) VarError!void {
-        const known = &self.known.items[at];
+    fn measureKnown(self: *Resolver, at: usize, depth: usize, progress: *Progress) VarError!usize {
+        const known = &self.known.values()[at];
         if (known.is_open) {
             progress.earliest = @min(progress.earliest, at);
             return error.VarCycle;
@@ -277,33 +284,82 @@ const Resolver = struct {
             self.cycle = known.cycle;
             self.round = self.rounds;
             var own: Progress = .{};
-            self.goAround(known, depth, &own) catch |err| {
-                if (endsAll(err)) return err;
-                known.value = err;
-            };
-            known.height = own.deepest - depth;
+            const length = self.goAround(known, depth, &own);
+            if (length) |_| {} else |err| if (endsAll(err)) return err;
+            known.length = length;
+            known.height = @intCast(own.deepest - depth);
         }
         try self.reach(depth + known.height.?, progress);
-        return self.append(self.text.items.len, try known.value);
+        return known.length;
     }
 
     /// Reads one in a cycle again, as if it and the others were not known. All that they refer to was found before, so
     /// none is added.
-    fn goAround(self: *Resolver, known: *Known, depth: usize, progress: *Progress) VarError!void {
+    fn goAround(self: *Resolver, known: *Known, depth: usize, progress: *Progress) VarError!usize {
         known.round = self.round;
-        const start = self.text.items.len;
-        self.write(known.raw, depth, progress) catch |err| if (!hasNoValue(err)) return err;
-        self.text.shrinkRetainingCapacity(start);
-        return error.VarCycle;
+        return withoutValue(self.measure(known.raw, depth, progress));
     }
 
-    /// Whether all that `raw` refers to is missing or without variables, so that it is in no cycle.
-    fn needsNoOther(self: *const Resolver, raw: []const u8) bool {
+    /// What one in a cycle has in place of `length`.
+    fn withoutValue(length: VarError!usize) VarError {
+        return if (length) |_| error.VarCycle else |err| if (hasNoValue(err)) error.VarCycle else err;
+    }
+
+    /// Whether `value` and all that it may refer to have `left` bytes at most, without those that have no variables. Then
+    /// it is in no cycle, as that has no end.
+    fn isQuick(self: *const Resolver, value: []const u8, left: *usize) bool {
+        if (value.len > left.*) return false;
+        left.* -= value.len;
+        return self.needsQuick(value, left);
+    }
+
+    /// Whether that is so for all that `raw` may refer to.
+    fn needsQuick(self: *const Resolver, raw: []const u8, left: *usize) bool {
         var from: usize = 0;
         while (nextCall(raw, from) catch return false) |call| : (from = call.end) {
-            if (self.custom_props.get(call.name)) |value| if ((nextCall(value, 0) catch return false) != null) return false;
-            if (call.fallback) |fallback| if (!self.needsNoOther(fallback)) return false;
+            if (self.custom_props.get(call.name)) |value| {
+                if (value.len > self.limits.max_var_bytes) return false;
+                // It has a value for sure, so the fallback is not used.
+                if ((nextCall(value, 0) catch return false) == null) continue;
+                if (!self.isQuick(value, left)) return false;
+            }
+            if (call.fallback) |fallback| if (!self.needsQuick(fallback, left)) return false;
         }
+        return true;
+    }
+
+    /// Writes `raw` with its variables replaced. It was measured, so it has a value and there is room for it.
+    fn write(self: *Resolver, out: *std.ArrayList(u8), raw: []const u8) void {
+        var from: usize = 0;
+        while (nextCall(raw, from) catch unreachable) |call| : (from = call.end) {
+            out.appendSliceAssumeCapacity(raw[from..call.start]);
+            if (!self.writeProperty(out, call.name)) self.write(out, call.fallback.?);
+        }
+        out.appendSliceAssumeCapacity(raw[from..]);
+    }
+
+    /// Returns whether it has a value.
+    fn writeProperty(self: *Resolver, out: *std.ArrayList(u8), name: []const u8) bool {
+        if (self.known.getIndex(name)) |at| {
+            const known = &self.known.values()[at];
+            const length = known.length catch return false;
+            if (known.start) |start| {
+                out.appendSliceAssumeCapacity(out.items[start..][0..length]);
+            } else {
+                known.start = out.items.len;
+                self.write(out, known.raw);
+            }
+            return true;
+        }
+        const raw = self.custom_props.get(name) orelse return false;
+        if ((nextCall(raw, 0) catch return false) == null) {
+            out.appendSliceAssumeCapacity(raw);
+            return true;
+        }
+        // It was not kept whether this one has a value.
+        var own: Progress = .{ .is_quick = true };
+        _ = self.measure(raw, 0, &own) catch return false;
+        self.write(out, raw);
         return true;
     }
 };

@@ -458,6 +458,110 @@ test "a fallback that is not used takes no memory" {
     }
 }
 
+/// What `raw` comes to, and the most bytes that were in use for it.
+fn expectBytes(most: usize, expected: anyerror![]const u8, raw: []const u8, map: *const std.StringHashMap([]const u8)) !void {
+    var counting: Counting = .{ .of = testing.allocator };
+    const text = css.values.resolveVars(counting.allocator(), raw, map, .{});
+    defer if (text) |known| counting.allocator().free(known) else |_| {};
+    if (expected) |wanted| try testing.expectEqualStrings(wanted, try text) else |err| try testing.expectError(err, text);
+    errdefer std.debug.print("{d} bytes\n", .{counting.most});
+    try testing.expect(counting.most <= most);
+    try testing.expectEqual(if (text) |known| known.len else |_| 0, counting.used);
+}
+
+test "a wide cycle that is entered everywhere ends" {
+    // All name one that names all, so each way around goes through all of them.
+    for ([_]usize{ 100, 2048 }) |count| {
+        var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        var map: std.StringHashMap([]const u8) = .init(a);
+        var all: std.ArrayList(u8) = .empty;
+        for (0..count) |i| {
+            const name = try std.fmt.allocPrint(a, "--l{d}", .{i});
+            try map.put(name, "var(--h)");
+            try all.print(a, "var({s},)", .{name});
+        }
+        try map.put("--h", all.items);
+        const expected: anyerror![]const u8 = if (count == 100) "" else error.VarCycleTooLarge;
+        for ([_][]const u8{ "", "var(--h,)", "var(--l7,)" }) |first| {
+            const raw = try std.mem.concat(a, u8, &.{ first, all.items });
+            try expectBytes(1 << 20, expected, raw, &map);
+        }
+        // Each is fine alone and after another one, and as deep as it is from there.
+        for ([_][]const u8{ "var(--h,H)", "var(--l7,L)", "var(--h,H)var(--l7,L)", "var(--l7,L)var(--h,H)", "var(--l7,L)var(--l8,L)" }, [_][]const u8{ "H", "L", "HL", "LH", "LL" }, [_]u8{ 2, 3, 3, 3, 3 }) |raw, text, depth| {
+            try testing.expectError(error.VarDepthExceeded, css.values.resolveVars(a, raw, &map, .{ .max_var_depth = depth - 1 }));
+            try testing.expectEqualStrings(text, try css.values.resolveVars(a, raw, &map, .{ .max_var_depth = depth }));
+        }
+    }
+}
+
+test "a fallback that is not used is not read" {
+    const count = 2048;
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var map: std.StringHashMap([]const u8) = .init(a);
+    // Were it read, none of these would be short enough to be read again each time instead of kept.
+    try map.put("--big", try std.mem.concat(a, u8, &.{ &@as([2 * count]u8, @bitCast(@as([count][2]u8, @splat("()".*)))), "var(--big)" }));
+    try map.put("--empty", "");
+    try map.put("--x", "var(--empty,var(--big))");
+    var one: std.ArrayList(u8) = .empty;
+    var each: std.ArrayList(u8) = .empty;
+    for (0..count) |i| {
+        try one.appendSlice(a, "var(--x)");
+        try map.put(try std.fmt.allocPrint(a, "--x{d}", .{i}), "var(--empty,var(--big))");
+        try each.print(a, "var(--x{d})", .{i});
+    }
+    try expectBytes(16 << 10, "", one.items, &map);
+    try expectBytes(16 << 10, "", each.items, &map);
+    // So it is no cycle, but it is when it is used. Also behind so many that short ones are not kept any more.
+    const properties = [_][2][]const u8{ .{ "--a", "var(--b, var(--a))" }, .{ "--b", "ok" }, .{ "--c", "var(--no, var(--c))" }, .{ "--d", "var(--b, var(--))" } };
+    for (properties) |property| try map.put(property[0], property[1]);
+    for ([_][]const u8{ "", each.items }) |before| {
+        const raw = try std.mem.concat(a, u8, &.{ before, "var(--a, 1) var(--a, 2) var(--c, 3) var(--d, 4)" });
+        try testing.expectEqualStrings("ok ok 3 ok", try css.values.resolveVars(a, raw, &map, .{}));
+    }
+}
+
+test "what is found out after a failure takes no memory" {
+    const count = 1024;
+    const large: [4096]u8 = @splat('x');
+    for ([_][2][]const u8{ .{ "var(--missing)", "" }, .{ "", "var(--missing)" } }) |around| {
+        // Short ones, and long ones that are kept, but without their text.
+        for ([_][]const u8{ "", &@as([64]u8, @splat(' ')) }, [_]usize{ 16 << 10, 640 << 10 }) |space, most| {
+            var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+            defer arena.deinit();
+            const a = arena.allocator();
+            var map: std.StringHashMap([]const u8) = .init(a);
+            try map.put("--large", &large);
+            try map.put("--via", "var(--large)");
+            var raw: std.ArrayList(u8) = .empty;
+            for (0..count) |i| {
+                try map.put(try std.fmt.allocPrint(a, "--v{d}", .{i}), try std.mem.concat(a, u8, &.{ "var(--via", space, ")" }));
+                try map.put(try std.fmt.allocPrint(a, "--p{d}", .{i}), try std.fmt.allocPrint(a, "{s}var(--no,var(--v{d})){s}", .{ around[0], i, around[1] }));
+                try raw.print(a, "var(--p{d},)", .{i});
+            }
+            try expectBytes(most, "", raw.items, &map);
+            // The text is there when it is needed after all.
+            try raw.appendSlice(a, "var(--v7)");
+            try expectBytes(most + large.len, &large, raw.items, &map);
+        }
+    }
+}
+
+test "nothing is looked up behind a text that is too long" {
+    const long: [4097]u8 = @splat(' ');
+    var map: std.StringHashMap([]const u8) = .init(testing.allocator);
+    defer map.deinit();
+    try map.put("--large", long[0..4096]);
+    try map.put("--p", "var(--large)" ++ &@as([64]u8, @splat(' ')) ++ "var(--large)");
+    try expectBytes(0, error.VarOutputTooLarge, &long ++ "var(--p)", &map);
+    try expectBytes(0, error.VarOutputTooLarge, "var(--large) var(--p)", &map);
+    try expectBytes(0, error.VarOutputTooLarge, "var(--no,x" ++ &long ++ "var(--p))", &map);
+    try testing.expectError(error.VarOutputTooLarge, css.values.resolveVars(testing.failing_allocator, &long ++ "var(--p)", &map, .{}));
+}
+
 test "custom properties without a value take no memory in a style" {
     const count = 4096;
     var definitions: std.ArrayList(u8) = .empty;
