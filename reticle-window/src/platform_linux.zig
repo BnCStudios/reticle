@@ -49,7 +49,8 @@ const State = struct {
     wake_fd: c_int,
     /// Another thread has made a picture that the window does not show yet.
     has_picture: std.atomic.Value(bool) = .init(false),
-    /// The host is in the middle of something, such as a clipboard, and waits for this only so long.
+    /// The host is in the middle of something, such as a clipboard or a frame that it has put off, and waits
+    /// for this only so long.
     is_host_busy: bool = false,
     /// Something has happened for which the host has to go on.
     is_due: bool = false,
@@ -66,6 +67,8 @@ const State = struct {
     host_surface_configure: *const @TypeOf(onSurfaceConfigure) = undefined,
     host_close: *const @TypeOf(onClose) = undefined,
     host_selection: *const @TypeOf(onSelection) = undefined,
+    host_release: ?*const @TypeOf(onRelease) = null,
+    host_frame_done: ?*const @TypeOf(onFrameDone) = null,
     /// In units of the screen.
     size: [2]i32,
     scale: i32 = 1,
@@ -242,6 +245,9 @@ fn runErrands() void {
 fn onFrame(_: ?*anyopaque, id: u32, out: [*]platform.Pixel, width: u32, height: u32, _: f32, is_focused: c_int, _: c_int) callconv(.c) void {
     if (id != unix.surface or state.display == null) return;
     if (is_focused == 0) state.keyboard.held = null;
+    // What the host put off ends here, also when its time ran out without a call of `dispatch`. It asks for
+    // the display again before it waits for anything else.
+    state.is_host_busy = false;
     // Before the picture is read, so that one that comes meanwhile is painted next.
     state.has_picture.store(false, .release);
     state.handler.frame(state.handler.ctx, .{
@@ -345,7 +351,7 @@ fn getFd(display: *Proxy) callconv(.c) c_int {
 
 /// Waits as the real one does, but also for other threads and for a held key. The host paints the whole
 /// window after each wait, so this one goes on until something needs that. Moves of the pointer do not: when
-/// they lead to a new picture, that one ends the wait. Nor does the compositor letting go of the last frame.
+/// they lead to a new picture, that one ends the wait.
 fn dispatch(display: *Proxy) callconv(.c) c_int {
     const can_go_on = state.is_host_known and !state.is_host_busy;
     state.is_host_busy = false;
@@ -437,6 +443,8 @@ fn addListener(proxy: *Proxy, listener: [*]const wayland.Listener, data: ?*anyop
         data_device_events[5] = wayland.listener(&onSelection);
         return real_add_listener(proxy, &data_device_events, data);
     }
+    if (wayland.isA(proxy, "wl_buffer")) return addShared(&state.host_release, &buffer_events, proxy, listener, data);
+    if (wayland.isA(proxy, "wl_callback")) return addShared(&state.host_frame_done, &frame_events, proxy, listener, data);
     // The host is done with these as soon as it has heard them.
     const is_known = for ([_][]const u8{ "wl_seat", "xdg_wm_base", "wl_data_offer", "wl_data_source" }) |name| {
         if (wayland.isA(proxy, name)) break true;
@@ -445,11 +453,26 @@ fn addListener(proxy: *Proxy, listener: [*]const wayland.Listener, data: ?*anyop
     return real_add_listener(proxy, listener, data);
 }
 
+/// The host has one function for all of its buffers, and one for all of its frames. `slot` keeps it, and `own`
+/// calls it. Another one goes to the library as it is, since objects that are still there need the first.
+fn addShared(slot: anytype, own: [*]const wayland.Listener, proxy: *Proxy, listener: [*]const wayland.Listener, data: ?*anyopaque) c_int {
+    const call: @TypeOf(slot.*.?) = @ptrCast(listener[0]);
+    if (slot.*) |first| if (first != call) {
+        state.is_host_known = false;
+        return real_add_listener(proxy, listener, data);
+    };
+    const status = real_add_listener(proxy, own, data);
+    if (status == 0) slot.* = call;
+    return status;
+}
+
 // ---- What the host has to go on for, besides `onKeyboardEnter` and `onKeyboardLeave`.
 
 const window_events = [_]wayland.Listener{wayland.listener(&onSurfaceConfigure)};
 /// data_offer, enter, leave, motion, drop, selection
 var data_device_events: [6]wayland.Listener = undefined;
+const buffer_events = [_]wayland.Listener{wayland.listener(&onRelease)};
+const frame_events = [_]wayland.Listener{wayland.listener(&onFrameDone)};
 
 /// The compositor takes no frame of a new size before this.
 fn onSurfaceConfigure(data: ?*anyopaque, proxy: *Proxy, serial: u32) callconv(.c) void {
@@ -466,6 +489,18 @@ fn onClose(data: ?*anyopaque, proxy: *Proxy) callconv(.c) void {
 fn onSelection(data: ?*anyopaque, proxy: *Proxy, offer: ?*Proxy) callconv(.c) void {
     state.is_due = true;
     state.host_selection(data, proxy, offer);
+}
+
+/// The host puts a frame off while the compositor has all of its buffers. It may free this one here.
+fn onRelease(data: ?*anyopaque, proxy: *Proxy) callconv(.c) void {
+    state.is_due = true;
+    state.host_release.?(data, proxy);
+}
+
+/// The host puts a frame off until the screen has shown the last one. It destroys the callback here.
+fn onFrameDone(data: ?*anyopaque, proxy: *Proxy, time: u32) callconv(.c) void {
+    state.is_due = true;
+    state.host_frame_done.?(data, proxy, time);
 }
 
 // ---- Outputs, their scale, and who draws the title bar.
@@ -782,4 +817,251 @@ fn onRepeatInfo(data: ?*anyopaque, proxy: *Proxy, rate: i32, delay_ms: i32) call
     state.keyboard.delay_ms = delay_ms;
     const call: *const @TypeOf(onRepeatInfo) = @ptrCast(state.keyboard.listener[5]);
     call(data, proxy, rate, delay_ms);
+}
+
+// ---- Checks of the waits, with a library and a host that are made up.
+
+const testing = std.testing;
+
+const fake = struct {
+    const Object = struct {
+        class: [*:0]const u8,
+        listener: [*]const wayland.Listener = undefined,
+        data: ?*anyopaque = null,
+        is_alive: bool = true,
+
+        fn proxy(self: *Object) *Proxy {
+            return @ptrCast(self);
+        }
+
+        fn of(made: *Proxy) *Object {
+            return @ptrCast(@alignCast(made));
+        }
+    };
+    const Event = union(enum) { move: *Object, release: *Object, done: *Object };
+    /// What the host keeps of a buffer or a frame.
+    const Kept = struct { object: *Object, calls: u32 = 0, other_calls: u32 = 0, time: u32 = 0 };
+
+    var display: Object = .{ .class = "wl_display" };
+    var events: []const Event = &.{};
+    var moves: u32 = 0;
+    /// What the library says to a new listener.
+    var add_status: c_int = 0;
+
+    fn start() void {
+        state = .{ .config = undefined, .handler = &handler, .errands = undefined, .wake_fd = -1, .size = .{ 800, 600 } };
+        state.display = display.proxy();
+        real_add_listener = &keepListener;
+        wayland.api.get_class = &classOf;
+        wayland.api.get_fd = &noFile;
+        wayland.api.dispatch_pending = &next;
+        moves = 0;
+        add_status = 0;
+    }
+
+    /// How many of these events one wait of the host takes.
+    fn wait(script: []const Event) usize {
+        events = script;
+        _ = dispatch(display.proxy());
+        return script.len - events.len;
+    }
+
+    fn keepListener(made: *Proxy, listener: [*]const wayland.Listener, data: ?*anyopaque) callconv(.c) c_int {
+        if (add_status != 0) return add_status;
+        const object: *Object = .of(made);
+        object.listener = listener;
+        object.data = data;
+        return 0;
+    }
+
+    fn classOf(made: *Proxy) callconv(.c) [*:0]const u8 {
+        return Object.of(made).class;
+    }
+
+    fn noFile(_: *Proxy) callconv(.c) c_int {
+        return -1;
+    }
+
+    fn next(_: *Proxy) callconv(.c) c_int {
+        // Less than none ends any wait.
+        if (events.len == 0) return -1;
+        const event = events[0];
+        events = events[1..];
+        switch (event) {
+            .move => |object| {
+                const call: *const @TypeOf(onPointerMotion) = @ptrCast(object.listener[2]);
+                call(object.data, object.proxy(), 0, 0, 0);
+            },
+            .release => |object| {
+                const call: *const @TypeOf(onRelease) = @ptrCast(object.listener[0]);
+                call(object.data, object.proxy());
+            },
+            .done => |object| {
+                const call: *const @TypeOf(onFrameDone) = @ptrCast(object.listener[0]);
+                call(object.data, object.proxy(), 42);
+            },
+        }
+        return 1;
+    }
+
+    fn hostMotion(_: ?*anyopaque, _: *Proxy, _: u32, _: i32, _: i32) callconv(.c) void {
+        moves += 1;
+    }
+
+    /// As the real one does with a buffer of an old size: neither it nor what the host kept is there afterwards.
+    fn hostRelease(data: ?*anyopaque, made: *Proxy) callconv(.c) void {
+        end(data, made, 0);
+    }
+
+    fn hostFrameDone(data: ?*anyopaque, made: *Proxy, time: u32) callconv(.c) void {
+        end(data, made, time);
+    }
+
+    fn end(data: ?*anyopaque, made: *Proxy, time: u32) void {
+        const kept: *Kept = @ptrCast(@alignCast(data.?));
+        std.debug.assert(kept.object == Object.of(made) and kept.object.is_alive);
+        kept.calls += 1;
+        kept.time = time;
+        kept.object.* = .{ .class = "destroyed", .is_alive = false };
+    }
+
+    fn otherRelease(data: ?*anyopaque, _: *Proxy) callconv(.c) void {
+        const kept: *Kept = @ptrCast(@alignCast(data.?));
+        kept.other_calls += 1;
+    }
+
+    fn otherFrameDone(data: ?*anyopaque, _: *Proxy, time: u32) callconv(.c) void {
+        const kept: *Kept = @ptrCast(@alignCast(data.?));
+        kept.other_calls += 1;
+        kept.time = time;
+    }
+
+    const pointer_listener: [9]wayland.Listener = .{ null, null, wayland.listener(&hostMotion) } ++ @as([6]wayland.Listener, @splat(null));
+    const release_listener = [_]wayland.Listener{wayland.listener(&hostRelease)};
+    const done_listener = [_]wayland.Listener{wayland.listener(&hostFrameDone)};
+    const other_release_listener = [_]wayland.Listener{wayland.listener(&otherRelease)};
+    const other_done_listener = [_]wayland.Listener{wayland.listener(&otherFrameDone)};
+
+    const handler: platform.Handler = .{ .ctx = @ptrCast(@constCast(&release_listener)), .frame = &paint, .input = &ignoreInput, .fail = &ignoreFailure };
+    fn paint(_: *anyopaque, _: platform.Frame) void {}
+    fn ignoreInput(_: *anyopaque, _: platform.Input) void {}
+    fn ignoreFailure(_: *anyopaque, _: anyerror) void {}
+
+    // Burin's host is not in the checks. These are what `runErrands` needs of it.
+    fn destroyWindow(_: u32) callconv(.c) c_int {
+        return 0;
+    }
+    fn setClipboard(_: ?[*]const u8, _: usize) callconv(.c) c_int {
+        return 0;
+    }
+    fn getClipboard(_: [*]u8, _: usize) callconv(.c) usize {
+        return 0;
+    }
+};
+
+comptime {
+    if (@import("builtin").is_test) {
+        @export(&fake.destroyWindow, .{ .name = "burin_linux_destroy_surface_window" });
+        @export(&fake.setClipboard, .{ .name = "burin_linux_set_clipboard_utf8" });
+        @export(&fake.getClipboard, .{ .name = "burin_linux_get_clipboard_utf8" });
+    }
+}
+
+test "a buffer that is free and a frame that was shown end the wait, and moves of the pointer do not" {
+    fake.start();
+    var pointer: fake.Object = .{ .class = "wl_pointer" };
+    var buffers: [2]fake.Object = @splat(.{ .class = "wl_buffer" });
+    var frame: fake.Object = .{ .class = "wl_callback" };
+    var kept = [_]fake.Kept{ .{ .object = &buffers[0] }, .{ .object = &buffers[1] }, .{ .object = &frame } };
+    try testing.expectEqual(0, addListener(pointer.proxy(), &fake.pointer_listener, null));
+    for (&buffers, kept[0..2]) |*buffer, *of| try testing.expectEqual(0, addListener(buffer.proxy(), &fake.release_listener, of));
+    try testing.expectEqual(0, addListener(frame.proxy(), &fake.done_listener, &kept[2]));
+    try testing.expect(state.is_host_known);
+
+    const move: fake.Event = .{ .move = &pointer };
+    try testing.expectEqual(3, fake.wait(&.{ move, move, .{ .release = &buffers[1] }, move }));
+    try testing.expectEqual(1, kept[1].calls);
+    try testing.expectEqual(0, kept[0].calls);
+    try testing.expectEqual(2, fake.moves);
+
+    try testing.expectEqual(2, fake.wait(&.{ move, .{ .done = &frame }, move }));
+    try testing.expectEqual(1, kept[2].calls);
+    try testing.expectEqual(42, kept[2].time);
+    try testing.expect(!frame.is_alive);
+
+    // Neither leaves anything behind that would end the next one.
+    try testing.expectEqual(3, fake.wait(&.{ move, move, move }));
+    try testing.expect(state.is_host_known);
+
+    // A second function for buffers gets its own, and the first keeps the buffer that it had.
+    var other: fake.Object = .{ .class = "wl_buffer" };
+    var kept_other: fake.Kept = .{ .object = &other };
+    try testing.expectEqual(0, addListener(other.proxy(), &fake.other_release_listener, &kept_other));
+    try testing.expect(!state.is_host_known);
+    try testing.expectEqual(1, fake.wait(&.{ .{ .release = &buffers[0] }, move }));
+    try testing.expectEqual(1, kept[0].calls);
+    try testing.expectEqual(0, kept[0].other_calls);
+    try testing.expectEqual(0, kept_other.other_calls);
+    try testing.expectEqual(1, fake.wait(&.{ .{ .release = &other }, move }));
+    try testing.expectEqual(0, kept_other.calls);
+    try testing.expectEqual(1, kept_other.other_calls);
+}
+
+test "a second function for frames leaves the first its frame" {
+    fake.start();
+    var frames: [2]fake.Object = @splat(.{ .class = "wl_callback" });
+    var kept = [_]fake.Kept{ .{ .object = &frames[0] }, .{ .object = &frames[1] } };
+    try testing.expectEqual(0, addListener(frames[0].proxy(), &fake.done_listener, &kept[0]));
+    try testing.expect(state.is_host_known);
+    try testing.expectEqual(0, addListener(frames[1].proxy(), &fake.other_done_listener, &kept[1]));
+    try testing.expect(!state.is_host_known);
+
+    try testing.expectEqual(1, fake.wait(&.{ .{ .done = &frames[0] }, .{ .done = &frames[1] } }));
+    try testing.expectEqual(1, kept[0].calls);
+    try testing.expectEqual(0, kept[1].other_calls);
+    try testing.expectEqual(1, fake.wait(&.{.{ .done = &frames[1] }}));
+    try testing.expectEqual(0, kept[1].calls);
+    try testing.expectEqual(1, kept[1].other_calls);
+    try testing.expectEqual(0, kept[0].other_calls);
+}
+
+test "a listener that the library refuses is not kept" {
+    fake.start();
+    var buffer: fake.Object = .{ .class = "wl_buffer" };
+    var kept: fake.Kept = .{ .object = &buffer };
+    fake.add_status = -1;
+    try testing.expectEqual(-1, addListener(buffer.proxy(), &fake.other_release_listener, &kept));
+    try testing.expectEqual(null, state.host_release);
+
+    fake.add_status = 0;
+    try testing.expectEqual(0, addListener(buffer.proxy(), &fake.release_listener, &kept));
+    try testing.expect(state.is_host_known);
+    try testing.expectEqual(1, fake.wait(&.{.{ .release = &buffer }}));
+    try testing.expectEqual(1, kept.calls);
+}
+
+test "a frame that the host put off does not shorten the waits after it" {
+    fake.start();
+    var pointer: fake.Object = .{ .class = "wl_pointer" };
+    try testing.expectEqual(0, addListener(pointer.proxy(), &fake.pointer_listener, null));
+    const move: fake.Event = .{ .move = &pointer };
+
+    // Until its time has come, the host looks at the clock after each event.
+    _ = getFd(fake.display.proxy());
+    try testing.expectEqual(1, fake.wait(&.{ move, move, move }));
+    // Then it paints, without another event.
+    _ = getFd(fake.display.proxy());
+    var pixels: [1]platform.Pixel = undefined;
+    onFrame(null, unix.surface, &pixels, 1, 1, 1, 1, 0);
+    try testing.expectEqual(3, fake.wait(&.{ move, move, move }));
+}
+
+test "an object that is not known here ends every wait" {
+    fake.start();
+    var pointer: fake.Object = .{ .class = "wl_pointer" };
+    var other: fake.Object = .{ .class = "wl_touch" };
+    try testing.expectEqual(0, addListener(pointer.proxy(), &fake.pointer_listener, null));
+    try testing.expectEqual(0, addListener(other.proxy(), &fake.done_listener, null));
+    try testing.expect(!state.is_host_known);
+    try testing.expectEqual(1, fake.wait(&.{ .{ .move = &pointer }, .{ .move = &pointer } }));
 }

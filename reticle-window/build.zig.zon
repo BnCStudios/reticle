@@ -13,8 +13,8 @@
         .dom_runtime = .{ .path = "../reticle-dom-runtime" },
         // Only the program with the window needs it.
         .burin = .{
-            .url = "git+https://github.com/BnCStudios/burin#4377063023e2b6e8e2d09553398826d986ea480b",
-            .hash = "burin-0.3.0-SQgOl7fWmgDruiaoZfF2Qaq70L7xggZpSu0uzyUITqPn",
+            .url = "git+https://github.com/BnCStudios/burin#aee7b446a9680dd781e2fd6144cb9a0c571116ed",
+            .hash = "burin-0.4.0-SQgOl5OttQDGAtieNj3f7KGP5J3nxoUm-iSH6Q17oAyD",
             .lazy = true,
         },
     },
