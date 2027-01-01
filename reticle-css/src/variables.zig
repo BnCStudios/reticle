@@ -16,14 +16,19 @@ pub const VarError = error{
     OutOfMemory,
 };
 
+/// `raw` with the values of `custom_props` in place of each `var()`. Those can have variables too. A property that is
+/// part of itself has no value (CSS Variables 1, 2.3), so who needs it gets the fallback.
 pub fn resolveVars(
     allocator: std.mem.Allocator,
     raw: []const u8,
     custom_props: *const std.StringHashMap([]const u8),
     limits: stylesheet.Limits,
 ) VarError![]u8 {
-    var visited: [32][]const u8 = undefined;
-    return resolveVarsInner(allocator, raw, custom_props, &visited, 0, 0, limits);
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    var resolver: Resolver = .{ .a = arena.allocator(), .custom_props = custom_props, .limits = limits };
+    var top: Resolver.Progress = .{};
+    return resolver.write(allocator, raw, 0, &top);
 }
 
 fn isValidCustomPropName(name: []const u8) bool {
@@ -89,45 +94,98 @@ fn append(allocator: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u
     try out.appendSlice(allocator, text);
 }
 
-fn resolveVarsInner(
-    allocator: std.mem.Allocator,
-    raw: []const u8,
+/// Finds the value of each property once, however many others name it. Only a property that is missing or in a cycle
+/// lets a fallback stand in for it. All other errors end the whole, so none of them is ever kept as a value.
+const Resolver = struct {
+    /// For what is not needed after the text is done.
+    a: std.mem.Allocator,
     custom_props: *const std.StringHashMap([]const u8),
-    visited: *[32][]const u8,
-    visited_len: usize,
-    depth: u8,
     limits: stylesheet.Limits,
-) VarError![]u8 {
-    if (depth > limits.max_var_depth or visited_len >= visited.len) return error.VarDepthExceeded;
+    /// Those with variables, in the order they were found.
+    known: std.ArrayList(Known) = .empty,
+    places: std.StringHashMapUnmanaged(usize) = .empty,
+    /// Those that may still turn out to be in a cycle with an earlier one (Tarjan's algorithm).
+    open: std.ArrayList(usize) = .empty,
 
-    var out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
+    const Invalid = error{ VarCycle, VarNotFound };
 
-    var from: usize = 0;
-    while (try nextCall(raw, from)) |call| : (from = call.end) {
-        try append(allocator, &out, raw[from..call.start], limits);
-        const text = valueOf(allocator, call.name, custom_props, visited, visited_len, depth, limits) catch |err| switch (err) {
-            error.VarNotFound, error.VarCycle => try resolveVarsInner(allocator, call.fallback orelse return err, custom_props, visited, visited_len, depth + 1, limits),
+    const Known = struct {
+        is_open: bool = true,
+        value: Invalid![]const u8 = error.VarCycle,
+        /// How many steps it goes down from here. The limit is for the whole way, which is longer for some than for
+        /// others.
+        height: usize = 0,
+    };
+
+    /// What is found out while a text is read.
+    const Progress = struct {
+        deepest: usize = 0,
+        /// The first of the open ones that it leads back to.
+        earliest: usize = std.math.maxInt(usize),
+    };
+
+    fn write(self: *Resolver, allocator: std.mem.Allocator, raw: []const u8, depth: usize, progress: *Progress) VarError![]u8 {
+        try self.reach(depth, progress);
+        var out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(allocator);
+
+        var from: usize = 0;
+        while (try nextCall(raw, from)) |call| : (from = call.end) {
+            try append(allocator, &out, raw[from..call.start], self.limits);
+            const text = self.valueOf(call.name, depth + 1, progress) catch |err| switch (err) {
+                error.VarNotFound, error.VarCycle => try self.write(self.a, call.fallback orelse return err, depth + 1, progress),
+                else => return err,
+            };
+            try append(allocator, &out, text, self.limits);
+        }
+        try append(allocator, &out, raw[from..], self.limits);
+        return out.toOwnedSlice(allocator);
+    }
+
+    fn reach(self: *const Resolver, depth: usize, progress: *Progress) error{VarDepthExceeded}!void {
+        if (depth > self.limits.max_var_depth) return error.VarDepthExceeded;
+        progress.deepest = @max(progress.deepest, depth);
+    }
+
+    fn valueOf(self: *Resolver, name: []const u8, depth: usize, progress: *Progress) VarError![]const u8 {
+        if (self.places.get(name)) |at| {
+            const known = &self.known.items[at];
+            if (known.is_open) {
+                progress.earliest = @min(progress.earliest, at);
+                return error.VarCycle;
+            }
+            try self.reach(depth + known.height, progress);
+            return known.value;
+        }
+        const raw = self.custom_props.get(name) orelse return error.VarNotFound;
+        try self.reach(depth, progress);
+        if (try nextCall(raw, 0) == null) {
+            if (raw.len > self.limits.max_var_bytes) return error.VarOutputTooLarge;
+            return raw;
+        }
+
+        const at = self.known.items.len;
+        try self.known.append(self.a, .{});
+        try self.places.put(self.a, name, at);
+        try self.open.append(self.a, at);
+        var own: Progress = .{};
+        const value: Invalid![]const u8 = self.write(self.a, raw, depth, &own) catch |err| switch (err) {
+            error.VarNotFound, error.VarCycle => |invalid| invalid,
             else => return err,
         };
-        defer allocator.free(text);
-        try append(allocator, &out, text, limits);
+        progress.deepest = @max(progress.deepest, own.deepest);
+        if (own.earliest < at) {
+            progress.earliest = @min(progress.earliest, own.earliest);
+            return error.VarCycle;
+        }
+        // It and all that is open after it are a cycle when something led back to it. Else it is the only one.
+        while (true) {
+            const last = self.open.pop().?;
+            self.known.items[last].is_open = false;
+            self.known.items[last].height = own.deepest - depth;
+            if (last == at) break;
+        }
+        if (own.earliest != at) self.known.items[at].value = value;
+        return self.known.items[at].value;
     }
-    try append(allocator, &out, raw[from..], limits);
-    return out.toOwnedSlice(allocator);
-}
-
-fn valueOf(
-    allocator: std.mem.Allocator,
-    name: []const u8,
-    custom_props: *const std.StringHashMap([]const u8),
-    visited: *[32][]const u8,
-    visited_len: usize,
-    depth: u8,
-    limits: stylesheet.Limits,
-) VarError![]u8 {
-    for (visited[0..visited_len]) |known| if (std.mem.eql(u8, known, name)) return error.VarCycle;
-    const value = custom_props.get(name) orelse return error.VarNotFound;
-    visited[visited_len] = name;
-    return resolveVarsInner(allocator, value, custom_props, visited, visited_len + 1, depth + 1, limits);
-}
+};

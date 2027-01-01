@@ -145,6 +145,163 @@ test "a long chain of custom properties needs no stack" {
     try expectValues(.{ null, null, null }, text.items, "--w64");
 }
 
+/// What `raw` comes to with `properties`, each a name and a value.
+fn expectResolved(expected: anyerror![]const u8, raw: []const u8, properties: []const [2][]const u8) !void {
+    errdefer std.debug.print("{s}\n", .{raw});
+    var map: std.StringHashMap([]const u8) = .init(testing.allocator);
+    defer map.deinit();
+    for (properties) |property| try map.put(property[0], property[1]);
+    const text = css.values.resolveVars(testing.allocator, raw, &map, .{});
+    defer if (text) |known| testing.allocator.free(known) else |_| {};
+    if (expected) |wanted| try testing.expectEqualStrings(wanted, try text) else |err| try testing.expectError(err, text);
+}
+
+test "properties that each name the next one four times take one step each" {
+    // All ways through them are 4^15, which would not end.
+    const steps = 15;
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const four = [_][]const u8{ "var(--v{d})", "var(--v{d},1px)", "var(--none,var(--v{d}))" };
+    inline for (four) |reference| {
+        for ([_][2][]const u8{ .{ "", "" }, .{ "var(--none,)", "" }, .{ "var(--none)", "7px" }, .{ "var(--v0)", "7px" } }) |last| {
+            var properties: [steps + 1][2][]const u8 = undefined;
+            var sheet: std.ArrayList(u8) = .empty;
+            try sheet.appendSlice(a, "html {");
+            for (&properties, 0..) |*property, i| {
+                const one = try std.fmt.allocPrint(a, reference, .{i + 1});
+                const text = if (i == steps) last[0] else try std.mem.concat(a, u8, &.{ one, one, one, one });
+                property.* = .{ try std.fmt.allocPrint(a, "--v{d}", .{i}), text };
+                try sheet.print(a, "{s}:{s};", .{ property[0], text });
+            }
+            try sheet.appendSlice(a, "--end: var(--v0, 7px) }");
+            // The fallbacks in between are used first where the last one has no value.
+            if (last[1].len > 0 and comptime !std.mem.eql(u8, reference, four[0])) continue;
+            // Fallbacks count for the depth too. In the cascade each property starts again.
+            const is_deep = (comptime std.mem.eql(u8, reference, four[2])) or std.mem.eql(u8, last[0], "var(--none,)");
+            try expectResolved(if (is_deep) error.VarDepthExceeded else last[1], "var(--v0, 7px)", &properties);
+            try expectValues(@splat(last[1]), sheet.items, "--end");
+        }
+    }
+    // Values that are not empty stop at the limit for bytes: 4^5 characters fit, 4^7 do not.
+    var properties: [8][2][]const u8 = undefined;
+    for (&properties, 0..) |*property, i| {
+        const one = try std.fmt.allocPrint(a, "var(--v{d})", .{i + 1});
+        property.* = .{ try std.fmt.allocPrint(a, "--v{d}", .{i}), if (i == 7) "x" else try std.mem.concat(a, u8, &.{ one, one, one, one }) };
+    }
+    const many: [1024]u8 = @splat('x');
+    try expectResolved(@as([]const u8, &many), "var(--v2)", &properties);
+    try expectResolved(error.VarOutputTooLarge, "var(--v0, 7px)", &properties);
+}
+
+test "a value that is known is as deep as it was" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The 16 of them are as deep as it can be.
+    for ([_][]const u8{ "1px", "var(--none)" }) |last| {
+        var properties: [18][2][]const u8 = undefined;
+        for (properties[0..16], 0..) |*property, i| property.* = .{
+            try std.fmt.allocPrint(a, "--v{d}", .{i}),
+            if (i == 15) last else try std.fmt.allocPrint(a, "var(--v{d})", .{i + 1}),
+        };
+        properties[16] = .{ "--over", "var(--v0, 2px)" };
+        properties[17] = .{ "--under", "var(--v2, 2px)" };
+        const has_value = last[0] == '1';
+        try expectResolved(if (has_value) "1px" else "2px", "var(--v0, 2px)", &properties);
+        for ([_][]const u8{ "var(--over, 3px)", "var(--v0, 3px)var(--over, 3px)", "var(--over, 3px)var(--v0, 3px)" }) |raw| {
+            try expectResolved(error.VarDepthExceeded, raw, &properties);
+        }
+        try expectResolved(if (has_value) "1px1px" else "3px2px", "var(--v2, 3px)var(--under, 3px)", &properties);
+        try expectResolved(if (has_value) "1px1px" else "2px3px", "var(--under, 3px)var(--v2, 3px)", &properties);
+    }
+}
+
+test "all in a cycle have no value, wherever it is entered" {
+    const Case = struct { []const [2][]const u8, []const u8, []const u8 };
+    for ([_]Case{
+        // The properties, those in a cycle as single letters, and those with a value.
+        .{ &.{ .{ "--a", "var(--b)" }, .{ "--b", "var(--a)" } }, "ab", "" },
+        .{ &.{ .{ "--a", "var(--b, 1)" }, .{ "--b", "var(--a, 2)" } }, "ab", "" },
+        .{ &.{.{ "--a", "var(--a, 1)" }}, "a", "" },
+        .{ &.{ .{ "--a", "var(--b, ok)" }, .{ "--b", "var(--c, 1)" }, .{ "--c", "var(--b, 2)" } }, "bc", "a" },
+        .{ &.{ .{ "--a", "var(--b)" }, .{ "--b", "var(--c, 1)" }, .{ "--c", "var(--b, 2)" }, .{ "--d", "var(--a, ok)" } }, "abc", "d" },
+        // Two that share one.
+        .{ &.{ .{ "--a", "var(--b, 1)var(--c, 2)" }, .{ "--b", "var(--a, 3)" }, .{ "--c", "var(--a, 4)" }, .{ "--d", "var(--c, ok)" } }, "abc", "d" },
+        .{ &.{ .{ "--a", "var(--b, 1)" }, .{ "--b", "var(--c, 2)var(--a, 3)" }, .{ "--c", "var(--b, 4)" } }, "abc", "" },
+        // Through a fallback that is used, and not through one that is not.
+        .{ &.{ .{ "--a", "var(--no, var(--b, 1))" }, .{ "--b", "var(--a, 2)" } }, "ab", "" },
+        .{ &.{ .{ "--a", "var(--b, var(--a))" }, .{ "--b", "ok" } }, "", "ab" },
+        .{ &.{ .{ "--a", "var(--b, var(--c, 1))" }, .{ "--b", "var(--b)" }, .{ "--c", "ok" } }, "b", "ac" },
+    }) |case| {
+        const properties, const invalid, const valid = case;
+        for ([_][]const u8{ invalid, valid }, [_][]const u8{ "", "ok" }) |names, value| for (names) |name| {
+            // Alone, and after each of the others.
+            for (properties) |other| {
+                var buffer: [64]u8 = undefined;
+                const raw = try std.fmt.bufPrint(&buffer, "var({s}, x)|var(--{c}, none)", .{ other[0], name });
+                const first: []const u8 = if (std.mem.findScalar(u8, valid, other[0][2]) != null) "ok" else "x";
+                const wanted = try std.mem.concat(testing.allocator, u8, &.{ first, "|", if (value.len > 0) value else "none" });
+                defer testing.allocator.free(wanted);
+                try expectResolved(wanted, raw, properties);
+            }
+            var buffer: [16]u8 = undefined;
+            const raw = try std.fmt.bufPrint(&buffer, "var(--{c})", .{name});
+            try expectResolved(if (value.len > 0) value else error.VarCycle, raw, properties);
+            // The cascade says the same.
+            var sheet: std.ArrayList(u8) = .empty;
+            defer sheet.deinit(testing.allocator);
+            try sheet.appendSlice(testing.allocator, "html {");
+            for (properties) |property| try sheet.print(testing.allocator, "{s}:{s};", .{ property[0], property[1] });
+            try sheet.appendSlice(testing.allocator, "}");
+            try expectValues(@splat(if (value.len > 0) value else null), sheet.items, raw[4 .. raw.len - 1]);
+        };
+    }
+}
+
+test "an empty value is not a missing one" {
+    const properties = [_][2][]const u8{ .{ "--empty", "" }, .{ "--also", "var(--empty)" }, .{ "--none", "var(--no)" }, .{ "--inner", "var(--no, var(--none, var(--also, 1)))" } };
+    try expectResolved("", "var(--empty, 1)", &properties);
+    try expectResolved("[][]", "[var(--also, 1)][var(--also, 2)]", &properties);
+    try expectResolved("1 2", "var(--none, 1) var(--none, 2)", &properties);
+    try expectResolved("[]", "[var(--inner, 2)]", &properties);
+    try expectResolved("3", "var(--no, var(--none, 3))", &properties);
+    try expectResolved(error.VarNotFound, "var(--also)var(--none)", &properties);
+    try expectValues(.{ "[]", "[]", "[]" }, "html { --empty: ; --also: var(--empty); --x: [var(--also, 1)] }", "--x");
+}
+
+test "ten thousand custom properties are inherited and can be changed" {
+    const count = 10_000;
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    for (0..count) |i| {
+        if (i % 1000 == 0) try text.appendSlice(testing.allocator, if (i == 0) ":root {" else "} :root {");
+        if (i % 2 == 0) try text.print(testing.allocator, "--p{d}:{d}px;", .{ i, i }) else try text.print(testing.allocator, "--p{d}:var(--p{d});", .{ i, i - 1 });
+    }
+    try text.appendSlice(testing.allocator, "} div { --p2: changed; --p3: initial; --new: var(--p9999) } p { width: var(--p9999) }");
+    var sheet = try css.parser.parseStylesheet(testing.allocator, text.items, .{});
+    defer sheet.deinit();
+    const styles = try css.cascade.computeStylesForTree(testing.allocator, &elements, &.{.{ .sheet = &sheet }}, &.{}, .{}, .{});
+    defer {
+        for (styles) |*style| style.deinit();
+        testing.allocator.free(styles);
+    }
+    for (styles, [_]u32{ count, count, count }) |*style, wanted| try testing.expectEqual(wanted, style.custom_props.count());
+    for (0..count) |i| {
+        var name_buffer: [16]u8 = undefined;
+        var value_buffer: [16]u8 = undefined;
+        const name = try std.fmt.bufPrint(&name_buffer, "--p{d}", .{i});
+        const value = try std.fmt.bufPrint(&value_buffer, "{d}px", .{i - i % 2});
+        try testing.expectEqualStrings(value, styles[0].getCustomProp(name).?);
+        for (styles[1..]) |*style| {
+            const wanted: ?[]const u8 = if (i == 2) "changed" else if (i == 3) null else value;
+            if (wanted) |known| try testing.expectEqualStrings(known, style.getCustomProp(name).?) else try testing.expectEqual(null, style.getCustomProp(name));
+        }
+    }
+    try testing.expectEqualStrings("9998px", styles[2].getCustomProp("--new").?);
+    try testing.expectEqualStrings("9998px", styles[2].get("width").?);
+}
+
 test "lengths of registered properties are in pixels before they are inherited" {
     const rule = "@property --x { syntax: '<length>'; inherits: true; initial-value: 0px } html { font-size: 10px } ";
     const own = rule ++ "div { font-size: 10px; --x: 2em } p { font-size: 20px; width: var(--x) }";

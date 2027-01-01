@@ -70,6 +70,7 @@ pub const Resolver = struct {
     /// Gives the style its custom properties: those of the parent, what this element says of them, and the initial
     /// values of those that `@property` defines.
     pub fn settle(self: *Resolver) Error!void {
+        try self.reserve();
         if (self.parent) |parent| {
             var inherited = parent.custom_props.iterator();
             while (inherited.next()) |entry| {
@@ -107,6 +108,22 @@ pub const Resolver = struct {
             try self.add(.{ .name = name, .text = text, .is_custom = false });
         };
         for (0..customs) |i| try self.visit(i);
+    }
+
+    /// Makes room for all at once. What comes out of one hash map in its order piles up in a smaller one, so a map that
+    /// grows meanwhile takes quadratic time.
+    fn reserve(self: *Resolver) Error!void {
+        var declared: u32 = 0;
+        var names = self.winners.keyIterator();
+        while (names.next()) |name| declared += @intFromBool(std.mem.startsWith(u8, name.*, "--"));
+        // A parent has those that `@property` defines already.
+        const before = @max(if (self.parent) |parent| parent.custom_props.count() else 0, self.cascade.registered.count());
+        try self.values.ensureTotalCapacity(before + declared);
+        try self.result.custom_props.ensureTotalCapacity(self.aa, before + declared);
+        if (declared == 0) return;
+        const most = declared + @as(u32, of_font.len);
+        try self.places.ensureTotalCapacity(self.sa, most);
+        try self.nodes.ensureTotalCapacity(self.sa, most);
     }
 
     fn add(self: *Resolver, new: Node) Error!void {
