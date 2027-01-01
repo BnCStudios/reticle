@@ -4,12 +4,14 @@ const std = @import("std");
 const agent = @import("agent.zig");
 const human = @import("human.zig");
 const platform = @import("platform.zig");
+const user_agent = @import("session").user_agent;
 
 const usage =
     \\usage: reticle-window [ADDRESS] [MAX_SECONDS] [options]
     \\
     \\  --profile DIR   keep tabs, cookies and storage there
     \\  --ephemeral     keep nothing
+    \\  --user-agent UA what servers and pages are told that this browser is
     \\  --agent         show one page and take commands on the standard input;
     \\                  the default with an address when that is a pipe or a file
     \\  --human         be a browser although it is one
@@ -23,6 +25,7 @@ pub const Arguments = struct {
     mode: enum { agent, human, by_input } = .by_input,
     profile: ?[]const u8 = null,
     is_ephemeral: bool = false,
+    user_agent: ?[]const u8 = null,
     is_help: bool = false,
 
     fn parse(args: []const [:0]const u8) !Arguments {
@@ -32,7 +35,7 @@ pub const Arguments = struct {
         while (i < args.len) : (i += 1) {
             const arg = args[i];
             if (!is_after_options and std.mem.startsWith(u8, arg, "--")) {
-                const Option = enum { @"--", @"--agent", @"--human", @"--ephemeral", @"--profile", @"--help" };
+                const Option = enum { @"--", @"--agent", @"--human", @"--ephemeral", @"--profile", @"--user-agent", @"--help" };
                 switch (std.meta.stringToEnum(Option, arg) orelse return error.UnknownOption) {
                     .@"--" => is_after_options = true,
                     .@"--agent" => self.mode = .agent,
@@ -43,6 +46,11 @@ pub const Arguments = struct {
                         i += 1;
                         if (i == args.len or args[i].len == 0) return error.ExpectedDirectory;
                         self.profile = args[i];
+                    },
+                    .@"--user-agent" => {
+                        i += 1;
+                        if (i == args.len or !user_agent.isValid(args[i])) return error.ExpectedUserAgent;
+                        self.user_agent = args[i];
                     },
                 }
             } else if (self.address == null) {
@@ -82,6 +90,11 @@ pub fn main(init: std.process.Init) !void {
         limit.detach();
     }
     // The reader of the standard input may still be blocked on a live pipe.
-    if (is_agent) std.process.exit(if (try agent.run(init, wanted.address.?)) 0 else 1);
-    try human.run(init, .{ .address = wanted.address, .profile = wanted.profile, .is_ephemeral = wanted.is_ephemeral });
+    if (is_agent) std.process.exit(if (try agent.run(init, wanted.address.?, wanted.user_agent)) 0 else 1);
+    try human.run(init, .{
+        .address = wanted.address,
+        .profile = wanted.profile,
+        .is_ephemeral = wanted.is_ephemeral,
+        .user_agent = wanted.user_agent,
+    });
 }

@@ -171,6 +171,39 @@ test "what cannot even be opened as a file is kept as well" {
     try testing.expectEqualDeep(two_tabs, (try profile.readTabs(arena.allocator())).?);
 }
 
+test "sites in compat mode come back, and so do those that a person took out" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var place: Place = try .make();
+    defer place.remove();
+    {
+        var compat: session_mod.compat.Compat = .{ .gpa = testing.allocator };
+        defer compat.deinit();
+        try compat.set("https://on.example/a", true);
+        try compat.set("https://off.example/b", false);
+        try testing.expect(compat.has_news);
+        var profile = try place.open();
+        defer profile.close();
+        try compat.save(&profile);
+        try testing.expect(!compat.has_news);
+    }
+    try testing.expectEqualStrings("compat.json lock", try place.names(arena.allocator()));
+    var compat: session_mod.compat.Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    var profile = try place.open();
+    defer profile.close();
+    try compat.restore(&profile);
+    try testing.expect(!compat.has_news);
+    try testing.expectEqual(.on, compat.look("https://on.example/"));
+    try testing.expectEqual(.off, compat.look("https://off.example/"));
+    try testing.expect(!compat.sites.get("https://off.example").?);
+
+    try profile.dir.writeFile(io, .{ .sub_path = "compat.json", .data = "{\"on\":[" });
+    try compat.restore(&profile);
+    try testing.expectEqual(2, compat.sites.count());
+    try testing.expectEqualStrings("compat.json.unreadable lock", try place.names(arena.allocator()));
+}
+
 test "cookies with a date and storage come back" {
     var place: Place = try .make();
     defer place.remove();

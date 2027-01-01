@@ -4,7 +4,7 @@ A web browser for Linux (Wayland), macOS and Windows on `reticle-engine`. The sa
 that an agent shares with the desktop.
 
 ```
-reticle-window [ADDRESS] [MAX_SECONDS] [--profile DIR | --ephemeral] [--human | --agent]
+reticle-window [ADDRESS] [MAX_SECONDS] [--profile DIR | --ephemeral] [--human | --agent] [--user-agent UA]
 ```
 
 An address is what a person types: `https://example.org/`, `example.org`, or the path of a file.
@@ -47,6 +47,18 @@ ends it with exit code 3.
 - One browser at a time has a profile. A second one says so on standard error and keeps nothing.
 - Files that are no pages go to `~/Downloads`, `$XDG_DOWNLOAD_DIR` or `%USERPROFILE%\Downloads`.
 - When a script does not let go for a second, Esc or closing the tab ends it.
+- To servers and to `navigator.userAgent` it is `Reticle/0.1` and the system, and no other browser. To scripts,
+  `navigator.webdriver` is `false` here, as a person has the browser, and `true` in the agent window.
+- Some sites have nothing for a browser that they do not know. Compat mode tells one origin that this is the
+  Chrome that Reticle is compared with, and `Reticle`. It turns itself on when the answer to a `GET` for a page
+  is 403, 406 or a page that asks for another browser, and then asks once more. That is a guess from the
+  status and the first words of the page, so it can be wrong.
+- The light at the right end of the address is amber with the word "Compat" while the site is in compat mode,
+  and an empty circle otherwise. A click turns the mode on or off and loads the page again. What a person has
+  turned off does not turn itself on again. The profile keeps both in `compat.json`.
+- `--user-agent` is for all sites, and turns compat mode off. The agent window keeps the name that other
+  programs on `reticle-host` have, unless it gets one too.
+- A move of the pointer paints nothing unless the page or the bar looks different afterwards.
 - The program's own bar is an HTML page in an engine that loads nothing and runs no script.
 
 What it cannot do yet:

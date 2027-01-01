@@ -19,9 +19,7 @@ const new_target_name = bytecode.new_target_name;
 const max_reserved = 1024;
 
 pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void {
-    // Eval maps compiler depth limits to RangeError. Leave room for the VM
-    // which may itself be running on a stack of nested native calls.
-    if (self.stack_base -| @frameAddress() > 1 << 20) return error.MaxDepthExceeded;
+    try self.checkStack();
     switch (expr.*) {
         .number => |n| {
             const ci = try self.addConst(cidx, .{ .number = n });

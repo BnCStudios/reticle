@@ -31,6 +31,13 @@ pub const Saved = struct {
     tabs: []const SavedTab = &.{},
 };
 
+/// What `compat.zig` knows of sites, as origins.
+pub const SavedSites = struct {
+    version: u32 = 1,
+    on: []const []const u8 = &.{},
+    off: []const []const u8 = &.{},
+};
+
 /// Where the profile of this user is. The caller frees it.
 pub fn directory(gpa: std.mem.Allocator, os: std.Target.Os.Tag, env: *const std.process.Environ.Map) ![]u8 {
     switch (os) {
@@ -69,6 +76,8 @@ pub const Profile = struct {
     tabs: File = .{ .name = "session.json", .max = 8 << 20 },
     /// More than `storage` writes.
     store: File = .{ .name = "storage.bin", .max = 17 << 20 },
+    /// More than `compat.zig` keeps.
+    sites: File = .{ .name = "compat.json", .max = 2 << 20 },
 
     /// Fails with `ProfileInUse` while another browser has it.
     pub fn open(gpa: std.mem.Allocator, io: std.Io, path: []const u8) !Profile {
@@ -87,21 +96,38 @@ pub const Profile = struct {
 
     /// The tabs of the last time, in `arena`. Null when there are none or the file makes no sense.
     pub fn readTabs(self: *Profile, arena: std.mem.Allocator) !?Saved {
-        const bytes = try self.read(&self.tabs, arena) orelse return null;
-        const saved = std.json.parseFromSliceLeaky(Saved, arena, bytes, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-            try self.setAside(&self.tabs);
-            return null;
-        };
-        self.tabs.is_unread = false;
-        self.tabs.hash = std.hash.Wyhash.hash(0, bytes);
-        return saved;
+        return self.readJson(Saved, &self.tabs, arena);
     }
 
     pub fn writeTabs(self: *Profile, saved: Saved) !void {
+        return self.writeJson(&self.tabs, saved);
+    }
+
+    /// As `readTabs`, for the sites that get another name of the browser.
+    pub fn readSites(self: *Profile, arena: std.mem.Allocator) !?SavedSites {
+        return self.readJson(SavedSites, &self.sites, arena);
+    }
+
+    pub fn writeSites(self: *Profile, saved: SavedSites) !void {
+        return self.writeJson(&self.sites, saved);
+    }
+
+    fn readJson(self: *Profile, comptime T: type, file: *File, arena: std.mem.Allocator) !?T {
+        const bytes = try self.read(file, arena) orelse return null;
+        const saved = std.json.parseFromSliceLeaky(T, arena, bytes, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            try self.setAside(file);
+            return null;
+        };
+        file.is_unread = false;
+        file.hash = std.hash.Wyhash.hash(0, bytes);
+        return saved;
+    }
+
+    fn writeJson(self: *Profile, file: *File, saved: anytype) !void {
         const bytes = try std.json.Stringify.valueAlloc(self.gpa, saved, .{ .whitespace = .indent_2 });
         defer self.gpa.free(bytes);
-        try self.write(&self.tabs, bytes);
+        try self.write(file, bytes);
     }
 
     /// Gives `context` the cookies and storage of the last time. No page may use it yet.

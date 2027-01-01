@@ -77,6 +77,8 @@ pub const Loading = struct {
     redirect: ?engine_mod.devtools.Redirect = null,
     /// Whether a client has put `url` in the place of what was asked for.
     is_moved: bool = false,
+    /// Whether this is the second time, after `Agents.isRefused`.
+    is_second: bool = false,
 
     /// Copies what `wanted` points to.
     pub fn init(page: *Page, wanted: Wanted) !Loading {
@@ -87,7 +89,7 @@ pub const Loading = struct {
             .url = "",
             .method = wanted.method,
             .body = "",
-            .space = if (wanted.from) |from| page.origins.spaceOf(from) else wanted.space,
+            .space = firstSpace(page, &wanted),
         };
         errdefer self.arena.deinit();
         const arena = self.arena.allocator();
@@ -101,6 +103,10 @@ pub const Loading = struct {
         self.url = own.url;
         self.body = own.body;
         return self;
+    }
+
+    fn firstSpace(page: *const Page, wanted: *const Wanted) ?net.policy.AddressSpace {
+        return if (wanted.from) |from| page.origins.spaceOf(from) else wanted.space;
     }
 
     /// Its request ends as well.
@@ -137,13 +143,43 @@ pub const Loading = struct {
             return .{ .url = wanted.url, .html = shown.text, .encoding = shown.encoding };
         }
         if (!origins.isNetwork(wanted.url)) return error.UnsupportedScheme;
+        try self.ask();
+        return null;
+    }
+
+    /// Sends the first request.
+    fn ask(self: *Loading) !void {
+        const arena = self.arena.allocator();
+        const wanted = &self.wanted;
         const hash = std.mem.indexOfScalar(u8, wanted.url, '#') orelse wanted.url.len;
         self.fragment = wanted.url[hash..];
         const buf = try arena.alloc(u8, net.url.max_url_bytes);
         self.url = try (try net.url.Url.parse(wanted.url[0..hash])).formatHref(buf);
         if (wanted.from) |from| self.is_same_site = !wanted.is_opaque and !wanted.is_cross_site and try headers_mod.isSameSite(arena, from, self.url);
         try self.send();
-        return null;
+    }
+
+    /// Whether the server wants nothing to do with this browser, but may with the one that `Agents` names now.
+    fn isRefused(self: *const Loading, job: *const Job, response: *const fetch.Response) !bool {
+        if (self.is_second or self.wanted.method != .GET or self.wanted.download != null or job.held.is_answered) return false;
+        const agents = self.page.host.options.agents orelse return false;
+        return agents.isRefused(agents.ctx, &.{
+            .url = self.url,
+            .status = response.status,
+            .location = page_files.redirectOf(response),
+            .content_type = response.headers.get("content-type"),
+            .body = response.body,
+        });
+    }
+
+    /// The way that the first answers led may have been for that browser only.
+    fn startAgain(self: *Loading) !void {
+        self.is_second = true;
+        self.redirects = 0;
+        self.redirect = null;
+        self.is_moved = false;
+        self.space = firstSpace(self.page, &self.wanted);
+        try self.ask();
     }
 
     /// Clients hear of a file that does not come as well.
@@ -174,6 +210,7 @@ pub const Loading = struct {
             .kind = "Document",
             .takes_login = true,
             .url = self.url,
+            .user_agent = if (download == null) self.page.host.agentFor(self.url) else null,
             .method = self.method,
             .headers = headers,
             .body = self.body,
@@ -196,6 +233,10 @@ pub const Loading = struct {
         defer page.traffic.release(job);
         const response = if (job.result) |*response| response else |err| return err;
         try page.keepCookies(self.url, &response.headers, true);
+        if (try self.isRefused(job, response)) {
+            try self.startAgain();
+            return null;
+        }
         self.is_moved = job.held.is_moved;
         self.space = job.farthest();
         const from_page = self.wanted.from != null;

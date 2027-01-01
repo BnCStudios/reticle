@@ -54,14 +54,14 @@ const Fixture = struct {
     shell: *Shell,
     queue: session_mod.queue.Queue,
 
-    fn open(served: []const server_mod.File, options: struct { scale: f32 = 1, needs_controls: bool = false, is_mac: bool = false, downloads: ?[]const u8 = null }) !*Fixture {
+    fn open(served: []const server_mod.File, options: struct { scale: f32 = 1, needs_controls: bool = false, is_mac: bool = false, downloads: ?[]const u8 = null, network: @FieldType(session_mod.Session.Options, "network") = .{}, compat: ?*session_mod.compat.Compat = null }) !*Fixture {
         const self = try testing.allocator.create(Fixture);
         errdefer testing.allocator.destroy(self);
         self.desk = .{};
         self.queue = .init(testing.allocator);
         try self.server.start(testing.io, served);
         errdefer self.server.stop();
-        self.network = try .create(testing.allocator, testing.io, .{});
+        self.network = try .create(testing.allocator, testing.io, options.network);
         errdefer self.network.destroy();
         self.shell = try .create(testing.allocator, testing.io, self.network, .{
             .desk = .{ .ctx = &self.desk, .stir = Desk.stir, .setTitle = Desk.setTitle, .setCursor = Desk.setCursor, .control = Desk.control, .isStopped = Desk.isStopped },
@@ -71,6 +71,7 @@ const Fixture = struct {
             .needs_controls = options.needs_controls,
             .is_mac = options.is_mac,
             .downloads = options.downloads,
+            .compat = options.compat,
         });
         return self;
     }
@@ -180,6 +181,22 @@ const Fixture = struct {
         try self.shell.input(.{ .pointer_up = press });
     }
 
+    /// That the server was asked for these, each as a method, a target and a part of the user agent.
+    fn expectAsked(self: *Fixture, wanted: []const struct { []const u8, []const u8 }) !void {
+        errdefer for (self.server.requests[0..self.server.count]) |*request| std.debug.print("got: {s}\n", .{request.raw()});
+        try testing.expectEqual(wanted.len, self.server.count);
+        for (wanted, self.server.requests[0..self.server.count]) |one, *request| {
+            try testing.expectStringStartsWith(request.raw(), one[0]);
+            try testing.expectEqualStrings(one[1], request.agent());
+        }
+    }
+
+    fn compatLook(self: *Fixture) ![]const u8 {
+        _ = try self.shell.draw();
+        const doc = self.shell.bar.top.engine.dom();
+        return doc.getAttribute(doc.getElementById("compat").?, "class") orelse "";
+    }
+
     fn expectTabs(self: *Fixture, wanted: []const []const u8, shown: usize) !void {
         try testing.expectEqual(wanted.len, self.shell.tabs.items.items.len);
         for (wanted, self.shell.tabs.items.items) |name, one| try testing.expectEqualStrings(name, one.title);
@@ -208,6 +225,8 @@ const files = [_]server_mod.File{
     .{ .target = "/keeps", .bytes = "<!doctype html><title>Keeps</title><body style='margin:0;height:4000px'><script>addEventListener('wheel', e => { e.preventDefault(); document.title = 'wheel ' + e.deltaY }, { passive: false })</script>" },
     .{ .target = "/hears", .bytes = "<!doctype html><title>Hears</title><script>addEventListener('storage', e => { document.title = e.key + ' ' + e.newValue })</script>" },
     .{ .target = "/tells", .bytes = "<!doctype html><title>Tells</title><button id=now onclick=\"localStorage.setItem('now', 1)\">now</button><button id=soon onclick=\"setTimeout(() => localStorage.setItem('soon', 2), 20)\">soon</button>" },
+    .{ .target = "/follows", .bytes = "<!doctype html><title>Follows</title><p id=still>still</p><p id=lit>lit</p><script>const still = document.getElementById('still'), lit = document.getElementById('lit'); addEventListener('mousemove', e => still.setAttribute('data-at', e.clientX)); lit.onmousemove = () => { lit.style.background = 'red' }</script>" },
+    .{ .target = "/agent", .bytes = "<!doctype html><title>Agent</title><p id=said></p><script>document.getElementById('said').textContent = navigator.userAgent</script>" },
     .{ .target = "/file", .bytes = "bytes", .content_type = "application/zip" },
 };
 
@@ -558,6 +577,204 @@ test "the wheel moves the page over some frames, and what is in it first" {
     try f.settle();
     try testing.expectEqual(0, f.tab().session.?.engine.state.scroll_y);
     try testing.expectEqualStrings("wheel 100", f.tab().title);
+}
+
+test "a pointer that moves over a page makes no new picture until something looks different" {
+    var f: *Fixture = try .open(&files, .{});
+    defer f.close();
+    try f.visit("/follows");
+    const still = try f.middle("still");
+    const lit = try f.middle("lit");
+    try f.shell.input(.{ .move = .{ .at = still } });
+    try f.settle();
+    _ = try f.shell.draw();
+    // The page writes down every place, which nobody sees.
+    for (1..20) |i| {
+        try f.shell.input(.{ .move = .{ .at = .{ .x = still.x + @as(i32, @intCast(i)), .y = still.y } } });
+        try f.settle();
+        try testing.expectEqual(null, try f.shell.draw());
+    }
+    const seen = f.tab().session.?.engine.dom().getAttribute(f.tab().session.?.engine.dom().getElementById("still").?, "data-at").?;
+    const wanted = try std.fmt.allocPrint(testing.allocator, "{d}", .{still.x + 19});
+    defer testing.allocator.free(wanted);
+    try testing.expectEqualStrings(wanted, seen);
+    try f.shell.input(.{ .move = .{ .at = lit } });
+    try f.settle();
+    try testing.expect(try f.shell.draw() != null);
+    try testing.expectEqual(null, try f.shell.draw());
+    // The bar lights up under the pointer once, and not again for each step.
+    const reload = try f.barMiddle("reload");
+    try f.shell.input(.{ .move = .{ .at = reload } });
+    try testing.expect(try f.shell.draw() != null);
+    try f.shell.input(.{ .move = .{ .at = .{ .x = reload.x + 1, .y = reload.y } } });
+    try testing.expectEqual(null, try f.shell.draw());
+}
+
+test "servers and scripts are told the same user agent" {
+    const user_agent = session_mod.user_agent;
+    for ([_][]const u8{ user_agent.default, "Own/1" }) |wanted| {
+        var f: *Fixture = try .open(&files, .{ .network = .{ .user_agent = wanted } });
+        defer f.close();
+        try f.visit("/agent");
+        try f.expectText("said", wanted);
+        const line = try std.fmt.allocPrint(testing.allocator, "User-Agent: {s}\r\n", .{wanted});
+        defer testing.allocator.free(line);
+        try testing.expect(std.mem.indexOf(u8, f.server.requests[0].raw(), line) != null);
+    }
+}
+
+const own_name = session_mod.user_agent.default;
+const compat_name = session_mod.user_agent.compat;
+const Compat = session_mod.compat.Compat;
+const networkOf = session_mod.compat.networkOf;
+
+/// A server for no browser but Chrome.
+const picky_files = [_]server_mod.File{
+    .{ .target = "/picky", .for_agent = "Chrome/", .bytes = "<!doctype html><title>Picky</title><p id=said></p><script>document.getElementById('said').textContent = navigator.userAgent</script><script src=/said.js></script>" },
+    .{ .target = "/picky", .bytes = "<!doctype html><title>Forbidden</title><script>document.cookie = 'ran=1'</script>", .status = "403 Forbidden" },
+    .{ .target = "/said.js", .bytes = "", .content_type = "text/javascript" },
+    .{ .target = "/words", .for_agent = "Chrome/", .bytes = "<!doctype html><title>Words</title>" },
+    .{ .target = "/words", .bytes = "<!doctype html><title>Sorry</title><p>Please upgrade your browser." },
+    .{ .target = "/search", .for_agent = "Chrome/", .bytes = "<!doctype html><title>Search</title>" },
+    .{ .target = "/search", .bytes = "", .status = "302 Found", .location = "/httpservice/retry/enablejs?a" },
+    .{ .target = "/from", .bytes = "", .status = "302 Found", .location = "/picky" },
+    .{ .target = "/never", .bytes = "<!doctype html><title>Never</title>", .status = "406 Not Acceptable" },
+    .{ .target = "/plain", .bytes = "<!doctype html><title>Plain</title><p id=said></p><script>document.getElementById('said').textContent = navigator.userAgent + ' ' + navigator.webdriver</script><form method=post action=/picky><button id=send>send</button></form>" },
+};
+
+test "a site that refuses the browser is asked once more in compat mode, and from then on" {
+    for ([_]struct { []const u8, []const u8, []const []const u8 }{
+        .{ "/picky", "Picky", &.{} },
+        .{ "/words", "Words", &.{} },
+        .{ "/search", "Search", &.{} },
+        .{ "/from", "Picky", &.{"/picky"} },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var compat: Compat = .{ .gpa = testing.allocator };
+        defer compat.deinit();
+        const f: *Fixture = try .open(&picky_files, .{ .network = networkOf(&compat, null), .compat = &compat });
+        defer f.close();
+        try f.visit("/plain");
+        try f.expectText("said", own_name ++ " false");
+        try testing.expectEqualStrings("", try f.compatLook());
+        const url = try f.at(case[0]);
+        defer testing.allocator.free(url);
+        try f.shell.go(f.tab(), url);
+        try f.settle();
+        try testing.expectEqualStrings(case[1], f.tab().title);
+        try testing.expectEqualStrings("on", try f.compatLook());
+        try testing.expect(compat.has_news);
+        // The refusal never was a page: it is not in the history, and no script of it ran.
+        try testing.expectEqual(2, f.tab().session.?.engine.state.history.items.len);
+        try testing.expectEqual(0, f.network.context.cookies.cookies.items.len);
+        try testing.expectEqualStrings(own_name, f.server.requests[1].agent());
+        try testing.expectEqualStrings(compat_name, f.server.requests[f.server.count - 1].agent());
+        const before = f.server.count;
+        try f.shell.go(f.tab(), url);
+        try f.settle();
+        for (f.server.requests[before..f.server.count]) |*request| try testing.expectEqualStrings(compat_name, request.agent());
+    }
+}
+
+test "pages, their scripts and their files have the name that the site gets" {
+    var compat: Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    const f: *Fixture = try .open(&picky_files, .{ .network = networkOf(&compat, null), .compat = &compat });
+    defer f.close();
+    try f.visit("/picky");
+    try f.expectText("said", compat_name);
+    try f.expectAsked(&.{ .{ "GET /picky ", own_name }, .{ "GET /picky ", compat_name }, .{ "GET /said.js ", compat_name } });
+}
+
+test "a navigation is tried again once, and never a form that was posted" {
+    var compat: Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    const f: *Fixture = try .open(&picky_files, .{ .network = networkOf(&compat, null), .compat = &compat });
+    defer f.close();
+    try f.visit("/plain");
+    try f.click(try f.middle("send"), .left, .{});
+    try f.settle();
+    try testing.expectEqualStrings("Forbidden", f.tab().title);
+    try testing.expectEqual(0, compat.sites.count());
+    try testing.expectEqualStrings("", try f.compatLook());
+    try f.visit("/never");
+    try testing.expectEqualStrings("Never", f.tab().title);
+    try f.expectAsked(&.{ .{ "GET /plain ", own_name }, .{ "POST /picky ", own_name }, .{ "GET /never ", own_name }, .{ "GET /never ", compat_name } });
+}
+
+test "a site that got compat mode has it the next time, unless nothing is to be kept" {
+    for ([_]bool{ true, false }) |is_kept| {
+        var tmp = testing.tmpDir(.{ .iterate = true });
+        defer tmp.cleanup();
+        const path = try tmp.dir.realPathFileAlloc(testing.io, ".", testing.allocator);
+        defer testing.allocator.free(path);
+        var profile: session_mod.profile.Profile = try .open(testing.allocator, testing.io, path);
+        defer profile.close();
+        var first: Compat = .{ .gpa = testing.allocator };
+        defer first.deinit();
+        const f: *Fixture = try .open(&picky_files, .{ .network = networkOf(&first, null), .compat = &first });
+        defer f.close();
+        try f.visit("/picky");
+        // As human.zig does it, which has no profile with `--ephemeral`.
+        try first.save(if (is_kept) &profile else null);
+        try testing.expectEqual(.on, first.look(f.tab().url));
+        var second: Compat = .{ .gpa = testing.allocator };
+        defer second.deinit();
+        try second.restore(&profile);
+        try testing.expectEqual(is_kept, second.look(f.tab().url) == .on);
+        if (!is_kept) try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "compat.json", .{}));
+    }
+}
+
+test "a click on the light turns compat mode off and on, and a person has the last word" {
+    var compat: Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    const f: *Fixture = try .open(&picky_files, .{ .network = networkOf(&compat, null), .compat = &compat });
+    defer f.close();
+    try f.visit("/plain");
+    for ([_][]const u8{ compat_name, own_name, compat_name, own_name }, 1..) |name, count| {
+        try f.click(try f.barMiddle("lamp"), .left, .{});
+        try f.settle();
+        try f.expectText("said", if (count % 2 == 1) compat_name ++ " false" else own_name ++ " false");
+        try testing.expectEqualStrings(name, f.server.requests[count].agent());
+        try testing.expectEqual(count + 1, f.server.count);
+        try testing.expectEqualStrings(if (count % 2 == 1) "on lit" else "lit", try f.compatLook());
+    }
+    try testing.expectEqual(1, f.tab().session.?.engine.state.history.items.len);
+    // It was turned off, so a refusal does not turn it on again.
+    try f.visit("/picky");
+    try testing.expectEqualStrings("Forbidden", f.tab().title);
+    try testing.expectEqual(6, f.server.count);
+    // A page without a server has no light.
+    try f.shell.act(.new_tab);
+    try testing.expectEqualStrings("off", try f.compatLook());
+}
+
+test "a name that a person gave the browser is for all sites, and nothing is tried again" {
+    var compat: Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    const f: *Fixture = try .open(&picky_files, .{ .network = networkOf(&compat, "Own/1") });
+    defer f.close();
+    try f.visit("/never");
+    try f.visit("/plain");
+    try f.expectText("said", "Own/1 false");
+    try f.expectAsked(&.{ .{ "GET /never ", "Own/1" }, .{ "GET /plain ", "Own/1" } });
+    try testing.expectEqual(0, compat.sites.count());
+    try testing.expectEqualStrings("off", try f.compatLook());
+}
+
+test "scripts are told whether a program or a person has the browser" {
+    // As in human.zig and in agent.zig.
+    var compat: Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    for ([_]@FieldType(session_mod.Session.Options, "network"){ networkOf(&compat, null), networkOf(&compat, "Own/1"), .{} }, [_][]const u8{ " false", " false", " true" }) |network, wanted| {
+        const f: *Fixture = try .open(&picky_files, .{ .network = network });
+        defer f.close();
+        try f.visit("/plain");
+        const said = try f.text("said");
+        defer testing.allocator.free(said);
+        try testing.expect(std.mem.endsWith(u8, said, wanted));
+    }
 }
 
 test "scale and zoom move everything together" {

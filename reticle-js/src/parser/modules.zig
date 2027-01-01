@@ -37,6 +37,7 @@ pub fn parse(allocator: std.mem.Allocator, src: []const u8, limits: parser.Limit
     var p: Parser = .{
         .alloc = a,
         .tokens = try lex.tokenizeAll(),
+        .stack_base = @frameAddress(),
         .limits = limits,
         .strict = true,
         .in_async = true,

@@ -681,3 +681,59 @@ test "a slow navigation keeps the document deadline until the answer is an attac
     try observer.done.waitTimeout(testing.io, .{ .duration = .{ .raw = .fromSeconds(5), .clock = .awake } });
     try testing.expectEqual(body.len, observer.received);
 }
+
+/// Names each server differently once it has refused the page.
+const Names = struct {
+    refused: std.ArrayList(u8) = .empty,
+    asked: usize = 0,
+
+    fn of(ctx: *anyopaque, url: []const u8) []const u8 {
+        const self: *Names = @ptrCast(@alignCast(ctx));
+        return if (self.refused.items.len > 0 and std.mem.startsWith(u8, url, self.refused.items)) "Other/1" else "Own/1";
+    }
+
+    fn isRefused(ctx: *anyopaque, answer: *const host_mod.Agents.Answer) anyerror!bool {
+        const self: *Names = @ptrCast(@alignCast(ctx));
+        self.asked += 1;
+        if (answer.status != 403) return false;
+        self.refused.clearRetainingCapacity();
+        try self.refused.appendSlice(testing.allocator, answer.url[0..std.mem.lastIndexOfScalar(u8, answer.url, '/').?]);
+        return true;
+    }
+};
+
+test "a refused page is asked for once more from the start, under the name that its server gets" {
+    var routes = [_]Route{
+        .{ "GET /from", .{ .status = "302 Found" } },
+        .{ "GET /refuses", .{ .status = "403 Forbidden", .headers = html, .body = "<p>no</p><img src=/file>" } },
+        .{ "POST /refuses", .{ .status = "403 Forbidden", .headers = html, .body = "<p>no</p>" } },
+        .{ "GET /file", .{ .status = "403 Forbidden" } },
+    };
+    var names: Names = .{};
+    defer names.refused.deinit(testing.allocator);
+    var servers: Net = undefined;
+    try servers.init(&routes, .{ .user_agent = "Own/1", .agents = .{ .ctx = &names, .of = Names.of, .isRefused = Names.isRefused } });
+    defer servers.deinit();
+    var buf: [128]u8 = undefined;
+    routes[0][1].headers = try std.fmt.bufPrint(&buf, "Location: http://localhost:{d}/refuses\r\n", .{servers.second.port});
+    try testing.expectEqual(403, (try servers.goto("/from", .{})).status);
+    const wanted = [_]struct { *test_server.Server, []const []const u8 }{
+        .{ &servers.first, &.{ "GET /from |Own/1", "GET /from |Own/1" } },
+        .{ &servers.second, &.{ "GET /refuses |Own/1", "GET /refuses |Other/1", "GET /file |Other/1" } },
+    };
+    for (wanted) |case| {
+        try testing.expectEqual(case[1].len, case[0].requests.items.len);
+        for (case[1], case[0].requests.items) |line, request| {
+            const bar = std.mem.indexOfScalar(u8, line, '|').?;
+            try testing.expectStringStartsWith(request, line[0..bar]);
+            try testing.expectEqualStrings(line[bar + 1 ..], headerOf(request, "user-agent").?);
+        }
+    }
+    // Neither the second answer nor a file of the page is a question, and nor is the answer to a form.
+    try testing.expectEqual(2, names.asked);
+    try expectJs(servers.page, "navigator.userAgent", "Other/1");
+    _ = try servers.page.engine.evalJs("document.body.innerHTML = '<form method=post action=/refuses>'; document.forms[0].submit()");
+    _ = try servers.page.settle(.{});
+    try testing.expectEqual(2, names.asked);
+    try testing.expectEqual(4, servers.second.count());
+}

@@ -21,6 +21,7 @@ pub const streaming = @import("streaming.zig");
 pub const BrowserEngine = engine.BrowserEngine;
 pub const ClickResult = engine.ClickResult;
 pub const EngineLimits = engine.EngineLimits;
+pub const UserAgents = @import("engine/options.zig").UserAgents;
 pub const SubmissionRecord = engine.SubmissionRecord;
 /// The markup of a node and what is in it, as the property `outerHTML`.
 pub const outerHtml = @import("dom_markup.zig").serializeOuterHtmlAlloc;

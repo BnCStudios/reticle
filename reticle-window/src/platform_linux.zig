@@ -4,6 +4,7 @@
 //! hands out the real functions, except for a few that this file has to know of. So it can do what the
 //! host leaves out, all of it on the thread of the window:
 //! - end a wait when another thread has something to show, and repeat a key that is held
+//! - wait on when nothing needs a new frame: the host paints one each time that a wait ends
 //! - make the frame as sharp as the screen: the host always thinks in units of the screen
 //! - change the title, name the program, ask for a title bar, and move and resize without one
 //! - set the pointer's shape, tell a wheel from a touch pad, and take side buttons
@@ -46,6 +47,14 @@ const State = struct {
     /// Shared with other threads through its lock.
     errands: unix.Errands,
     wake_fd: c_int,
+    /// Another thread has made a picture that the window does not show yet.
+    has_picture: std.atomic.Value(bool) = .init(false),
+    /// The host is in the middle of something, such as a clipboard, and waits for this only so long.
+    is_host_busy: bool = false,
+    /// Something has happened for which the host has to go on.
+    is_due: bool = false,
+    /// The host listens to nothing but what `addListener` knows, so `is_due` misses nothing.
+    is_host_known: bool = true,
     needs_controls: std.atomic.Value(bool) = .init(false),
 
     display: ?*Proxy = null,
@@ -54,6 +63,9 @@ const State = struct {
     seat: ?*Proxy = null,
     /// What Burin does with the size that it gets.
     host_configure: ?struct { call: *const wayland.Configure, data: ?*anyopaque } = null,
+    host_surface_configure: *const @TypeOf(onSurfaceConfigure) = undefined,
+    host_close: *const @TypeOf(onClose) = undefined,
+    host_selection: *const @TypeOf(onSelection) = undefined,
     /// In units of the screen.
     size: [2]i32,
     scale: i32 = 1,
@@ -134,7 +146,10 @@ pub fn open(config: platform.Config) !void {
         .wake_fd = wake_fd,
         .size = .{ @intCast(config.width), @intCast(config.height) },
     };
-    host_config = .{ .title = config.title, .width = config.width, .height = config.height };
+    // Burin fills the frame that is on the screen with white before it asks for the new one, unless the
+    // window has a material. This one only prevents that; the host does nothing else with it.
+    const xdg_blur = 3;
+    host_config = .{ .title = config.title, .width = config.width, .height = config.height, .backdrop = xdg_blur };
 }
 
 /// Fails with `NoWaylandSession` when there is no compositor to show the window.
@@ -147,28 +162,34 @@ pub fn run(handler: *const platform.Handler) !void {
 }
 
 pub fn wake() void {
+    state.has_picture.store(true, .release);
+    interrupt();
+}
+
+/// Has the thread of the window look at its errands.
+fn interrupt() void {
     const one: u64 = 1;
     _ = std.c.write(state.wake_fd, @ptrCast(&one), 8);
 }
 
 pub fn close() void {
     state.errands.set("is_closing", true);
-    wake();
+    interrupt();
 }
 
 pub fn setTitle(title: []const u8) void {
     state.errands.setTitle(title);
-    wake();
+    interrupt();
 }
 
 pub fn setCursor(cursor: platform.Cursor) void {
     state.errands.set("cursor", cursor);
-    wake();
+    interrupt();
 }
 
 pub fn control(wanted: platform.Control) void {
     state.errands.set("control", wanted);
-    wake();
+    interrupt();
 }
 
 pub fn needsControls() bool {
@@ -178,7 +199,7 @@ pub fn needsControls() bool {
 /// Null when it has no text, or too much of it for the host.
 pub fn readClipboard(allocator: std.mem.Allocator) !?[]u8 {
     var buffer: [max_clipboard]u8 = undefined;
-    const len = state.errands.ask(.{ .read = &buffer }, wake) catch return null;
+    const len = state.errands.ask(.{ .read = &buffer }, interrupt) catch return null;
     // The host cuts between characters, so this one was longer or fits exactly.
     if (len == 0 or len > max_clipboard - 4) return null;
     return try allocator.dupe(u8, buffer[0..len]);
@@ -187,7 +208,7 @@ pub fn readClipboard(allocator: std.mem.Allocator) !?[]u8 {
 pub fn writeClipboard(_: std.mem.Allocator, text: []const u8) !void {
     // So that whatever was cut can be pasted.
     if (text.len > max_clipboard - 4) return error.ClipboardUnavailable;
-    if (try state.errands.ask(.{ .write = text }, wake) == 0) return error.ClipboardUnavailable;
+    if (try state.errands.ask(.{ .write = text }, interrupt) == 0) return error.ClipboardUnavailable;
 }
 
 fn runErrands() void {
@@ -212,12 +233,17 @@ fn runErrands() void {
         state.pointer.wanted = errands.cursor;
         showCursor();
     }
-    if (errands.is_closing) _ = burin_linux_destroy_surface_window(unix.surface);
+    if (errands.is_closing) {
+        _ = burin_linux_destroy_surface_window(unix.surface);
+        state.is_due = true;
+    }
 }
 
 fn onFrame(_: ?*anyopaque, id: u32, out: [*]platform.Pixel, width: u32, height: u32, _: f32, is_focused: c_int, _: c_int) callconv(.c) void {
     if (id != unix.surface or state.display == null) return;
     if (is_focused == 0) state.keyboard.held = null;
+    // Before the picture is read, so that one that comes meanwhile is painted next.
+    state.has_picture.store(false, .release);
     state.handler.frame(state.handler.ctx, .{
         .pixels = out[0 .. @as(usize, width) * height],
         .width = width,
@@ -289,6 +315,10 @@ export fn reticle_window_find_symbol(library: ?*anyopaque, name: [*:0]const u8) 
         real_dispatch = @ptrCast(@alignCast(found));
         return @ptrCast(@constCast(&dispatch));
     }
+    if (std.mem.eql(u8, wanted, "wl_display_get_fd")) {
+        // `wayland.load` has the real one.
+        return @ptrCast(@constCast(&getFd));
+    }
     if (std.mem.eql(u8, wanted, "wl_proxy_add_listener")) {
         real_add_listener = @ptrCast(@alignCast(found));
         return @ptrCast(@constCast(&addListener));
@@ -307,8 +337,27 @@ fn connect(name: ?[*:0]const u8) callconv(.c) ?*Proxy {
     return state.display;
 }
 
-/// Waits as the real one does, but also for other threads and for a held key.
+/// The host only asks when it is going to wait by itself, for the display and something else.
+fn getFd(display: *Proxy) callconv(.c) c_int {
+    state.is_host_busy = true;
+    return wayland.api.get_fd(display);
+}
+
+/// Waits as the real one does, but also for other threads and for a held key. The host paints the whole
+/// window after each wait, so this one goes on until something needs that. Moves of the pointer do not: when
+/// they lead to a new picture, that one ends the wait. Nor does the compositor letting go of the last frame.
 fn dispatch(display: *Proxy) callconv(.c) c_int {
+    const can_go_on = state.is_host_known and !state.is_host_busy;
+    state.is_host_busy = false;
+    while (true) {
+        const count = waitOnce(display);
+        if (count >= 0 and can_go_on and state.is_host_known and !state.is_due) continue;
+        state.is_due = false;
+        return count;
+    }
+}
+
+fn waitOnce(display: *Proxy) c_int {
     const waiting = wayland.api.dispatch_pending(display);
     if (waiting != 0) return waiting;
     var ready = [2]std.c.pollfd{
@@ -317,12 +366,13 @@ fn dispatch(display: *Proxy) callconv(.c) c_int {
     };
     if (wayland.api.flush(display) < 0) ready[0].events |= std.c.POLL.OUT;
     const timeout_ms: c_int = if (state.keyboard.held) |held| @max(0, @as(i32, @bitCast(held.due_ms -% nowMs()))) else -1;
-    // Interrupted by a signal: the host comes back.
+    // Interrupted by a signal: the next round waits again.
     if (std.c.poll(&ready, ready.len, timeout_ms) < 0) return 0;
     if (ready[1].revents != 0) {
         var count: u64 = undefined;
         _ = std.c.read(state.wake_fd, @ptrCast(&count), 8);
         runErrands();
+        if (state.has_picture.load(.acquire)) state.is_due = true;
     }
     // A key that was let go of in time does not repeat.
     if (ready[0].revents & ~@as(@TypeOf(ready[0].revents), std.c.POLL.OUT) != 0) return real_dispatch(display);
@@ -369,14 +419,53 @@ fn addListener(proxy: *Proxy, listener: [*]const wayland.Listener, data: ?*anyop
         state.top_level = proxy;
         state.host_configure = .{ .call = @ptrCast(listener[0]), .data = data };
         // The library keeps the address.
-        top_level_events = .{ wayland.listener(&onConfigure), listener[1] };
+        state.host_close = @ptrCast(listener[1]);
+        top_level_events = .{ wayland.listener(&onConfigure), wayland.listener(&onClose) };
         const status = real_add_listener(proxy, &top_level_events, data);
         wayland.completeTopLevel(proxy);
         wayland.setAppId(proxy, "reticle");
         askForTitleBar();
         return status;
     }
+    if (wayland.isA(proxy, "xdg_surface")) {
+        state.host_surface_configure = @ptrCast(listener[0]);
+        return real_add_listener(proxy, &window_events, data);
+    }
+    if (wayland.isA(proxy, "wl_data_device")) {
+        @memcpy(&data_device_events, listener[0..data_device_events.len]);
+        state.host_selection = @ptrCast(listener[5]);
+        data_device_events[5] = wayland.listener(&onSelection);
+        return real_add_listener(proxy, &data_device_events, data);
+    }
+    // The host is done with these as soon as it has heard them.
+    const is_known = for ([_][]const u8{ "wl_seat", "xdg_wm_base", "wl_data_offer", "wl_data_source" }) |name| {
+        if (wayland.isA(proxy, name)) break true;
+    } else false;
+    if (!is_known) state.is_host_known = false;
     return real_add_listener(proxy, listener, data);
+}
+
+// ---- What the host has to go on for, besides `onKeyboardEnter` and `onKeyboardLeave`.
+
+const window_events = [_]wayland.Listener{wayland.listener(&onSurfaceConfigure)};
+/// data_offer, enter, leave, motion, drop, selection
+var data_device_events: [6]wayland.Listener = undefined;
+
+/// The compositor takes no frame of a new size before this.
+fn onSurfaceConfigure(data: ?*anyopaque, proxy: *Proxy, serial: u32) callconv(.c) void {
+    state.is_due = true;
+    state.host_surface_configure(data, proxy, serial);
+}
+
+fn onClose(data: ?*anyopaque, proxy: *Proxy) callconv(.c) void {
+    state.is_due = true;
+    state.host_close(data, proxy);
+}
+
+/// The host reads the new clipboard a little at a time, between its waits.
+fn onSelection(data: ?*anyopaque, proxy: *Proxy, offer: ?*Proxy) callconv(.c) void {
+    state.is_due = true;
+    state.host_selection(data, proxy, offer);
 }
 
 // ---- Outputs, their scale, and who draws the title bar.
@@ -453,6 +542,7 @@ fn updateScale() void {
     if (real_get_version(target) < 3) return;
     state.scale = best;
     // Both take effect with the next picture, which has the new size.
+    state.is_due = true;
     wayland.setBufferScale(target, best);
     resizeHost();
 }
@@ -640,11 +730,13 @@ fn onKeymap(data: ?*anyopaque, proxy: *Proxy, format: u32, file: c_int, size: u3
 }
 
 fn onKeyboardEnter(data: ?*anyopaque, proxy: *Proxy, serial: u32, on: ?*Proxy, held: *wayland.Array) callconv(.c) void {
+    state.is_due = true;
     const call: *const @TypeOf(onKeyboardEnter) = @ptrCast(state.keyboard.listener[1]);
     call(data, proxy, serial, on, held);
 }
 
 fn onKeyboardLeave(data: ?*anyopaque, proxy: *Proxy, serial: u32, on: ?*Proxy) callconv(.c) void {
+    state.is_due = true;
     state.keyboard.held = null;
     state.keyboard.down = @splat(0);
     const call: *const @TypeOf(onKeyboardLeave) = @ptrCast(state.keyboard.listener[2]);

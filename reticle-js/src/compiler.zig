@@ -258,6 +258,12 @@ pub const Compiler = struct {
         try cb.code.append(self.alloc, .{ .op = op, .operand = operand });
     }
 
+    /// Called for each statement, expression and pattern. `eval` makes a RangeError of it. Leaves room for
+    /// the VM, which may itself be running on a stack of nested native calls.
+    pub inline fn checkStack(self: *const Compiler) error{MaxDepthExceeded}!void {
+        if (self.stack_base -| @frameAddress() > 1 << 20) return error.MaxDepthExceeded;
+    }
+
     pub fn currentIp(self: *Compiler, cidx: u32) u32 {
         return @intCast(self.chunks.items[cidx].code.items.len);
     }

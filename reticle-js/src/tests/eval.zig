@@ -221,6 +221,60 @@ test "nested and oversized code from strings" {
     try testing.expectEqual(0, vm.stack.items.len);
 }
 
+test "a long chain of else if is no nesting" {
+    var vm = try Vm.init(testing.allocator, .{});
+    defer vm.deinit();
+    vm.realm.code_policy = .always;
+    const chain =
+        \\function chain(n, last) { return 'if (x === 0) r = 0; ' + Array.from({ length: n }, (_, i) => `else if (x === ${i + 1}) { r = ${i + 1} } `).join('') + last; }
+        \\const pick = Function('x', 'var r = "none"; ' + chain(5000, 'else r = "other"') + '; return r');
+        \\
+    ;
+    try testing.expectEqualStrings("0,1,2500,5000,other", try textOf(&vm, chain ++ "[0, 1, 2500, 5000, 5001].map(x => pick(x)).join()"));
+    vm.resetInstructionCount();
+    // Without an `else` at the end, inside of an `else if`, and as the value of a script.
+    try testing.expectEqualStrings("none,1,,b", try textOf(&vm,
+        \\[Function('x', 'var r = "none"; ' + chain(300, '') + '; return r')(301),
+        \\ Function('x', 'var r; if (x) if (x > 5) r = 0; else if (x > 1) r = 1; else r = 2; return r')(3),
+        \\ Function('x', 'var r; if (x) { if (x > 5) r = 0; else if (x > 4) r = 1; } else r = 2; return r')(3),
+        \\ eval('"a"; if (0) "c"; else if (1) "b"; else "d"')].join()
+    ));
+    try testing.expectEqualStrings("SyntaxError", try textOf(&vm, helpers ++ "t(() => eval('if (0) ; else if (1) let [a] = 1;'))"));
+}
+
+test "code nests as deep as minified code does, and no deeper than the native stack" {
+    var vm = try Vm.init(testing.allocator, .{});
+    defer vm.deinit();
+    vm.realm.code_policy = .always;
+    const nested =
+        \\function nested(n, before, inside, after) { try { return eval(before.repeat(n) + inside + after.repeat(n)); } catch (e) { return e.name; } }
+        \\
+    ;
+    // Without optimization a level takes many times as much of the stack.
+    const levels = if (@import("builtin").mode == .debug) "20" else "60";
+    for ([_][]const u8{
+        "'{', '1', '}'",                            "'if (1) ', '1', ''",              "'(', '1', ')'",
+        "'1 ** ', '1', ''",                         "'for (;;) { ', '1', '; break }'", "'1 ? ', '1', ' : 0'",
+        "'- - ', '1', ''",                          "'(() => ', '1', ')()'",           "'(function () { return ', '1', ' })()'",
+        "'if (1) { if (0) 2; else { ', '1', '} }'",
+    }) |code| {
+        const source = try std.mem.concat(testing.allocator, u8, &.{ nested, "[nested(", levels, ", ", code, "), nested(20000, ", code, ")].join()" });
+        defer testing.allocator.free(source);
+        vm.resetInstructionCount();
+        testing.expectEqualStrings("1,RangeError", try textOf(&vm, source)) catch |err| {
+            std.debug.print("nested: {s}\n", .{code});
+            return err;
+        };
+    }
+    vm.resetInstructionCount();
+    try testing.expectEqualStrings("1", try textOf(&vm, nested ++ "nested(60, '(', '1', ')')"));
+    // Patterns and literals.
+    try testing.expectEqualStrings("RangeError,RangeError,RangeError", try textOf(&vm, nested ++
+        \\[nested(20000, '[', 'x', ']'), nested(1, 'var ' + '['.repeat(20000) + 'x' + ']'.repeat(20000), '', ' = 1'),
+        \\ nested(1, 'var ' + '{a:'.repeat(20000) + 'x' + '}'.repeat(20000), '', ' = 1')].join()
+    ));
+}
+
 test "running out of memory in code from strings" {
     const source =
         \\function f(a = eval('var y = 1; y')) { eval('var z = () => a; let own = `t${a}`;'); return z() + Function('b', 'return b')(2); }

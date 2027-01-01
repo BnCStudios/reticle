@@ -333,15 +333,18 @@ fn actorThread(actor: *Actor) void {
 }
 
 /// Shows the page of `address` until the standard input ends. Returns whether that went well.
-pub fn run(init: std.process.Init, address: []const u8) !bool {
+pub fn run(init: std.process.Init, address: []const u8, user_agent: ?[]const u8) !bool {
     var zone_name: [platform.max_zone_name]u8 = undefined;
     const zone = try platform.localZone(&zone_name);
     const fonts = try session_mod.InstalledFonts.create(init.gpa, init.io);
     defer fonts.destroy();
     const url = try session_mod.addressOf(init.arena.allocator(), init.io, address);
+    var network: @FieldType(session_mod.Session.Options, "network") = .{};
+    if (user_agent) |own| network.user_agent = own;
     var session: session_mod.Session = try .init(init.gpa, init.io, url, start_width, start_height, .{
         .time_zone = .{ .offset_minutes = zone.offset_minutes, .name = zone.name },
         .fonts = &fonts.library,
+        .network = network,
     });
     defer session.deinit();
     var out_buffer: [8192]u8 = undefined;

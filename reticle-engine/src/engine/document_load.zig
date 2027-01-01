@@ -150,6 +150,10 @@ pub fn loadDocumentFromDom(
 
     alloc.free(st.current_url);
     st.current_url = new_url;
+    if (st.options.user_agents) |agents| {
+        st.options.user_agent = agents.of(agents.ctx, new_url);
+        st.bridge.user_agent = st.options.user_agent;
+    }
     st.bridge.origin_number = st.next_doc_id;
     st.bridge.sandbox = sandbox;
     st.bridge.encoding = encoding;

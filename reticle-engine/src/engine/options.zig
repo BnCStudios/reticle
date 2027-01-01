@@ -44,6 +44,13 @@ pub const EngineLimits = struct {
     max_devtools_message_bytes: usize = devtools_mod.json_rpc.max_message_bytes,
 };
 
+/// Gives some pages another user agent than the rest.
+pub const UserAgents = struct {
+    ctx: *anyopaque,
+    /// For the page at `url`, with all its frames and files. The answer has to outlive the engine.
+    of: *const fn (ctx: *anyopaque, url: []const u8) []const u8,
+};
+
 pub const EngineOptions = struct {
     viewport_width: u32 = 800,
     viewport_height: u32 = 600,
@@ -93,6 +100,10 @@ pub const EngineOptions = struct {
     /// What the host sends with requests, for `navigator`. Both have to outlive the engine.
     user_agent: []const u8 = "Mozilla/5.0 (compatible; reticle/0.1)",
     accept_language: []const u8 = "en-US,en;q=0.9",
+    /// Asked for each document of the page. `user_agent` is the answer for the present one.
+    user_agents: ?UserAgents = null,
+    /// `navigator.webdriver`: whether a program has the browser and no person.
+    is_automated: bool = true,
     context_id: u64 = 1,
     shared_storage: ?*storage_mod.StorageManager = null,
     /// Cookies that several engines on one thread have in common. They must outlive the engines, and

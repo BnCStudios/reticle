@@ -3,6 +3,7 @@
 const std = @import("std");
 const engine_mod = @import("engine");
 const dom_runtime = @import("dom_runtime");
+const compat = @import("compat.zig");
 const gate = @import("gate.zig");
 const omnibox = @import("omnibox.zig");
 const pages = @import("pages.zig");
@@ -20,6 +21,7 @@ pub const Target = union(enum) {
     forward,
     reload,
     address,
+    compat,
     zoom,
     minimize,
     maximize,
@@ -52,6 +54,8 @@ pub const Look = struct {
     url: []const u8,
     can_back: bool,
     can_forward: bool,
+    /// Whether the site is told that this is a Chrome.
+    compat: compat.Look = .none,
     zoom: f32,
     is_editing: bool,
     /// Whether the pointer may light something up, and what.
@@ -220,6 +224,12 @@ pub const Bar = struct {
         const percent = std.fmt.bufPrint(&buffer, "{d}%", .{@as(u32, @intFromFloat(@round(look.zoom * 100)))}) catch unreachable;
         try top.setText("zoom", percent);
         try top.setClass("zoom", if (look.zoom == 1) "off" else if (look.hover == .zoom) "lit" else "");
+        const is_lit = look.hover == .compat;
+        try top.setClass("compat", switch (look.compat) {
+            .none => "off",
+            .off => if (look.is_editing) "off" else if (is_lit) "lit" else "",
+            .on => if (is_lit) "on lit" else "on",
+        });
         if (look.needs_controls) inline for (.{ "minimize", "maximize", "close_window" }) |name|
             try top.setClass(name, if (std.meta.eql(look.hover, @unionInit(Target, name, {}))) "lit" else "");
     }
@@ -305,17 +315,26 @@ const bar_html = "<!doctype html><meta charset=\"utf-8\"><style>" ++ common_css 
     \\#address input { display: none; width: 100%; height: 27px; font-size: 14px; }
     \\#address.editing input { display: block; }
     \\#address.editing #where { display: none; }
-    \\#where { height: 29px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #70757a; }
+    \\#where { height: 29px; margin-right: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #70757a; }
     \\#server { color: #202124; }
     \\#note { display: inline-block; height: 20px; line-height: 20px; margin-right: 8px; padding: 0 8px; border-radius: 10px; font-size: 12px; background: #fce8e6; color: #a50e0e; }
     \\#note.file { background: #e4e6ea; color: #3c4043; }
-    \\#zoom { position: absolute; right: 20px; top: 9px; height: 22px; line-height: 22px; padding: 0 10px; border-radius: 11px; font-size: 12px; background: #d2e3fc; color: #174ea6; }
+    \\#signs { position: absolute; right: 20px; top: 9px; }
+    \\#compat { float: right; height: 22px; padding: 0 7px; border-radius: 11px; font-size: 12px; line-height: 22px; }
+    \\#compat.lit { background: #dadce0; }
+    \\#compat.on { padding: 0 10px 0 8px; background: #feefc3; color: #7a4f01; }
+    \\#compat.on.lit { background: #fde293; }
+    \\#lamp { float: left; width: 8px; height: 8px; margin: 7px 0; border: 1px solid #9aa0a6; border-radius: 4px; }
+    \\#compat.on #lamp { border-color: #e37400; background: #f9ab00; }
+    \\#compat span { display: none; float: left; margin-left: 6px; }
+    \\#compat.on span { display: block; }
+    \\#zoom { float: right; margin-right: 6px; height: 22px; line-height: 22px; padding: 0 10px; border-radius: 11px; font-size: 12px; background: #d2e3fc; color: #174ea6; }
     \\#zoom.lit { background: #aecbfa; }
-    \\#note.off, #zoom.off, #reload-sign.off, #stop-sign.off { display: none; }
+    \\#note.off, #zoom.off, #compat.off, #reload-sign.off, #stop-sign.off { display: none; }
     \\</style><div id="tabs"></div><div id="controls"></div><div id="tools">
 ++ "<div class=\"button\" id=\"back\">" ++ sign("M15 9H4M9 4L4 9l5 5") ++ "</div><div class=\"button\" id=\"forward\">" ++ sign("M3 9h11M9 4l5 5-5 5") ++ "</div>" ++
     "<div class=\"button\" id=\"reload\"><div id=\"reload-sign\">" ++ sign("M14.5 9a5.5 5.5 0 1 1-1.8-4.1M13.5 1.8v3.6h-3.6") ++ "</div><div id=\"stop-sign\">" ++ sign("M4 4l10 10M14 4L4 14") ++ "</div></div>" ++
-    "<div id=\"address\"><input id=\"typed\" type=\"text\" autocomplete=\"off\"><div id=\"where\"><span id=\"note\"></span><span id=\"server\"></span><span id=\"rest\"></span></div></div><div id=\"zoom\"></div></div>";
+    "<div id=\"address\"><input id=\"typed\" type=\"text\" autocomplete=\"off\"><div id=\"where\"><span id=\"note\"></span><span id=\"server\"></span><span id=\"rest\"></span></div></div><div id=\"signs\"><div id=\"compat\"><div id=\"lamp\"></div><span>Compat</span></div><div id=\"zoom\"></div></div></div>";
 
 const controls_html = "<div id=\"minimize\">" ++ sign("M4 12h10") ++ "</div><div id=\"maximize\">" ++ sign("M4.5 4.5h9v9h-9z") ++ "</div><div id=\"close_window\">" ++ sign("M4 4l10 10M14 4L4 14") ++ "</div>";
 

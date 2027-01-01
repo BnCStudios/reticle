@@ -7,6 +7,7 @@ const platform = @import("platform.zig");
 const session_mod = @import("session");
 const gate = session_mod.gate;
 const keys = session_mod.keys;
+const compat_mod = session_mod.compat;
 const profile_mod = session_mod.profile;
 const view = session_mod.view;
 const Shell = session_mod.shell.Shell;
@@ -24,6 +25,8 @@ pub const Wanted = struct {
     address: ?[]const u8,
     profile: ?[]const u8,
     is_ephemeral: bool,
+    /// Null for the own name, or another one for sites that need it.
+    user_agent: ?[]const u8,
 };
 
 const Shared = struct {
@@ -136,11 +139,13 @@ const Actor = struct {
     shell: *Shell,
     network: *session_mod.Network,
     profile: ?*profile_mod.Profile,
+    compat: *compat_mod.Compat,
     input_ms: i64 = 0,
     tabs_ms: i64 = 0,
     store_ms: i64 = 0,
     /// What has been told of already.
     tabs_error: ?anyerror = null,
+    sites_error: ?anyerror = null,
     store_error: ?anyerror = null,
 
     fn run(self: *Actor) !void {
@@ -201,12 +206,13 @@ const Actor = struct {
         const profile = self.profile orelse return null;
         const now = self.s.nowMs();
         const is_calm = now - self.input_ms >= calm_ms;
-        if (self.shell.has_news) {
+        if (self.shell.has_news or self.compat.has_news) {
             const waited = now - self.tabs_ms;
             if (waited < tabs_pause_ms) return @intCast(tabs_pause_ms - waited);
             if (!is_calm and waited < 5 * tabs_pause_ms) return calm_ms;
             self.tabs_ms = now;
             self.saveTabs(profile);
+            self.saveSites(profile);
         }
         const waited = now - self.store_ms;
         if (waited < store_pause_ms) return @intCast(store_pause_ms - waited);
@@ -219,6 +225,10 @@ const Actor = struct {
     fn saveTabs(self: *Actor, profile: *profile_mod.Profile) void {
         const result = self.writeTabs(profile);
         warnOnce("The tabs were not saved", result, &self.tabs_error);
+    }
+
+    fn saveSites(self: *Actor, profile: *profile_mod.Profile) void {
+        warnOnce("The sites for compat mode were not saved", self.compat.save(profile), &self.sites_error);
     }
 
     fn saveStore(self: *Actor, profile: *profile_mod.Profile) void {
@@ -235,6 +245,7 @@ const Actor = struct {
     fn finish(self: *Actor) void {
         const profile = self.profile orelse return;
         self.saveTabs(profile);
+        self.saveSites(profile);
         self.saveStore(profile);
     }
 };
@@ -270,7 +281,10 @@ pub fn run(init: std.process.Init, wanted: Wanted) !void {
 
     const fonts = try session_mod.InstalledFonts.create(gpa, init.io);
     defer fonts.destroy();
-    const network: *session_mod.Network = try .create(gpa, init.io, .{});
+    var compat: compat_mod.Compat = .{ .gpa = gpa };
+    defer compat.deinit();
+    if (profile) |one| compat.restore(one) catch |err| warn("The sites for compat mode were not read", err);
+    const network: *session_mod.Network = try .create(gpa, init.io, compat_mod.networkOf(&compat, wanted.user_agent));
     defer network.destroy();
     if (profile) |one| one.readStore(&network.context) catch |err| warn("Cookies and storage were not read", err);
     const saved: profile_mod.Saved = if (profile) |one| (one.readTabs(arena) catch |err| blk: {
@@ -289,10 +303,11 @@ pub fn run(init: std.process.Init, wanted: Wanted) !void {
         .fonts = &fonts.library,
         .time_zone = .{ .offset_minutes = zone.offset_minutes, .name = zone.name },
         .is_mac = builtin.os.tag == .macos,
+        .compat = if (wanted.user_agent == null) &compat else null,
         .downloads = try profile_mod.downloads(arena, builtin.os.tag, init.environ_map),
     });
     defer shell.destroy();
-    var actor: Actor = .{ .s = &shared, .gpa = gpa, .shell = shell, .network = network, .profile = profile };
+    var actor: Actor = .{ .s = &shared, .gpa = gpa, .shell = shell, .network = network, .profile = profile, .compat = &compat };
     actor.store_ms = shared.nowMs();
     try shell.restore(saved);
     if (wanted.address) |address| {
