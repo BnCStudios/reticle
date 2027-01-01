@@ -31,9 +31,24 @@ pub fn build(b: *std.Build) void {
     unit_step.dependOn(&b.addRunArtifact(b.addTest(tests)).step);
     test_step.dependOn(unit_step);
 
+    // The checks of how the window waits are in its own file. They need neither Burin nor a compositor.
+    const linux_tests: ?*std.Build.Step.Compile = if (target.result.os.tag == .linux) b.addTest(.{
+        .name = "linux-window-checks",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/platform_linux.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{.{ .name = "session", .module = sessionModule(b, target, optimize) }},
+        }),
+        .filters = filters,
+    }) else null;
+    if (linux_tests) |checks_of_window| unit_step.dependOn(&b.addRunArtifact(checks_of_window).step);
+
     // Without Burin's host, which needs the SDK of a Mac. So it finds what a Mac would say about the Zig part.
     const check_step = b.step("check", "Find compile errors in the program and its tests, without machine code");
     check_step.dependOn(&b.addTest(tests).step);
+    if (linux_tests) |checks_of_window| check_step.dependOn(&checks_of_window.step);
     if (hostOf(target)) |_| check_step.dependOn(&b.addExecutable(.{ .name = "reticle-window", .root_module = programModule(b, target, optimize) }).step);
 
     package.formatCheck(b, &.{ "src", "tests" });
