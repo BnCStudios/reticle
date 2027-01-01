@@ -469,7 +469,24 @@ test "capitals are found in small letters" {
     try testing.expectEqualStrings("äöü straße αβγ привет ёж łódź × ÷ \xff\xc3", &text);
 }
 
-test "the browser of a person looks like a desktop browser and says its own name" {
+test "the browser of a person says its own name and no other" {
+    const user_agent = session_mod.user_agent;
+    inline for (.{
+        .{ .linux, .x86_64, "(X11; Linux x86_64)" },
+        .{ .linux, .aarch64, "(X11; Linux aarch64)" },
+        .{ .windows, .x86_64, "(Windows NT 10.0; Win64; x64)" },
+        .{ .macos, .aarch64, "(Macintosh; arm64)" },
+        .{ .macos, .x86_64, "(Macintosh; x86_64)" },
+    }) |case| {
+        const text = user_agent.of(case[0], case[1]);
+        try testing.expectEqualStrings("Reticle/0.1 " ++ case[2], text);
+        for ([_][]const u8{ "Mozilla", "Chrome", "Safari" }) |other| try testing.expect(std.mem.indexOf(u8, text, other) == null);
+        try testing.expect(user_agent.isValid(text));
+    }
+    for ([_][]const u8{ "", " a", "a ", "a\r\nb: c", "caf\u{e9}" }) |text| try testing.expect(!user_agent.isValid(text));
+}
+
+test "in compat mode it looks like a desktop browser and still says its own name" {
     const user_agent = session_mod.user_agent;
     inline for (.{
         .{ .linux, .x86_64, "(X11; Linux x86_64)" },
@@ -477,11 +494,79 @@ test "the browser of a person looks like a desktop browser and says its own name
         .{ .windows, .x86_64, "(Windows NT 10.0; Win64; x64)" },
         .{ .macos, .aarch64, "(Macintosh; Intel Mac OS X 10_15_7)" },
     }) |case| {
-        const text = user_agent.of(case[0], case[1]);
-        try testing.expect(std.mem.startsWith(u8, text, "Mozilla/5.0 " ++ case[2] ++ " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"));
-        try testing.expect(std.mem.endsWith(u8, text, " Reticle/0.1"));
-        try testing.expect(std.mem.indexOf(u8, text, "compatible") == null);
+        const text = user_agent.compatOf(case[0], case[1]);
+        try testing.expectEqualStrings("Mozilla/5.0 " ++ case[2] ++ " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Reticle/0.1", text);
         try testing.expect(user_agent.isValid(text));
     }
-    for ([_][]const u8{ "", " a", "a ", "a\r\nb: c", "caf\u{e9}" }) |text| try testing.expect(!user_agent.isValid(text));
+}
+
+fn answerOf(status: u16, body: []const u8) session_mod.compat.Answer {
+    return .{ .url = "https://a.example/", .status = status, .location = null, .content_type = "text/html; charset=utf-8", .body = body };
+}
+
+test "an answer that turns the browser away is told from a page" {
+    const isRefusal = session_mod.compat.isRefusal;
+    for ([_]u16{ 403, 406 }) |status| try testing.expect(isRefusal(&answerOf(status, "")));
+    for ([_]u16{ 200, 401, 404, 429, 500, 503 }) |status| try testing.expect(!isRefusal(&answerOf(status, "<p>No")));
+    for ([_][]const u8{
+        "<noscript><meta http-equiv=refresh content='0;url=/HttpService/retry/enablejs?sei=1'></noscript>",
+        "<div>If you're having trouble accessing Google Search, please",
+        "<h1>Your <b>Browser</b> is\n  not supported</h1>",
+        "<script>var a = 1 < 2;</script><p>UNSUPPORTED BROWSER</p>",
+        "<!-- a --><p>1 < 2. Please <a href=x>upgrade your browser</a>",
+        "<p>Please update your browser.",
+    }) |html| {
+        errdefer std.debug.print("{s}\n", .{html});
+        try testing.expect(isRefusal(&answerOf(200, html)));
+    }
+    for ([_][]const u8{
+        "",
+        "<!doctype html><title>Shop</title><p>Browsers are supported. Update your browser history.",
+        "<!--[if lt IE 9]><p>You are using an old browser. Please upgrade your browser.</p><![endif]--><p>News",
+        "<script>if (old) alert('Unsupported browser')</script><style>/* browser is not supported */</style><p>News",
+        "<noscript>Please update your browser</noscript><p>News",
+        "<p data-old='unsupported browser'>News",
+        "<script>'unsupported browser'",
+        "<!-- unsupported browser",
+        "<",
+    }) |html| {
+        errdefer std.debug.print("{s}\n", .{html});
+        try testing.expect(!isRefusal(&answerOf(200, html)));
+    }
+    var moved = answerOf(302, "");
+    moved.location = "/login";
+    try testing.expect(!isRefusal(&moved));
+    moved.location = "https://www.google.com/httpservice/retry/enablejs?sei=1";
+    try testing.expect(isRefusal(&moved));
+    var script = answerOf(200, "unsupported browser");
+    script.content_type = "text/plain";
+    try testing.expect(!isRefusal(&script));
+    // Only the start is looked at, however long a page is.
+    const long = try testing.allocator.alloc(u8, 1 << 20);
+    defer testing.allocator.free(long);
+    @memset(long, 'x');
+    const end = "<p>unsupported browser";
+    @memcpy(long[long.len - end.len ..], end);
+    try testing.expect(!isRefusal(&answerOf(200, long)));
+}
+
+test "compat mode is for one origin" {
+    var compat: session_mod.compat.Compat = .{ .gpa = testing.allocator };
+    defer compat.deinit();
+    try compat.set("HTTPS://user@A.example:443/path?q#f", true);
+    for ([_][]const u8{ "https://a.example", "https://a.example/other", "https://a.example:443/?x" }) |url| try testing.expectEqual(.on, compat.look(url));
+    for ([_][]const u8{ "http://a.example/", "https://a.example:8443/", "https://www.a.example/", "https://b.example/?https://a.example/" }) |url| try testing.expectEqual(.off, compat.look(url));
+    for ([_][]const u8{ "about:newtab", "file:///a", "data:text/html,a", "https://", "" }) |url| {
+        try testing.expectEqual(.none, compat.look(url));
+        try compat.set(url, true);
+    }
+    try testing.expectEqual(1, compat.sites.count());
+    try compat.set("https://a.example/", false);
+    try testing.expectEqual(.off, compat.look("https://a.example/"));
+    for (0..session_mod.compat.max_sites) |i| {
+        var buffer: [64]u8 = undefined;
+        try compat.set(try std.fmt.bufPrint(&buffer, "https://{d}.example/", .{i}), true);
+    }
+    try testing.expectEqual(session_mod.compat.max_sites, compat.sites.count());
+    try testing.expectEqual(.on, compat.look("https://0.example/"));
 }

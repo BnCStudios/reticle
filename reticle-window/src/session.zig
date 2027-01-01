@@ -12,6 +12,7 @@ pub const gate = @import("gate.zig");
 pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
 pub const bar = @import("bar.zig");
+pub const compat = @import("compat.zig");
 pub const ending = @import("ending.zig");
 pub const find = @import("find.zig");
 pub const keymap = @import("keymap.zig");

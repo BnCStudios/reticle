@@ -140,6 +140,7 @@ fn newBridge(st: *EngineState, sharing: Bridge.Sharing) !Bridge {
     bridge.user_agent = st.options.user_agent;
     bridge.is_private = st.options.is_private;
     bridge.accept_language = st.options.accept_language;
+    bridge.is_automated = st.options.is_automated;
     return bridge;
 }
 

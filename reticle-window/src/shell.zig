@@ -7,6 +7,7 @@ const host = @import("host");
 const layout = @import("layout");
 const session_mod = @import("session.zig");
 const bar_mod = @import("bar.zig");
+const compat_mod = @import("compat.zig");
 const find = @import("find.zig");
 const gate = @import("gate.zig");
 const keys = @import("keys.zig");
@@ -43,6 +44,8 @@ pub const Options = struct {
     fonts: ?*engine_mod.FontLibrary = null,
     time_zone: session_mod.TimeZone = .{},
     is_mac: bool = false,
+    /// The one of the network. Without it all sites get the same name of the browser.
+    compat: ?*compat_mod.Compat = null,
     /// Where files for the disk go. Without it none is saved.
     downloads: ?[]const u8 = null,
     /// Whether the window has no title bar.
@@ -777,6 +780,21 @@ pub const Shell = struct {
         }
     }
 
+    /// Gives the site that the bar shows the other name of the browser, and asks it again.
+    fn toggleCompat(self: *Shell) !void {
+        const compat = self.options.compat orelse return;
+        const tab = self.current() orelse return;
+        const url = try self.gpa.dupe(u8, tab.address());
+        defer self.gpa.free(url);
+        const is_on = switch (compat.look(url)) {
+            .none => return,
+            .off => true,
+            .on => false,
+        };
+        try compat.set(url, is_on);
+        if (tab.pending != null) try self.go(tab, url) else try self.act(.reload);
+    }
+
     fn travel(self: *Shell, tab: *Tab, delta: i32) !void {
         const session = &tab.session.?;
         const state = session.engine.state;
@@ -1027,6 +1045,7 @@ pub const Shell = struct {
                 if (tab.isLoading()) try self.stopLoading(tab) else try self.act(.reload);
             },
             .zoom => try self.act(.zoom_reset),
+            .compat => try self.toggleCompat(),
             .minimize => desk.control(desk.ctx, .minimize),
             .maximize => desk.control(desk.ctx, .maximize),
             .close_window => self.is_quitting = true,
@@ -1239,11 +1258,13 @@ pub const Shell = struct {
         const tab = self.current();
         const state = if (tab) |one| (if (one.session) |*session| session.engine.state else null) else null;
         const index = if (state) |st| st.history_index else null;
+        const url = if (tab) |one| one.address() else omnibox.start_page;
         try self.bar.show(&.{
             .width = self.view.layoutSize(self.view.bar(), 1).width,
             .tabs = looks,
             .shown = self.tabs.shown,
-            .url = if (tab) |one| one.address() else omnibox.start_page,
+            .url = url,
+            .compat = if (self.options.compat) |compat| compat.look(url) else .none,
             .can_back = index != null and index.? > 0,
             .can_forward = index != null and index.? + 1 < state.?.history.items.len,
             .zoom = if (tab) |one| one.zoom else 1,

@@ -129,7 +129,7 @@ pub fn holdsRequest(page: *Page, job: *Job) !bool {
     const own = &page.engine.state.devtools.interception;
     if (own.wants(job.request.url, job.request.kind, .Request)) {
         const id = own.newId();
-        try intercept.notePaused(&page.engine, try describe(page, job, id));
+        try intercept.notePaused(&page.engine, try describe(job, id));
         job.held.at = .{ .id = id, .stage = .request };
         job.held.is_watched = true;
     }
@@ -153,7 +153,7 @@ pub fn holdsAnswer(page: *Page, job: *Job) !bool {
         const realm = if (job.result) |*response| if (response.status == 401) realmOf(&response.headers) else null else |_| null;
         if (realm) |name| {
             const id = own.newId();
-            try intercept.noteLogin(&page.engine, try describe(page, job, id), job.server, name);
+            try intercept.noteLogin(&page.engine, try describe(job, id), job.server, name);
             job.held.at = .{ .id = id, .stage = .login };
             return true;
         }
@@ -161,7 +161,7 @@ pub fn holdsAnswer(page: *Page, job: *Job) !bool {
     if (job.held.is_shown) return false;
     if (job.held.shows_answer orelse own.wants(request.url, request.kind, .Response)) {
         const id = own.newId();
-        var paused = try describe(page, job, id);
+        var paused = try describe(job, id);
         paused.result = if (job.result) |*response| .{ .answer = .{
             .status = response.status,
             .status_text = response.headers.reason,
@@ -174,14 +174,14 @@ pub fn holdsAnswer(page: *Page, job: *Job) !bool {
     return job.held.at != null;
 }
 
-fn describe(page: *Page, job: *Job, id: u64) !intercept.Paused {
+fn describe(job: *Job, id: u64) !intercept.Paused {
     const arena = job.arena.allocator();
     const request = &job.request;
     var headers: std.ArrayList(FetchHeader) = .fromOwnedSlice(try shown(arena, request.headers));
     const has_agent = for (headers.items) |header| {
         if (std.ascii.eqlIgnoreCase(header.name, "user-agent")) break true;
     } else false;
-    if (!has_agent) try headers.append(arena, .{ .name = "User-Agent", .value = page.host.options.user_agent });
+    if (!has_agent) try headers.append(arena, .{ .name = "User-Agent", .value = job.user_agent });
     return .{
         .id = id,
         .network_id = request.network_id,

@@ -18,11 +18,34 @@ pub const Profile = enum {
     privacy,
 };
 
+/// Gives some servers another user agent than the rest, and learns from answers which ones need it.
+pub const Agents = struct {
+    ctx: *anyopaque,
+    /// For a document of `url` and all that it loads. The answer has to outlive the host.
+    of: *const fn (ctx: *anyopaque, url: []const u8) []const u8,
+    /// Whether a page is to be asked for once more from the start, as `of` has another answer now. Only
+    /// asked about a `GET` for the page itself, and not about what comes the second time.
+    isRefused: *const fn (ctx: *anyopaque, answer: *const Answer) anyerror!bool,
+
+    pub const Answer = struct {
+        url: []const u8,
+        status: u16,
+        /// Where a redirect leads to.
+        location: ?[]const u8,
+        content_type: ?[]const u8,
+        body: []const u8,
+    };
+};
+
 pub const Options = struct {
     profile: Profile = .compat,
     allow_jit: bool = false,
     user_agent: []const u8 = "Mozilla/5.0 (compatible; reticle/0.1)",
     accept_language: []const u8 = "en-US,en;q=0.9",
+    /// Without it `user_agent` is for all.
+    agents: ?Agents = null,
+    /// `EngineOptions.is_automated`
+    is_automated: bool = true,
     /// Requests of one page at a time, and those of them to one server.
     max_requests: usize = 16,
     max_requests_per_server: usize = 6,
@@ -99,6 +122,11 @@ pub const Host = struct {
     pub fn deinit(self: *Host) void {
         self.network.deinit(self.io);
         self.* = undefined;
+    }
+
+    /// What a request for the document at `url` says that the browser is.
+    pub fn agentFor(self: *const Host, url: []const u8) []const u8 {
+        return if (self.options.agents) |agents| agents.of(agents.ctx, url) else self.options.user_agent;
     }
 
     /// What each request says besides what it is for.

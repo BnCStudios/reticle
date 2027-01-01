@@ -14,6 +14,7 @@
 
 pub const Host = @import("host.zig").Host;
 pub const Options = @import("host.zig").Options;
+pub const Agents = @import("host.zig").Agents;
 pub const Profile = @import("host.zig").Profile;
 pub const SpaceOverride = @import("host.zig").SpaceOverride;
 pub const Context = @import("host.zig").Context;

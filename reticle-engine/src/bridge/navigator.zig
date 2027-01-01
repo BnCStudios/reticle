@@ -41,7 +41,7 @@ pub const members: []const members_mod.Member = &.{
     getter("language", language),
     getter("languages", languages),
     getter("onLine", isOnline),
-    getter("webdriver", yes),
+    getter("webdriver", isAutomated),
 };
 
 pub fn install(self: *Bridge) !void {
@@ -69,6 +69,10 @@ fn text(comptime shown: []const u8) members_mod.Fn {
 
 fn yes(_: *Call) !Value {
     return members_mod.boolean(true);
+}
+
+fn isAutomated(it: *Call) !Value {
+    return members_mod.boolean(it.bridge.is_automated);
 }
 
 fn isOnline(it: *Call) !Value {

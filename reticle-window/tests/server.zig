@@ -7,6 +7,8 @@ pub const help_target = "/help?from=start";
 
 pub const File = struct {
     target: []const u8,
+    /// Only for requests whose `User-Agent` has this in it. Others get the next file with the target.
+    for_agent: ?[]const u8 = null,
     bytes: []const u8,
     status: []const u8 = "200 OK",
     content_type: []const u8 = "text/html; charset=utf-8",
@@ -42,6 +44,12 @@ pub const Request = struct {
         var words = std.mem.splitScalar(u8, self.line(), ' ');
         _ = words.first();
         return words.next() orelse "";
+    }
+
+    pub fn agent(self: *const Request) []const u8 {
+        const name = "\r\nUser-Agent: ";
+        const start = (std.mem.indexOf(u8, self.raw(), name) orelse return "") + name.len;
+        return self.raw()[start .. std.mem.indexOfPos(u8, self.raw(), start, "\r\n") orelse self.len];
     }
 };
 
@@ -121,7 +129,7 @@ pub const Server = struct {
         @memcpy(request.head[request.len..][0..body_len], try reader.interface.take(body_len));
         request.len += body_len;
         const found: ?File = for (self.files) |file| {
-            if (std.mem.eql(u8, request.target(), file.target)) break file;
+            if (std.mem.eql(u8, request.target(), file.target) and (file.for_agent == null or std.mem.indexOf(u8, request.agent(), file.for_agent.?) != null)) break file;
         } else null;
         request.found = found != null;
         {

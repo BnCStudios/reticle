@@ -39,6 +39,8 @@ pub const Request = struct {
     /// Whether a client may give a name and a password for it.
     takes_login: bool = false,
     url: []const u8,
+    /// Null for that of the page. It has to outlive the host.
+    user_agent: ?[]const u8 = null,
     method: fetch.Method = .GET,
     headers: []const fetch.Header = &.{},
     body: []const u8 = "",
@@ -50,6 +52,7 @@ pub const Job = struct {
     arena: std.heap.ArenaAllocator,
     /// In the arena.
     request: Request,
+    user_agent: []const u8,
     /// For the limit of requests to one server.
     server: []const u8,
     policy: net.policy.Policy,
@@ -147,7 +150,7 @@ pub const Traffic = struct {
         try self.jobs.ensureUnusedCapacity(host.gpa, 1);
         const job = try host.gpa.create(Job);
         errdefer host.gpa.destroy(job);
-        job.* = .{ .arena = .init(host.gpa), .request = request, .server = "", .policy = .public_web, .host = host };
+        job.* = .{ .arena = .init(host.gpa), .request = request, .user_agent = request.user_agent orelse self.page.engine.state.options.user_agent, .server = "", .policy = .public_web, .host = host };
         errdefer job.arena.deinit();
         const arena = job.arena.allocator();
         const own = &job.request;
@@ -287,7 +290,7 @@ pub const Traffic = struct {
                 .connect_timeout_ms = if (saves) options.request_timeout_ms else 0,
                 .idle_timeout_ms = if (saves) options.request_timeout_ms else 0,
                 .body_target = if (saves) .{ .ctx = asked, .choose = Asked.choose, .max_bytes = downloads_mod.max_bytes } else null,
-                .user_agent = options.user_agent,
+                .user_agent = job.user_agent,
                 .accept_language = options.accept_language,
             });
         }

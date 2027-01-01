@@ -32,3 +32,30 @@ test "a client changes what navigator says" {
     try c.value(all, "Mozilla/5.0 (compatible; reticle/0.1) | 5.0 (compatible; reticle/0.1) | en-US | [\"en-US\",\"en\"]");
     try c.value("['Linux x86_64', 'Linux aarch64', 'Win32', 'MacIntel'].includes(navigator.platform) + ''", "true");
 }
+
+test "navigator.webdriver tells a program from a person" {
+    for ([_]bool{ true, false }) |is_automated| {
+        var c: Client = try .init(.{ .is_automated = is_automated });
+        defer c.deinit();
+        try c.engine.navigateHtml("https://site.example/", "<!doctype html><iframe srcdoc='<p>'></iframe>");
+        try c.value("[navigator.webdriver, 'webdriver' in navigator, frames[0].navigator.webdriver].join()", if (is_automated) "true,true,true" else "false,true,false");
+    }
+}
+
+test "each page has the user agent that the host has for it" {
+    const agents = struct {
+        fn of(_: *anyopaque, url: []const u8) []const u8 {
+            return if (@import("std").mem.startsWith(u8, url, "https://old.example/")) "Other/1" else "Own/1";
+        }
+    };
+    var nothing: u8 = 0;
+    var c: Client = try .init(.{ .user_agent = "Own/1", .user_agents = .{ .ctx = &nothing, .of = agents.of } });
+    defer c.deinit();
+    const said = "[navigator.userAgent, frames[0].navigator.userAgent].join()";
+    try c.engine.navigateHtml("https://old.example/", "<!doctype html><iframe srcdoc='<p>'></iframe>");
+    try c.value(said, "Other/1,Other/1");
+    try c.engine.navigateHtml("https://site.example/", "<!doctype html><iframe srcdoc='<p>'></iframe>");
+    try c.value(said, "Own/1,Own/1");
+    _ = try c.engine.back();
+    try c.value(said, "Other/1,Other/1");
+}

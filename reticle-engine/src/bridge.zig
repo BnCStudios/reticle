@@ -192,6 +192,8 @@ pub const Bridge = struct {
     /// What requests say of the browser, unless a client has them say something else.
     user_agent: []const u8 = "",
     accept_language: []const u8 = "",
+    /// `EngineOptions.is_automated`
+    is_automated: bool = true,
     /// The files that the page waits for.
     loads: ?*const loads_mod.Queue = null,
     rejections: rejections_mod.Queue = .{},

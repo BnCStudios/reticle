@@ -168,6 +168,8 @@ pub const Page = struct {
             .limits = options.limits,
             .user_agent = host.options.user_agent,
             .accept_language = host.options.accept_language,
+            .user_agents = if (host.options.agents) |agents| .{ .ctx = agents.ctx, .of = agents.of } else null,
+            .is_automated = host.options.is_automated,
             .stop = .{ .ctx = self, .is_due = mustStop },
             .clock = if (options.time == .real) engine_mod.realClock(&host.io) else null,
             .initial_epoch_ms = if (options.time == .virtual) options.time.virtual else 0,

@@ -95,6 +95,6 @@ pub fn main(init: std.process.Init) !void {
         .address = wanted.address,
         .profile = wanted.profile,
         .is_ephemeral = wanted.is_ephemeral,
-        .user_agent = wanted.user_agent orelse user_agent.default,
+        .user_agent = wanted.user_agent,
     });
 }
