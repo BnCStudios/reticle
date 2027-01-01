@@ -67,8 +67,8 @@ const State = struct {
     host_surface_configure: *const @TypeOf(onSurfaceConfigure) = undefined,
     host_close: *const @TypeOf(onClose) = undefined,
     host_selection: *const @TypeOf(onSelection) = undefined,
-    host_release: *const @TypeOf(onRelease) = undefined,
-    host_frame_done: *const @TypeOf(onFrameDone) = undefined,
+    host_release: ?*const @TypeOf(onRelease) = null,
+    host_frame_done: ?*const @TypeOf(onFrameDone) = null,
     /// In units of the screen.
     size: [2]i32,
     scale: i32 = 1,
@@ -443,21 +443,27 @@ fn addListener(proxy: *Proxy, listener: [*]const wayland.Listener, data: ?*anyop
         data_device_events[5] = wayland.listener(&onSelection);
         return real_add_listener(proxy, &data_device_events, data);
     }
-    // The host has one function for all of its buffers, and one for all of its frames.
-    if (wayland.isA(proxy, "wl_buffer")) {
-        state.host_release = @ptrCast(listener[0]);
-        return real_add_listener(proxy, &buffer_events, data);
-    }
-    if (wayland.isA(proxy, "wl_callback")) {
-        state.host_frame_done = @ptrCast(listener[0]);
-        return real_add_listener(proxy, &frame_events, data);
-    }
+    if (wayland.isA(proxy, "wl_buffer")) return addShared(&state.host_release, &buffer_events, proxy, listener, data);
+    if (wayland.isA(proxy, "wl_callback")) return addShared(&state.host_frame_done, &frame_events, proxy, listener, data);
     // The host is done with these as soon as it has heard them.
     const is_known = for ([_][]const u8{ "wl_seat", "xdg_wm_base", "wl_data_offer", "wl_data_source" }) |name| {
         if (wayland.isA(proxy, name)) break true;
     } else false;
     if (!is_known) state.is_host_known = false;
     return real_add_listener(proxy, listener, data);
+}
+
+/// The host has one function for all of its buffers, and one for all of its frames. `slot` keeps it, and `own`
+/// calls it. Another one goes to the library as it is, since objects that are still there need the first.
+fn addShared(slot: anytype, own: [*]const wayland.Listener, proxy: *Proxy, listener: [*]const wayland.Listener, data: ?*anyopaque) c_int {
+    const call: @TypeOf(slot.*.?) = @ptrCast(listener[0]);
+    if (slot.*) |first| if (first != call) {
+        state.is_host_known = false;
+        return real_add_listener(proxy, listener, data);
+    };
+    const status = real_add_listener(proxy, own, data);
+    if (status == 0) slot.* = call;
+    return status;
 }
 
 // ---- What the host has to go on for, besides `onKeyboardEnter` and `onKeyboardLeave`.
@@ -488,13 +494,13 @@ fn onSelection(data: ?*anyopaque, proxy: *Proxy, offer: ?*Proxy) callconv(.c) vo
 /// The host puts a frame off while the compositor has all of its buffers. It may free this one here.
 fn onRelease(data: ?*anyopaque, proxy: *Proxy) callconv(.c) void {
     state.is_due = true;
-    state.host_release(data, proxy);
+    state.host_release.?(data, proxy);
 }
 
 /// The host puts a frame off until the screen has shown the last one. It destroys the callback here.
 fn onFrameDone(data: ?*anyopaque, proxy: *Proxy, time: u32) callconv(.c) void {
     state.is_due = true;
-    state.host_frame_done(data, proxy, time);
+    state.host_frame_done.?(data, proxy, time);
 }
 
 // ---- Outputs, their scale, and who draws the title bar.
@@ -834,11 +840,13 @@ const fake = struct {
     };
     const Event = union(enum) { move: *Object, release: *Object, done: *Object };
     /// What the host keeps of a buffer or a frame.
-    const Kept = struct { object: *Object, calls: u32 = 0, time: u32 = 0 };
+    const Kept = struct { object: *Object, calls: u32 = 0, other_calls: u32 = 0, time: u32 = 0 };
 
     var display: Object = .{ .class = "wl_display" };
     var events: []const Event = &.{};
     var moves: u32 = 0;
+    /// What the library says to a new listener.
+    var add_status: c_int = 0;
 
     fn start() void {
         state = .{ .config = undefined, .handler = &handler, .errands = undefined, .wake_fd = -1, .size = .{ 800, 600 } };
@@ -848,6 +856,7 @@ const fake = struct {
         wayland.api.get_fd = &noFile;
         wayland.api.dispatch_pending = &next;
         moves = 0;
+        add_status = 0;
     }
 
     /// How many of these events one wait of the host takes.
@@ -858,6 +867,7 @@ const fake = struct {
     }
 
     fn keepListener(made: *Proxy, listener: [*]const wayland.Listener, data: ?*anyopaque) callconv(.c) c_int {
+        if (add_status != 0) return add_status;
         const object: *Object = .of(made);
         object.listener = listener;
         object.data = data;
@@ -915,9 +925,22 @@ const fake = struct {
         kept.object.* = .{ .class = "destroyed", .is_alive = false };
     }
 
+    fn otherRelease(data: ?*anyopaque, _: *Proxy) callconv(.c) void {
+        const kept: *Kept = @ptrCast(@alignCast(data.?));
+        kept.other_calls += 1;
+    }
+
+    fn otherFrameDone(data: ?*anyopaque, _: *Proxy, time: u32) callconv(.c) void {
+        const kept: *Kept = @ptrCast(@alignCast(data.?));
+        kept.other_calls += 1;
+        kept.time = time;
+    }
+
     const pointer_listener: [9]wayland.Listener = .{ null, null, wayland.listener(&hostMotion) } ++ @as([6]wayland.Listener, @splat(null));
     const release_listener = [_]wayland.Listener{wayland.listener(&hostRelease)};
     const done_listener = [_]wayland.Listener{wayland.listener(&hostFrameDone)};
+    const other_release_listener = [_]wayland.Listener{wayland.listener(&otherRelease)};
+    const other_done_listener = [_]wayland.Listener{wayland.listener(&otherFrameDone)};
 
     const handler: platform.Handler = .{ .ctx = @ptrCast(@constCast(&release_listener)), .frame = &paint, .input = &ignoreInput, .fail = &ignoreFailure };
     fn paint(_: *anyopaque, _: platform.Frame) void {}
@@ -969,6 +992,52 @@ test "a buffer that is free and a frame that was shown end the wait, and moves o
     // Neither leaves anything behind that would end the next one.
     try testing.expectEqual(3, fake.wait(&.{ move, move, move }));
     try testing.expect(state.is_host_known);
+
+    // A second function for buffers gets its own, and the first keeps the buffer that it had.
+    var other: fake.Object = .{ .class = "wl_buffer" };
+    var kept_other: fake.Kept = .{ .object = &other };
+    try testing.expectEqual(0, addListener(other.proxy(), &fake.other_release_listener, &kept_other));
+    try testing.expect(!state.is_host_known);
+    try testing.expectEqual(1, fake.wait(&.{ .{ .release = &buffers[0] }, move }));
+    try testing.expectEqual(1, kept[0].calls);
+    try testing.expectEqual(0, kept[0].other_calls);
+    try testing.expectEqual(0, kept_other.other_calls);
+    try testing.expectEqual(1, fake.wait(&.{ .{ .release = &other }, move }));
+    try testing.expectEqual(0, kept_other.calls);
+    try testing.expectEqual(1, kept_other.other_calls);
+}
+
+test "a second function for frames leaves the first its frame" {
+    fake.start();
+    var frames: [2]fake.Object = @splat(.{ .class = "wl_callback" });
+    var kept = [_]fake.Kept{ .{ .object = &frames[0] }, .{ .object = &frames[1] } };
+    try testing.expectEqual(0, addListener(frames[0].proxy(), &fake.done_listener, &kept[0]));
+    try testing.expect(state.is_host_known);
+    try testing.expectEqual(0, addListener(frames[1].proxy(), &fake.other_done_listener, &kept[1]));
+    try testing.expect(!state.is_host_known);
+
+    try testing.expectEqual(1, fake.wait(&.{ .{ .done = &frames[0] }, .{ .done = &frames[1] } }));
+    try testing.expectEqual(1, kept[0].calls);
+    try testing.expectEqual(0, kept[1].other_calls);
+    try testing.expectEqual(1, fake.wait(&.{.{ .done = &frames[1] }}));
+    try testing.expectEqual(0, kept[1].calls);
+    try testing.expectEqual(1, kept[1].other_calls);
+    try testing.expectEqual(0, kept[0].other_calls);
+}
+
+test "a listener that the library refuses is not kept" {
+    fake.start();
+    var buffer: fake.Object = .{ .class = "wl_buffer" };
+    var kept: fake.Kept = .{ .object = &buffer };
+    fake.add_status = -1;
+    try testing.expectEqual(-1, addListener(buffer.proxy(), &fake.other_release_listener, &kept));
+    try testing.expectEqual(null, state.host_release);
+
+    fake.add_status = 0;
+    try testing.expectEqual(0, addListener(buffer.proxy(), &fake.release_listener, &kept));
+    try testing.expect(state.is_host_known);
+    try testing.expectEqual(1, fake.wait(&.{.{ .release = &buffer }}));
+    try testing.expectEqual(1, kept.calls);
 }
 
 test "a frame that the host put off does not shorten the waits after it" {
