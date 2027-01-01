@@ -58,6 +58,8 @@ pub const Builder = struct {
     active_formatting: std.ArrayListUnmanaged(FormattingEntry) = .empty,
     template_modes: std.ArrayListUnmanaged(InsertionMode) = .empty,
     selects: std.ArrayList(selectedcontent.Select) = .empty,
+    /// Count attempted copies, including excluded children that allocate no nodes.
+    clone_visits: usize = 0,
     /// Only text nodes that have grown need a buffer. Foster parenting can revisit several.
     text_buffers: std.AutoHashMapUnmanaged(NodeId, []u8) = .empty,
     pending_table_chars: std.ArrayListUnmanaged(u8) = .empty,

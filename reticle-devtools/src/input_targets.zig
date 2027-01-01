@@ -46,8 +46,12 @@ pub fn lengthLimit(doc: *const Dom, id: NodeId, attribute: []const u8) ?usize {
 
 fn isSubmitButton(doc: *const Dom, id: NodeId) bool {
     if (isTag(doc, id, "button")) {
-        const t = doc.getAttribute(id, "type") orelse "submit";
-        return !std.ascii.eqlIgnoreCase(t, "button") and !std.ascii.eqlIgnoreCase(t, "reset");
+        const kind = doc.getAttribute(id, "type") orelse "";
+        if (std.ascii.eqlIgnoreCase(kind, "submit")) return true;
+        if (std.ascii.eqlIgnoreCase(kind, "button") or std.ascii.eqlIgnoreCase(kind, "reset")) return false;
+        // A missing or invalid type is Auto. A select's own button does not submit by default.
+        const parent = doc.get(doc.get(id).?.parent) orelse return true;
+        return !(dom_rt.names.isHtml(parent) and std.mem.eql(u8, parent.tag, "select"));
     }
     return inputTypeIs(doc, id, &.{ .submit, .image });
 }

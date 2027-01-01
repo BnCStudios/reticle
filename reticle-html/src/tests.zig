@@ -699,6 +699,22 @@ test "form options exclude selectedcontent copies and unrelated descendants" {
     try std.testing.expectEqualStrings("b", options[1]);
 }
 
+test "form controls inside a select are extracted once in tree order" {
+    var result = try html.parseAndExtract(std.testing.allocator, "<form><select name=q><selectedcontent></selectedcontent>" ++
+        "<div><option value=a><textarea name=note>hello</textarea></option></div>" ++
+        "<template><textarea>inert</textarea></template></select>" ++
+        "<selectedcontent><textarea name=outside></textarea></selectedcontent><button>Send</button></form>", .{});
+    defer result.deinit();
+    const controls = result.page.forms[0].controls;
+    try std.testing.expectEqual(4, controls.len);
+    try std.testing.expectEqualStrings("select", controls[0].tag);
+    try std.testing.expectEqualStrings("a", controls[0].options[0]);
+    try std.testing.expectEqualStrings("note", controls[1].name.?);
+    try std.testing.expectEqualStrings("hello", controls[1].value.?);
+    try std.testing.expectEqualStrings("outside", controls[2].name.?);
+    try std.testing.expectEqualStrings("button", controls[3].tag);
+}
+
 test "template: inert DocumentFragment ownership, table parts, nesting, and extractor isolation" {
     const alloc = std.testing.allocator;
 

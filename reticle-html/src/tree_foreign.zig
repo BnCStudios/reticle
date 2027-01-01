@@ -151,14 +151,14 @@ pub fn processForeignToken(self: *Builder, tok: tokenizer.Token, lex: ?*tokenize
                 popToHtmlIntegrationPoint(self);
                 return try self.processInMode(self.mode, tok, lex);
             }
-            if (self.stack.items.len == 0) return .done;
+            if (self.stack.items.len <= 1) return .done;
             const top = self.doc.get(self.current());
             if (top.namespace == .svg and std.mem.eql(u8, top.tag, "script") and std.mem.eql(u8, name, "script")) {
                 _ = self.stack.pop();
                 return .done;
             }
             var idx = self.stack.items.len;
-            while (idx > 1) {
+            while (idx > 0) {
                 idx -= 1;
                 const node = self.doc.get(self.stack.items[idx]);
                 if (node.namespace == .html) {

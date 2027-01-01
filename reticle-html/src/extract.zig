@@ -2,7 +2,6 @@
 
 const std = @import("std");
 const tree = @import("tree.zig");
-const optionOwner = @import("tree_selectedcontent.zig").optionOwner;
 
 pub const StyleKind = enum {
     inline_style,
@@ -247,7 +246,7 @@ const Extractor = struct {
                 }
             } else if (std.mem.eql(u8, tag, "form")) {
                 var controls: std.ArrayListUnmanaged(FormControl) = .empty;
-                try self.collectFormControls(id, &controls);
+                try self.collectFormControls(id, &controls, false);
                 const raw_method = self.doc.getAttr(id, "method") orelse "get";
                 const method = try self.alloc.alloc(u8, raw_method.len);
                 for (raw_method, 0..) |c, i| method[i] = std.ascii.toLower(c);
@@ -344,14 +343,15 @@ const Extractor = struct {
         self: *Extractor,
         id: tree.NodeId,
         controls: *std.ArrayListUnmanaged(FormControl),
+        inside_select: bool,
     ) !void {
         var child = self.doc.get(id).first_child;
         while (child != tree.none) {
             const cn = self.doc.get(child);
             if (cn.kind == .element and cn.namespace == .html) {
                 const tag = cn.tag;
-                if (std.mem.eql(u8, tag, "template")) {
-                    // Inert template content is not part of the form.
+                if (std.mem.eql(u8, tag, "template") or (inside_select and std.mem.eql(u8, tag, "selectedcontent"))) {
+                    // Skip inert contents and copies of controls from options.
                 } else if (std.mem.eql(u8, tag, "input") or
                     std.mem.eql(u8, tag, "button") or
                     std.mem.eql(u8, tag, "select") or
@@ -359,7 +359,7 @@ const Extractor = struct {
                 {
                     var opts: std.ArrayListUnmanaged([]const u8) = .empty;
                     if (std.mem.eql(u8, tag, "select")) {
-                        try self.collectSelectOptions(child, child, &opts);
+                        try self.collectSelectOptions(child, &opts);
                     }
                     const val = if (std.mem.eql(u8, tag, "textarea"))
                         try self.collectRawText(child)
@@ -379,8 +379,9 @@ const Extractor = struct {
                         .required = self.doc.hasAttr(child, "required"),
                         .options = try opts.toOwnedSlice(self.alloc),
                     });
+                    if (std.mem.eql(u8, tag, "select")) try self.collectFormControls(child, controls, true);
                 } else {
-                    try self.collectFormControls(child, controls);
+                    try self.collectFormControls(child, controls, inside_select);
                 }
             }
             child = cn.next_sibling;
@@ -390,24 +391,15 @@ const Extractor = struct {
     fn collectSelectOptions(
         self: *Extractor,
         select: tree.NodeId,
-        id: tree.NodeId,
         opts: *std.ArrayListUnmanaged([]const u8),
     ) !void {
-        var child = self.doc.get(id).first_child;
-        while (child != tree.none) : (child = self.doc.get(child).next_sibling) {
-            const cn = self.doc.get(child);
-            if (cn.kind != .element) continue;
-            if (std.mem.eql(u8, cn.htmlTag(), "option")) {
-                const owner = optionOwner(self.doc, child) orelse continue;
-                if (owner.select != select) continue;
-                const txt = if (self.doc.getAttr(child, "value")) |v|
-                    try self.alloc.dupe(u8, v)
-                else
-                    trimAscii(try self.doc.textContent(child, self.alloc));
-                try opts.append(self.alloc, txt);
-            } else {
-                try self.collectSelectOptions(select, child, opts);
-            }
+        var options: tree.SelectOptions = .{ .select = select };
+        while (options.next(self.doc)) |child| {
+            const txt = if (self.doc.getAttr(child, "value")) |v|
+                try self.alloc.dupe(u8, v)
+            else
+                trimAscii(try self.doc.textContent(child, self.alloc));
+            try opts.append(self.alloc, txt);
         }
     }
 };

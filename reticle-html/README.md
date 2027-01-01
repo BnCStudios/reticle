@@ -14,7 +14,9 @@ The top of `src/root.zig` sums up the files. The main ones:
 
 ## Tree construction
 
-The body and table rules handle customizable `select` elements. The parser copies the chosen option's children into eligible `selectedcontent` elements. For a multiple select it copies each associated option when the select closes. Form extraction skips these copies.
+The body and table rules handle customizable `select` elements. When parsing a whole `select`, the parser copies the chosen option's children into eligible `selectedcontent` elements. For a multiple select it copies each associated option in tree order when the select closes. Assigning `select.innerHTML` or changing the selection later in JavaScript does not update these copies. Form extraction skips the copies.
+
+Copies share immutable attributes with their sources. They obey the document's node, depth and shadow depth limits. The parser also bounds clone attempts by `max_nodes`, including children excluded from copying. Exceeding a limit fails the parse.
 
 For SVG and MathML, `Node.attrs` preserves qualified names such as `xlink:href`. When an attribute has a namespace, `Document.namespaces.get(id)` supplies the element URI and an attribute URI slice in the same order as `Node.attrs`. An empty URI means no namespace.
 

@@ -30,6 +30,31 @@ test "a closed select shows its chosen option and an arrow, and is as wide as it
     try expectDrawn("<select><option>3.14<option selected>Python</select>", "24,21:Python;v88,28;");
 }
 
+test "wrapped options supply the label and width of a closed select" {
+    try expectDrawn(
+        "<select><button><selectedcontent></selectedcontent></button><div><option>Python<option selected>bb</div></select>",
+        "24,21:bb;v88,28;",
+    );
+    try expectDrawn(
+        "<select><datalist><option checked>ignored</option></datalist>" ++
+            "<div><optgroup disabled><span><option>aa</option></span></optgroup><option>bb</option></div>" ++
+            "<selectedcontent><option checked>ignored</option></selectedcontent></select>",
+        "24,21:bb;v48,28;",
+    );
+}
+
+test "a list box hides only the unselected copies in selectedcontent" {
+    var page = try render.buildPage(testing.allocator, style ++
+        "<select multiple><selectedcontent></selectedcontent><option>aa<option selected>bb<option checked>cc</select>", .{});
+    defer page.deinit();
+
+    const copies = page.doc.get(page.doc.findFirst("selectedcontent").?);
+    try testing.expect(page.ownBox(page.doc.findFirst("option").?) != null);
+    try testing.expect(page.ownBox(copies.first_child) == null);
+    try testing.expect(page.ownBox(page.doc.get(copies.first_child).next_sibling) != null);
+    try testing.expect(page.ownBox(copies.last_child) != null);
+}
+
 test "the option that a select shows follows the reset rules of HTML" {
     // What a person or script chose is `checked` in a live page, and comes before the markup.
     try expectDrawn("<select><option checked>aa<option selected>bb</select>", "24,21:aa;v48,28;");

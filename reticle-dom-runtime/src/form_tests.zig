@@ -63,7 +63,7 @@ test "form state, checkbox/radio toggling, and GET/POST submissions" {
     try std.testing.expectEqualStrings("application/x-www-form-urlencoded", post_req.content_type.?);
 }
 
-test "the options of a select are its children and those of its groups" {
+test "a select includes its own options and those of its groups in tree order" {
     var doc = try rt.Dom.loadHtml(std.testing.allocator,
         \\<select id="s"><optgroup></optgroup>text<optgroup><option>1</option><!-- no --><option>2</option></optgroup>
         \\<optgroup disabled><option>3</option></optgroup><option>4</option><optgroup><option selected>5</option></optgroup></select><select id="e"><optgroup></optgroup></select>
@@ -84,6 +84,55 @@ test "the options of a select are its children and those of its groups" {
     try std.testing.expectEqual(1, rt.forms.getSelectedIndex(&doc, select));
     try std.testing.expect(!rt.forms.setSelectedIndex(&doc, select, 5));
     try std.testing.expectEqual(null, rt.forms.getSelectedIndex(&doc, doc.getElementById("e").?));
+}
+
+test "a wrapper preserves the selected option and the submitted value" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a, "<form action=/x><select name=q><div><option value=1>A<option value=2 selected>B</div></select></form>", .{});
+    defer doc.deinit();
+    const form = (try doc.querySelector(a, "form")).?;
+    const select = (try doc.querySelector(a, "select")).?;
+    const first = rt.forms.nextOption(&doc, select, null).?;
+    const second = rt.forms.nextOption(&doc, select, first).?;
+    try std.testing.expectEqual(null, rt.forms.nextOption(&doc, select, second));
+    try std.testing.expectEqual(select, rt.forms.selectOf(&doc, second));
+    try std.testing.expectEqual(1, rt.forms.getSelectedIndex(&doc, select));
+    var req = try rt.forms.buildSubmission(a, &doc, form, null, "https://example.com/a", null);
+    defer req.deinit(a);
+    try std.testing.expectEqualStrings("https://example.com/x?q=2", req.url);
+}
+
+test "a select skips copies, nested groups and options owned by other controls" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<form id=f><select id=s name=q multiple><button><selectedcontent id=copy></button>
+        \\<div><optgroup><span id=wrap><option selected value=1>A</option></span></optgroup></div>
+        \\<datalist><option selected value=no>ignored</option></datalist><option selected value=2>B</option></select></form>
+    , .{});
+    defer doc.deinit();
+    const select = doc.getElementById("s").?;
+    const copy = doc.get(doc.getElementById("copy").?).?.first_child;
+    try std.testing.expect(copy != rt.none);
+    try std.testing.expectEqual(null, rt.forms.selectOf(&doc, copy));
+    const wrap = doc.getElementById("wrap").?;
+    const first = doc.get(wrap).?.first_child;
+    try std.testing.expectEqual(select, rt.forms.selectOf(&doc, first));
+    for ([_][]const u8{ "optgroup", "hr", "select" }) |tag| {
+        const boundary = try doc.createElement(tag);
+        const option = try doc.createElement("option");
+        try doc.appendChild(wrap, boundary);
+        try doc.appendChild(boundary, option);
+        const owner: ?rt.NodeId = if (std.mem.eql(u8, tag, "select")) boundary else null;
+        try std.testing.expectEqual(owner, rt.forms.selectOf(&doc, option));
+    }
+    try doc.appendChild(first, try doc.createElement("option"));
+    try doc.appendChild(wrap, try doc.createElementNs(rt.names.svg, "option"));
+    try std.testing.expectEqual(first, rt.forms.nextOption(&doc, select, null));
+    const second = rt.forms.nextOption(&doc, select, first).?;
+    try std.testing.expectEqual(null, rt.forms.nextOption(&doc, select, second));
+    try expectSubmitted(&doc, "q=1&q=2");
+    try doc.setAttribute(doc.get(wrap).?.parent, "disabled", "");
+    try std.testing.expect(rt.forms.isDisabled(&doc, first));
+    try expectSubmitted(&doc, "q=2");
 }
 
 test "a select with multiple keeps and submits each chosen option that is not disabled" {

@@ -176,8 +176,12 @@ pub fn isSubmitButton(doc: *const Dom, id: NodeId) bool {
     const n = doc.get(id) orelse return false;
     if (n.kind != .element) return false;
     if (std.mem.eql(u8, n.tag, "button")) {
-        const kind = doc.getAttribute(id, "type") orelse return true;
-        return !std.ascii.eqlIgnoreCase(kind, "button") and !std.ascii.eqlIgnoreCase(kind, "reset");
+        const kind = doc.getAttribute(id, "type") orelse "";
+        if (std.ascii.eqlIgnoreCase(kind, "submit")) return true;
+        if (std.ascii.eqlIgnoreCase(kind, "button") or std.ascii.eqlIgnoreCase(kind, "reset")) return false;
+        // A missing or invalid type is Auto. A select's own button does not submit by default.
+        const parent = doc.get(n.parent) orelse return true;
+        return !(dom_runtime_mod.names.isHtml(parent) and std.mem.eql(u8, parent.tag, "select"));
     }
     const kind = InputType.of(doc, id) orelse return false;
     return kind == .submit or kind == .image;

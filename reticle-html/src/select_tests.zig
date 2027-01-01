@@ -134,6 +134,40 @@ test "selectedcontent clones repaired formatting when the option ends at eof" {
     );
 }
 
+test "multiple selectedcontent copies foster-parented options in tree order" {
+    try expectSelected(
+        "<select multiple><selectedcontent></selectedcontent>" ++
+            "<table><tr><td><option>A</option></td><option>B</option></table></select>",
+        "<option>B</option><option>A</option>",
+    );
+}
+
+fn repeatedSelect(count: usize, option: []const u8, max_nodes: usize) !tree.Document {
+    var input: std.ArrayList(u8) = .empty;
+    defer input.deinit(allocator);
+    try input.appendSlice(allocator, "<select>");
+    for (0..count) |_| try input.appendSlice(allocator, "<selectedcontent></selectedcontent>");
+    for (0..count) |_| try input.appendSlice(allocator, option);
+    return tree.parse(allocator, input.items, .{ .max_nodes = max_nodes });
+}
+
+test "empty selections clear old content and newly added targets just once" {
+    try expectBody(
+        "<select><selectedcontent>fallback</selectedcontent><option selected>A</option>" ++
+            "<option selected></option><selectedcontent>more</selectedcontent><option selected></option></select>",
+        "<select><selectedcontent></selectedcontent><option selected=\"\">A</option>" ++
+            "<option selected=\"\"></option><selectedcontent></selectedcontent><option selected=\"\"></option></select>",
+    );
+    // Empty options need no clone visits, even when there are many targets.
+    var doc = try repeatedSelect(256, "<option selected>", 520);
+    defer doc.deinit();
+    try std.testing.expectEqual(tree.none, doc.get(doc.findFirst("selectedcontent").?).first_child);
+}
+
+test "excluded option children still count against the copy budget" {
+    try std.testing.expectError(error.TooManyNodes, repeatedSelect(8, "<option selected><script></script></option>", 40));
+}
+
 test "selectedcontent respects option association and disabled target boundaries" {
     try expectSelected(
         "<select><button><selectedcontent></button><datalist><option selected>ignored</option></datalist><option>chosen",
@@ -161,6 +195,9 @@ test "selectedcontent clones namespaces and template content independently" {
     try std.testing.expectEqual(.svg, doc.get(svg).namespace);
     try std.testing.expectEqual(.svg, doc.get(use).namespace);
     try std.testing.expectEqualStrings("#x", doc.getAttr(use, "xlink:href").?);
+    const source_use = doc.findFirst("use").?;
+    try std.testing.expect(source_use != use);
+    try std.testing.expect(doc.get(source_use).attrs.ptr == doc.get(use).attrs.ptr);
     try std.testing.expectEqualStrings("http://www.w3.org/1999/xlink", doc.namespaces.get(use).?.attributes[0]);
     const math = doc.get(svg).next_sibling;
     try std.testing.expectEqual(.mathml, doc.get(math).namespace);

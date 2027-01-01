@@ -56,8 +56,8 @@ pub const Node = struct {
     namespace: Namespace = .html,
     /// Element tag name (lowercased for HTML; case-adjusted for SVG/MathML).
     tag: []const u8 = "",
-    /// Owned attributes slice (for `.element`).
-    attrs: []tokenizer.Attribute = &.{},
+    /// Immutable in the document arena. Clones can share the slice.
+    attrs: []const tokenizer.Attribute = &.{},
     /// Decoded text / comment / doctype payload.
     text: []const u8 = "",
     self_closing: bool = false,

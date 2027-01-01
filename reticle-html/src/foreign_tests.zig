@@ -101,6 +101,19 @@ test "foreign fragment breakouts process HTML then resume the context namespace"
     try testing.expectEqualStrings("X", doc.get(doc.get(g).first_child).text);
 }
 
+test "unmatched foreign end tags reach the HTML fragment root" {
+    var doc = try tree.parseFragment(testing.allocator, "<p><b></p><g></b><i>x", .{ .tag = "svg", .namespace = .svg }, .{});
+    defer doc.deinit();
+    const p = doc.get(doc.root).first_child;
+    try expectElement(&doc, doc.get(p).first_child, .html, "b");
+    const g = doc.get(p).next_sibling;
+    try expectElement(&doc, g, .svg, "g");
+    // The end tag removed b from the active formatting list before i broke out.
+    const i = doc.get(g).next_sibling;
+    try expectElement(&doc, i, .html, "i");
+    try testing.expectEqualStrings("x", doc.get(doc.get(i).first_child).text);
+}
+
 test "foreign font breakouts require a color face or size attribute" {
     for ([_][]const u8{ "color", "face", "size" }) |attr| {
         const source = try std.fmt.allocPrint(testing.allocator, "<font {s}></font><custom/>", .{attr});

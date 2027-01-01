@@ -35,34 +35,6 @@ pub fn shape(style: *LayoutStyle) void {
     style.align_items = .center;
 }
 
-/// Goes through the options of a `<select>` in the order of the document.
-const Options = struct {
-    doc: *const Document,
-    select: DomId,
-    at: DomId,
-
-    fn of(doc: *const Document, select: DomId) Options {
-        return .{ .doc = doc, .select = select, .at = select };
-    }
-
-    fn next(self: *Options) ?DomId {
-        while (true) {
-            // Options are in the select or in a group of it, and nothing in an option is one.
-            const node = self.doc.get(self.at);
-            const tag = node.htmlTag();
-            const is_open = self.at == self.select or std.mem.eql(u8, tag, "optgroup");
-            if (is_open and node.first_child != none) {
-                self.at = node.first_child;
-            } else {
-                while (self.at != self.select and self.doc.get(self.at).next_sibling == none) self.at = self.doc.get(self.at).parent;
-                if (self.at == self.select) return null;
-                self.at = self.doc.get(self.at).next_sibling;
-            }
-            if (std.mem.eql(u8, self.doc.get(self.at).htmlTag(), "option")) return self.at;
-        }
-    }
-};
-
 /// HTML, "ask for a reset": the last that is chosen, or the first that can be. A live page says `checked`
 /// of the option that a person or script chose.
 fn chosen(doc: *const Document, select: DomId) ?DomId {
@@ -70,11 +42,11 @@ fn chosen(doc: *const Document, select: DomId) ?DomId {
     var by_choice: ?DomId = null;
     var by_markup: ?DomId = null;
     var first: ?DomId = null;
-    var options: Options = .of(doc, select);
-    while (options.next()) |id| {
+    var options: html_mod.tree.SelectOptions = .{ .select = select };
+    while (options.next(doc)) |id| {
         if (doc.hasAttr(id, "checked")) by_choice = id;
         if (doc.hasAttr(id, "selected")) by_markup = id;
-        if (first == null and !doc.hasAttr(id, "disabled")) first = id;
+        if (first == null and !doc.hasAttr(id, "disabled") and !doc.hasAttr(options.group, "disabled")) first = id;
     }
     return by_choice orelse by_markup orelse first;
 }
@@ -116,8 +88,8 @@ pub fn build(page: *PageContext, dom: DomId, control: layout_mod.NodeId, style: 
     const measurer = page.textMeasurer();
     const font = style.textFont();
     var width: f32 = 0;
-    var options: Options = .of(&page.doc, dom);
-    while (options.next()) |id| width = @max(width, measurer.measure(try labelOf(page, id), font).width);
+    var options: html_mod.tree.SelectOptions = .{ .select = dom };
+    while (options.next(&page.doc)) |id| width = @max(width, measurer.measure(try labelOf(page, id), font).width);
 
     var label = text;
     label.display = .block;

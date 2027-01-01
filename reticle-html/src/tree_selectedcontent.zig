@@ -3,7 +3,6 @@
 //! of options once, when the select closes.
 const std = @import("std");
 const document = @import("document.zig");
-const Attribute = @import("tokenizer.zig").Attribute;
 const Builder = @import("tree_builder.zig").Builder;
 const NodeId = document.NodeId;
 const none = document.none;
@@ -16,8 +15,10 @@ pub const Select = struct {
     default_first: bool,
     selected: NodeId = none,
     pending: bool = false,
-    options: std.ArrayList(NodeId) = .empty,
     targets: std.ArrayList(Target) = .empty,
+    // A new target can have author content. Until we copy again only the
+    // newly appended suffix needs clearing, even for interleaved empty options.
+    empty_prefix: usize = 0,
 };
 
 // A clone can be deeper than the original option, e.g. inside a button.
@@ -35,16 +36,61 @@ fn displaySizeOne(size: ?[]const u8) bool {
 
 const Owner = struct { select: NodeId, group: NodeId };
 
+fn excludesOptions(tag: []const u8) bool {
+    return eql(u8, tag, "option") or eql(u8, tag, "selectedcontent") or
+        eql(u8, tag, "datalist") or eql(u8, tag, "hr");
+}
+
+/// HTML's list of options, in tree order. The group is the returned option's
+/// enclosing optgroup, or none. Never descend into a second group.
+pub const SelectOptions = struct {
+    select: NodeId,
+    group: NodeId = none,
+    at: NodeId = none,
+
+    pub fn next(self: *SelectOptions, doc: *const document.Document) ?NodeId {
+        var id = if (self.at == none) doc.get(self.select).first_child else self.afterSubtree(doc, self.at);
+        while (id != none) {
+            const node = doc.get(id);
+            const tag = node.htmlTag();
+            if (eql(u8, tag, "option")) {
+                self.at = id;
+                return id;
+            }
+            const group = eql(u8, tag, "optgroup");
+            if (node.first_child != none and !eql(u8, tag, "select") and
+                !excludesOptions(tag) and (!group or self.group == none))
+            {
+                if (group) self.group = id;
+                id = node.first_child;
+            } else {
+                id = self.afterSubtree(doc, id);
+            }
+        }
+        self.at = self.select;
+        return null;
+    }
+
+    fn afterSubtree(self: *SelectOptions, doc: *const document.Document, from: NodeId) NodeId {
+        var id = from;
+        while (id != self.select) : (id = doc.get(id).parent) {
+            if (id == self.group) self.group = none;
+            const sibling = doc.get(id).next_sibling;
+            if (sibling != none) return sibling;
+        }
+        return none;
+    }
+};
+
 /// HTML's "get the nearest ancestor select". The cloned options themselves
 /// are outside the select's list of options.
-pub fn optionOwner(doc: *const document.Document, id: NodeId) ?Owner {
+fn optionOwner(doc: *const document.Document, id: NodeId) ?Owner {
     var group = none;
     var ancestor = doc.get(id).parent;
     while (ancestor != none) : (ancestor = doc.get(ancestor).parent) {
         const tag = doc.get(ancestor).htmlTag();
         if (eql(u8, tag, "select")) return .{ .select = ancestor, .group = group };
-        if (eql(u8, tag, "option") or eql(u8, tag, "selectedcontent") or
-            eql(u8, tag, "datalist") or eql(u8, tag, "hr")) return null;
+        if (excludesOptions(tag)) return null;
         if (eql(u8, tag, "optgroup")) {
             if (group != none) return null;
             group = ancestor;
@@ -82,10 +128,9 @@ pub fn inserted(b: *Builder, id: NodeId, tag: []const u8) Error!void {
         const target = Target{ .id = id, .depth = b.stack.items.len, .shadow_depth = b.shadow_depth };
         try select.targets.append(b.arenaAlloc(), target);
         if (select.selected != none and !select.pending) try cloneChildren(b, select.selected, target);
-    } else if (eql(u8, tag, "option")) {
+    } else if (!select.multiple and eql(u8, tag, "option")) {
         const owner = optionOwner(doc, id) orelse return;
         if (owner.select != select.id) return;
-        if (select.multiple) return select.options.append(b.arenaAlloc(), id);
         if (!doc.hasAttr(id, "selected") and
             (select.selected != none or !select.default_first or doc.hasAttr(id, "disabled") or
                 doc.hasAttr(owner.group, "disabled"))) return;
@@ -93,7 +138,8 @@ pub fn inserted(b: *Builder, id: NodeId, tag: []const u8) Error!void {
         // The last explicitly selected option wins, even if disabled.
         select.selected = id;
         select.pending = true;
-        for (select.targets.items) |target| clear(doc, target.id);
+        for (select.targets.items[select.empty_prefix..]) |target| clear(doc, target.id);
+        select.empty_prefix = select.targets.items.len;
     }
 }
 
@@ -101,14 +147,20 @@ pub fn finishClosed(b: *Builder, eof: bool) Error!void {
     while (b.selects.items.len != 0) {
         const select = &b.selects.items[b.selects.items.len - 1];
         if (select.pending and (eof or b.stackIndexOf(select.selected) == null)) {
-            for (select.targets.items) |target| try cloneChildren(b, select.selected, target);
+            if (b.doc.get(select.selected).first_child != none) {
+                for (select.targets.items) |target| try cloneChildren(b, select.selected, target);
+                select.empty_prefix = 0;
+            }
             select.pending = false;
         }
         if (!eof and b.stackIndexOf(select.id) != null) return;
-        if (select.multiple) {
-            for (select.targets.items) |target| {
-                clear(b.doc, target.id);
-                for (select.options.items) |option| try cloneNode(b, option, target);
+        if (select.multiple and select.targets.items.len != 0) {
+            for (select.targets.items) |target| clear(b.doc, target.id);
+            // Foster parenting can change the order. Walk the finished tree
+            // once, skipping the selectedcontent subtrees being populated.
+            var options: SelectOptions = .{ .select = select.id };
+            while (options.next(b.doc)) |option| {
+                for (select.targets.items) |target| try cloneNode(b, option, target);
             }
         }
         _ = b.selects.pop();
@@ -127,6 +179,8 @@ fn cloneChildren(b: *Builder, from: NodeId, to: Target) Error!void {
 }
 
 fn cloneNode(b: *Builder, from: NodeId, to: Target) Error!void {
+    if (b.clone_visits >= b.limits.max_nodes) return error.TooManyNodes;
+    b.clone_visits += 1;
     const doc = b.doc;
     // Take a value copy before growing the node array.
     const source = doc.get(from).*;
@@ -143,7 +197,7 @@ fn cloneNode(b: *Builder, from: NodeId, to: Target) Error!void {
         .kind = source.kind,
         .namespace = source.namespace,
         .tag = source.tag,
-        .attrs = try b.arenaAlloc().dupe(Attribute, source.attrs),
+        .attrs = source.attrs,
         .text = source.text,
         .self_closing = source.self_closing,
         .template_content = content,

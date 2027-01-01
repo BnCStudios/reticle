@@ -88,6 +88,27 @@ test "Enter submits through the default button, respects a disabled one, and bre
     try expectJs(&engine, "clicks", "1");
 }
 
+test "Enter skips the select's own button when choosing a form submitter" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url,
+        \\<!doctype html><form id=f><input id=q>
+        \\<select><button id=picker><selectedcontent></selectedcontent></button><option>A</option></select>
+        \\<button id=send>Send</button></form>
+        \\<script>
+        \\  var form = document.getElementById('f'), picker = document.getElementById('picker'), submitted = '';
+        \\  form.addEventListener('submit', function(e) { e.preventDefault(); submitted = e.submitter.id; });
+        \\  function submitPicker() { try { form.requestSubmit(picker); return submitted; } catch (e) { return e.name; } }
+        \\</script>
+    );
+    try testing.expect(try engine.focusNode(nodeById(&engine, "q")));
+    try cdpKey(&engine, "Enter", "\\r", 0);
+    try expectJs(&engine, "submitted", "send");
+    try expectJs(&engine, "submitPicker()", "TypeError");
+    try expectJs(&engine, "picker.setAttribute('type', 'other'); submitPicker()", "TypeError");
+    try expectJs(&engine, "picker.setAttribute('type', 'SuBmIt'); submitPicker()", "picker");
+}
+
 test "a cancelled keydown inserts no text and runs no default action" {
     var engine = try initEngine();
     defer engine.deinit();

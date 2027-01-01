@@ -65,3 +65,24 @@ test "slots, options, editing, accessibility attributes and storage answer as in
     }
     try testing.expectEqual(0, wrong);
 }
+
+test "select.options follows wrapped options in tree order and skips selectedcontent copies" {
+    const expectJs = @import("input_support.zig").expectJs;
+    var engine = try BrowserEngine.init(testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml("https://app.example/",
+        \\<form><select multiple><button><selectedcontent></button>
+        \\<div><option value=1>A<option value=2 selected>B</div></select></form>
+    );
+    try expectJs(&engine,
+        \\const sel = document.querySelector('select'), opts = sel.options;
+        \\[opts.length, opts[0].value, opts[1].value, opts[1].index, opts[1] === sel.selectedOptions[0],
+        \\ opts[1].form === document.querySelector('form'), opts[0] === document.querySelector('div option')].join()
+    , "2,1,2,1,true,true,true");
+    try expectJs(&engine,
+        \\const nested = document.createElement('select');
+        \\sel.appendChild(nested);
+        \\nested.appendChild(opts[0]);
+        \\[opts.length, opts[0].value, nested.options.length, nested.options[0].value].join()
+    , "1,2,1,1");
+}

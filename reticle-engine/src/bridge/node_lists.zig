@@ -136,12 +136,7 @@ pub const What = union(enum) {
             .name => |own| return dom_names.isHtml(n) and eql(u8, doc.getAttribute(id, "name") orelse return false, own),
             .global => |own| return named_globals.isNamed(doc, id, own),
             .of_document => |which| return which.has(doc, id),
-            .options => {
-                if (!dom_names.isHtml(n) or !eql(u8, n.tag, "option")) return false;
-                const parent = doc.get(n.parent) orelse return false;
-                const above = if (eql(u8, parent.tag, "optgroup")) doc.get(parent.parent) orelse return false else parent;
-                return dom_names.isHtml(above) and eql(u8, above.tag, "select");
-            },
+            .options, .selected_options => unreachable, // Both use the select's own walk.
             else => return true,
         }
     }
@@ -204,12 +199,19 @@ fn idsOf(bridge: *Bridge, list: *List) ![]const NodeId {
     const alloc = vm.heap.alloc();
     list.version = null;
     list.ids.clearRetainingCapacity();
-    if (list.what == .selected_options) {
-        var next = dom_runtime_mod.forms.nextOption(doc, list.root_id, null);
+    if (list.what == .options or list.what == .selected_options) {
         var looked: usize = 1;
-        while (next) |id| : (next = dom_runtime_mod.forms.nextOption(doc, list.root_id, id)) looked += 1;
+        var after: ?NodeId = null;
+        while (dom_runtime_mod.forms.nextOptionCounted(doc, list.root_id, after, &looked)) |id| : (after = id) {
+            if (list.what == .options) try list.ids.append(alloc, id);
+        }
+        if (list.what == .options) {
+            try vm.chargeElements(8 * looked);
+            list.version = version;
+            return list.ids.items;
+        }
         try vm.chargeElements(16 * looked);
-        next = dom_runtime_mod.forms.nextChosen(doc, list.root_id, null);
+        var next = dom_runtime_mod.forms.nextChosen(doc, list.root_id, null);
         while (next) |id| : (next = dom_runtime_mod.forms.nextChosen(doc, list.root_id, id)) try list.ids.append(alloc, id);
         return list.ids.items;
     }
