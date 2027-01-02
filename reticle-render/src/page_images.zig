@@ -46,6 +46,27 @@ pub fn loadImageFromSrc(
     return null;
 }
 
+/// What a `url()` in a style shows. All that name the same address share one image.
+pub fn styleImage(page: *PageContext, options: *const RenderOptions, url: []const u8) RenderError!?DecodedImage {
+    const arena = page.text_arena.allocator();
+    const known = try page.style_images.getOrPut(arena, url);
+    if (!known.found_existing) {
+        errdefer page.style_images.removeByPtr(known.key_ptr);
+        known.key_ptr.* = try arena.dupe(u8, url);
+        const image = if (options.style_pictures) |pictures| found: {
+            const picture = try pictures.find(pictures.ctx, url) orelse break :found null;
+            break :found try addPicture(page, options.*, picture, null, null);
+        } else try loadImageFromSrc(page, options.*, url, null, null);
+        known.value_ptr.* = if (image) |shown| shown.id else 0;
+    }
+    return if (page.findImage(known.value_ptr.*)) |image| image.* else null;
+}
+
+/// The size that an image has where nothing else gives it one.
+pub fn naturalSize(image: *const DecodedImage) layout_mod.Natural {
+    return image.natural orelse .of(@floatFromInt(image.width), @floatFromInt(image.height));
+}
+
 /// Limit the whole decode, including the buffers that unpack a data URL.
 /// The page allocator owns the pixels that survive it.
 const DecodeMemory = struct {
@@ -178,7 +199,10 @@ pub fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u
             else => return out,
         };
     } else return out;
-    if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| out.id = added.id;
+    if (try page.addDecoded(options, image.width, image.height, image.pixels)) |added| {
+        out.id = added.id;
+        page.images.items[added.id - 1].natural = natural;
+    }
     return out;
 }
 

@@ -7,12 +7,12 @@ const dom_runtime_mod = @import("dom_runtime");
 const frame_boxes = @import("frame_boxes.zig");
 const frame_pictures = @import("frame_pictures.zig");
 const engine_mod = @import("../engine.zig");
-const security_mod = @import("../security.zig");
 const validation_mod = @import("../validation.zig");
 const images_mod = @import("images.zig");
 const render_document_mod = @import("render_document.zig");
 const render_html_mod = @import("render_html.zig");
 const scroll_mod = @import("scroll.zig");
+const style_images = @import("style_images.zig");
 const style_resolver = @import("../style_resolver.zig");
 const used_values = @import("../used_values.zig");
 const visual_viewport = @import("../bridge/visual_viewport.zig");
@@ -171,16 +171,6 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     // A script that asks for it again and again after small changes pays for it.
     if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| bytes +| node_cost *| (least_nodes + st.dom.nodes.walkLength()));
 
-    // Images of style sheets, that the policies allow.
-    var resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
-    for (st.options.resources) |entry| {
-        if (st.csp) |*csp| {
-            const resolved = try security_mod.resolveUrlAlloc(arena.allocator(), st.current_url, entry.url);
-            if (!csp.allows(.img_src, &st.current_origin, resolved, null)) continue;
-        }
-        try resources.append(arena.allocator(), entry);
-    }
-
     var focused_buf: [16]u8 = undefined;
     const focused: ?css_mod.Attribute = if (st.dom.activeElement()) |id| .{
         .name = node_id_attribute,
@@ -192,6 +182,8 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     defer sheets.release(styles, st.allocator);
     var shadow_sheets: style_resolver.ShadowSheets = try .of(styles, st.allocator, style_input);
     defer shadow_sheets.release(styles, st.allocator);
+    const style_pictures = style_images.beginLayout(st);
+    defer style_images.endLayout(st);
     const options: render_mod.RenderOptions = .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
@@ -199,7 +191,7 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
         .author_sheets = sheets.items.items,
         .shadow_sheets = .{ .attribute = node_id_attribute, .by_host = &shadow_sheets.by_host },
         .reads_style_elements = false,
-        .resources = resources.items,
+        .style_pictures = style_pictures,
         .pictures = .{ .attribute = render_html_mod.picture_attribute, .items = pictures.items.items, .loader = images_mod.loader(st) },
         .max_image_bytes = st.options.limits.max_image_bytes,
         .fonts = st.options.fonts,
@@ -264,6 +256,7 @@ pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     committed = true;
     frame_pictures.forgetLeft(st);
     st.rendered_generation = st.dom.generation;
+    st.files.styles.checked = st.dom.generation;
     st.layout_dirty = false;
     st.layout_rebuilds += 1;
     return &st.cached_page.?;
@@ -286,7 +279,14 @@ fn layoutForPainting(self: *BrowserEngine) !*render_mod.PageContext {
 
 /// The caller supplies the PDF module so engines built without printing need no PDF writer.
 pub fn printPdf(self: *BrowserEngine, comptime pdf: type, allocator: std.mem.Allocator, options: pdf.Options, out: *std.Io.Writer) !pdf.Result {
-    return pdf.write(allocator, try layoutForPainting(self), options, out);
+    const st = self.state;
+    const page = try layoutForPainting(self);
+    const before = try style_images.fill(st, page);
+    defer {
+        @memcpy(page.images.items, before);
+        st.allocator.free(before);
+    }
+    return pdf.write(allocator, page, options, out);
 }
 
 pub fn capture(self: *BrowserEngine, request: Capture) ![]u8 {

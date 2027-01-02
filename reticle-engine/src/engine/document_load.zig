@@ -11,6 +11,7 @@ const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
 const module_scripts_mod = @import("module_scripts.zig");
 const frames_mod = @import("frames.zig");
+const style_images = @import("style_images.zig");
 const ticks_mod = @import("ticks.zig");
 const security_mod = @import("../security.zig");
 const windows_mod = @import("windows.zig");
@@ -236,6 +237,11 @@ pub fn runDocument(self: *BrowserEngine) !void {
     st.loads.is_window_waiting = true;
     if (!st.isPage()) return self.finishWhenLoaded();
     try self.requestNearImages();
+    // Later if a style sheet is still to come.
+    const has_styles = for (st.loads.items.items) |*open| {
+        if (open.kind == .style) break false;
+    } else true;
+    if (has_styles) try style_images.request(self);
     for (0..st.timers.max_fires_per_tick) |_| {
         if (!try self.runNextLoad()) break;
         try self.finishWindows();
@@ -248,6 +254,8 @@ pub fn finishWhenLoaded(self: *BrowserEngine) !void {
     const st = self.state;
     try @import("loads.zig").retireRemovedImages(self);
     if (!st.loads.is_window_waiting or self.isWindowDelayed()) return;
+    try style_images.request(self);
+    if (self.isWindowDelayed()) return;
     const before = st.bridge.enter();
     defer st.bridge.leave(before);
     st.loads.is_window_waiting = false;

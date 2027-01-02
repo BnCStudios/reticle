@@ -76,30 +76,25 @@ pub const BackgroundImageSpec = struct {
     repeat: BackgroundRepeat = .repeat,
     size: BackgroundSize = .auto,
     position: Position2D = Position2D.top_left,
+    /// Placed in the viewport instead of the box.
+    is_fixed: bool = false,
 };
 
-/// Extracts the inner URL from a CSS `url(...)` expression, stripping optional quotes.
-pub fn extractCssUrl(raw: []const u8) ?[]const u8 {
-    var i: usize = 0;
-    while (i + 4 <= raw.len) : (i += 1) {
-        if (std.ascii.eqlIgnoreCase(raw[i .. i + 4], "url(")) {
-            var pos = i + 4;
-            while (pos < raw.len and std.ascii.isWhitespace(raw[pos])) : (pos += 1) {}
-            if (pos >= raw.len) return null;
-            if (raw[pos] == '"' or raw[pos] == '\'') {
-                const quote = raw[pos];
-                pos += 1;
-                const start = pos;
-                while (pos < raw.len and raw[pos] != quote) : (pos += 1) {}
-                if (pos >= raw.len) return null;
-                return raw[start..pos];
-            } else {
-                const start = pos;
-                while (pos < raw.len and raw[pos] != ')') : (pos += 1) {}
-                if (pos >= raw.len) return null;
-                return css_mod.parser.trimCss(raw[start..pos]);
-            }
-        }
+/// The address in the first `url()` of a value, without quotes and escapes.
+pub fn urlOf(a: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]const u8 {
+    var tokens = css_mod.Tokenizer.init(value, .{}) catch return null;
+    while (true) {
+        const token = tokens.next() catch return null;
+        if (token.kind == .eof) return null;
+        if (token.kind == .url) return try textOf(a, token.text);
     }
-    return null;
+}
+
+/// What a whole `url()` names.
+pub fn textOf(a: std.mem.Allocator, url: []const u8) std.mem.Allocator.Error![]const u8 {
+    const closed = std.mem.cutSuffix(u8, url["url(".len..], ")") orelse url["url(".len..];
+    const inner = css_mod.parser.trimCss(closed);
+    if (std.mem.findScalar(u8, inner, '\\') != null) return css_mod.parser.unescapeString(a, inner);
+    const is_quoted = inner.len > 1 and (inner[0] == '"' or inner[0] == '\'') and inner[inner.len - 1] == inner[0];
+    return if (is_quoted) inner[1 .. inner.len - 1] else inner;
 }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const css_mod = @import("css");
 const layout_mod = @import("layout");
 const transform = @import("transform.zig");
 const stacking = @import("stacking.zig");
@@ -11,6 +12,8 @@ const corner_radii = @import("corner_radii.zig");
 const filters = @import("filters.zig");
 const paint_fill = @import("paint_fill.zig");
 const background_image = @import("background_image.zig");
+const image_fit = @import("image_fit.zig");
+const Percentages = @import("percentages.zig").Percentages;
 
 pub const max_dirty_rects: usize = 16;
 
@@ -544,6 +547,10 @@ fn buildFingerprints(
                 }
                 if (extra) |ex| {
                     hashNodeExtra(&h, page, cmd.kind, ex);
+                    const is_placed = ex.gradient_index != null or ex.bg_image.image_id > 0;
+                    if (is_placed and cmd.node_id == page.tree.root) if (raster.canvasArea(page)) |area| {
+                        inline for (.{ "x", "y", "w", "h" }) |side| hashF32(&h, @field(area, side));
+                    };
                 }
 
                 try out.append(allocator, .{ .hash = h, .bounds = bounds });
@@ -769,6 +776,99 @@ fn hashImage(h: *u64, img: *const page_mod.DecodedImage) void {
     }
 }
 
+fn hashBackground(h: *u64, page: *const page_mod.PageContext, layer: page_mod.BackgroundLayer, rendering: image_fit.ImageRendering) void {
+    if (layer.gradient_index) |gi| {
+        hashU8(h, 1);
+        if (page.getGradient(gi)) |grad| {
+            switch (grad.*) {
+                .linear => |lg| {
+                    hashU8(h, 1);
+                    switch (lg.direction) {
+                        .angle_rad => |a| {
+                            hashU8(h, 1);
+                            hashF32(h, a);
+                        },
+                        .to_corner => |sc| {
+                            hashU8(h, 2);
+                            hashU8(h, @backingInt(sc));
+                        },
+                    }
+                    hashU8(h, if (lg.repeating) 1 else 0);
+                    hashU8(h, lg.stop_count);
+                    for (lg.stops[0..lg.stop_count]) |st| {
+                        hashColor(h, st.color);
+                        switch (st.pos) {
+                            .auto => hashU8(h, 0),
+                            .percent => |v| {
+                                hashU8(h, 1);
+                                hashF32(h, v);
+                            },
+                            .px => |v| {
+                                hashU8(h, 2);
+                                hashF32(h, v);
+                            },
+                        }
+                    }
+                },
+                .radial => |rg| {
+                    hashU8(h, 2);
+                    hashU8(h, @backingInt(rg.shape));
+                    hashU8(h, @backingInt(rg.size));
+                    switch (rg.size) {
+                        .extent => |e| hashU8(h, @backingInt(e)),
+                        .explicit_circle => |r| hashStopPos(h, r),
+                        .explicit_ellipse => |e| {
+                            hashStopPos(h, e.rx);
+                            hashStopPos(h, e.ry);
+                        },
+                    }
+                    hashU8(h, @backingInt(rg.pos_x));
+                    switch (rg.pos_x) {
+                        .percent => |v| hashF32(h, v),
+                        .px => |v| hashF32(h, v),
+                    }
+                    hashU8(h, @backingInt(rg.pos_y));
+                    switch (rg.pos_y) {
+                        .percent => |v| hashF32(h, v),
+                        .px => |v| hashF32(h, v),
+                    }
+                    hashU8(h, if (rg.repeating) 1 else 0);
+                    hashU8(h, rg.stop_count);
+                    for (rg.stops[0..rg.stop_count]) |st| {
+                        hashColor(h, st.color);
+                        switch (st.pos) {
+                            .auto => hashU8(h, 0),
+                            .percent => |v| {
+                                hashU8(h, 1);
+                                hashF32(h, v);
+                            },
+                            .px => |v| {
+                                hashU8(h, 2);
+                                hashF32(h, v);
+                            },
+                        }
+                    }
+                },
+            }
+        }
+    } else {
+        hashU8(h, 0);
+    }
+    if (layer.image.image_id > 0 or layer.gradient_index != null) {
+        hashU8(h, 1);
+        hashU8(h, @backingInt(layer.image.repeat));
+        hashBackgroundSize(h, layer.image.size);
+        hashU8(h, @intFromBool(layer.image.is_fixed));
+        hashPosition(h, layer.image.position);
+        if (page.findImage(layer.image.image_id)) |img| {
+            hashU8(h, @backingInt(rendering));
+            hashImage(h, img);
+        }
+    } else {
+        hashU8(h, 0);
+    }
+}
+
 fn hashNodeExtra(
     h: *u64,
     page: *const page_mod.PageContext,
@@ -779,83 +879,10 @@ fn hashNodeExtra(
     switch (kind) {
         .fill_rect, .rounded_rect => {
             hashU8(h, if (ex.has_solid_bg) 1 else 0);
-            if (ex.gradient_index) |gi| {
-                hashU8(h, 1);
-                if (page.getGradient(gi)) |grad| {
-                    switch (grad.*) {
-                        .linear => |lg| {
-                            hashU8(h, 1);
-                            switch (lg.direction) {
-                                .angle_rad => |a| {
-                                    hashU8(h, 1);
-                                    hashF32(h, a);
-                                },
-                                .to_corner => |sc| {
-                                    hashU8(h, 2);
-                                    hashU8(h, @backingInt(sc));
-                                },
-                            }
-                            hashU8(h, if (lg.repeating) 1 else 0);
-                            hashU8(h, lg.stop_count);
-                            for (lg.stops[0..lg.stop_count]) |st| {
-                                hashColor(h, st.color);
-                                switch (st.pos) {
-                                    .auto => hashU8(h, 0),
-                                    .percent => |v| {
-                                        hashU8(h, 1);
-                                        hashF32(h, v);
-                                    },
-                                    .px => |v| {
-                                        hashU8(h, 2);
-                                        hashF32(h, v);
-                                    },
-                                }
-                            }
-                        },
-                        .radial => |rg| {
-                            hashU8(h, 2);
-                            hashU8(h, @backingInt(rg.shape));
-                            hashU8(h, @backingInt(rg.size));
-                            switch (rg.size) {
-                                .extent => |e| hashU8(h, @backingInt(e)),
-                                .explicit_circle => |r| hashStopPos(h, r),
-                                .explicit_ellipse => |e| {
-                                    hashStopPos(h, e.rx);
-                                    hashStopPos(h, e.ry);
-                                },
-                            }
-                            hashU8(h, @backingInt(rg.pos_x));
-                            switch (rg.pos_x) {
-                                .percent => |v| hashF32(h, v),
-                                .px => |v| hashF32(h, v),
-                            }
-                            hashU8(h, @backingInt(rg.pos_y));
-                            switch (rg.pos_y) {
-                                .percent => |v| hashF32(h, v),
-                                .px => |v| hashF32(h, v),
-                            }
-                            hashU8(h, if (rg.repeating) 1 else 0);
-                            hashU8(h, rg.stop_count);
-                            for (rg.stops[0..rg.stop_count]) |st| {
-                                hashColor(h, st.color);
-                                switch (st.pos) {
-                                    .auto => hashU8(h, 0),
-                                    .percent => |v| {
-                                        hashU8(h, 1);
-                                        hashF32(h, v);
-                                    },
-                                    .px => |v| {
-                                        hashU8(h, 2);
-                                        hashF32(h, v);
-                                    },
-                                }
-                            }
-                        },
-                    }
-                }
-            } else {
-                hashU8(h, 0);
-            }
+            hashBackground(h, page, .{ .gradient_index = ex.gradient_index, .image = ex.bg_image }, ex.image_rendering);
+            const lower = page.getBackgrounds(ex.lower_backgrounds);
+            hashU64(h, lower.len);
+            for (lower) |layer| hashBackground(h, page, layer, ex.image_rendering);
             const shadows = page.getShadows(ex.shadows);
             hashU64(h, shadows.len);
             for (shadows) |sh| {
@@ -865,20 +892,6 @@ fn hashNodeExtra(
                 hashF32(h, sh.spread_radius);
                 hashColor(h, sh.color);
                 hashU8(h, if (sh.inset) 1 else 0);
-            }
-            if (ex.bg_image.image_id > 0 or ex.gradient_index != null) {
-                hashU8(h, 1);
-                hashU8(h, @backingInt(ex.bg_image.repeat));
-                hashBackgroundSize(h, ex.bg_image.size);
-                hashF32(h, ex.bg_image.position.x_pct);
-                hashF32(h, ex.bg_image.position.x_px);
-                hashF32(h, ex.bg_image.position.y_pct);
-                hashF32(h, ex.bg_image.position.y_px);
-                if (page.findImage(ex.bg_image.image_id)) |img| {
-                    hashImage(h, img);
-                }
-            } else {
-                hashU8(h, 0);
             }
         },
         .stroke_rect => {
@@ -920,12 +933,40 @@ fn hashNodeExtra(
         .draw_image => {
             hashU8(h, @backingInt(ex.image_rendering));
             hashU8(h, @backingInt(ex.object_fit));
-            hashF32(h, ex.object_position.x_pct);
-            hashF32(h, ex.object_position.x_px);
-            hashF32(h, ex.object_position.y_pct);
-            hashF32(h, ex.object_position.y_px);
+            hashPosition(h, ex.object_position);
         },
         else => {},
+    }
+}
+
+fn hashPosition(h: *u64, at: image_fit.Position2D) void {
+    for ([_]f32{ at.x_pct, at.x_px, at.y_pct, at.y_px }) |part| hashF32(h, part);
+    for ([_]?*const layout_mod.Calc{ at.x_calc, at.y_calc }) |calc| {
+        hashU8(h, @intFromBool(calc != null));
+        if (calc) |c| hashCalc(h, c);
+    }
+}
+
+/// The whole expression, as two of them can agree in some boxes and differ in others. Lengths count in
+/// pixels, so that what they are relative to matters only where it is used.
+fn hashCalc(h: *u64, calc: *const layout_mod.Calc) void {
+    const own = Percentages.of(calc) orelse return hashU64(h, @intFromPtr(calc));
+    hashU8(h, @intFromBool(own.is_back));
+    const length = &own.length;
+    hashU8(h, @intFromBool(length.has_math_expr));
+    if (!length.has_math_expr) {
+        var units = own.units;
+        units.percent_base = 0;
+        hashF32(h, if (length.is_calc) length.calc_terms.percent else 0);
+        return hashF32(h, length.toPx(units));
+    }
+    const expr = &length.math_expr;
+    hashU8(h, expr.len);
+    hashU8(h, expr.root);
+    for (expr.nodes[0..expr.len]) |node| {
+        const is_length = node.kind == .length and node.unit != .percent;
+        for ([_]u8{ @backingInt(node.kind), @intFromBool(is_length), node.a, node.b, node.c, node.next }) |part| hashU8(h, part);
+        hashF32(h, if (is_length) (css_mod.Length{ .value = node.value, .unit = node.unit }).toPx(own.units) else node.value);
     }
 }
 
@@ -961,10 +1002,8 @@ fn hashLayoutLength(h: *u64, len: layout_mod.Length) void {
             hashF32(h, v);
         },
         .calc => |c| {
-            // Two points fix every value that is linear in the box.
             hashU8(h, 6);
-            hashF32(h, c.eval(c, 0) orelse 0);
-            hashF32(h, c.eval(c, 1000) orelse 0);
+            hashCalc(h, c);
         },
     }
 }

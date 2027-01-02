@@ -13,6 +13,8 @@ pub const MappedStyle = struct {
     extra: NodePaintExtra = .{},
     /// `display: contents`: the children stand in for the box.
     contents: bool = false,
+    /// What an element shows instead of its children, by `content: url()`.
+    replacement: ?page_mod.DecodedImage = null,
 };
 
 /// One element's styles while the family files under `style/` fill them in.
@@ -76,7 +78,7 @@ pub fn mapComputedStyle(
     try @import("style/sizing.zig").map(&m);
     try @import("style/text.zig").map(&m);
     @import("style/effects.zig").map(&m);
-    @import("style/image.zig").map(&m);
+    try @import("style/image.zig").map(&m);
     try @import("style/background.zig").map(&m);
     try @import("style/border.zig").map(&m);
     try @import("style/flex.zig").map(&m);

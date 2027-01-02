@@ -89,6 +89,13 @@ pub const Loader = struct {
     }
 };
 
+/// Finds what a `url()` in a style stands for.
+pub const StylePictures = struct {
+    ctx: *anyopaque,
+    /// Asked once in a page for each address, as the style has it. Null shows nothing.
+    find: *const fn (ctx: *anyopaque, url: []const u8) error{OutOfMemory}!?Picture,
+};
+
 /// What `<img>` elements show, each of which has its number in `attribute`. Page content must not be
 /// able to set that. An element with the attribute but without a known number shows nothing.
 pub const Pictures = struct {
@@ -131,6 +138,8 @@ pub const RenderOptions = struct {
     resources: []const ResourceEntry = &.{},
     /// An `<img>` without a number shows what its address says.
     pictures: ?Pictures = null,
+    /// Without it, styles name `resources` and `data:` addresses.
+    style_pictures: ?StylePictures = null,
     /// Must outlive the page. Without it, text has simple built-in letters.
     fonts: ?*font_mod.Library = null,
     background: layout_mod.Color = layout_mod.Color.white,
@@ -157,6 +166,14 @@ pub const RenderOptions = struct {
 
 pub const max_gradients: usize = 512;
 
+/// One layer of a background. It has a gradient or an image.
+pub const BackgroundLayer = struct {
+    gradient_index: ?u32 = null,
+    image: background_image.BackgroundImageSpec = .{},
+};
+
+pub const BackgroundSlice = struct { start: u32 = 0, len: u32 = 0 };
+
 /// Per-layout-node paint metadata not represented in `layout_mod.LayoutStyle`.
 pub const NodePaintExtra = struct {
     corner_radii: corner_radii_mod.CornerRadiiSpec = .{},
@@ -176,6 +193,8 @@ pub const NodePaintExtra = struct {
     object_fit: image_fit.ObjectFit = .fill,
     object_position: image_fit.Position2D = image_fit.Position2D.center,
     bg_image: background_image.BackgroundImageSpec = .{},
+    /// The layers under that gradient or image, the topmost first.
+    lower_backgrounds: BackgroundSlice = .{},
     text_decoration: text_paint_style.TextDecoration = .{},
     text_shadows: text_paint_style.TextShadowSlice = .{},
     clip_rect: ?[4]?f32 = null,
@@ -237,6 +256,10 @@ pub const PageContext = struct {
     failed_images: usize = 0,
     /// Image id by data URL. Zero remembers a failed decode.
     data_images: std.StringHashMapUnmanaged(u32) = .empty,
+    /// The box of the root element, which the background of the viewport is placed in.
+    root_element: ?layout_mod.NodeId = null,
+    /// Image id by what `url()` in a style says. Zero for one that shows nothing.
+    style_images: std.StringHashMapUnmanaged(u32) = .empty,
     /// What the pixels take that were made for this page.
     image_bytes: usize = 0,
     loader: ?Loader = null,
@@ -247,6 +270,7 @@ pub const PageContext = struct {
     own_boxes: []layout_mod.NodeId = &.{},
     node_extras: std.ArrayList(NodePaintExtra) = .empty,
     gradients: std.ArrayList(gradient.BackgroundGradient) = .empty,
+    backgrounds: std.ArrayList(BackgroundLayer) = .empty,
     shadows: std.ArrayList(box_shadow.BoxShadow) = .empty,
     text_shadows: std.ArrayList(text_paint_style.TextShadow) = .empty,
     text_arena: std.heap.ArenaAllocator,
@@ -269,6 +293,7 @@ pub const PageContext = struct {
         self.text_shadows.deinit(self.allocator);
         self.shadows.deinit(self.allocator);
         self.gradients.deinit(self.allocator);
+        self.backgrounds.deinit(self.allocator);
         self.node_extras.deinit(self.allocator);
         self.layout_to_dom.deinit(self.allocator);
         self.fields.deinit(self.allocator);
@@ -309,10 +334,8 @@ pub const PageContext = struct {
     }
 
     pub fn findImage(self: *const PageContext, image_id: u32) ?*const DecodedImage {
-        for (self.images.items) |*img| {
-            if (img.id == image_id) return img;
-        }
-        return null;
+        // `addImage` counts from one.
+        return if (image_id == 0 or image_id > self.images.items.len) null else &self.images.items[image_id - 1];
     }
 
     pub fn nodeExtra(self: *const PageContext, node_id: layout_mod.NodeId) ?*const NodePaintExtra {
@@ -323,6 +346,11 @@ pub const PageContext = struct {
     pub fn getGradient(self: *const PageContext, index: u32) ?*const gradient.BackgroundGradient {
         if (index >= self.gradients.items.len) return null;
         return &self.gradients.items[index];
+    }
+
+    pub fn getBackgrounds(self: *const PageContext, slice: BackgroundSlice) []const BackgroundLayer {
+        const end = @as(usize, slice.start) + slice.len;
+        return if (end > self.backgrounds.items.len) &.{} else self.backgrounds.items[slice.start..end];
     }
 
     pub fn getShadows(self: *const PageContext, slice: box_shadow.ShadowSlice) []const box_shadow.BoxShadow {

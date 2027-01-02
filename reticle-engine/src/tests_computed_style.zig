@@ -220,7 +220,7 @@ test "limits for the style sheets of a page leave the one of the browser as it i
     const state = engine.state;
     for ([_]struct { []const u8, []const u8 }{ .{ "p", "block" }, .{ "h", "block" } }) |case| {
         const node = state.dom.getElementById(case[0]).?;
-        const style = try state.bridge.styles.styleOf(node, .{ .dom = &state.dom, .media = .{}, .limits = .{ .max_rules = 1 } });
+        const style = try state.bridge.styles.styleOf(node, .{ .dom = &state.dom, .bases = &state.bridge.sheet_bases, .media = .{}, .limits = .{ .max_rules = 1 } });
         try testing.expectEqualStrings(case[1], style.get("display").?);
     }
 }

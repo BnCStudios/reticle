@@ -2,6 +2,7 @@ const std = @import("std");
 const css_mod = @import("css");
 const layout_mod = @import("layout");
 const style_map = @import("../style_map.zig");
+const Percentages = @import("../percentages.zig").Percentages;
 
 const StyleMap = style_map.StyleMap;
 const Allocator = std.mem.Allocator;
@@ -13,20 +14,6 @@ pub fn resolveColorValue(cv: css_mod.ColorValue, current: layout_mod.Color) layo
         .current_color => current,
     };
 }
-
-/// A length that needs the size of the containing block for more than one factor.
-const Percentages = struct {
-    calc: layout_mod.Calc = .{ .eval = eval },
-    length: css_mod.Length,
-    units: css_mod.LengthContext,
-
-    fn eval(calc: *const layout_mod.Calc, basis: f32) ?f32 {
-        const self: *const Percentages = @alignCast(@fieldParentPtr("calc", calc));
-        var units = self.units;
-        units.percent_base = basis;
-        return self.length.tryToPx(units);
-    }
-};
 
 /// The value of a property as layout takes it. A missing or invalid one is `auto`.
 pub fn lengthOf(m: *StyleMap, property: []const u8) Allocator.Error!layout_mod.Length {
@@ -50,7 +37,5 @@ pub fn parsedLength(m: *StyleMap, text: []const u8) Allocator.Error!layout_mod.L
     const len = css_mod.values.parseLength(s) orelse return .auto;
     if (!len.dependsOnPercentage()) return .{ .px = len.toPx(units) };
     if (len.unit == .percent and !len.is_calc and !len.has_math_expr) return .{ .pct = len.value };
-    const share = try m.page.text_arena.allocator().create(Percentages);
-    share.* = .{ .length = len, .units = units };
-    return .{ .calc = &share.calc };
+    return .{ .calc = try Percentages.make(m.page.text_arena.allocator(), .{ .length = len, .units = units }) };
 }

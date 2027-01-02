@@ -233,20 +233,21 @@ test "one address with many fragments is one image" {
 }
 
 test "style sheet images share a byte limit and reuse decoded URLs at the limit" {
-    var limits: engine_mod.EngineLimits = .{};
-    // Two pixels, one PNG decode and its base64 and binary buffers.
-    limits.max_image_bytes = 8 + png_scratch + png["data:image/png;base64,".len..].len + 70;
     const payload = png["data:image/png;".len..];
-    var engine = try open(limits, "<!doctype html><style>body { margin: 0 } p { margin: 0; height: 4px; background-image: url(" ++ png ++ ") }" ++
+    var engine = try open(.{}, "<!doctype html><style>body { margin: 0 } p { margin: 0; height: 4px; background-image: url(" ++ png ++ ") }" ++
         ".second { background-image: url(data:image/png;name=b;" ++ payload ++ ") }" ++
         ".third { background-image: url(data:image/png;name=c;" ++ payload ++ ") }</style>" ++
         "<p><p class=second><p class=third><p style='top: 4px'>");
     defer engine.deinit();
     const page = try engine.ensureLayout();
-    try testing.expectEqual(2, page.images.items.len);
-    try testing.expectEqual(8, page.image_bytes);
-    try testing.expectEqual(1, page.failed_images);
+    try testing.expectEqual(3, page.images.items.len);
+    const pictures = &engine.state.files.pictures;
+    try testing.expectEqual(3, pictures.known.count());
+    try testing.expectEqual(0, pictures.pixel_bytes);
+    // Two pixels and the scratch of one decoder.
+    engine.state.options.limits.max_image_bytes = 8 + png_scratch;
     const pixels = try engine.renderRgba(testing.allocator);
     defer testing.allocator.free(pixels);
+    try testing.expectEqual(8, pictures.pixel_bytes);
     for ([_]bool{ false, false, true, false }, 0..) |expected, i| try testing.expectEqual(expected, isWhite(pixels, 20, 4 * i + 2));
 }

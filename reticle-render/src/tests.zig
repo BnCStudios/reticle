@@ -17,6 +17,7 @@ comptime {
     _ = @import("border_shadow_tests.zig");
     _ = @import("box_edges_tests.zig");
     _ = @import("painting_tests.zig");
+    _ = @import("style_image_tests.zig");
     _ = @import("paint_order_tests.zig");
     _ = @import("repaint_tests.zig");
     _ = @import("compositing_tests.zig");

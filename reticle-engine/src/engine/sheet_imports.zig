@@ -23,6 +23,8 @@ const first_name: u64 = 1 << 40;
 /// A sheet that comes before the rules of the sheet that imports it.
 pub const Part = struct {
     text: []const u8,
+    /// Where the text came from, or empty for a statement without addresses.
+    base: []const u8,
     /// As `StyleCache.acquireImport` takes them.
     layers: ?[]const u8,
     /// The lists of media queries around it. All have to match.
@@ -200,7 +202,7 @@ const Walk = struct {
         for (rules) |rule| {
             if (self.stopped()) return;
             if (rule == .statement) {
-                try self.add(rule.statement, layers, media);
+                try self.add(rule.statement, "", layers, media);
                 continue;
             }
             const head = rule.import;
@@ -225,13 +227,13 @@ const Walk = struct {
             const inner = file.*;
             try self.sheet(inner.rules.?, inner.url, inner_layers, inner_media, depth + 1);
             if (self.stopped()) return;
-            try self.add(inner.text, inner_layers, inner_media);
+            try self.add(inner.text, inner.url, inner_layers, inner_media);
         }
     }
 
-    fn add(self: *Walk, text: []const u8, layers: ?[]const u8, media: []const []const u8) !void {
+    fn add(self: *Walk, text: []const u8, base: []const u8, layers: ?[]const u8, media: []const []const u8) !void {
         if (text.len == 0) return;
-        try self.parts.append(self.a, .{ .text = text, .layers = layers, .media = media, .name = undefined });
+        try self.parts.append(self.a, .{ .text = text, .base = base, .layers = layers, .media = media, .name = undefined });
     }
 };
 

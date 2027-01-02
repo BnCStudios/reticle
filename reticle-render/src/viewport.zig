@@ -12,6 +12,7 @@ pub fn takeFromRoot(page: *PageContext) void {
     const nodes = page.tree.nodes.items;
     const html = boxOf(page, page.doc.html_id) orelse return;
     nodes[html].style.flow_root = true;
+    page.root_element = html;
     const body = boxOf(page, page.doc.body_id);
 
     const painted: ?layout_mod.NodeId = if (hasBackground(page, html)) html else blk: {
@@ -22,10 +23,13 @@ pub fn takeFromRoot(page: *PageContext) void {
         const extras = page.node_extras.items;
         extras[0].gradient_index = extras[id].gradient_index;
         extras[0].bg_image = extras[id].bg_image;
+        extras[0].lower_backgrounds = extras[id].lower_backgrounds;
+        extras[0].image_rendering = extras[id].image_rendering;
         extras[0].has_solid_bg = extras[id].has_solid_bg;
         nodes[0].style.background_color = nodes[id].style.background_color;
         extras[id].gradient_index = null;
         extras[id].bg_image = .{};
+        extras[id].lower_backgrounds = .{};
         if (extras[id].shadows.len == 0) {
             nodes[id].style.background_color = layout_mod.Color.transparent;
         } else {

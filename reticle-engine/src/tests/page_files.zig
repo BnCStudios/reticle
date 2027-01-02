@@ -455,8 +455,8 @@ test "an image that nothing leads to goes, but not before it has told" {
     const nodes = engine.state.dom.nodes.count;
     _ = try engine.evalJs(
         \\(() => { const i = new Image(); i.onload = () => { churn(); seen.push('image ' + i.naturalWidth); }; i.src = 'late.svg'; })();
-        \\(() => { const copy = a.cloneNode(true); copy.firstChild.src = 'late.svg'; copy.firstChild.onload = (e) => { churn(); seen.push('copy ' + e.target.parentNode.id); }; })();
-        \\(() => { const i = new Image(); i.src = 'late.svg'; i.decode().then(() => { churn(); seen.push('decoded'); }); })();
+        \\(() => { const copy = a.cloneNode(true); copy.firstChild.src = 'late2.svg'; copy.firstChild.onload = (e) => { churn(); seen.push('copy ' + e.target.parentNode.id); }; })();
+        \\(() => { const i = new Image(); i.src = 'late3.svg'; i.decode().then(() => { churn(); seen.push('decoded'); }); })();
         \\(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'late.css'; document.head.append(l); l.remove(); })();
         \\churn();
     );

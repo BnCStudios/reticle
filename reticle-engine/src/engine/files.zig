@@ -10,6 +10,7 @@ const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
 const loads_mod = @import("loads.zig");
 const sheets_mod = @import("sheets.zig");
+const style_images = @import("style_images.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const NodeId = dom_runtime_mod.NodeId;
@@ -18,6 +19,7 @@ pub const Files = struct {
     images: std.AutoArrayHashMapUnmanaged(NodeId, images_mod.Image) = .empty,
     pictures: images_mod.Pictures = .{},
     frame_pictures: frame_pictures.FramePictures = .{},
+    styles: style_images.StyleImages = .{},
     /// The request, or the event that is still to come, of each other element.
     open: std.AutoHashMapUnmanaged(NodeId, u64) = .empty,
     /// How many nodes of the parser were looked at, and how many it made.
@@ -28,6 +30,7 @@ pub const Files = struct {
     pub fn clear(self: *Files, allocator: std.mem.Allocator) void {
         for (self.images.values()) |*image| image.deinit(allocator);
         self.images.clearRetainingCapacity();
+        self.styles.clear(allocator);
         self.pictures.clear(allocator);
         self.frame_pictures.clear(allocator);
         self.open.clearRetainingCapacity();
@@ -38,6 +41,7 @@ pub const Files = struct {
     pub fn deinit(self: *Files, allocator: std.mem.Allocator) void {
         self.clear(allocator);
         self.images.deinit(allocator);
+        self.styles.deinit(allocator);
         self.pictures.deinit(allocator);
         self.frame_pictures.deinit(allocator);
         self.open.deinit(allocator);

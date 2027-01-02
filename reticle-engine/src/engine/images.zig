@@ -10,6 +10,7 @@ const frame_boxes = @import("frame_boxes.zig");
 const frame_pictures = @import("frame_pictures.zig");
 const loads_mod = @import("loads.zig");
 const script_kinds = @import("script_kinds.zig");
+const style_images = @import("style_images.zig");
 
 const Allocator = std.mem.Allocator;
 const BrowserEngine = engine_mod.BrowserEngine;
@@ -44,6 +45,8 @@ pub const Picture = struct {
     over_pixel_limit: bool = false,
     /// Nothing can be made of it.
     is_broken: bool = false,
+    /// For `dropUnused`.
+    is_used: bool = false,
 
     fn isJpeg(self: *const Picture) bool {
         return std.mem.startsWith(u8, self.body, "\xff\xd8");
@@ -63,6 +66,14 @@ pub const Picture = struct {
             return if (self.canScale()) scale else .full;
         }
         return .full;
+    }
+
+    pub fn shown(self: *Picture) render_mod.Picture {
+        return if (self.is_svg) .{ .svg = self.body } else .{ .later = .{
+            .width = self.width,
+            .height = self.height,
+            .picture = .{ .handle = self, .hash = self.hash },
+        } };
     }
 
     fn deinit(self: *Picture, allocator: Allocator) void {
@@ -228,12 +239,20 @@ fn request(self: *BrowserEngine, id: NodeId, image: *Image) !void {
         .rules = self.rulesFor(.img_src, null),
         .content = content,
         .delays_window = !is_lazy,
+        .is_shared = true,
         .finish = ready,
     });
 }
 
 fn keyOf(allocator: Allocator, cors: loads_mod.Cors, url: []const u8) ![]u8 {
     return std.mem.concat(allocator, u8, &.{ @tagName(cors), " ", loads_mod.withoutFragment(url) });
+}
+
+/// The picture at `url` if the document has it already.
+pub fn available(st: *EngineState, cors: loads_mod.Cors, url: []const u8) !?*Picture {
+    const key = try keyOf(st.allocator, cors, url);
+    defer st.allocator.free(key);
+    return st.files.pictures.known.get(key);
 }
 
 fn setUrl(self: *BrowserEngine, image: *Image, url: []const u8) !void {
@@ -245,7 +264,7 @@ fn setUrl(self: *BrowserEngine, image: *Image, url: []const u8) !void {
 fn show(self: *BrowserEngine, image: *Image, picture: ?*Picture) void {
     if (image.picture == picture) return;
     image.picture = picture;
-    self.state.dom.markDirty();
+    style_images.markChanged(self.state);
 }
 
 fn refuse(self: *BrowserEngine, id: NodeId, image: *Image) !void {
@@ -264,14 +283,21 @@ fn ready(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
     const known: files_mod.Outcome = @fromBackingInt(@intCast(load.tag));
     if (known != .unknown) return files_mod.tell(self, load.node, known);
     image.is_waiting = false;
-    const picture = if (load.response) |*response| try keep(self, load, response) else null;
+    const picture = try loaded(self, load);
     show(self, image, picture);
     try st.bridge.settleDecodes(load.node, picture != null);
     try files_mod.tell(self, load.node, if (picture != null) .loaded else .failed);
 }
 
+/// What a request with `is_shared` brought, or another one for the same picture.
+pub fn loaded(self: *BrowserEngine, load: *loads_mod.Load) !?*Picture {
+    const picture = if (load.response) |*response| try keep(self, load.cors, load.url, response) else try available(self.state, load.cors, load.url);
+    if (picture == null) loads_mod.failWaiting(self, load);
+    return picture;
+}
+
 /// Returns null when the answer is no image. As in browsers its status does not matter.
-fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.Response) !?*Picture {
+pub fn keep(self: *BrowserEngine, cors: loads_mod.Cors, url: []const u8, response: *loads_mod.Response) !?*Picture {
     const st = self.state;
     const is_svg = render_mod.isSvg(response.body) and mayBeSvg(response);
     const size: [2]u32 = if (is_svg) try render_mod.svgSize(st.allocator, response.body) orelse return null else size: {
@@ -283,7 +309,7 @@ fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.
     if (keptBytes(st) +| response.body.len > max) dropUnused(self);
     if (keptBytes(st) +| response.body.len > max) return null;
 
-    const key = try keyOf(st.allocator, load.cors, load.url);
+    const key = try keyOf(st.allocator, cors, url);
     errdefer st.allocator.free(key);
     // Two elements can have asked for the same image at once.
     if (pictures.known.get(key)) |other| {
@@ -322,13 +348,17 @@ fn dropUnused(self: *BrowserEngine) void {
     const st = self.state;
     const pictures = &st.files.pictures;
     dropPage(self);
+    var all = pictures.known.valueIterator();
+    while (all.next()) |picture| picture.*.is_used = false;
+    for (st.files.images.values()) |*image| if (image.picture) |picture| {
+        picture.is_used = true;
+    };
+    st.files.styles.markUsed();
+    st.files.styles.dropUnused(st.allocator);
     var entries = pictures.known.iterator();
     while (entries.next()) |entry| {
         const picture = entry.value_ptr.*;
-        const is_used = for (st.files.images.values()) |*image| {
-            if (image.picture == picture) break true;
-        } else false;
-        if (is_used) continue;
+        if (picture.is_used) continue;
         pictures.body_bytes -= picture.body.len;
         pictures.dropPixels(st.allocator, picture, null);
         const key = entry.key_ptr.*;
@@ -357,11 +387,7 @@ pub fn shownPictures(self: *BrowserEngine) !Shown {
         const picture = image.picture orelse continue;
         if (!st.dom.isConnected(id)) continue;
         try shown.of.put(st.allocator, id, shown.items.items.len);
-        try shown.items.append(st.allocator, if (picture.is_svg) .{ .svg = picture.body } else .{ .later = .{
-            .width = picture.width,
-            .height = picture.height,
-            .picture = .{ .handle = picture, .hash = picture.hash },
-        } });
+        try shown.items.append(st.allocator, picture.shown());
     }
     try frame_pictures.show(st, &shown);
     return shown;

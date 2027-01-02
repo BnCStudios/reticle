@@ -8,6 +8,7 @@ const lifecycle_mod = @import("../devtools/lifecycle.zig");
 const frame_boxes = @import("frame_boxes.zig");
 const frames_mod = @import("frames.zig");
 const scripts_mod = @import("scripts.zig");
+const style_images = @import("style_images.zig");
 const timers_mod = @import("../timers.zig");
 const windows_mod = @import("windows.zig");
 
@@ -121,6 +122,7 @@ pub fn nextDueMs(self: *const BrowserEngine) ?u64 {
     } else if (frame_observers.isDue(st)) {
         due = @min(due, st.timers.nowMs());
     }
+    if (style_images.nextCheck(self, due -| 1)) |check| due = check.due_ms;
     return if (due == never) null else due -| st.timers.nowMs();
 }
 
@@ -162,7 +164,13 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         const next_fetch_due: ?u64 = if (fetching) |found| found.due_ms else null;
         const next_raf_due = st.timers.nextRafDueMs(target_ms);
 
-        if (next_timer_due == null and next_fetch_due == null and next_raf_due == null) break;
+        if (next_timer_due == null and next_fetch_due == null and next_raf_due == null) {
+            const check = style_images.nextCheck(self, target_ms) orelse break;
+            moveTimeline(self, check.due_ms);
+            var window: BrowserEngine = .{ .state = check.window };
+            try style_images.request(&window);
+            continue;
+        }
 
         const run_fetch = next_fetch_due != null and
             (next_timer_due == null or next_fetch_due.? <= next_timer_due.?) and
