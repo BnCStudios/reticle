@@ -282,6 +282,7 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
         },
         .is_document_fragment = src.kind == .document_fragment,
         .is_shadow_root = src.kind == .shadow_root,
+        .shadow_declarative = src.kind == .shadow_root,
         .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
         .shadow_delegates_focus = src.shadow_delegates_focus,
         .shadow_clonable = src.shadow_clonable,

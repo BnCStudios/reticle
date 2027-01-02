@@ -328,7 +328,7 @@ test "HTML5 serializer: void elements, rawtext, escaping, template, shadow roots
     // Serializable Declarative Shadow DOM serialization.
     var dsd_doc = try html.parse(
         allocator,
-        "<div id=\"host\"><template shadowrootmode=\"open\" shadowrootserializable><em>shadow</em></template><p>light</p></div>",
+        "<div id=\"host\"><template shadowrootmode=\"open\" shadowrootclonable shadowrootserializable shadowrootdelegatesfocus><em>shadow</em></template><p>light</p></div>",
         .{},
     );
     defer dsd_doc.deinit();
@@ -341,7 +341,7 @@ test "HTML5 serializer: void elements, rawtext, escaping, template, shadow roots
     const with_sr = try html.serializeInnerHtml(allocator, &dsd_doc, host_id, .{ .serializable_shadow_roots = true });
     defer allocator.free(with_sr);
     try std.testing.expectEqualStrings(
-        "<template shadowrootmode=\"open\" shadowrootserializable=\"\"><em>shadow</em></template><p>light</p>",
+        "<template shadowrootmode=\"open\" shadowrootdelegatesfocus=\"\" shadowrootserializable=\"\" shadowrootclonable=\"\"><em>shadow</em></template><p>light</p>",
         with_sr,
     );
 

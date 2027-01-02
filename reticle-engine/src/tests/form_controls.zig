@@ -412,3 +412,25 @@ test "the controls of a disabled fieldset look and act like it, those of its leg
         try testing.expectEqual(width, boxes.tree.nodes.items[node].geom.content.w);
     }
 }
+
+test "reflected global and element attributes retain raw values and convert on read" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.expect("[q.dir,q.title,q.lang,q.accessKey,q.tabIndex,f.tabIndex,q.autofocus,q.inert].join()", ",,,,-1,0,false,false");
+    try p.run("q.dir='RtL'; q.title=null; q.lang='en-US'; q.accessKey='X'; q.autofocus='false'; q.inert=true");
+    try p.expect("[q.dir,q.getAttribute('dir'),q.title,q.lang,q.accessKey,q.getAttribute('accesskey'),q.autofocus,q.getAttribute('autofocus'),q.inert].join()", "rtl,RtL,null,en-US,X,X,true,,true");
+    try p.run("q.dir='wrong'; q.autofocus=0; q.inert=false; q.setAttribute('tabindex','  -12px'); f.tabIndex=4294967295");
+    try p.expect("[q.dir,q.hasAttribute('autofocus'),q.hasAttribute('inert'),q.tabIndex,f.tabIndex,f.getAttribute('tabindex')].join()", ",false,false,-12,-1,-1");
+    try p.run("var ol=document.createElement('ol'), head=document.createElement('th'); ol.start=-3; head.scope='ROW'; f.size=-1");
+    try p.expect("[ol.start,head.scope,head.getAttribute('scope'),f.size].join()", "-3,row,ROW,20");
+    try p.expect("try { f.size=0 } catch(e) { e.name }", "IndexSizeError");
+    try p.run("q.align='LeFt'; f.maxLength=12.9; t.minLength=4; t.setAttribute('maxlength','-1')");
+    try p.expect("[q.getAttribute('align'),f.maxLength,f.minLength,t.minLength,t.maxLength,t.cols,t.rows].join()", "LeFt,12,-1,4,-1,20,2");
+    try p.expect("try { f.maxLength=-1 } catch(e) { e.name + ':' + f.maxLength }", "IndexSizeError:12");
+    try p.run("var v=document.createElement('video'), cell=document.createElement('td'), table=document.createElement('table'); v.width=-1; v.height=33.8; table.width='50%'; cell.colSpan=2000; cell.rowSpan=0");
+    try p.expect("[v.width,v.height,v.getAttribute('width'),table.width,cell.colSpan,cell.rowSpan,v.crossOrigin===null].join()", "0,33,0,50%,1000,0,true");
+    try p.run("v.crossOrigin='bad'; v.poster='p.png'; v.preload='NONE'");
+    try p.expect("[v.crossOrigin,v.poster,v.preload].join()", "anonymous,https://form.example/p.png,none");
+    try p.run("v.crossOrigin=null; v.preload=''");
+    try p.expect("[v.hasAttribute('crossorigin'),v.preload].join()", "false,auto");
+}

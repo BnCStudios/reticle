@@ -40,8 +40,8 @@ test "Declarative Shadow DOM hydration, getRootNode, scoped queries, innerHTML, 
     try std.testing.expect(doc.shadowSerializable(open_sr));
     try std.testing.expect(doc.isConnected(open_sr));
 
-    // Duplicate attachShadow on a declaratively hydrated host is rejected.
-    try std.testing.expectError(error.NotSupportedError, doc.attachShadow(open_host, .open));
+    // A mode mismatch must leave the declarative tree intact.
+    try std.testing.expectError(error.NotSupportedError, doc.attachShadow(open_host, .closed));
 
     // Closed declarative shadow root is hidden from public shadowRoot() but accessible internally.
     try std.testing.expectEqual(@as(?rt.NodeId, null), doc.shadowRoot(closed_host));
@@ -100,6 +100,20 @@ test "Declarative Shadow DOM hydration, getRootNode, scoped queries, innerHTML, 
     try std.testing.expectEqual(cloned_open_host, doc.getRootNode(cloned_open_sr, .{ .composed = true }));
     const cloned_badge = (try doc.querySelectorIn(std.testing.allocator, cloned_open_sr, "span.badge")).?;
     try std.testing.expect(cloned_badge != badge);
+
+    for ([_]rt.NodeId{ open_host, cloned_open_host }) |host| {
+        const root = doc.shadowRoot(host).?;
+        try std.testing.expectEqual(root, try doc.attachShadow(host, .open));
+        try std.testing.expectEqual(rt.none, doc.get(root).?.first_child);
+        try std.testing.expect(doc.shadowClonable(root) and doc.shadowSerializable(root) and doc.shadowDelegatesFocus(root));
+        try std.testing.expectError(error.NotSupportedError, doc.attachShadow(host, .open));
+    }
+    try std.testing.expect(!doc.isConnected(badge));
+    try std.testing.expectEqual(closed_sr, try doc.attachShadow(closed_host, .closed));
+    for ([_]?[]const u8{ rt.names.svg, rt.names.mathml, null }) |ns| {
+        const foreign = try doc.createElementNs(ns, "div");
+        try std.testing.expectError(error.NotSupportedError, doc.attachShadow(foreign, .open));
+    }
 
     const cloned_closed_host = try doc.cloneNode(closed_host, true);
     try std.testing.expectEqual(@as(?rt.NodeId, null), doc.internalShadowRoot(cloned_closed_host));

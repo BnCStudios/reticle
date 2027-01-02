@@ -261,6 +261,7 @@ pub const Node = struct {
     shadow_root: NodeId = none,
     /// The fragment with what is in a `<template>`.
     content: NodeId = none,
+    shadow_declarative: bool = false,
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,

@@ -170,6 +170,7 @@ pub const Dom = struct {
                 },
                 .is_document_fragment = src.kind == .document_fragment,
                 .is_shadow_root = src.kind == .shadow_root,
+                .shadow_declarative = src.kind == .shadow_root,
                 .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
                 .shadow_host = of(first, src.shadow_host),
                 .shadow_root = of(first, src.shadow_root),
@@ -275,8 +276,17 @@ pub const Dom = struct {
 
     pub fn attachShadow(self: *Dom, host_id: NodeId, mode: shadow.ShadowMode) DomError!NodeId {
         const host = self.get(host_id) orelse return error.InvalidNode;
-        if (host.kind != .element) return error.NotSupportedError;
-        if (host.shadow_root != none) return error.NotSupportedError;
+        if (host.kind != .element or !names.isHtml(host)) return error.NotSupportedError;
+        const existing = host.shadow_root;
+        if (existing != none) {
+            const root = self.get(existing) orelse return error.InvalidNode;
+            if (!root.shadow_declarative or root.shadow_mode != mode) return error.NotSupportedError;
+            while (self.get(existing).?.first_child != none) {
+                _ = try self.removeChild(existing, self.get(existing).?.first_child);
+            }
+            self.getMut(existing).?.shadow_declarative = false;
+            return existing;
+        }
         if (!shadow.isValidShadowHostTag(host.tag)) return error.NotSupportedError;
         if (nodeDepth(self, host_id) >= self.limits.max_depth) return error.NestingLimitExceeded;
 

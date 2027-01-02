@@ -190,8 +190,8 @@ fn serializeShadowRootTemplate(
     try w.appendSlice(mode_str);
     try w.appendByte('"');
     if (sr.shadow_delegates_focus) try w.appendSlice(" shadowrootdelegatesfocus=\"\"");
-    if (sr.shadow_clonable) try w.appendSlice(" shadowrootclonable=\"\"");
     if (sr.shadow_serializable) try w.appendSlice(" shadowrootserializable=\"\"");
+    if (sr.shadow_clonable) try w.appendSlice(" shadowrootclonable=\"\"");
     try w.appendByte('>');
     var child = sr.first_child;
     while (child != tree.none) {
