@@ -305,3 +305,48 @@ test "clip supports CSS-wide keywords and resolves nested functions at paint tim
         try testing.expectEqual(@as(u8, 0), shown.framebuffer.getPixel(7, 5).r);
     }
 }
+
+test "lowercase chooses final sigma across case-ignorable marks" {
+    try expectText("<div style='text-transform:lowercase'>\u{39f}\u{394}\u{39f}\u{3a3} A\u{301}\u{3a3} A\u{3a3}\u{301}B \u{3a3}</div>", "\u{3bf}\u{3b4}\u{3bf}\u{3c2} a\u{301}\u{3c2} a\u{3c3}\u{301}b \u{3c3}|");
+}
+
+test "empty split link fragments anchor absolute badges without advancing flow" {
+    inline for (.{ "<b id=t></b><div></div>", "<div><b id=t></b></div>", "<div></div><b id=t></b>", " <div><b id=t></b></div> " }) |body| {
+        inline for (.{ 0, 10 }) |left| {
+            var shown = try open("<style>body,p{margin:0}p{height:40px}a{position:relative;left:" ++ std.fmt.comptimePrint("{d}", .{left}) ++ "px}div{height:30px}b{position:absolute}#t{top:0;left:0}#b{bottom:0;right:0;width:5px;height:5px}#i{inset:0}</style><p></p><a id=s>" ++ body ++ "<b id=b></b><b id=i></b></a>");
+            defer shown.deinit();
+            const p = &shown.page;
+            const nodes = p.tree.nodes.items;
+            const first = nodes[p.findLayoutNodeById("s").?];
+            const last = nodes[first.next_fragment].geom.padding;
+            const top = nodes[p.findLayoutNodeById("t").?].geom.border;
+            const bottom = nodes[p.findLayoutNodeById("b").?].geom.border;
+            const fill = nodes[p.findLayoutNodeById("i").?].geom.border;
+            try testing.expectEqual(@as(f32, left), top.x);
+            try testing.expectEqual(@as(f32, 40), top.y);
+            try testing.expectEqual(@as(f32, 70), last.y);
+            try testing.expect(last.h > 0);
+            try testing.expectEqual(last.bottom(), bottom.bottom());
+            try testing.expectEqual(last.right(), bottom.right());
+            try testing.expectEqual(top.y, fill.y);
+            try testing.expectEqual(last.bottom(), fill.bottom());
+            try testing.expectEqual(last.right(), fill.right());
+        }
+    }
+}
+
+test "sticky split inline moves its block and continuation together" {
+    var shown = try open("<style>body{margin:0}section{height:100px;overflow:auto}main{height:500px}a{position:sticky;top:60px}div{height:30px}</style><body><section id=port><main><a id=s>t<div></div>two</a></main></section></body>");
+    defer shown.deinit();
+    const p = &shown.page;
+    const nodes = p.tree.nodes.items;
+    const id = p.findLayoutNodeById("s").?;
+    const block = nodes[id].intervening_block;
+    const tail = nodes[id].next_fragment;
+    try testing.expectEqual(@as(f32, 60), nodes[id].geom.border.y);
+    try testing.expect(nodes[block].geom.border.y > 60);
+    const y = nodes[tail].geom.border.y;
+    try testing.expect(y >= nodes[block].geom.border.bottom());
+    try testing.expect(try render.scrollPage(p, p.findLayoutNodeById("port").?, 0, 10));
+    try testing.expectEqual(y + 10, nodes[tail].geom.border.y);
+}

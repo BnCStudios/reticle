@@ -11,6 +11,11 @@ pub const RectLookup = struct {
     page: ?*const render_mod.PageContext,
     doc: *const dom_rt.Dom,
 
+    fn bounds(page: *const render_mod.PageContext, id: layout_mod.NodeId) ?layout_mod.Rect {
+        _ = page.tree.getNode(id) orelse return null;
+        return render_mod.client_rects.bounds(page, id, .document) catch null;
+    }
+
     pub fn rectForDomNode(self: RectLookup, dom_id: dom_rt.NodeId) ?layout_mod.Rect {
         const page = self.page orelse return null;
         const n = self.doc.get(dom_id) orelse return null;
@@ -18,15 +23,14 @@ pub const RectLookup = struct {
 
         // The engine numbers the elements, so it knows the box of each.
         if (page.boxes.count() > 0) {
-            const node = page.tree.getNode(page.boxes.get(dom_id) orelse return null) orelse return null;
-            return node.geom.border;
+            return bounds(page, page.boxes.get(dom_id) orelse return null);
         }
 
         // Match by `id` attribute first if present.
         if (self.doc.getAttribute(dom_id, "id")) |elem_id| {
             if (elem_id.len > 0) {
                 if (page.findLayoutNodeById(elem_id)) |li| {
-                    if (page.tree.getNode(li)) |ln| return ln.geom.border;
+                    return bounds(page, li);
                 }
             }
         }
@@ -37,8 +41,7 @@ pub const RectLookup = struct {
         for (page.doc.nodes.items, 0..) |pn, p_dom_idx| {
             if (pn.kind != .element) continue;
             if (seen_ord == target_ord) {
-                const node = page.tree.getNode(page.ownBox(@intCast(p_dom_idx)) orelse return null) orelse return null;
-                return node.geom.border;
+                return bounds(page, page.ownBox(@intCast(p_dom_idx)) orelse return null);
             }
             seen_ord += 1;
         }

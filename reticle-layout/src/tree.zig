@@ -116,6 +116,7 @@ pub const LayoutNode = struct {
     /// Flow uses the flattened children. Positioning and compositing follow
     /// the original hierarchy, with each split inline visited just once.
     original_children: ?[]const NodeId = null,
+    is_continuation: bool = false,
     next_fragment: NodeId = invalid_node,
     intervening_block: NodeId = invalid_node,
 

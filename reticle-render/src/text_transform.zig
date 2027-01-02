@@ -42,7 +42,10 @@ pub const Transform = enum {
         // Unconditional Unicode mappings expand by at most three bytes per input byte.
         const out = try arena.alloc(u8, text.len * 3);
         var at: usize = 0;
+        var after_cased = false;
         while (it.nextCodepoint()) |cp| {
+            const final_sigma = self == .lowercase and cp == 0x3a3 and after_cased and !beforeCased(it);
+            if (self == .lowercase and !inRanges(&case.ignorable, cp)) after_cased = inRanges(&case.cased, cp);
             const change = self != .capitalize or !in_word.*;
             if (cp != '\'' and cp != 0x2019) in_word.* = word(cp);
             const to: Case = if (self == .lowercase) .lower else .upper;
@@ -58,7 +61,7 @@ pub const Transform = enum {
                     continue;
                 }
             }
-            const value = if (!change) cp else if (self == .capitalize) titled(cp) else mapped(cp, to);
+            const value = if (final_sigma) @as(u21, 0x3c2) else if (!change) cp else if (self == .capitalize) titled(cp) else mapped(cp, to);
             at += std.unicode.utf8Encode(value, out[at..]) catch unreachable;
         }
         return out[0..at];
@@ -66,6 +69,14 @@ pub const Transform = enum {
 };
 
 const case = @import("unicode_case.zig");
+
+fn beforeCased(rest: std.unicode.Utf8Iterator) bool {
+    var it = rest;
+    while (it.nextCodepoint()) |cp| {
+        if (!inRanges(&case.ignorable, cp)) return inRanges(&case.cased, cp);
+    }
+    return false;
+}
 
 fn word(cp: u21) bool {
     if (cp < 128) return std.ascii.isAlphanumeric(@intCast(cp)) or cp == '_';

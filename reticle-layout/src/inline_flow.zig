@@ -49,6 +49,7 @@ pub fn collectInlineItem(
     measurer: TextMeasurer,
     depth: usize,
     items: *std.ArrayList(InlineItem),
+    start: box.Rect,
     /// How far the baseline of the box around it is above that of the line.
     raised: f32,
     /// Boxes out of flow, which take no room but start where they stand.
@@ -152,9 +153,17 @@ pub fn collectInlineItem(
     const content_at = items.items.len;
     for (0..child_count) |i| {
         const gc = tree.nodes.items[cid].children.items[i];
-        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, own_raise, out_of_flow, floats);
+        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, start, own_raise, out_of_flow, floats);
     }
     if (use_edges and left != 0 and content_at < items.items.len) items.items[content_at].glued = true;
+    // An empty continuation anchors positioned descendants without creating a line.
+    if (!use_edges and (cn.is_continuation or cn.next_fragment != box.invalid_node)) {
+        for (items.items[@min(first_item, items.items.len)..]) |it| {
+            if (!it.collapsible_ws) return;
+        }
+        const metrics = measurer.measure("", cn.style.textFont());
+        tree.syncBoxes(cid, .{ .x = start.x, .y = start.y, .h = metrics.ascent + metrics.descent });
+    }
     if (use_edges and right != 0) try appendEdge(tree, items, cid, right, @intCast(out_of_flow.items.len), @intCast(floats.ids.items.len));
 }
 

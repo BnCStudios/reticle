@@ -46,6 +46,17 @@ pub fn ofBox(allocator: std.mem.Allocator, page: *const PageContext, id: NodeId,
     return out.toOwnedSlice(allocator);
 }
 
+/// Include lifted blocks and continuations when a single border box is insufficient.
+pub fn bounds(page: *const PageContext, id: NodeId, space: Space) !Rect {
+    const node = &page.tree.nodes.items[id];
+    if (node.next_fragment == layout_mod.invalid_node) {
+        return if (space == .document) node.geom.border else shown(page, id, node.geom.border);
+    }
+    const rects = try ofBox(page.allocator, page, id, space);
+    defer page.allocator.free(rects);
+    return around(rects, .not_empty);
+}
+
 /// Where the viewport shows a rectangle of the box `id`.
 pub fn shown(page: *const PageContext, id: NodeId, rect: Rect) Rect {
     return matrixOf(page, id).boundsOf(inUnits(rect));

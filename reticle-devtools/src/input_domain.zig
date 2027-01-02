@@ -38,7 +38,9 @@ const InputHost = struct {
         const page = try ensureLayout(self.sess);
         const li = findLayoutNodeForDom(self.sess, page, id) orelse return false;
         const ln = page.tree.getNode(li) orelse return false;
-        return ln.style.visible and ln.geom.border.w > 0 and ln.geom.border.h > 0;
+        if (!ln.style.visible) return false;
+        const rect = try render_mod.client_rects.bounds(page, li, .document);
+        return rect.w > 0 and rect.h > 0;
     }
 
     pub fn inputIsVisible(self: InputHost, id: dom_rt.NodeId) !bool {

@@ -111,6 +111,7 @@ fn continueAfter(page: *Page, id: Id) Error!Id {
     try @import("box_tree.zig").appendNodeMeta(page, page.layout_to_dom.items[id], page.node_extras.items[id]);
     tree.nodes.items[next].interactive = tree.nodes.items[id].interactive;
     tree.nodes.items[id].next_fragment = next;
+    tree.nodes.items[next].is_continuation = true;
     const start: usize = switch (tree.nodes.items[id].style.writing.lineStart()) {
         .top => 0,
         .right => 1,

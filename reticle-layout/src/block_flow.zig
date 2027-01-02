@@ -174,6 +174,7 @@ const BlockRun = struct {
                 self.measurer,
                 self.depth,
                 &self.inline_items,
+                .{ .x = self.x, .y = self.y + self.place(self.pending) },
                 0,
                 &self.out_of_flow,
                 &self.inline_floats,
