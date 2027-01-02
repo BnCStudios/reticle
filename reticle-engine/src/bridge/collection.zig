@@ -12,6 +12,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const custom_elements_mod = @import("custom_elements.zig");
 const dom_exception_mod = @import("dom_exception.zig");
 const event_target_mod = @import("event_target.zig");
 const interfaces_mod = @import("interfaces.zig");
@@ -125,6 +126,7 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
         return;
     };
     visitRecords(shared, tracer);
+    custom_elements_mod.eachKept(page.dom, Keeper{ .shared = shared, .tracer = tracer }, Keeper.keep);
     // The path of an event still leads to nodes that a listener took out of the document.
     if (page.events.dispatch_depth > 0) for (shared.listeners) |*listener| {
         if (listener.in_use) _ = visitTree(shared, listener.place.tree, tracer);
@@ -136,6 +138,15 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     }
 }
 
+const Keeper = struct {
+    shared: *Shared,
+    tracer: *Tracer,
+
+    fn keep(self: Keeper, node: NodeId) void {
+        keepNode(self.shared, node, self.tracer);
+    }
+};
+
 /// What the window and its document have, whether or not script has it.
 fn visitWindow(self: *Bridge, tracer: *Tracer) void {
     self.is_visited = true;
@@ -144,6 +155,7 @@ fn visitWindow(self: *Bridge, tracer: *Tracer) void {
     tracer.visit(self.cross_origin);
     // Script gets to this one from the window, with everything that it put on it.
     if (self.dom.selection.range) |range| if (range.script_object) |object| tracer.visit(@as(*JsObject, @ptrCast(@alignCast(object))));
+    custom_elements_mod.visit(self, tracer);
     for (self.messages.waiting.items) |*message| tracer.visit(.{ message.data, message.origin });
     forgetOldSheets(self);
     tracer.visit(.{ self.window_handlers, self.changed_sheets.items });
@@ -228,7 +240,7 @@ fn isOver(slot: anytype) bool {
 fn findTrees(shared: *Shared) !void {
     const allocator = shared.page().allocator;
     const observed = mutation_observer_mod.nodeCount(shared) + shared.views.count();
-    var most: usize = shared.wrappers.count() + shared.listener_count + observed;
+    var most: usize = shared.wrappers.count() + shared.listener_count + observed + custom_elements_mod.keptCount(shared.page().dom);
     var worlds = shared.everyWorld();
     while (worlds.next()) |bridge| {
         most += 2;
@@ -418,7 +430,7 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
             forgetRequests(bridge, tracer);
         } else {
             bridge.is_forgotten = true;
-            _ = shared.bridges.orderedRemove(i);
+            shared.remove(bridge);
         }
     }
     shared.listeners_due = nextDue(shared.listener_count, shared.listeners.len);

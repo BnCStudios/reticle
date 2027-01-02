@@ -3,6 +3,7 @@
 //! - documents.zig, frame_documents.zig, xml_*.zig: documents beside that of the page
 //! - insertion*.zig, attributes.zig, class_list.zig, dataset.zig, markup.zig: changes to the tree
 //! - changed_*.zig: notes on what the host has to look at again: styles, files, scripts
+//! - custom_elements.zig: elements that script defines, and their reactions
 //! - query.zig, traversal.zig, shadow.zig, observer.zig: reading and watching the tree
 //! - range.zig, selection.zig: points in the tree that follow its changes, and what is selected
 //! - events.zig, focus.zig: events and focus; forms.zig, input_value.zig, text_edit.zig: form controls
@@ -22,6 +23,7 @@ pub const selection = @import("selection.zig");
 pub const session = @import("session.zig");
 pub const shadow = @import("shadow.zig");
 pub const dataset = @import("dataset.zig");
+pub const custom_elements = @import("custom_elements.zig");
 pub const documents = @import("documents.zig");
 pub const frame_documents = @import("frame_documents.zig");
 pub const names = @import("names.zig");

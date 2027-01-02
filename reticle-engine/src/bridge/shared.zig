@@ -10,6 +10,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const Bridge = @import("../bridge.zig").Bridge;
 const collection_mod = @import("collection.zig");
+const custom_elements_mod = @import("custom_elements.zig");
 const event_object_mod = @import("event_object.zig");
 const event_target_mod = @import("event_target.zig");
 const mutation_observer_mod = @import("mutation_observer.zig");
@@ -42,6 +43,7 @@ pub const Shared = struct {
     views: view_observers_mod.Table = .{},
     iterators: traversal_mod.Table = .{},
     ranges: range_mod.Table = .{},
+    custom: custom_elements_mod.Table = .{},
     active_event: ?*const event_object_mod.ActiveEvent = null,
     /// `window.name` of the page, which its documents of one origin hand on.
     name: []u8 = &.{},
@@ -73,6 +75,7 @@ pub const Shared = struct {
         self.views.entries.deinit(allocator);
         self.iterators.entries.deinit(allocator);
         self.ranges.entries.deinit(allocator);
+        self.custom.deinit(allocator);
         allocator.free(self.name);
         allocator.free(self.listeners);
         allocator.destroy(self);
@@ -84,6 +87,7 @@ pub const Shared = struct {
         self.views.clear(allocator);
         self.iterators.clear(dom, allocator);
         self.ranges.clear(allocator);
+        self.custom.clear(allocator);
         self.wrappers.clearRetainingCapacity();
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*listener| listener.in_use = false;
@@ -143,6 +147,7 @@ pub const Shared = struct {
     pub fn remove(self: *Shared, bridge: *Bridge) void {
         const i = std.mem.indexOfScalar(*Bridge, self.bridges.items, bridge) orelse return;
         _ = self.bridges.orderedRemove(i);
+        self.custom.forget(bridge);
     }
 };
 

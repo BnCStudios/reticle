@@ -218,6 +218,8 @@ pub fn loadDocumentFromDom(
 /// is. The window may be closed after any of them.
 pub fn runDocument(self: *BrowserEngine) !void {
     const st = self.state;
+    // Scripts define elements before the parser has made those that come later.
+    st.dom.defined.unreached = .{ .from = st.dom.root, .to = st.dom.nodes.made };
     try new_document_mod.run(self);
     if (st.dom.is_closed) return;
     try self.auditSubresourceCsp();

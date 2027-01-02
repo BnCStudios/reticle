@@ -59,6 +59,9 @@ pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *Js
     // The dispatcher goes on along the path.
     const outer_held = self.dom.holdNodes();
     defer self.dom.nodes.held_below = outer_held;
+    const custom = &self.dom.nodes.custom;
+    const outer_elements = custom.open();
+    defer custom.close(outer_elements);
     {
         const outer = showEvent(self, ev_obj);
         defer self.window_event = outer;

@@ -23,6 +23,7 @@ comptime {
     _ = @import("tests/fetch.zig");
     _ = @import("tests/hosted_fetch.zig");
     _ = @import("tests/shadow_trees.zig");
+    _ = @import("tests/custom_elements.zig");
     _ = @import("tests/view_observers.zig");
     _ = @import("tests/frame_observers.zig");
     _ = @import("tests/window.zig");

@@ -1,5 +1,6 @@
 const std = @import("std");
 const changed_files = @import("changed_files.zig");
+const custom_elements = @import("custom_elements.zig");
 const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
@@ -106,6 +107,7 @@ pub fn cloneInto(self: *Dom, node_id: NodeId, deep: bool, document: NodeId) DomE
 
     const cloned = try cloneNodeRec(self, node_id, deep, 0, document);
     changed_files.noteMade(self, made);
+    try custom_elements.noteMade(self, made);
     self.markDirty();
     return cloned;
 }
@@ -134,6 +136,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
     }
     cloned.has_no_namespace = src_snapshot.has_no_namespace;
     if (src_snapshot.rare.get(.prefix)) |prefix| try cloned.rare.set(self.allocator, .prefix, prefix);
+    if (src_snapshot.rare.custom()) |own| if (own.is) |is| try custom_elements.setIs(self, &cloned, is);
     cloned.script.is_started = src_snapshot.script.is_started;
     if (src_snapshot.rare.get(.nonce)) |nonce| try cloned.rare.set(self.allocator, .nonce, nonce);
     if (src_snapshot.text.len > 0) {

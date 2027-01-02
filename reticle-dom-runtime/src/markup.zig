@@ -10,6 +10,7 @@ const node_position = @import("node_position.zig");
 const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
+const custom_elements = @import("custom_elements.zig");
 const text_content = @import("text_content.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
@@ -264,6 +265,7 @@ fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html
     var added = self.nodes.iteratorFrom(made);
     while (added.next()) |entry| if (self.hasAttribute(entry.id, "style")) changed_styles.noteStyleAttribute(self, entry.id);
     changed_files.noteMade(self, made);
+    try custom_elements.noteMade(self, made);
     return imported;
 }
 
@@ -303,6 +305,7 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
     }
 
     changed_scripts.notePasted(&n);
+    try custom_elements.noteParsed(self, &n);
     const new_id = try node_store.addElement(self, n);
     transferred = true;
 

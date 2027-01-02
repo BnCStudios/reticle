@@ -7,6 +7,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const Dom = dom_runtime_mod.Dom;
 const Node = dom_runtime_mod.Node;
 const NodeId = dom_runtime_mod.NodeId;
+const custom_elements = dom_runtime_mod.custom_elements;
 const names = dom_runtime_mod.names;
 
 /// A field has the name that script sees.
@@ -121,6 +122,7 @@ pub const Interface = enum {
     XMLHttpRequestEventTarget,
     XMLHttpRequest,
     XMLHttpRequestUpload,
+    CustomElementRegistry,
     DOMRectReadOnly,
     DOMRect,
     DOMRectList,
@@ -238,7 +240,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .DOMParser, .XMLSerializer, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .AbstractRange, .Selection, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto, .Navigator => null,
+            .EventTarget, .DOMImplementation, .DOMParser, .XMLSerializer, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .AbstractRange, .Selection, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto, .Navigator, .CustomElementRegistry => null,
             .UIEvent, .AnimationEvent, .TransitionEvent, .ProgressEvent, .CloseEvent, .MessageEvent, .HashChangeEvent, .PageTransitionEvent, .PopStateEvent, .PromiseRejectionEvent, .SubmitEvent, .FormDataEvent, .ToggleEvent, .TrackEvent, .ErrorEvent, .StorageEvent, .CustomEvent, .BeforeUnloadEvent, .CommandEvent, .ClipboardEvent, .DeviceMotionEvent, .DeviceOrientationEvent => .Event,
             .MouseEvent, .KeyboardEvent, .FocusEvent, .InputEvent, .CompositionEvent, .TextEvent => .UIEvent,
             .WheelEvent, .PointerEvent, .DragEvent => .MouseEvent,
@@ -371,13 +373,16 @@ pub fn isOf(node: *const Node, interface: Interface) bool {
     };
 }
 
+/// The interface of an element of HTML with this name.
+pub fn ofHtmlName(name: []const u8) Interface {
+    if (html_elements.get(name)) |own| return own;
+    // The name of a custom element need not be defined.
+    return if (plain_elements.has(name) or custom_elements.isValidName(name)) .HTMLElement else .HTMLUnknownElement;
+}
+
 fn ofElement(node: *const Node) Interface {
     if (names.isHtml(node)) {
-        const name = names.localName(node);
-        if (html_elements.get(name)) |own| return own;
-        if (plain_elements.has(name)) return .HTMLElement;
-        // The name of a custom element, whether or not it is defined.
-        return if (std.mem.indexOfScalar(u8, name, '-') != null and std.ascii.isLower(name[0])) .HTMLElement else .HTMLUnknownElement;
+        return if (custom_elements.isUnknown(node)) .HTMLUnknownElement else ofHtmlName(names.localName(node));
     }
     const namespace = names.namespaceOf(node) orelse return .Element;
     if (std.mem.eql(u8, namespace, names.svg)) return svg_elements.get(names.localName(node)) orelse .SVGElement;

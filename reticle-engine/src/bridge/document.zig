@@ -8,6 +8,7 @@ const js_mod = @import("js");
 const charset = @import("net").charset;
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
+const custom_elements = @import("custom_elements.zig");
 const documents = @import("documents.zig");
 const font_set = @import("font_set.zig");
 const host_fn_mod = @import("host_fn.zig");
@@ -211,12 +212,22 @@ fn activeElement(it: *Call) !Value {
 
 fn createElement(it: *Call) !Value {
     const tag = try it.text(0);
+    const is = try custom_elements.isOption(it, 1);
     try checkTag(it, tag);
-    return try wrapNew(it, switch (it.dom().typeOf(it.id)) {
+    const kind = it.dom().typeOf(it.id);
+    if (!it.dom().nodes.custom.isUnused() and (kind == .html or kind == .xhtml)) {
+        const allocator = it.bridge.allocator;
+        const local = if (kind == .html) try std.ascii.allocLowerString(allocator, tag) else try allocator.dupe(u8, tag);
+        defer allocator.free(local);
+        if (try custom_elements.create(it, "", local, is)) |made| return made;
+    }
+    const id = switch (kind) {
         .html => try it.dom().createElement(tag),
         .xhtml => try it.dom().createElementNs(names.html, tag),
         else => try it.dom().createElementNs(null, tag),
-    });
+    };
+    if (is) |text| try dom_runtime_mod.custom_elements.setIs(it.dom(), it.dom().getMut(id).?, text);
+    return try wrapNew(it, id);
 }
 
 /// The object of a new node, which gets the document of `this`.
@@ -232,8 +243,16 @@ fn checkTag(it: *Call, tag: []const u8) !void {
 fn createElementNs(it: *Call) !Value {
     const namespace = try it.nullableText(0);
     const name = try it.text(1);
+    const is = try custom_elements.isOption(it, 2);
     try documents.checkName(it, namespace, name);
-    return try wrapNew(it, try it.dom().createElementNs(namespace, name));
+    if (!it.dom().nodes.custom.isUnused() and std.mem.eql(u8, namespace, names.html)) {
+        const colon = std.mem.indexOfScalar(u8, name, ':');
+        const prefix, const local = if (colon) |at| .{ name[0..at], name[at + 1 ..] } else .{ "", name };
+        if (try custom_elements.create(it, prefix, local, is)) |made| return made;
+    }
+    const id = try it.dom().createElementNs(namespace, name);
+    if (is) |text| try dom_runtime_mod.custom_elements.setIs(it.dom(), it.dom().getMut(id).?, text);
+    return try wrapNew(it, id);
 }
 
 fn createTextNode(it: *Call) !Value {
@@ -291,6 +310,8 @@ fn adoptNode(it: *Call) !Value {
     try nodes.detach(it, id);
     try it.dom().adopt(id, it.id);
     it.dom().findLandmarks();
+    // It can be that only the document of another window has changed so far.
+    try custom_elements.settle(it.bridge, it.arg(0), .at_end);
     return it.arg(0);
 }
 

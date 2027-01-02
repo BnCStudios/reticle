@@ -1,4 +1,5 @@
 const std = @import("std");
+const custom_elements = @import("custom_elements.zig");
 const dom = @import("dom.zig");
 
 pub const ShadowMode = enum {
@@ -95,31 +96,7 @@ pub fn isValidShadowHostTag(tag: []const u8) bool {
         if (std.mem.eql(u8, tag, a)) return true;
     }
 
-    // Valid custom element name: starts with ASCII lowercase, contains '-',
-    // no ASCII uppercase, and not a forbidden legacy hyphenated name.
-    if (!std.ascii.isLower(tag[0])) return false;
-    var has_hyphen = false;
-    for (tag) |c| {
-        if (c == '-') has_hyphen = true;
-        if (std.ascii.isUpper(c)) return false;
-        if (std.ascii.isWhitespace(c)) return false;
-    }
-    if (!has_hyphen) return false;
-
-    const forbidden = [_][]const u8{
-        "annotation-xml",
-        "color-profile",
-        "font-face",
-        "font-face-src",
-        "font-face-uri",
-        "font-face-format",
-        "font-face-name",
-        "missing-glyph",
-    };
-    for (forbidden) |f| {
-        if (std.mem.eql(u8, tag, f)) return false;
-    }
-    return true;
+    return custom_elements.isValidName(tag);
 }
 
 /// Returns the slot name of a `<slot>` element (empty string `""` for the default slot).

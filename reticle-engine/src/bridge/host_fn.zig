@@ -2,6 +2,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const interfaces_mod = @import("interfaces.zig");
+const members = @import("members.zig");
 const node_state = @import("node_state.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -21,7 +22,7 @@ pub fn guarded(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
         fn call(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
             const bridge = bridgeFromCtx(ctx);
             const result = func(vm_p, ctx, this_val, args);
-            try bridge.documentChanged(result catch .undefined);
+            try members.documentChangedAtEnd(bridge, result catch .undefined);
             return result catch |err| bridge.noteFailure(err);
         }
     }.call;

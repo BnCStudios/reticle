@@ -49,6 +49,7 @@ pub fn bytesOf(node: *const Node) usize {
     var total = node.tag.len +| node.namespace.len +| node.text.len +| lengthOf(node.form_state.value);
     for (std.enums.values(node_mod.Rare.Which)) |which| total +|= lengthOf(node.rare.get(which));
     for (node.attrs.items) |attr| total +|= attr.name.len +| attr.value.len +| lengthOf(attr.uri());
+    if (node.rare.custom()) |own| total +|= lengthOf(own.is);
     if (node.facts) |facts| total +|= facts.mime.len +| facts.url.len +| facts.base.len;
     if (node.sheet) |sheet| {
         total +|= lengthOf(sheet.edited) +| lengthOf(sheet.media);

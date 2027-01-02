@@ -6,6 +6,7 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const collection_mod = @import("collection.zig");
 const content_mod = @import("content.zig");
+const custom_elements = @import("custom_elements.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const location = @import("location.zig");
@@ -75,7 +76,16 @@ fn noteObservers(self: *Bridge) !void {
 }
 
 fn tellHost(self: *Bridge) !void {
-    if (self.host.document_changed) |f| f(self.host.ctx) catch |err| return self.noteFailure(err);
+    const f = self.host.document_changed orelse return;
+    const custom = &self.dom.nodes.custom;
+    {
+        // The scripts that it runs are not what custom elements wait for.
+        const outer = custom.open();
+        defer custom.close(outer);
+        f(self.host.ctx) catch |err| return self.noteFailure(err);
+    }
+    // No function of script is there to do it at its end.
+    if (custom.isDue() and !self.js.inner.isRunning()) try custom_elements.settle(self, .undefined, .between);
 }
 
 /// The value of a control for scripts, which share one string of it until it changes.

@@ -14,6 +14,7 @@ const class_list = @import("class_list.zig");
 const crypto = @import("crypto.zig");
 const css_rules = @import("css_rules.zig");
 const cookies = @import("cookies.zig");
+const custom_elements = @import("custom_elements.zig");
 const dataset = @import("dataset.zig");
 const document = @import("document.zig");
 const documents = @import("documents.zig");
@@ -236,6 +237,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .NodeIterator => traversal.iterator,
         .TreeWalker => traversal.walker,
         .Crypto => crypto.crypto,
+        .CustomElementRegistry => custom_elements.registry,
         .Navigator => navigator.members,
         .XMLHttpRequestEventTarget => xml_http_request.event_target,
         .XMLHttpRequest => xml_http_request.request,
@@ -389,6 +391,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
         if (!has_own and !interface.is(.HTMLElement)) return vm.throwJsError("TypeError", "Illegal constructor");
         return fail(vm, self, failed ++ "Please use the 'new' operator, this DOM object constructor cannot be called as a function.", interface);
     }
+    if (interface.is(.HTMLElement)) if (try custom_elements.construct(vm, self, interface, new_target)) |element| return element;
     if (!has_own) return fail(vm, self, failed ++ "Illegal constructor", interface);
 
     if (takesCallback(interface)) {
