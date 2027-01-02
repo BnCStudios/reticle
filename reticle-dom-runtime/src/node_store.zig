@@ -184,16 +184,20 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
         if (self.get(src_sr_id)) |src_sr| {
             if (src_sr.isShadowRoot() and src_sr.shadow_clonable) {
                 const sr_mode = src_sr.shadow_mode;
+                const sr_declarative = src_sr.shadow_declarative;
                 const sr_delegates = src_sr.shadow_delegates_focus;
                 const sr_serializable = src_sr.shadow_serializable;
+                const sr_assignment = src_sr.shadow_slot_assignment;
                 const cloned_sr_id = try allocNode(self, .{
                     .kind = .document,
                     .is_shadow_root = true,
                     .shadow_mode = sr_mode,
                     .shadow_host = new_id,
+                    .shadow_declarative = sr_declarative,
                     .shadow_delegates_focus = sr_delegates,
                     .shadow_clonable = true,
                     .shadow_serializable = sr_serializable,
+                    .shadow_slot_assignment = sr_assignment,
                 });
                 self.getMut(new_id).?.shadow_root = cloned_sr_id;
                 documents.setDocument(self, self.nodes.at(cloned_sr_id), document);

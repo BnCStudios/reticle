@@ -44,6 +44,7 @@ const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const option_element = @import("option_element.zig");
 const query = @import("query.zig");
+const reflected = @import("reflected.zig");
 const resize_observer = @import("resize_observer.zig");
 const labels = @import("labels.zig");
 const script_element = @import("script_element.zig");
@@ -86,35 +87,37 @@ pub const Table = struct {
 /// Which interfaces get what the families of `registry.zig` put on `Bridge.element_proto`. A member
 /// that is not here belongs to `Element`.
 const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
+    @setEvalBranchQuota(100_000);
     const controls = [_]Interface{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement, .HTMLButtonElement };
     const fields = [_]Interface{ .HTMLInputElement, .HTMLTextAreaElement };
     const validated = controls ++ [_]Interface{ .HTMLFieldSetElement, .HTMLOutputElement, .HTMLObjectElement };
     const Home = struct { []const u8, []const Interface };
-    break :blk [_]Home{
+    var shown: []const Home = &.{};
+    for (reflected.properties) |property| {
+        if (property.tags.len > 0) shown = shown ++ &[_]Home{.{ property.property, interfacesOf(property.tags) }};
+    }
+    break :blk shown ++ [_]Home{
         .{ "addEventListener", &.{.EventTarget} },
         .{ "removeEventListener", &.{.EventTarget} },
         .{ "dispatchEvent", &.{.EventTarget} },
         .{ "textContent", &.{.Node} },
         .{ "innerHTML", &.{ .Element, .ShadowRoot } },
-        .{ "getHTML", &.{ .Element, .ShadowRoot } },
         .{ "host", &.{.ShadowRoot} },
         .{ "mode", &.{.ShadowRoot} },
         .{ "delegatesFocus", &.{.ShadowRoot} },
         .{ "clonable", &.{.ShadowRoot} },
         .{ "serializable", &.{.ShadowRoot} },
+        .{ "slotAssignment", &.{.ShadowRoot} },
+        .{ "dir", &.{.HTMLElement} },
+        .{ "title", &.{.HTMLElement} },
+        .{ "lang", &.{.HTMLElement} },
+        .{ "accessKey", &.{.HTMLElement} },
+        .{ "inert", &.{.HTMLElement} },
+        .{ "hidden", &.{.HTMLElement} },
+        .{ "tabIndex", &.{ .HTMLElement, .SVGElement, .MathMLElement } },
+        .{ "autofocus", &.{ .HTMLElement, .SVGElement, .MathMLElement } },
         .{ "focus", &.{ .HTMLElement, .SVGElement } },
         .{ "blur", &.{ .HTMLElement, .SVGElement } },
-        .{ "hidden", &.{.HTMLElement} },
-        .{ "type", &controls },
-        .{ "disabled", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLFieldSetElement }) },
-        .{ "name", &(controls ++ [_]Interface{ .HTMLFormElement, .HTMLFieldSetElement, .HTMLAnchorElement, .HTMLIFrameElement, .HTMLMetaElement, .HTMLSlotElement }) },
-        .{ "readOnly", &fields },
-        .{ "required", &.{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement } },
-        .{ "placeholder", &fields },
-        .{ "defaultValue", &fields },
-        .{ "min", &.{.HTMLInputElement} },
-        .{ "max", &.{.HTMLInputElement} },
-        .{ "step", &.{.HTMLInputElement} },
         .{ "checked", &.{.HTMLInputElement} },
         .{ "value", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLDataElement, .HTMLParamElement }) },
         .{ "checkValidity", &(validated ++ [_]Interface{.HTMLFormElement}) },
@@ -132,24 +135,33 @@ const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
     };
 });
 
-/// Whether `val` is a node that has the family member `name`.
-pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
-    const home: []const Interface = comptime homes.get(name) orelse &.{.Element};
-    const id = host_fn_mod.extractNodeId(val) orelse {
-        // An attribute is a node that the document has no number for.
-        const on_nodes = comptime std.mem.indexOfScalar(Interface, home, .Node) != null;
-        return on_nodes and attribute_nodes.isAttribute(val);
-    };
-    const node = self.dom.get(id) orelse return false;
-    for (home) |interface| if (interface_names.isOf(node, interface)) return true;
-    return false;
+/// The interfaces of these elements, each once. What sound and video share is on that of both.
+fn interfacesOf(comptime tags: []const []const u8) []const Interface {
+    var out: []const Interface = &.{};
+    for (tags) |tag| {
+        const own = interface_names.ofHtml(tag);
+        if (std.mem.indexOfScalar(Interface, out, own) == null) out = out ++ &[_]Interface{own};
+    }
+    if (std.mem.indexOfScalar(Interface, out, .HTMLAudioElement) == null) return out;
+    var shared: []const Interface = &.{.HTMLMediaElement};
+    for (out) |own| {
+        if (own.parent() != .HTMLMediaElement) shared = shared ++ &[_]Interface{own};
+    }
+    return shared;
+}
+
+/// Whether `val` is a node that `interface` is for.
+pub fn isNodeOf(self: *Bridge, val: Value, interface: Interface) bool {
+    // An attribute is a node that the document has no number for.
+    const id = host_fn_mod.extractNodeId(val) orelse return interface == .Node and attribute_nodes.isAttribute(val);
+    return interface_names.isOf(self.dom.get(id) orelse return false, interface);
 }
 
 /// The members that are written for an interface.
 fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
-        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element ++ visibility.element ++ aria_attributes.element ++ shadow.slottable ++ animations.owner,
+        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element ++ visibility.element ++ aria_attributes.element ++ shadow.host ++ shadow.slottable ++ animations.owner,
         .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ inner_text.element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce ++ editing_state.element,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text ++ shadow.slottable,
@@ -227,7 +239,8 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .HTMLAnchorElement => hyperlinks.anchor ++ class_list.with_rel,
         .HTMLFormElement => class_list.with_rel ++ submission_attributes.form,
         .SVGAElement => class_list.with_rel,
-        .HTMLButtonElement, .HTMLInputElement => submission_attributes.button ++ labels.labelable,
+        .HTMLButtonElement => submission_attributes.button ++ labels.labelable,
+        .HTMLInputElement => submission_attributes.button ++ labels.labelable ++ image_element.button,
         .HTMLTrackElement => file_elements.track,
         .HTMLAreaElement => hyperlinks.area ++ class_list.with_rel,
         .HTMLBaseElement => hyperlinks.base,
@@ -278,9 +291,16 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     const above = if (interface == .Window) try named_globals.create(self, inherited) else inherited;
     const proto = try vm.heap.newObject(above);
 
+    const home = self.homes.getPtr(interface);
+    home.* = .{ .bridge = self, .interface = interface };
     if (self.element_proto) |families| for (families.props.items) |member| {
-        const home: []const Interface = homes.get(member.key) orelse &.{.Element};
-        if (std.mem.indexOfScalar(Interface, home, interface) != null) try proto.append(alloc, member);
+        const all: []const Interface = homes.get(member.key) orelse &.{.Element};
+        if (std.mem.indexOfScalar(Interface, all, interface) == null) continue;
+        var own = member.whole();
+        own.val = try host_fn_mod.atHome(vm, own.val, home);
+        if (own.getter) |get| own.getter = try host_fn_mod.atHome(vm, get, home);
+        if (own.setter) |set| own.setter = try host_fn_mod.atHome(vm, set, home);
+        try proto.append(alloc, try .from(alloc, own));
     };
     const iterable = .{ "entries", "keys", "values", "forEach" };
     if (interface == .NodeList) try node_lists.addArrayMethods(vm, proto, &iterable);

@@ -117,7 +117,7 @@ fn initialize(vm: *Vm, module: *Module) Error!void {
     module.imports = refs.items;
     var scope = env;
     const before = vm.enter(vm.realmAt(vm.chunks.items[chunk].realm));
-    defer _ = vm.enter(before);
+    defer vm.goBack(before);
     _ = try vm.runCode(chunk, vm.chunks.items[chunk].body_ip, &scope, .undefined, null, null);
 }
 

@@ -1,4 +1,5 @@
-//! The properties of `<img>` elements, `decode` and `new Image()`. The images themselves are in
+//! The properties of `<img>` elements, `decode` and `new Image()`, and the size of an `<input>` that
+//! shows an image. The images themselves are in
 //! `engine/images.zig`.
 
 const dom_runtime_mod = @import("dom_runtime");
@@ -49,6 +50,21 @@ pub const members: []const members_mod.Member = &.{
     shown("border", "border"),
     members_mod.method("decode", 0, decode),
 };
+
+/// Of `<input>`: only one of the type `image` has a size.
+pub const button: []const members_mod.Member = &.{
+    accessor("width", ButtonSide(0).get, reflection.Count("width").set),
+    accessor("height", ButtonSide(1).get, reflection.Count("height").set),
+};
+
+fn ButtonSide(comptime axis: u1) type {
+    return struct {
+        fn get(it: *Call) !Value {
+            if (dom_runtime_mod.input_value.Type.of(it.dom(), it.id) != .image) return members_mod.number(0);
+            return Side(axis).get(it);
+        }
+    };
+}
 
 /// What `decode` promised about an image that is still on its way.
 pub const Decode = struct { node: NodeId, promise: *js_mod.value.JsPromise };

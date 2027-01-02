@@ -333,6 +333,11 @@ const svg_elements = std.StaticStringMap(Interface).initComptime([_]Named{
     .{ "use", .SVGUseElement },                       .{ "view", .SVGViewElement },
 });
 
+/// The interface of its own that an element of HTML has.
+pub fn ofHtml(comptime name: []const u8) Interface {
+    return html_elements.get(name).?;
+}
+
 /// The interface of a node. `ofDocument` knows more of a document.
 pub fn ofNode(node: *const Node) Interface {
     return switch (node.extendedKind()) {

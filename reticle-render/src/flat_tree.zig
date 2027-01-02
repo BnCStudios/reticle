@@ -19,7 +19,9 @@ pub const FlatTree = struct {
     slots: std.AutoHashMapUnmanaged(NodeId, NodeId) = .empty,
 
     /// It lives as long as `arena`, and is only right until the document changes. A slot with the
-    /// attribute `filled` was given something, even if that is not in the document.
+    /// attribute `filled` was given something, even if that is not in the document. Where it has a
+    /// value, the slot gets what has its name, a space and a number for a slot, in the order of these
+    /// numbers. Any other slot gets what has its name, in the order of the document.
     pub fn of(arena: Allocator, doc: *const Document, filled: ?[]const u8) Allocator.Error!FlatTree {
         var roots: std.ArrayList(NodeId) = .empty;
         for (doc.nodes.items, 0..) |*n, id| {
@@ -31,14 +33,24 @@ pub const FlatTree = struct {
     }
 
     fn fillSlots(self: *FlatTree, arena: Allocator, doc: *const Document, root: NodeId, filled: ?[]const u8) Allocator.Error!void {
-        const Place = struct { slot: NodeId, nodes: std.ArrayList(NodeId) = .empty };
+        const Given = struct {
+            node: NodeId,
+            number: u32,
+
+            fn isBefore(_: void, a: @This(), b: @This()) bool {
+                return a.number < b.number;
+            }
+        };
+        const Place = struct { slot: NodeId, is_filled: bool, is_numbered: bool, given: std.ArrayList(Given) = .empty };
         // The first slot with a name gets everything for that name.
         var places: std.StringHashMapUnmanaged(Place) = .empty;
         var cur = doc.get(root).first_child;
         while (cur != none) : (cur = nextIn(doc, root, cur)) {
             if (!std.mem.eql(u8, doc.get(cur).htmlTag(), "slot")) continue;
             const known = try places.getOrPut(arena, doc.getAttr(cur, "name") orelse "");
-            if (!known.found_existing) known.value_ptr.* = .{ .slot = cur };
+            if (known.found_existing) continue;
+            const mark = if (filled) |name| doc.getAttr(cur, name) else null;
+            known.value_ptr.* = .{ .slot = cur, .is_filled = mark != null, .is_numbered = mark != null and mark.?.len > 0 };
         }
         if (places.count() == 0) return;
 
@@ -49,14 +61,24 @@ pub const FlatTree = struct {
                 .element => doc.getAttr(child, "slot") orelse "",
                 else => continue,
             };
-            const place = places.getPtr(name) orelse continue;
-            try place.nodes.append(arena, child);
+            var number: u32 = 0;
+            const place = places.getPtr(name) orelse numbered: {
+                const end = std.mem.lastIndexOfScalar(u8, name, ' ') orelse continue;
+                const place = places.getPtr(name[0..end]) orelse continue;
+                if (!place.is_numbered) continue;
+                number = std.fmt.parseInt(u32, name[end + 1 ..], 10) catch continue;
+                break :numbered place;
+            };
+            try place.given.append(arena, .{ .node = child, .number = number });
             try self.slots.put(arena, child, place.slot);
         }
         var all = places.valueIterator();
         while (all.next()) |place| {
-            const is_filled = if (filled) |name| doc.hasAttr(place.slot, name) else false;
-            if (is_filled or place.nodes.items.len > 0) try self.given.put(arena, place.slot, place.nodes.items);
+            if (!place.is_filled and place.given.items.len == 0) continue;
+            if (place.is_numbered) std.mem.sort(Given, place.given.items, {}, Given.isBefore);
+            const nodes = try arena.alloc(NodeId, place.given.items.len);
+            for (nodes, place.given.items) |*node, given| node.* = given.node;
+            try self.given.put(arena, place.slot, nodes);
         }
     }
 

@@ -6,9 +6,80 @@ pub const ShadowMode = enum {
     closed,
 };
 
+/// Which slot shows a child of the host: the one with its name, or the one that `assign` gave it to.
+pub const SlotAssignment = enum {
+    named,
+    manual,
+};
+
+/// What a new shadow root is like: DOM, "attach a shadow root".
+pub const Options = struct {
+    mode: ShadowMode = .open,
+    delegates_focus: bool = false,
+    slot_assignment: SlotAssignment = .named,
+    clonable: bool = false,
+    serializable: bool = false,
+};
+
 pub const AssignedNodesOptions = struct {
     flatten: bool = false,
 };
+
+/// What `assign` said of a node. It holds wherever the nodes are, and counts while the slot is in a
+/// shadow tree that is assigned by hand and the node is a child of its host.
+pub const Manual = struct {
+    /// The slot that the node was given to.
+    slot: dom.NodeId = dom.none,
+    /// What the slot was given, in that order. Some of them can be gone.
+    nodes: std.ArrayList(dom.NodeId) = .empty,
+};
+
+/// Gives a slot these nodes, elements and texts, instead of those that it was given before (DOM,
+/// `HTMLSlotElement.assign`). Each leaves the slot that it was given to until now.
+pub fn assign(doc: *dom.Dom, slot_id: dom.NodeId, given: []const dom.NodeId) dom.DomError!void {
+    const allocator = doc.allocator;
+    const slot = doc.getMut(slot_id) orelse return error.InvalidNode;
+    try slot.rare.reserve(allocator);
+    for (given) |id| {
+        const n = doc.getMut(id) orelse return error.InvalidNode;
+        try n.rare.reserve(allocator);
+    }
+    var nodes: std.ArrayList(dom.NodeId) = try .initCapacity(allocator, given.len);
+    errdefer nodes.deinit(allocator);
+    var left: std.AutoArrayHashMapUnmanaged(dom.NodeId, void) = .empty;
+    defer left.deinit(allocator);
+    try left.ensureTotalCapacity(allocator, given.len);
+
+    const own = slot.rare.manual().?;
+    for (own.nodes.items) |id| if (doc.get(id)) |n| {
+        n.rare.manual().?.slot = dom.none;
+    };
+    for (given) |id| {
+        const manual = doc.get(id).?.rare.manual().?;
+        // It is there twice.
+        if (manual.slot == slot_id) continue;
+        if (manual.slot != dom.none) left.putAssumeCapacity(manual.slot, {});
+        manual.slot = slot_id;
+        nodes.appendAssumeCapacity(id);
+    }
+    own.nodes.deinit(allocator);
+    own.nodes = nodes;
+    for (left.keys()) |other| dropMoved(doc, other);
+    doc.markDirty();
+}
+
+/// Takes the nodes that were given to another slot out of the list of this one.
+fn dropMoved(doc: *dom.Dom, slot_id: dom.NodeId) void {
+    const list = &(doc.get(slot_id) orelse return).rare.manual().?.nodes;
+    var kept: usize = 0;
+    for (list.items) |id| {
+        const n = doc.get(id) orelse continue;
+        if (n.rare.manual().?.slot != slot_id) continue;
+        list.items[kept] = id;
+        kept += 1;
+    }
+    list.shrinkRetainingCapacity(kept);
+}
 
 /// Returns true if `tag` is permitted to host a ShadowRoot per WHATWG DOM `Element.attachShadow()`.
 pub fn isValidShadowHostTag(tag: []const u8) bool {
@@ -116,6 +187,10 @@ pub fn assignedSlot(doc: *const dom.Dom, node_id: dom.NodeId, open_only: bool) ?
     if (!sr.isShadowRoot()) return null;
     if (open_only and sr.shadow_mode == .closed) return null;
 
+    if (sr.shadow_slot_assignment == .manual) {
+        const slot = (n.rare.manual() orelse return null).slot;
+        return if (doc.get(slot) != null and doc.rootOfTree(slot) == parent.shadow_root) slot else null;
+    }
     const target_name = nodeSlotName(doc, node_id) orelse return null;
     return findSlotInShadowRoot(doc, parent.shadow_root, target_name);
 }
@@ -184,14 +259,17 @@ fn collectAssignedNodes(
     const root_node = doc.get(root_id) orelse return;
     if (!root_node.isShadowRoot() or root_node.shadow_host == dom.none) return;
 
-    const my_name = slotName(doc, slot_id);
-    // Per WHATWG DOM, only the first <slot> with a given name in tree order receives assigned nodes.
-    const first_slot = findSlotInShadowRoot(doc, root_id, my_name) orelse return;
-
     var direct: std.ArrayList(dom.NodeId) = .empty;
     defer direct.deinit(allocator);
 
-    if (first_slot == slot_id) {
+    const my_name = slotName(doc, slot_id);
+    if (root_node.shadow_slot_assignment == .manual) {
+        if (slot_node.rare.manual()) |manual| for (manual.nodes.items) |id| {
+            const n = doc.get(id) orelse continue;
+            if (n.parent == root_node.shadow_host) try direct.append(allocator, id);
+        };
+    } else if (findSlotInShadowRoot(doc, root_id, my_name) == slot_id) {
+        // Per WHATWG DOM, only the first <slot> with a given name in tree order receives assigned nodes.
         const host = doc.get(root_node.shadow_host) orelse return;
         var child = host.first_child;
         var steps: usize = 0;

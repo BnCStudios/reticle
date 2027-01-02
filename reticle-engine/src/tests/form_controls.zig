@@ -412,3 +412,124 @@ test "the controls of a disabled fieldset look and act like it, those of its leg
         try testing.expectEqual(width, boxes.tree.nodes.items[node].geom.content.w);
     }
 }
+
+test "reflected global and element attributes retain raw values and convert on read" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.expect("[q.dir,q.title,q.lang,q.accessKey,q.tabIndex,f.tabIndex,q.autofocus,q.inert].join()", ",,,,-1,0,false,false");
+    try p.run("q.dir='RtL'; q.title=null; q.lang='en-US'; q.accessKey='X'; q.autofocus='false'; q.inert=true");
+    try p.expect("[q.dir,q.getAttribute('dir'),q.title,q.lang,q.accessKey,q.getAttribute('accesskey'),q.autofocus,q.getAttribute('autofocus'),q.inert].join()", "rtl,RtL,null,en-US,X,X,true,,true");
+    try p.run("q.dir='wrong'; q.autofocus=0; q.inert=false; q.setAttribute('tabindex','  -12px'); f.tabIndex=4294967295");
+    try p.expect("[q.dir,q.hasAttribute('autofocus'),q.hasAttribute('inert'),q.tabIndex,f.tabIndex,f.getAttribute('tabindex')].join()", ",false,false,-12,-1,-1");
+    try p.run("var ol=document.createElement('ol'), head=document.createElement('th'); ol.start=-3; head.scope='ROW'; f.size=-1");
+    try p.expect("[ol.start,head.scope,head.getAttribute('scope'),f.size].join()", "-3,row,ROW,20");
+    try p.expect("try { f.size=0 } catch(e) { e.name }", "IndexSizeError");
+    try p.run("q.align='LeFt'; f.maxLength=12.9; t.minLength=4; t.setAttribute('maxlength','-1')");
+    try p.expect("[q.getAttribute('align'),f.maxLength,f.minLength,t.minLength,t.maxLength,t.cols,t.rows].join()", "LeFt,12,-1,4,-1,20,2");
+    try p.expect("try { f.maxLength=-1 } catch(e) { e.name + ':' + f.maxLength }", "IndexSizeError:12");
+    try p.run("var v=document.createElement('video'), cell=document.createElement('td'), table=document.createElement('table'); v.width=-1; v.height=33.8; table.width='50%'; cell.colSpan=2000; cell.rowSpan=0");
+    try p.expect("[v.width,v.height,v.getAttribute('width'),table.width,cell.colSpan,cell.rowSpan,v.crossOrigin===null].join()", "0,33,0,50%,1000,0,true");
+    try p.run("v.crossOrigin='bad'; v.poster='p.png'; v.preload='NONE'");
+    try p.expect("[v.crossOrigin,v.poster,v.preload].join()", "anonymous,https://form.example/p.png,none");
+    try p.run("v.crossOrigin=null; v.preload=''");
+    try p.expect("[v.hasAttribute('crossorigin'),v.preload].join()", "false,auto");
+}
+
+test "each reflected property is on the interface that has it, and on no other element" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run(
+        \\function on(name) { return Object.getOwnPropertyNames(window).filter(k => /^[A-Z].*Element$|^Element$/.test(k) && Object.hasOwn(window[k].prototype, name)).map(k => k.replace(/^HTML|Element$/g, '') || 'HTML').sort().join(' '); }
+    );
+    for ([_][2][]const u8{
+        .{ "id", "HTML" },
+        .{ "dir", "HTML" },
+        .{ "inert", "HTML" },
+        .{ "tabIndex", "HTML MathML SVG" },
+        .{ "autofocus", "HTML MathML SVG" },
+        .{ "maxLength", "Input TextArea" },
+        .{ "colSpan", "TableCell" },
+        .{ "scope", "TableCell" },
+        .{ "cite", "Mod Quote" },
+        .{ "preload", "Media" },
+        .{ "poster", "Video" },
+        .{ "noValidate", "Form" },
+        .{ "formNoValidate", "Button Input" },
+        .{ "disabled", "Button FieldSet Input Link Option Select Style TextArea" },
+        .{ "src", "Embed IFrame Image Input Media Script Source Track" },
+    }) |case| {
+        var script: [64]u8 = undefined;
+        try p.expect(try std.fmt.bufPrint(&script, "on('{s}')", .{case[0]}), case[1]);
+    }
+    try p.expect("[Object.hasOwn(Element.prototype, 'id'), Object.hasOwn(HTMLElement.prototype, 'dir'), Object.hasOwn(Element.prototype, 'dir'), 'width' in q, 'width' in HTMLMediaElement.prototype].join()", "true,true,false,false,false");
+    // Without the property it is a name as any other.
+    try p.expect("q.colSpan = '3'; [q.colSpan, q.hasAttribute('colspan')].join()", "3,false");
+    try p.expect("try { Object.getOwnPropertyDescriptor(HTMLTableCellElement.prototype, 'colSpan').get.call(q) } catch (e) { e.name }", "TypeError");
+    try p.expect("var svg = document.createElementNS('http://www.w3.org/2000/svg', 'g'); svg.tabIndex = 3; [svg.tabIndex, svg.getAttribute('tabindex'), 'title' in svg].join()", "3,3,false");
+}
+
+test "what an interface reflects is for its own elements, also where others have a property of that name" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run(
+        \\var made = 'input textarea select button form fieldset hr font td col table canvas video audio ol a slot object option output'.split(' ').map(name => document.createElement(name));
+        \\var of = (i, name) => Object.getOwnPropertyDescriptor(i.prototype, name), select = made[2], input = made[0];
+        \\function thrown(f) { try { return String(f()) } catch (e) { return e.name } }
+        \\function wrong() {
+        \\  const out = [];
+        \\  for (const own of made) {
+        \\    const I = own.constructor;
+        \\    for (const name of Object.getOwnPropertyNames(I.prototype)) {
+        \\      if (name === 'constructor') continue;
+        \\      const d = of(I, name);
+        \\      for (const f of [d.get, d.set, d.value]) for (const other of made) {
+        \\        if (typeof f === 'function' && !(other instanceof I) && thrown(() => f.call(other, 1)) !== 'TypeError') out.push(I.name + '.' + name + ' on ' + other.localName);
+        \\      }
+        \\    }
+        \\  }
+        \\  return out.join();
+        \\}
+    );
+    try p.expect("[thrown(() => of(HTMLInputElement, 'size').set.call(select, 7)), select.hasAttribute('size'), thrown(() => of(HTMLInputElement, 'size').get.call(select))].join()", "TypeError,false,TypeError");
+    try p.expect("[thrown(() => of(HTMLSelectElement, 'size').set.call(input, 7)), input.hasAttribute('size'), thrown(() => of(HTMLSelectElement, 'size').get.call(input))].join()", "TypeError,false,TypeError");
+    try p.expect("of(HTMLSelectElement, 'size').set.call(select, 7); of(HTMLInputElement, 'size').set.call(input, 8); [select.size, input.size, of(HTMLSelectElement, 'size').get === of(HTMLInputElement, 'size').get].join()", "7,8,false");
+    try p.expect("[thrown(() => HTMLTextAreaElement.prototype.select.call(input)), thrown(() => HTMLInputElement.prototype.select.call(input)), thrown(() => HTMLElement.prototype.focus.call(document.createElementNS('http://www.w3.org/2000/svg', 'g')))].join()", "TypeError,undefined,TypeError");
+    // One that several interfaces inherit is for the elements of each.
+    try p.expect("made.filter(e => thrown(() => of(HTMLMediaElement, 'loop').get.call(e)) === 'false').map(e => e.localName).join()", "video,audio");
+    try p.expect("wrong()", "");
+}
+
+test "a span is as large as it can be when its attribute says more" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run(
+        \\var cell = document.createElement('td'), col = document.createElement('col'), area = document.createElement('textarea');
+        \\function spans(text) { cell.setAttribute('colspan', text); cell.setAttribute('rowspan', text); col.setAttribute('span', text); return [cell.colSpan, cell.rowSpan, col.span].join(); }
+    );
+    for ([_][2][]const u8{
+        .{ "2147483647", "1000,65534,1000" },
+        .{ "2147483648", "1000,65534,1000" },
+        .{ " +99999999999999999999999999x", "1000,65534,1000" },
+        .{ "1000", "1000,1000,1000" },
+        .{ "0", "1,0,1" },
+        .{ "-0", "1,0,1" },
+        .{ "-2147483648", "1,1,1" },
+        .{ "x", "1,1,1" },
+        .{ "", "1,1,1" },
+    }) |case| {
+        var script: [64]u8 = undefined;
+        try p.expect(try std.fmt.bufPrint(&script, "spans('{s}')", .{case[0]}), case[1]);
+    }
+    // A number without a range of its own is none when it is too large.
+    try p.expect("area.setAttribute('cols', '2147483648'); area.setAttribute('maxlength', '2147483648'); [area.cols, area.maxLength].join()", "20,-1");
+}
+
+test "the size of an input is that of its image" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run("var image = document.createElement('input'); image.type = 'image'; image.width = 20; image.height = 30");
+    try p.expect("[image.width, image.height, image.getAttribute('width')].join()", "20,30,20");
+    try p.run("image.style = 'width:80px;height:40px;border:0;padding:0'; document.body.append(image)");
+    try p.expect("[image.width, image.height].join()", "80,40");
+    try p.expect("image.type = 'text'; [image.width, image.height, image.getAttribute('width')].join()", "0,0,20");
+}

@@ -4,10 +4,9 @@ const std = @import("std");
 const html_mod = @import("html");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
-const bridge_mod = @import("../bridge.zig");
 const content = @import("content.zig");
 const dom_markup = @import("../dom_markup.zig");
-const host_fn_mod = @import("host_fn.zig");
+const interfaces = @import("interfaces.zig");
 const members = @import("members.zig");
 const nodes = @import("nodes.zig");
 const xml = @import("xml.zig");
@@ -15,21 +14,15 @@ const xml = @import("xml.zig");
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
 const Value = js_mod.Value;
-const Bridge = bridge_mod.Bridge;
 const Call = members.Call;
-const addNodeMethod = host_fn_mod.addNodeMethod;
-const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const extractNodeId = host_fn_mod.extractNodeId;
-const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 pub const element: []const members.Member = &.{members.method("insertAdjacentHTML", 2, insertAdjacentHtml)};
 
 /// Of elements and shadow roots.
-pub const with_inside: []const members.Member = &.{members.method("setHTMLUnsafe", 1, setHtmlUnsafe)};
-
-pub fn install(self: *Bridge) !void {
-    try addNodeMethod(self, "getHTML", jsElemGetHtml);
-}
+pub const with_inside: []const members.Member = &.{
+    members.method("setHTMLUnsafe", 1, setHtmlUnsafe),
+    members.method("getHTML", 0, getHtml),
+};
 
 fn insertAdjacentHtml(it: *Call) !Value {
     const where_text = try it.text(0);
@@ -60,50 +53,35 @@ fn setHtmlUnsafe(it: *Call) !Value {
     return .undefined;
 }
 
-fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const nid = extractNodeId(this_val) orelse return .{ .string = try vm.heap.newString("") };
-
-    var opts: html_mod.SerializeOptions = .{ .scripting = !bridge.dom.isInert(nid) };
-    var extra_roots: std.ArrayList(NodeId) = .empty;
-    defer extra_roots.deinit(bridge.allocator);
-
-    if (args.len > 0) {
-        switch (args[0]) {
-            .object => |opt_obj| {
-                if (opt_obj.getOwn("serializableShadowRoots")) |ssr| {
-                    opts.serializable_shadow_roots = ssr.isTruthy();
+fn getHtml(it: *Call) !Value {
+    const given = it.arg(0);
+    if (!given.isNullish() and !given.isObjectLike()) return it.fail("TypeError", "The provided value is not of type 'GetHTMLOptions'.", .{});
+    const allocator = it.bridge.allocator;
+    var options: html_mod.SerializeOptions = .{ .scripting = !it.dom().isInert(it.id) };
+    var roots: std.ArrayList(NodeId) = .empty;
+    defer roots.deinit(allocator);
+    if (!given.isNullish()) {
+        options.serializable_shadow_roots = (try it.vm.getNamed(given, "serializableShadowRoots")).isTruthy();
+        const listed = try it.vm.getNamed(given, "shadowRoots");
+        if (listed != .undefined) {
+            const method = try members.iteratorMethod(it.vm, listed) orelse
+                return it.fail("TypeError", "Failed to read the 'shadowRoots' property from 'GetHTMLOptions': The provided value cannot be converted to a sequence.", .{});
+            const items = try it.vm.iterateWith(listed, method);
+            defer items.deinit();
+            // Each is checked before the iterator goes on, which it does not after a wrong one.
+            while (try items.next()) |item| {
+                if (!interfaces.isNodeOf(it.bridge, item, .ShadowRoot)) {
+                    const err = it.fail("TypeError", "Failed to read the 'shadowRoots' property from 'GetHTMLOptions': Failed to convert value to 'ShadowRoot'.", .{});
+                    if (err == error.JsException) return items.fail(error.JsException);
+                    return err;
                 }
-                if (opt_obj.getOwn("shadowRoots")) |sr_list| {
-                    switch (sr_list) {
-                        .array => |arr| {
-                            for (arr.items.items) |item| {
-                                if (extractNodeId(item)) |sr_nid| {
-                                    if (bridge.dom.get(sr_nid)) |sr_node| {
-                                        if (sr_node.isShadowRoot()) {
-                                            try extra_roots.append(bridge.allocator, sr_nid);
-                                        }
-                                    }
-                                }
-                            }
-                        },
-                        else => {},
-                    }
-                }
-            },
-            else => {},
+                try roots.append(allocator, members.nodeOf(item));
+            }
         }
     }
-
-    const html = dom_markup.serializeInnerHtmlAlloc(
-        bridge.allocator,
-        bridge.dom,
-        nid,
-        opts,
-        extra_roots.items,
-    ) catch |err| return bridge.refused(err, .{ .string = try vm.heap.newString("") });
-    defer bridge.allocator.free(html);
-    try vm.chargeElements(content.markup_cost *| html.len);
-    return .{ .string = try vm.heap.newString(html) };
+    const html = dom_markup.serializeInnerHtmlAlloc(allocator, it.dom(), it.id, options, roots.items) catch |err|
+        return it.bridge.refused(err, try it.shared(""));
+    defer allocator.free(html);
+    try it.vm.chargeElements(content.markup_cost *| html.len);
+    return .{ .string = try it.vm.heap.newString(html) };
 }

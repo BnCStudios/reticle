@@ -195,10 +195,14 @@ pub fn nodeOf(val: Value) NodeId {
 
 /// What an iterable has, or null for anything else. Can run script.
 pub fn sequence(vm: *Vm, val: Value) !?[]const Value {
+    return (try vm.collectWith(val, try iteratorMethod(vm, val) orelse return null)).items.items;
+}
+
+/// What makes the iterator of an iterable, or null for anything else. Can run script.
+pub fn iteratorMethod(vm: *Vm, val: Value) !?Value {
     if (!val.isObjectLike()) return null;
-    const iterate = try vm.getProperty(val, .{ .symbol = vm.sym_iterator });
-    if (iterate.isNullish()) return null;
-    return (try vm.collectWith(val, iterate)).items.items;
+    const found = try vm.getProperty(val, .{ .symbol = vm.sym_iterator });
+    return if (found.isNullish()) null else found;
 }
 
 pub fn boolean(b: bool) Value {

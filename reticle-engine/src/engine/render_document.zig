@@ -65,9 +65,10 @@ const Maker = struct {
 
     fn children(self: *Maker, from: NodeId, to: html_mod.tree.NodeId, depth: usize, choice: ?NodeId) anyerror!void {
         if (depth >= self.dom.limits.max_depth) return;
+        const is_by_hand = render_html.isFilledByHand(self.dom, from);
         var child = self.dom.get(from).?.first_child;
         while (self.dom.get(child)) |n| : (child = n.next_sibling) switch (n.kind) {
-            .text => try self.text.appendSlice(self.allocator, n.text),
+            .text => if (is_by_hand) try self.givenText(child, to) else try self.text.appendSlice(self.allocator, n.text),
             .element => {
                 try self.endText(to);
                 try self.element(child, to, depth + 1, choice);
@@ -75,6 +76,17 @@ const Maker = struct {
             .document, .doctype, .comment, .processing_instruction => {},
         };
         try self.endText(to);
+    }
+
+    fn givenText(self: *Maker, child: NodeId, to: html_mod.tree.NodeId) !void {
+        var name: [24]u8 = undefined;
+        const slot = self.slots.nameFor(&name, self.dom, child);
+        if (slot.len == 0) return;
+        var attributes: Attributes = .{ .maker = self };
+        try attributes.put("slot", slot);
+        const id = try self.append(to, .{ .kind = .element, .tag = render_html.given_text_tag, .attrs = attributes.list.items });
+        try self.text.appendSlice(self.allocator, self.dom.get(child).?.text);
+        try self.endText(id);
     }
 
     /// Says which namespaces the names of an element are in.

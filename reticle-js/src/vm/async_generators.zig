@@ -199,7 +199,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
     gen.state = .executing;
     const chunk = self.chunks.items[gen.chunk_index];
     const before = self.enter(self.realmAt(chunk.realm));
-    defer _ = self.enter(before);
+    defer self.goBack(before);
     var env = gen.env;
     var ip: usize = gen.ip;
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;

@@ -618,3 +618,91 @@ test "a script waits for what the style sheets before it import, and a page forb
     try std.testing.expectEqualStrings("", refused.asked.items);
     try expectJs(&strict, "getComputedStyle(document.getElementById('a')).left + seen.join()", "0pxs error");
 }
+
+const shadow_page =
+    \\<!doctype html><body><script>function thrown(f) { try { f(); return 'nothing' } catch (e) { return e.name + (e instanceof DOMException ? ' DOM' : '') } }
+    \\function flags(r) { return [r.mode, r.delegatesFocus, r.clonable, r.serializable, r.slotAssignment].join() }</script>
+    \\<div id=h><template shadowrootmode=open shadowrootdelegatesfocus shadowrootclonable shadowrootserializable><b>old</b><i></i></template><u>light</u></div>
+    \\<div id=c><template shadowrootmode=closed><b>old</b></template></div><div id=plain></div>
+;
+
+/// Each expression is for the same page, one after another.
+fn expectShadows(cases: []const [2][]const u8) !void {
+    for ([_]bool{ false, true }) |is_streamed| {
+        var engine = try BrowserEngine.init(std.testing.allocator, .{ .viewport_width = 320, .viewport_height = 200 });
+        defer engine.deinit();
+        if (is_streamed) {
+            const half = shadow_page.len / 2;
+            try engine.navigateHtmlStreamed("https://site.example/", &.{ shadow_page[0..half], shadow_page[half..] });
+        } else try engine.navigateHtml("https://site.example/", shadow_page);
+        for (cases) |case| try expectJs(&engine, case[0], case[1]);
+    }
+}
+
+test "attachShadow takes over the shadow root of a template once, which stays as its markup says" {
+    const other_options = "{ delegatesFocus: false, clonable: false, serializable: false, slotAssignment: 'manual', mode: 'open' }";
+    try expectShadows(&.{
+        .{ "var r = h.shadowRoot, b = r.firstChild, copy = h.cloneNode(true); flags(r)", "open,true,true,true,named" },
+        .{ "thrown(() => h.attachShadow({ mode: 'closed' })) + ' ' + r.innerHTML", "NotSupportedError DOM <b>old</b><i></i>" },
+        .{ "[h.attachShadow(" ++ other_options ++ ") === r, h.shadowRoot === r, r.childNodes.length, b.parentNode === null, h.innerHTML, flags(r)].join()", "true,true,0,true,<u>light</u>,open,true,true,true,named" },
+        .{ "r.innerHTML = '<s>new</s>'; thrown(() => h.attachShadow({ mode: 'open' })) + ' ' + r.innerHTML", "NotSupportedError DOM <s>new</s>" },
+        // A copy can be taken over as well, and one that is made of what was taken over cannot.
+        .{ "var s = copy.shadowRoot; [s.innerHTML, copy.attachShadow({ mode: 'open' }) === s, s.innerHTML, flags(s)].join()", "<b>old</b><i></i>,true,,open,true,true,true,named" },
+        .{ "thrown(() => h.cloneNode(true).attachShadow({ mode: 'open' }))", "NotSupportedError DOM" },
+        // The markup says nothing of a closed one, and the script that takes it over cannot change that.
+        .{ "thrown(() => c.attachShadow({ mode: 'open' })) + ' ' + flags(r = c.attachShadow({ mode: 'closed', delegatesFocus: true, clonable: true, serializable: true })) + r.childNodes.length", "NotSupportedError DOM closed,false,false,false,named0" },
+        .{ "plain.setHTMLUnsafe('<p><template shadowrootmode=open shadowrootclonable>t</template></p>'); var p = plain.firstChild; r = p.shadowRoot; [p.attachShadow({ mode: 'open', serializable: true }) === r, r.innerHTML, flags(r), thrown(() => p.attachShadow({ mode: 'open' }))].join()", "true,,open,false,true,false,named,NotSupportedError DOM" },
+    });
+}
+
+test "attachShadow reads its options, and only some elements of HTML can have a shadow root" {
+    const svg = "http://www.w3.org/2000/svg";
+    const mathml = "http://www.w3.org/1998/Math/MathML";
+    try expectShadows(&.{
+        .{ "var made = (o, name = 'div') => document.createElement(name).attachShadow(o); flags(made({ mode: 'open' }))", "open,false,false,false,named" },
+        .{ "flags(made({ mode: 'closed', delegatesFocus: 1, clonable: {}, serializable: 'x', slotAssignment: 'manual' }))", "closed,true,true,true,manual" },
+        .{ "flags(made(Object.create({ mode: 'open', slotAssignment: 'manual', clonable: true })))", "open,false,true,false,manual" },
+        .{ "flags(made({ mode: 'open', slotAssignment: undefined, clonable: undefined }))", "open,false,false,false,named" },
+        .{ "flags((() => { const d = document.createElement('div'); d.attachShadow({ mode: 'open', slotAssignment: 'manual', clonable: true }); return d.cloneNode().shadowRoot })())", "open,false,true,false,manual" },
+        .{ "var read = []; made(new Proxy({ mode: 'open' }, { get(o, name) { read.push(name); return o[name] } })); read.join()", "clonable,delegatesFocus,mode,serializable,slotAssignment" },
+        .{ "[undefined, null, {}, 1, { mode: 'ajar' }, { mode: 'open', slotAssignment: 'Manual' }].map(o => thrown(() => made(o))).join()", "TypeError,TypeError,TypeError,TypeError,TypeError,TypeError" },
+        .{ "[thrown(() => plain.attachShadow()), plain.attachShadow.length, plain.shadowRoot].join()", "TypeError,1," },
+        .{ "var each = list => [...new Set(list), list.length].join(); each(['" ++ svg ++ "', '" ++ mathml ++ "', null, 'urn:x'].flatMap(ns => ['div', 'x-a'].map(name => thrown(() => document.createElementNS(ns, name).attachShadow({ mode: 'open' })))))", "NotSupportedError DOM,8" },
+        .{ "plain.innerHTML = '<svg><g></g></svg><math><mi></mi></math>'; each([...plain.querySelectorAll('*')].map(e => thrown(() => e.attachShadow({ mode: 'open' }))))", "NotSupportedError DOM,4" },
+        .{ "['input', 'a', 'template', 'x-a', 'section'].map(name => thrown(() => made({ mode: 'open' }, name))).join()", "NotSupportedError DOM,NotSupportedError DOM,NotSupportedError DOM,nothing,nothing" },
+    });
+}
+
+test "getHTML shows the serializable shadow roots, the given ones, or both, each as it is" {
+    const from_markup = "<div id=\"h\"><template shadowrootmode=\"open\" shadowrootdelegatesfocus=\"\" shadowrootserializable=\"\" shadowrootclonable=\"\"><b>old</b><i></i></template><u>light</u></div>";
+    const without = "<div id=\"h\"><u>light</u></div>";
+    const is_serializable = "<p><template shadowrootmode=\"closed\" shadowrootserializable=\"\">s</template></p>";
+    const is_not = "<p><template shadowrootmode=\"open\">n<p><template shadowrootmode=\"closed\" shadowrootclonable=\"\">in</template></p></template></p>";
+    try expectShadows(&.{
+        .{ "function add(to, o, text) { const e = to.appendChild(document.createElement('p')), r = e.attachShadow(o); r.append(text); return r } plain.append(h); var s = add(plain, { mode: 'closed', serializable: true }, 's'), n = add(plain, { mode: 'open' }, 'n'), i = add(n, { mode: 'closed', clonable: true }, 'in'); plain.getHTML()", without ++ "<p></p><p></p>" },
+        .{ "plain.getHTML({ serializableShadowRoots: true })", from_markup ++ is_serializable ++ "<p></p>" },
+        .{ "plain.getHTML({ shadowRoots: [n, i] })", without ++ "<p></p>" ++ is_not },
+        .{ "plain.getHTML({ serializableShadowRoots: false, shadowRoots: [n, i] })", without ++ "<p></p>" ++ is_not },
+        .{ "plain.getHTML({ shadowRoots: [h.shadowRoot] })", from_markup ++ "<p></p><p></p>" },
+        .{ "plain.getHTML({ serializableShadowRoots: true, shadowRoots: [n, i] })", from_markup ++ is_serializable ++ is_not },
+        // One that is in the shadow tree of another is not there without that.
+        .{ "plain.getHTML({ shadowRoots: [i] }) + n.getHTML({ shadowRoots: [i] })", without ++ "<p></p><p></p>n<p><template shadowrootmode=\"closed\" shadowrootclonable=\"\">in</template></p>" },
+        // The options are a dictionary, and the roots any iterable of nothing else.
+        .{ "plain.getHTML(Object.create({ serializableShadowRoots: true })) === plain.getHTML({ get serializableShadowRoots() { return 1 } })", "true" },
+        .{ "plain.getHTML({ shadowRoots: new Set([n, i]) })", without ++ "<p></p>" ++ is_not },
+        .{ "plain.getHTML(Object.create({ shadowRoots: (function* () { yield n; yield i })() }))", without ++ "<p></p>" ++ is_not },
+        .{ "[undefined, null, {}, { shadowRoots: undefined }, { shadowRoots: [] }].every(o => plain.getHTML(o) === plain.getHTML())", "true" },
+        .{ "[[null], [undefined], [n, plain], ['x'], [document], new Set([{}]), null, 1, {}].map(shadowRoots => thrown(() => plain.getHTML({ shadowRoots }))).join()", "TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError" },
+        // A wrong one ends it before the next is asked for, and closes the iterator.
+        .{ "var ran = []; [thrown(() => plain.getHTML({ shadowRoots: (function* () { ran.push('first'); yield null; ran.push('late'); throw new Error('late') })() })), ran].join()", "TypeError,first" },
+        .{ "ran = []; [thrown(() => plain.getHTML({ shadowRoots: (function* () { try { yield n; ran.push('second'); yield plain; ran.push('late') } finally { ran.push('closed') } })() })), ran].join()", "TypeError,second,closed" },
+        .{ "ran = []; var steps = { [Symbol.iterator]() { return this }, next() { ran.push('next'); return { value: 1 } }, return() { ran.push('return'); throw new RangeError } }; [thrown(() => plain.getHTML({ shadowRoots: steps })), ran].join()", "TypeError,next,return" },
+        // What the iterator itself throws is thrown, and does not close it.
+        .{ "ran = []; steps.next = () => { ran.push('next'); throw new RangeError }; [thrown(() => plain.getHTML({ shadowRoots: steps })), ran].join()", "RangeError,next" },
+        .{ "[thrown(() => plain.getHTML(1)), thrown(() => plain.getHTML({ get shadowRoots() { throw new RangeError } })), thrown(() => plain.getHTML.call(document)), plain.getHTML.length].join()", "TypeError,RangeError,TypeError,0" },
+        .{ "read = []; plain.getHTML(new Proxy({}, { get(_, name) { read.push(name) } })); read.join()", "serializableShadowRoots,shadowRoots" },
+        .{ "[n.serializable, i.serializable, plain.innerHTML.includes('template')].join()", "false,false,false" },
+        // What was asked for makes the same again, but for what its markup does not say.
+        .{ "var again = document.createElement('div'); again.setHTMLUnsafe(plain.getHTML({ serializableShadowRoots: true, shadowRoots: [n] })); [flags(again.firstChild.shadowRoot), flags(again.lastChild.shadowRoot)].join(' ')", "open,true,true,true,named open,false,false,false,named" },
+    });
+}

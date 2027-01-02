@@ -250,3 +250,52 @@ test "nested slots are flattened to the last one" {
     defer std.testing.allocator.free(nodes);
     try std.testing.expectEqualSlices(rt.NodeId, &.{text}, nodes);
 }
+
+test "a slot of a root that is assigned by hand has what it was given, and nothing by name" {
+    const a = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(a, "<body><div id=h>t<b id=b></b><i id=i slot=x></i></div></body>", .{});
+    defer doc.deinit();
+    const host = doc.getElementById("h").?;
+    const root = try doc.attachShadowWith(host, .{ .slot_assignment = .manual });
+    const first = try doc.createElement("slot");
+    const second = try doc.createElement("slot");
+    try doc.setAttribute(second, "name", "x");
+    try doc.appendChild(root, first);
+    try doc.appendChild(root, second);
+    const text = doc.get(host).?.first_child;
+    const b = doc.getElementById("b").?;
+    const i = doc.getElementById("i").?;
+    const expect = struct {
+        fn expect(dom: *const rt.Dom, slot: rt.NodeId, wanted: []const rt.NodeId) !void {
+            const nodes = try dom.assignedNodes(a, slot, .{});
+            defer a.free(nodes);
+            try std.testing.expectEqualSlices(rt.NodeId, wanted, nodes);
+            for (nodes) |id| try std.testing.expectEqual(slot, dom.assignedSlot(id).?);
+        }
+    }.expect;
+
+    try expect(&doc, first, &.{});
+    try expect(&doc, second, &.{});
+    for ([_]rt.NodeId{ text, b, i }) |id| try std.testing.expectEqual(null, doc.assignedSlot(id));
+
+    const before = doc.generation;
+    try rt.shadow.assign(&doc, first, &.{ i, text, b, i });
+    try std.testing.expect(doc.generation != before);
+    try expect(&doc, first, &.{ i, text, b });
+    try rt.shadow.assign(&doc, second, &.{ b, text });
+    try expect(&doc, first, &.{i});
+    try expect(&doc, second, &.{ b, text });
+    try std.testing.expectEqual(host, rt.shadow.flatParent(&doc, first));
+    try std.testing.expectEqual(second, rt.shadow.flatParent(&doc, b));
+
+    // Nodes that are freed, and a slot that is, leave nothing behind.
+    _ = try doc.removeChild(host, b);
+    _ = try doc.removeChild(root, first);
+    _ = doc.freeUnkept();
+    try std.testing.expectEqual(null, doc.get(b));
+    try std.testing.expectEqual(null, doc.assignedSlot(i));
+    try expect(&doc, second, &.{text});
+    try rt.shadow.assign(&doc, second, &.{i});
+    try expect(&doc, second, &.{i});
+    try std.testing.expectEqual(null, doc.assignedSlot(text));
+}

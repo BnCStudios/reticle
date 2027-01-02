@@ -144,6 +144,11 @@ test "FailingAllocator OOM sweep across ShadowRoot, slots, composed events, Data
             try doc.appendChild(sr, slot_el);
             const assigned = try doc.assignedElements(allocator, slot_el, .{ .flatten = true });
             defer allocator.free(assigned);
+            const by_hand = try doc.attachShadowWith(p, .{ .slot_assignment = .manual });
+            const given = try doc.createElement("slot");
+            try doc.appendChild(by_hand, given);
+            try rt.shadow.assign(&doc, slot_el, &.{doc.get(p).?.first_child});
+            try rt.shadow.assign(&doc, given, &.{doc.get(p).?.first_child});
 
             // Composed CustomEvent + AbortSignal
             var disp = rt.EventDispatcher.init(allocator, 16);

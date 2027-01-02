@@ -154,9 +154,15 @@ pub const Attr = struct {
     }
 };
 
-/// Texts that few nodes have. The others pay no more than a pointer for all of them.
-pub const RareTexts = struct {
-    own: ?*std.EnumArray(Which, ?[]u8) = null,
+/// Texts and slots that few nodes have. The others pay no more than a pointer for all of them.
+pub const Rare = struct {
+    own: ?*Own = null,
+
+    const Own = struct {
+        texts: std.EnumArray(Which, ?[]u8) = .initFill(null),
+        /// Of a slot, or of what was given to one, by `shadow.assign`.
+        manual: shadow.Manual = .{},
+    };
 
     pub const Which = enum {
         /// What the style attribute sets, when that is not what its text says.
@@ -169,35 +175,45 @@ pub const RareTexts = struct {
         prefix,
     };
 
-    pub fn get(self: RareTexts, which: Which) ?[]const u8 {
-        return (self.own orelse return null).get(which);
+    pub fn get(self: Rare, which: Which) ?[]const u8 {
+        return (self.own orelse return null).texts.get(which);
     }
 
-    pub fn set(self: *RareTexts, allocator: std.mem.Allocator, which: Which, text: []const u8) std.mem.Allocator.Error!void {
+    pub fn manual(self: Rare) ?*shadow.Manual {
+        return &(self.own orelse return null).manual;
+    }
+
+    /// Makes room for all there can be.
+    pub fn reserve(self: *Rare, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
+        if (self.own != null) return;
+        const own = try allocator.create(Own);
+        own.* = .{};
+        self.own = own;
+    }
+
+    pub fn set(self: *Rare, allocator: std.mem.Allocator, which: Which, text: []const u8) std.mem.Allocator.Error!void {
         const copy = try allocator.dupe(u8, text);
         errdefer allocator.free(copy);
-        if (self.own == null) {
-            self.own = try allocator.create(std.EnumArray(Which, ?[]u8));
-            self.own.?.* = .initFill(null);
-        }
+        try self.reserve(allocator);
         self.clear(allocator, which);
-        self.own.?.set(which, copy);
+        self.own.?.texts.set(which, copy);
     }
 
     /// The caller owns what comes back.
-    pub fn take(self: *RareTexts, which: Which) ?[]u8 {
+    pub fn take(self: *Rare, which: Which) ?[]u8 {
         const own = self.own orelse return null;
-        defer own.set(which, null);
-        return own.get(which);
+        defer own.texts.set(which, null);
+        return own.texts.get(which);
     }
 
-    pub fn clear(self: *RareTexts, allocator: std.mem.Allocator, which: Which) void {
+    pub fn clear(self: *Rare, allocator: std.mem.Allocator, which: Which) void {
         if (self.take(which)) |text| allocator.free(text);
     }
 
-    pub fn deinit(self: *RareTexts, allocator: std.mem.Allocator) void {
+    pub fn deinit(self: *Rare, allocator: std.mem.Allocator) void {
         const own = self.own orelse return;
-        for (&own.values) |text| if (text) |known| allocator.free(known);
+        for (&own.texts.values) |text| if (text) |known| allocator.free(known);
+        own.manual.nodes.deinit(allocator);
         allocator.destroy(own);
         self.own = null;
     }
@@ -261,6 +277,9 @@ pub const Node = struct {
     shadow_root: NodeId = none,
     /// The fragment with what is in a `<template>`.
     content: NodeId = none,
+    /// Whether markup made the shadow root and script has not taken it over with `attachShadow`.
+    shadow_declarative: bool = false,
+    shadow_slot_assignment: shadow.SlotAssignment = .named,
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,
@@ -281,7 +300,7 @@ pub const Node = struct {
     sheet_version: u32 = 0,
     script: ScriptState = .{},
     file: FileState = .{},
-    rare: RareTexts = .{},
+    rare: Rare = .{},
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;

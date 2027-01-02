@@ -170,6 +170,7 @@ pub const Dom = struct {
                 },
                 .is_document_fragment = src.kind == .document_fragment,
                 .is_shadow_root = src.kind == .shadow_root,
+                .shadow_declarative = src.kind == .shadow_root,
                 .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
                 .shadow_host = of(first, src.shadow_host),
                 .shadow_root = of(first, src.shadow_root),
@@ -274,17 +275,47 @@ pub const Dom = struct {
     }
 
     pub fn attachShadow(self: *Dom, host_id: NodeId, mode: shadow.ShadowMode) DomError!NodeId {
+        return self.attachShadowWith(host_id, .{ .mode = mode });
+    }
+
+    /// The shadow root that script asks for. One that markup made is emptied and keeps what the markup
+    /// said of it, whatever else is in `options`. That works once.
+    pub fn attachShadowWith(self: *Dom, host_id: NodeId, options: shadow.Options) DomError!NodeId {
         const host = self.get(host_id) orelse return error.InvalidNode;
-        if (host.kind != .element) return error.NotSupportedError;
+        const existing = host.shadow_root;
+        if (existing == none) return self.addShadowRoot(host_id, options, false);
+        const root = self.get(existing) orelse return error.InvalidNode;
+        if (!root.shadow_declarative or root.shadow_mode != options.mode) return error.NotSupportedError;
+        while (self.get(existing).?.first_child != none) {
+            _ = try self.removeChild(existing, self.get(existing).?.first_child);
+        }
+        self.getMut(existing).?.shadow_declarative = false;
+        return existing;
+    }
+
+    /// The shadow root that a template in markup says. Its host must have none yet.
+    pub fn attachDeclarativeShadow(self: *Dom, host_id: NodeId, options: shadow.Options) DomError!NodeId {
+        const host = self.get(host_id) orelse return error.InvalidNode;
         if (host.shadow_root != none) return error.NotSupportedError;
+        return self.addShadowRoot(host_id, options, true);
+    }
+
+    fn addShadowRoot(self: *Dom, host_id: NodeId, options: shadow.Options, is_declarative: bool) DomError!NodeId {
+        const host = self.get(host_id).?;
+        if (host.kind != .element or !names.isHtml(host)) return error.NotSupportedError;
         if (!shadow.isValidShadowHostTag(host.tag)) return error.NotSupportedError;
         if (nodeDepth(self, host_id) >= self.limits.max_depth) return error.NestingLimitExceeded;
 
         const sr_id = try allocNode(self, .{
             .kind = .document,
             .is_shadow_root = true,
-            .shadow_mode = mode,
+            .shadow_mode = options.mode,
             .shadow_host = host_id,
+            .shadow_declarative = is_declarative,
+            .shadow_delegates_focus = options.delegates_focus,
+            .shadow_slot_assignment = options.slot_assignment,
+            .shadow_clonable = options.clonable,
+            .shadow_serializable = options.serializable,
         });
         documents.setDocument(self, self.nodes.at(sr_id), documents.documentOf(self, host_id));
         self.getMut(host_id).?.shadow_root = sr_id;

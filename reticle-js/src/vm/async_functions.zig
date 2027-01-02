@@ -28,7 +28,7 @@ pub fn stepAsyncFrame(
     muting.forget(self);
     const chunk = self.chunks.items[frame.chunk_index];
     const before = self.enter(self.realmAt(chunk.realm));
-    defer _ = self.enter(before);
+    defer self.goBack(before);
     var env = frame.env;
     var ip: usize = frame.ip;
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
