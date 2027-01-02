@@ -6,6 +6,7 @@ const computed_style = @import("../computed_style.zig");
 const style_sheets = @import("../bridge/style_sheets.zig");
 const engine_mod = @import("../engine.zig");
 const frame_boxes = @import("frame_boxes.zig");
+const style_images = @import("style_images.zig");
 
 const Input = @import("../style_resolver.zig").Input;
 const StyleResolver = @import("../style_resolver.zig").StyleResolver;
@@ -34,6 +35,7 @@ pub fn setPreferences(self: *BrowserEngine, wanted: Preferences) void {
         st.options.reduced_motion = wanted.reduced_motion;
         st.options.medium = wanted.medium;
         st.layout_dirty = true;
+        style_images.noteMedia(st);
     }
 }
 

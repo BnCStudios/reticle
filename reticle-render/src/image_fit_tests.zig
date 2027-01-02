@@ -57,6 +57,25 @@ test "object-position center may come before left or right" {
     try t.expectEqual(Position2D{ .x_pct = 1, .y_pct = 0.5 }, image_fit.parsePosition2D("center right", .{}, fallback));
 }
 
+test "a position can be a calculation, or start at any edge" {
+    const fallback: Position2D = .{ .x_px = -7, .y_px = -9 };
+    for ([_]struct { []const u8, Position2D }{
+        .{ "calc(50px + 50%) calc(100% - 30px)", .{ .x_pct = 0.5, .x_px = 50, .y_pct = 1, .y_px = -30 } },
+        .{ "calc( 2 * 4px )", .{ .x_px = 8, .y_pct = 0.5 } },
+        .{ "right 10px center", .{ .x_pct = 1, .x_px = -10, .y_pct = 0.5 } },
+        .{ "center bottom 25%", .{ .x_pct = 0.5, .y_pct = 0.75 } },
+        .{ "bottom calc(10% + 2px) left 3px", .{ .x_px = 3, .y_pct = 0.9, .y_px = -2 } },
+        .{ "top right 1em", .{ .x_pct = 1, .x_px = -16 } },
+        .{ "left 1px right 2px", fallback },
+        .{ "left 1px 2px", fallback },
+        .{ "1px 2px left", fallback },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const at = image_fit.parsePosition2D(case[0], .{}, fallback);
+        inline for (comptime std.meta.fieldNames(Position2D)) |name| try t.expectApproxEqAbs(@field(case[1], name), @field(at, name), 1e-5);
+    }
+}
+
 test "object-fit extreme and non-finite sizes give finite rectangles" {
     const nan = std.math.nan(f32);
     const inf = std.math.inf(f32);

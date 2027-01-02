@@ -1,5 +1,6 @@
 const std = @import("std");
 const css_mod = @import("css");
+const splitWhitespaceOutsideParens = @import("value_tokens.zig").splitWhitespaceOutsideParens;
 const Rect = @import("layout").Rect;
 
 pub const ImageRendering = enum(u8) {
@@ -54,22 +55,13 @@ pub const Position2D = struct {
 };
 
 pub fn parsePosition2D(raw: []const u8, len_ctx: css_mod.LengthContext, default_pos: Position2D) Position2D {
-    const s = css_mod.parser.trimCss(raw);
-    if (s.len == 0) return default_pos;
-
-    var tokens: [2][]const u8 = undefined;
-    var count: usize = 0;
-    var it = std.mem.tokenizeAny(u8, s, " \t\r\n\x0c");
-    while (it.next()) |tok| {
-        if (count < 2) {
-            tokens[count] = tok;
-            count += 1;
-        }
-    }
+    var words: [4][]const u8 = undefined;
+    const count = splitWhitespaceOutsideParens(raw, &words);
     if (count == 0) return default_pos;
+    if (count > 2) return fromEdges(words[0..count], len_ctx) orelse default_pos;
 
     if (count == 1) {
-        const t = tokens[0];
+        const t = words[0];
         if (std.ascii.eqlIgnoreCase(t, "center")) return Position2D.center;
         if (std.ascii.eqlIgnoreCase(t, "left")) return .{ .x_pct = 0.0, .y_pct = 0.5 };
         if (std.ascii.eqlIgnoreCase(t, "right")) return .{ .x_pct = 1.0, .y_pct = 0.5 };
@@ -79,8 +71,8 @@ pub fn parsePosition2D(raw: []const u8, len_ctx: css_mod.LengthContext, default_
         return .{ .x_pct = x.pct, .x_px = x.px, .y_pct = 0.5, .y_px = 0.0 };
     }
 
-    var t0 = tokens[0];
-    var t1 = tokens[1];
+    var t0 = words[0];
+    var t1 = words[1];
     const t0_is_y = std.ascii.eqlIgnoreCase(t0, "top") or std.ascii.eqlIgnoreCase(t0, "bottom");
     // Keywords name their axis, so `top left` and `center left` are read in the other order.
     const t1_is_x = std.ascii.eqlIgnoreCase(t1, "left") or std.ascii.eqlIgnoreCase(t1, "right");
@@ -93,21 +85,51 @@ pub fn parsePosition2D(raw: []const u8, len_ctx: css_mod.LengthContext, default_
     return .{ .x_pct = x.pct, .x_px = x.px, .y_pct = y.pct, .y_px = y.px };
 }
 
-fn parsePosCoord(tok: []const u8, is_x: bool, len_ctx: css_mod.LengthContext) ?struct { pct: f32, px: f32 } {
-    if (std.ascii.eqlIgnoreCase(tok, "center")) return .{ .pct = 0.5, .px = 0.0 };
-    if (is_x) {
-        if (std.ascii.eqlIgnoreCase(tok, "left")) return .{ .pct = 0.0, .px = 0.0 };
-        if (std.ascii.eqlIgnoreCase(tok, "right")) return .{ .pct = 1.0, .px = 0.0 };
-    } else {
-        if (std.ascii.eqlIgnoreCase(tok, "top")) return .{ .pct = 0.0, .px = 0.0 };
-        if (std.ascii.eqlIgnoreCase(tok, "bottom")) return .{ .pct = 1.0, .px = 0.0 };
+/// An edge for each axis and how far it is from there, as in `right 10px center`.
+fn fromEdges(words: []const []const u8, len_ctx: css_mod.LengthContext) ?Position2D {
+    var x: ?Coord = null;
+    var y: ?Coord = null;
+    var i: usize = 0;
+    while (i < words.len) {
+        const edge = words[i];
+        i += 1;
+        // It is for the axis that the other one does not name.
+        if (std.ascii.eqlIgnoreCase(edge, "center")) continue;
+        const is_far = std.ascii.eqlIgnoreCase(edge, "right") or std.ascii.eqlIgnoreCase(edge, "bottom");
+        const is_x = std.ascii.eqlIgnoreCase(edge, "left") or std.ascii.eqlIgnoreCase(edge, "right");
+        if (!is_x and !is_far and !std.ascii.eqlIgnoreCase(edge, "top")) return null;
+        var at: Coord = .{};
+        if (i < words.len) if (parseOffset(words[i], len_ctx)) |offset| {
+            at = offset;
+            i += 1;
+        };
+        if (is_far) at = .{ .pct = 1 - at.pct, .px = -at.px };
+        const axis = if (is_x) &x else &y;
+        if (axis.* != null) return null;
+        axis.* = at;
     }
+    const middle: Coord = .{ .pct = 0.5 };
+    const across = x orelse middle;
+    const down = y orelse middle;
+    return .{ .x_pct = across.pct, .x_px = across.px, .y_pct = down.pct, .y_px = down.px };
+}
+
+const Coord = struct { pct: f32 = 0, px: f32 = 0 };
+
+fn parsePosCoord(tok: []const u8, is_x: bool, len_ctx: css_mod.LengthContext) ?Coord {
+    if (std.ascii.eqlIgnoreCase(tok, "center")) return .{ .pct = 0.5 };
+    if (std.ascii.eqlIgnoreCase(tok, if (is_x) "left" else "top")) return .{};
+    if (std.ascii.eqlIgnoreCase(tok, if (is_x) "right" else "bottom")) return .{ .pct = 1 };
+    return parseOffset(tok, len_ctx);
+}
+
+fn parseOffset(tok: []const u8, len_ctx: css_mod.LengthContext) ?Coord {
     const l = css_mod.values.parseLength(tok) orelse return null;
     if (!std.math.isFinite(l.value)) return null;
-    return switch (l.unit) {
-        .percent => .{ .pct = l.value * 0.01, .px = 0.0 },
-        else => .{ .pct = 0.0, .px = l.toPx(len_ctx) },
-    };
+    var plain = len_ctx;
+    plain.percent_base = 0;
+    if (l.is_calc and !l.has_math_expr) return .{ .pct = l.calc_terms.percent * 0.01, .px = l.toPx(plain) };
+    return if (l.unit == .percent) .{ .pct = l.value * 0.01 } else .{ .px = l.toPx(plain) };
 }
 
 const nothing: Rect = .{ .x = 0, .y = 0, .w = 0, .h = 0 };

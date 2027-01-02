@@ -10,6 +10,7 @@ const paint_shadow = @import("paint_shadow.zig");
 const paint_fill = @import("paint_fill.zig");
 const paint_gradient = @import("paint_gradient.zig");
 const paint_image = @import("paint_image.zig");
+const background_image = @import("background_image.zig");
 const border_style = @import("border_style.zig");
 const paint_border = @import("paint_border.zig");
 const paint_text = @import("paint_text.zig");
@@ -304,31 +305,30 @@ fn paint(
                         }
                     }
 
-                    // 3a. Background gradient (linear-gradient or radial-gradient).
+                    // 3. The layers of the background, from the lowest to the topmost.
                     if (extra) |ex| {
-                        if (ex.gradient_index) |gi| {
-                            if (page.getGradient(gi)) |grad| {
-                                // It is as large as the inside of the border, and goes on under it if it can be seen there.
-                                const b = ex.border_widths;
-                                const across: layout_mod.Rect = .{ .x = box.x + b.left, .y = box.y + b.top, .w = box.w - b.left - b.right, .h = box.h - b.top - b.bottom };
-                                if (box_xf.is_identity) {
-                                    var inside = clip_state;
-                                    if (under != null) inside.part = .rounded(across);
-                                    drawTiledGradient(target, fill_box, fill_radii, grad, across, &ex.bg_image, cur_opacity, inside);
-                                } else {
-                                    drawGradientTransformed(target, fill_box, fill_radii, grad, across, cur_opacity, clip_state, box_xf);
-                                }
-                            }
+                        const behind: Behind = .{
+                            .page = page,
+                            .is_canvas = cmd.node_id == page.tree.root,
+                            .is_still = cur_xf.is_identity,
+                            .target = target,
+                            .extra = ex,
+                            .box = box,
+                            .radii = radii,
+                            .fill_box = fill_box,
+                            .fill_radii = fill_radii,
+                            .is_under_border = under != null,
+                            .opacity = cur_opacity,
+                            .clip_state = clip_state,
+                            .xf = box_xf,
+                        };
+                        const lower = page.getBackgrounds(ex.lower_backgrounds);
+                        var layer = lower.len;
+                        while (layer > 0) {
+                            layer -= 1;
+                            try behind.paintLayer(lower[layer]);
                         }
-                    }
-
-                    // 3b. CSS background-image (url(...) / data: URI with repeat, size, position, rounded clip).
-                    if (extra) |ex| {
-                        if (ex.bg_image.image_id > 0) {
-                            if (page.findImage(ex.bg_image.image_id)) |img| {
-                                drawBackgroundImage(target, img, box, radii, ex.bg_image, ex.image_rendering, cur_opacity, clip_state, box_xf);
-                            }
-                        }
+                        try behind.paintLayer(.{ .gradient_index = ex.gradient_index, .image = ex.bg_image });
                     }
 
                     // 4. Inset CSS box-shadows (painted above background, below borders/content).
@@ -474,6 +474,65 @@ pub fn resolveCmdRadii(
     return radii;
 }
 
+/// Where the background of a box goes.
+const Behind = struct {
+    page: *const page_mod.PageContext,
+    is_canvas: bool,
+    /// Whether no transform moves the box, and with it what is fixed.
+    is_still: bool,
+    target: layers.RenderTarget,
+    extra: *const page_mod.NodePaintExtra,
+    box: layout_mod.Rect,
+    radii: corner_radii.ResolvedCornerRadii,
+    fill_box: layout_mod.Rect,
+    fill_radii: corner_radii.ResolvedCornerRadii,
+    is_under_border: bool,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+
+    /// It goes on under the border if it can be seen there.
+    fn areaOf(self: *const Behind, spec: *const background_image.BackgroundImageSpec) layout_mod.Rect {
+        if (spec.is_fixed and self.is_still) return .{ .x = 0, .y = 0, .w = self.page.tree.viewport_width, .h = self.page.tree.viewport_height };
+        if (self.is_canvas) if (canvasArea(self.page)) |area| return area;
+        return insideOf(self.box, self.extra.border_widths);
+    }
+
+    fn paintLayer(self: *const Behind, layer: page_mod.BackgroundLayer) error{OutOfMemory}!void {
+        const across = self.areaOf(&layer.image);
+        if (layer.gradient_index) |index| if (self.page.getGradient(index)) |grad| {
+            if (self.xf.is_identity) {
+                var inside = self.clip_state;
+                if (self.is_under_border) inside.part = .rounded(across);
+                var spec = layer.image;
+                // Here it is repeated around that area.
+                if (self.is_canvas and spec.size != .explicit) spec.size = .{ .explicit = .{} };
+                drawTiledGradient(self.target, self.fill_box, self.fill_radii, grad, across, &spec, self.opacity, inside);
+            } else {
+                drawGradientTransformed(self.target, self.fill_box, self.fill_radii, grad, across, self.opacity, self.clip_state, self.xf);
+            }
+        };
+        const image = self.page.findImage(layer.image.image_id) orelse return;
+        try drawBackgroundImage(self.target, image, self.page.loader, self.box, across, self.radii, layer.image, self.extra.image_rendering, self.opacity, self.clip_state, self.xf);
+    }
+};
+
+/// What is inside of the borders of a box.
+fn insideOf(box: layout_mod.Rect, b: border_style.BorderWidths) layout_mod.Rect {
+    return .{ .x = box.x + b.left, .y = box.y + b.top, .w = box.w - b.left - b.right, .h = box.h - b.top - b.bottom };
+}
+
+/// Where the background of the viewport is placed: in the root element, which scrolls (CSS Backgrounds 3, 2.11.2).
+pub fn canvasArea(page: *const page_mod.PageContext) ?layout_mod.Rect {
+    const id = page.root_element orelse return null;
+    const canvas = &page.tree.nodes.items[page.tree.root];
+    var box = page.tree.nodes.items[id].geom.border;
+    box.x -= canvas.scroll_x;
+    box.y -= canvas.scroll_y;
+    const extra = page.nodeExtra(id) orelse return paint_fill.snapToPixels(box);
+    return insideOf(paint_fill.snapToPixels(box), extra.border_widths);
+}
+
 /// Whether a group (`commands` starts after its `push_layer`) paints a single
 /// thing. Then its opacity belongs to that thing and no layer is needed.
 fn paintsOnce(page: *const page_mod.PageContext, commands: []const RenderCommand) bool {
@@ -491,6 +550,7 @@ fn paintsOnce(page: *const page_mod.PageContext, commands: []const RenderCommand
                 count += @intFromBool(extra.has_solid_bg and cmd.color.a > 0);
                 count += @intFromBool(extra.gradient_index != null);
                 count += @intFromBool(extra.bg_image.image_id > 0);
+                count += extra.lower_backgrounds.len;
             },
             else => return false,
         }

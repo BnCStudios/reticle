@@ -13,6 +13,8 @@ pub const MappedStyle = struct {
     extra: NodePaintExtra = .{},
     /// `display: contents`: the children stand in for the box.
     contents: bool = false,
+    /// What an element shows instead of its children, by `content: url()`.
+    replacement: ?page_mod.DecodedImage = null,
 };
 
 /// One element's styles while the family files under `style/` fill them in.

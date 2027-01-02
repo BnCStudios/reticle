@@ -40,6 +40,7 @@ pub fn prepare(page: *page_mod.PageContext, arena: std.mem.Allocator) error{OutO
             extra.border_styles = .{ .top = .none, .right = .none, .bottom = .none, .left = .none };
             extra.gradient_index = null;
             extra.bg_image = .{};
+            extra.lower_backgrounds = .{};
             extra.shadows = .{};
         }
     }

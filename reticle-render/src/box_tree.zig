@@ -11,6 +11,7 @@ const text_field = @import("text_field.zig");
 const drop_down = @import("drop_down.zig");
 const effects = @import("style/effects.zig");
 const counters_mod = @import("counters.zig");
+const content_parts = @import("content_parts.zig");
 
 const PageContext = page_mod.PageContext;
 const RenderOptions = page_mod.RenderOptions;
@@ -27,9 +28,9 @@ pub const password_bullet: u21 = 0x2022;
 /// The styles of the pseudo-elements of an element.
 pub const PseudoStyles = std.EnumArray(css_mod.PseudoElement, ?*const css_mod.StyleSet.Shared);
 
-/// What the style of a pseudo-element puts into it. Without items there is none.
+/// What the style of a pseudo-element puts into it. Without parts there is none.
 const Content = struct {
-    items: ?[]const css_mod.generated_content.Item,
+    parts: ?[]const content_parts.Part,
     quotes: []const [2][]const u8,
 };
 
@@ -109,9 +110,12 @@ pub const BuildCtx = struct {
 
         // Replaced <img>: decode from data: URI or preloaded resource map.
         if (std.mem.eql(u8, tag, "img")) {
-            try self.buildImgElement(dom_id, parent_layout, style, extra, &shared.style);
+            try self.buildImgElement(dom_id, parent_layout, style, extra, &shared.style, mapped.replacement);
             return;
         }
+        if (mapped.replacement) |image| if (parent_layout != self.page.tree.root) {
+            return self.addReplaced(dom_id, parent_layout, image.id, page_images.naturalSize(&image), replacedStyle(style), extra);
+        };
 
         if (replaced_elements.isEmptyEmbed(&self.page.doc, dom_id)) return;
         if (replaced_elements.naturalSize(&self.page.doc, dom_id)) |natural| {
@@ -180,6 +184,9 @@ pub const BuildCtx = struct {
             known.value_ptr.* = try mapComputedStyle(self.page, self.options, &shared.style, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra);
             const changes: counters_mod.Changes = try .of(self.arena, &shared.style, &self.counters.room);
             if (changes.cost > 0) try self.changes.put(self.arena, shared, changes);
+            if (try content_parts.onlyImage(self.arena, shared.style.get("content") orelse "")) |url| {
+                known.value_ptr.replacement = try page_images.styleImage(self.page, &self.options, url);
+            }
         }
         return known.value_ptr.*;
     }
@@ -193,13 +200,12 @@ pub const BuildCtx = struct {
     fn buildPseudo(self: *BuildCtx, dom_id: html_mod.tree.NodeId, which: css_mod.PseudoElement, parent: layout_mod.NodeId, parent_style: layout_mod.LayoutStyle, parent_extra: NodePaintExtra, depth: usize) RenderError!void {
         const shared = self.pseudos[self.dom_to_elem[dom_id] orelse return].get(which) orelse return;
         const content = try self.contentOf(shared);
-        if (content.items == null) return;
+        if (content.parts == null) return;
         const mapped = try self.mappedOf(shared, parent_style, parent_extra);
         if (mapped.style.display == .none or self.page.tree.isFull()) return;
 
         try self.countWith(shared, depth);
-        const text = try self.generatedText(dom_id, content);
-        if (mapped.contents) return if (text.len > 0) self.addText(dom_id, parent, text, textStyle(mapped.style), mapped.extra);
+        if (mapped.contents) return self.addContent(dom_id, parent, content, mapped.style, mapped.extra);
         const detached = mapped.style.position == .absolute or mapped.style.position == .fixed or mapped.style.float != .none;
         const separate = detached or mapped.style.display != .inline_flow;
         const previous = self.in_word;
@@ -211,8 +217,29 @@ pub const BuildCtx = struct {
         try appendNodeMeta(self.page, dom_id, mapped.extra);
         self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
         try self.page.tree.appendChild(parent, id);
-        if (text.len > 0) try self.addText(dom_id, id, text, textStyle(mapped.style), mapped.extra);
+        try self.addContent(dom_id, id, content, mapped.style, mapped.extra);
         try table_boxes.complete(self.page, self.arena, dom_id, id, mapped.style, mapped.extra);
+    }
+
+    /// Adds the text and the images of a pseudo-element in their order. `style` is that of its box.
+    fn addContent(self: *BuildCtx, dom_id: html_mod.tree.NodeId, parent: layout_mod.NodeId, content: Content, style: layout_mod.LayoutStyle, extra: NodePaintExtra) RenderError!void {
+        const inner = textStyle(style);
+        var text: std.ArrayList(u8) = .empty;
+        for (content.parts.?) |part| switch (part) {
+            .items => |items| if (!try self.generate(dom_id, &text, items, content.quotes)) break,
+            .image => |url| {
+                // One that did not come takes no place.
+                const image = try page_images.styleImage(self.page, &self.options, url) orelse continue;
+                if (text.items.len > 0) try self.addText(dom_id, parent, text.items, inner, extra);
+                text = .empty;
+                if (self.page.tree.isFull()) return;
+                const id = try self.page.tree.addReplaced(image.id, page_images.naturalSize(&image), replacedStyle(inner));
+                try appendNodeMeta(self.page, dom_id, .{ .image_rendering = extra.image_rendering });
+                self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
+                try self.page.tree.appendChild(parent, id);
+            },
+        };
+        if (text.items.len > 0 and !self.page.tree.isFull()) try self.addText(dom_id, parent, text.items, inner, extra);
     }
 
     fn contentOf(self: *BuildCtx, shared: *const css_mod.StyleSet.Shared) RenderError!Content {
@@ -223,36 +250,36 @@ pub const BuildCtx = struct {
             const quotes = shared.style.getOrInitial("quotes");
             const fits = self.counters.room.take(content.len + quotes.len);
             known.value_ptr.* = .{
-                .items = if (fits) try css_mod.generated_content.itemsOf(self.arena, content) else null,
+                .parts = if (fits) try content_parts.of(self.arena, content) else null,
                 .quotes = if (fits) try css_mod.generated_content.marksOf(self.arena, quotes) else &.{},
             };
         }
         return known.value_ptr.*;
     }
 
-    fn generatedText(self: *BuildCtx, dom_id: html_mod.tree.NodeId, content: Content) RenderError![]const u8 {
+    /// Adds the text of `items` to `out`. Returns false once that is too much.
+    fn generate(self: *BuildCtx, dom_id: html_mod.tree.NodeId, out: *std.ArrayList(u8), items: []const css_mod.generated_content.Item, quotes: []const [2][]const u8) RenderError!bool {
         const a = self.page.text_arena.allocator();
-        var out: std.ArrayList(u8) = .empty;
-        for (content.items.?) |item| {
+        for (items) |item| {
             const before = out.items.len;
             const fits = switch (item) {
-                .text => |text| try self.counters.add(a, &out, text),
+                .text => |text| try self.counters.add(a, out, text),
                 .attribute => |attribute| blk: {
                     const doc = &self.page.doc;
                     // Letter case counts only in XML.
                     const is_html = doc.get(dom_id).namespace == .html and !doc.has_exact_names;
                     const value = doc.getAttr(dom_id, if (is_html) attribute.lower_name else attribute.name);
-                    break :blk try self.counters.add(a, &out, value orelse attribute.fallback);
+                    break :blk try self.counters.add(a, out, value orelse attribute.fallback);
                 },
-                .counter => |counter| try self.counters.write(a, &out, counter),
-                .quote => |quote| try self.counters.quote(a, &out, quote, content.quotes),
+                .counter => |counter| try self.counters.write(a, out, counter),
+                .quote => |quote| try self.counters.quote(a, out, quote, quotes),
             };
             if (!fits) {
                 out.shrinkRetainingCapacity(before);
-                break;
+                return false;
             }
         }
-        return out.items;
+        return true;
     }
 
     fn addText(
@@ -315,6 +342,7 @@ pub const BuildCtx = struct {
         in_style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
         computed: *const css_mod.ComputedStyle,
+        replacement: ?page_mod.DecodedImage,
     ) RenderError!void {
         var style = replacedStyle(in_style);
         const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
@@ -324,7 +352,7 @@ pub const BuildCtx = struct {
         var img_id: u32 = 0;
         var natural: layout_mod.Natural = .of(attr_w orelse 0, attr_h orelse 0);
 
-        const decoded = found: {
+        const decoded = replacement orelse found: {
             if (self.options.pictures) |pictures| switch (pictures.of(&self.page.doc, dom_id)) {
                 .item => |picture| break :found try page_images.addPicture(self.page, self.options, picture, attr_w, attr_h),
                 .unknown => break :found null,
@@ -335,7 +363,7 @@ pub const BuildCtx = struct {
         };
         if (decoded) |image| {
             img_id = image.id;
-            natural = image.natural orelse .of(@floatFromInt(image.width), @floatFromInt(image.height));
+            natural = page_images.naturalSize(&image);
         }
         return self.addReplaced(dom_id, parent_layout, img_id, natural, style, extra);
     }

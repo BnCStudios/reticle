@@ -34,6 +34,7 @@ comptime {
     _ = @import("tests/handlers.zig");
     _ = @import("tests/loads.zig");
     _ = @import("tests/page_files.zig");
+    _ = @import("tests/style_images.zig");
     _ = @import("tests/redirects.zig");
     _ = @import("tests/rejections.zig");
     _ = @import("tests/scripts.zig");

@@ -5,6 +5,7 @@ const render_mod = @import("render");
 const bridge_frames = @import("../bridge/frames.zig");
 const Bridge = @import("../bridge.zig").Bridge;
 const engine_mod = @import("../engine.zig");
+const style_images = @import("style_images.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const EngineState = engine_mod.EngineState;
@@ -48,6 +49,7 @@ pub fn setSize(st: *EngineState, size: [2]u32) void {
     st.options.viewport_width = width;
     st.options.viewport_height = height;
     st.layout_dirty = true;
+    style_images.noteMedia(st);
     if (!is_first) st.is_resized = true;
 }
 
