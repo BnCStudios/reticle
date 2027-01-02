@@ -186,7 +186,7 @@ fn enter(self: *Vm, from: *Call, found: Found) Error!*Call {
     const this_val = if (found.is_new) try calls.newInstance(self, f, callee) else found.this_val;
     const code = &self.chunks.items[f.chunk_index];
     const realm = self.enter(self.realmAt(code.realm));
-    errdefer _ = self.enter(realm);
+    errdefer self.goBack(realm);
     try self.chargeBytes(found.args.len * @sizeOf(Value));
     const bound_this = try calls.thisOf(self, f, this_val);
     const env = try calls.envOf(self, f, code, bound_this, found.args, if (found.is_new) callee else .undefined);
@@ -211,7 +211,7 @@ fn leave(self: *Vm, call: *Call, result: ?Value) *Call {
     const from = &call.from;
     const caller = from.call;
     self.frames = call.frame.outer;
-    _ = self.enter(from.realm);
+    self.goBack(from.realm);
     self.call_depth -= 1;
     if (from.spare) |env| calls.keepEnv(self, env);
     self.stack.items.len = from.result_at;

@@ -168,7 +168,7 @@ pub fn enter(self: *Bridge) *js_mod.Realm {
 }
 
 pub fn leave(self: *Bridge, before: *js_mod.Realm) void {
-    _ = self.js.inner.enter(before);
+    self.js.inner.goBack(before);
 }
 
 /// The window that what `self` makes for script belongs to: none once it is closed, as it can go while

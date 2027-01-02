@@ -55,7 +55,7 @@ pub fn instanceProto(vm: *Vm, new_target: Value, comptime default: Intrinsic) Er
     const field = @field(realm, @tagName(default));
     if (@TypeOf(field) == *JsObject) return field;
     const before = vm.enter(realm);
-    defer _ = vm.enter(before);
+    defer vm.goBack(before);
     return try lazy.proto(vm, default);
 }
 

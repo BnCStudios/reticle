@@ -23,7 +23,7 @@ fn addOther(vm: *Vm) !*Realm {
 
 fn evalIn(vm: *Vm, realm: *Realm, source: []const u8) !void {
     const before = vm.enter(realm);
-    defer _ = vm.enter(before);
+    defer vm.goBack(before);
     _ = try vm.eval(source);
 }
 
@@ -111,7 +111,7 @@ test "a module runs in the realm that it was made in" {
     try evalIn(vm, try addOther(vm), in_other);
     const module = made: {
         const before = vm.enter(vm.realms.items[1].?);
-        defer _ = vm.enter(before);
+        defer vm.goBack(before);
         break :made try eng.makeModule("globalThis.seen = [name, [] instanceof Array, await later() instanceof Array].join()", 0);
     };
     try testing.expectEqual(.fulfilled, (try eng.loadRequested(module)).state);
@@ -153,6 +153,32 @@ test "a realm stays as long as something of it does" {
         try evalIn(&vm, next, in_other);
         try testing.expectEqualStrings("true,true,other,let,undefined", try support.scriptText(&vm, "other.own()"));
     }
+}
+
+test "a realm that native code goes back to stays until it has" {
+    var vm = try start(true);
+    defer vm.deinit();
+    const other = try addOther(&vm);
+    try evalIn(&vm, other, in_other);
+    const first = vm.enter(other);
+    {
+        const before = vm.enter(first);
+        defer vm.goBack(before);
+        // Another way around it leaves as many to go back.
+        const inner = vm.enter(other);
+        _ = vm.enter(first);
+        vm.goBack(other);
+        vm.goBack(inner);
+        other.is_held = false;
+        _ = try vm.eval("other = null");
+        vm.collect();
+        try testing.expectEqual(other, vm.realms.items[1]);
+    }
+    try testing.expectEqual(other, vm.realm);
+    try testing.expectEqualStrings("true,true,other,let,undefined", try support.scriptText(&vm, "own()"));
+    vm.goBack(first);
+    vm.collect();
+    try testing.expectEqual(null, vm.realms.items[1]);
 }
 
 test "running out of memory while a realm is made leaves the others usable" {
@@ -291,7 +317,7 @@ test "which script threw something is known by its realm, as long as that is the
     const other = try addOther(&vm);
     {
         const before = vm.enter(other);
-        defer _ = vm.enter(before);
+        defer vm.goBack(before);
         _ = try vm.evalFrom("var fail = () => { throw 1 }, call = f => f()", .{ .host = 7 });
     }
     _ = try vm.evalFrom("var fail = () => { throw 1 }", .{ .host = 3 });

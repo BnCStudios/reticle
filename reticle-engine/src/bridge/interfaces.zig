@@ -44,6 +44,7 @@ const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const option_element = @import("option_element.zig");
 const query = @import("query.zig");
+const reflected = @import("reflected.zig");
 const resize_observer = @import("resize_observer.zig");
 const labels = @import("labels.zig");
 const script_element = @import("script_element.zig");
@@ -86,11 +87,16 @@ pub const Table = struct {
 /// Which interfaces get what the families of `registry.zig` put on `Bridge.element_proto`. A member
 /// that is not here belongs to `Element`.
 const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
+    @setEvalBranchQuota(100_000);
     const controls = [_]Interface{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement, .HTMLButtonElement };
     const fields = [_]Interface{ .HTMLInputElement, .HTMLTextAreaElement };
     const validated = controls ++ [_]Interface{ .HTMLFieldSetElement, .HTMLOutputElement, .HTMLObjectElement };
     const Home = struct { []const u8, []const Interface };
-    break :blk [_]Home{
+    var shown: []const Home = &.{};
+    for (reflected.properties) |property| {
+        if (property.tags.len > 0) shown = shown ++ &[_]Home{.{ property.property, interfacesOf(property.tags) }};
+    }
+    break :blk shown ++ [_]Home{
         .{ "addEventListener", &.{.EventTarget} },
         .{ "removeEventListener", &.{.EventTarget} },
         .{ "dispatchEvent", &.{.EventTarget} },
@@ -102,19 +108,17 @@ const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
         .{ "delegatesFocus", &.{.ShadowRoot} },
         .{ "clonable", &.{.ShadowRoot} },
         .{ "serializable", &.{.ShadowRoot} },
+        .{ "slotAssignment", &.{.ShadowRoot} },
+        .{ "dir", &.{.HTMLElement} },
+        .{ "title", &.{.HTMLElement} },
+        .{ "lang", &.{.HTMLElement} },
+        .{ "accessKey", &.{.HTMLElement} },
+        .{ "inert", &.{.HTMLElement} },
+        .{ "hidden", &.{.HTMLElement} },
+        .{ "tabIndex", &.{ .HTMLElement, .SVGElement, .MathMLElement } },
+        .{ "autofocus", &.{ .HTMLElement, .SVGElement, .MathMLElement } },
         .{ "focus", &.{ .HTMLElement, .SVGElement } },
         .{ "blur", &.{ .HTMLElement, .SVGElement } },
-        .{ "hidden", &.{.HTMLElement} },
-        .{ "type", &controls },
-        .{ "disabled", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLFieldSetElement }) },
-        .{ "name", &(controls ++ [_]Interface{ .HTMLFormElement, .HTMLFieldSetElement, .HTMLAnchorElement, .HTMLIFrameElement, .HTMLMetaElement, .HTMLSlotElement }) },
-        .{ "readOnly", &fields },
-        .{ "required", &.{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement } },
-        .{ "placeholder", &fields },
-        .{ "defaultValue", &fields },
-        .{ "min", &.{.HTMLInputElement} },
-        .{ "max", &.{.HTMLInputElement} },
-        .{ "step", &.{.HTMLInputElement} },
         .{ "checked", &.{.HTMLInputElement} },
         .{ "value", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLDataElement, .HTMLParamElement }) },
         .{ "checkValidity", &(validated ++ [_]Interface{.HTMLFormElement}) },
@@ -131,6 +135,21 @@ const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
         .{ "selectionDirection", &fields },
     };
 });
+
+/// The interfaces of these elements, each once. What sound and video share is on that of both.
+fn interfacesOf(comptime tags: []const []const u8) []const Interface {
+    var out: []const Interface = &.{};
+    for (tags) |tag| {
+        const own = interface_names.ofHtml(tag);
+        if (std.mem.indexOfScalar(Interface, out, own) == null) out = out ++ &[_]Interface{own};
+    }
+    if (std.mem.indexOfScalar(Interface, out, .HTMLAudioElement) == null) return out;
+    var shared: []const Interface = &.{.HTMLMediaElement};
+    for (out) |own| {
+        if (own.parent() != .HTMLMediaElement) shared = shared ++ &[_]Interface{own};
+    }
+    return shared;
+}
 
 /// Whether `val` is a node that has the family member `name`.
 pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
@@ -149,7 +168,7 @@ pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
 fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
-        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element ++ visibility.element ++ aria_attributes.element ++ shadow.slottable ++ animations.owner,
+        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element ++ visibility.element ++ aria_attributes.element ++ shadow.host ++ shadow.slottable ++ animations.owner,
         .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ inner_text.element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce ++ editing_state.element,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text ++ shadow.slottable,

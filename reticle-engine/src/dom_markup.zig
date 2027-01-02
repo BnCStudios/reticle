@@ -63,18 +63,18 @@ pub fn domFromParsedHtml(
     return try Dom.fromParsed(allocator, parsed, limits);
 }
 
-fn containsNodeId(haystack: []const NodeId, needle: NodeId) bool {
-    for (haystack) |id| {
-        if (id == needle) return true;
-    }
-    return false;
-}
+/// The shadow roots that script wants to see, whether or not they are serializable.
+const ListedRoots = struct {
+    live: []const NodeId = &.{},
+    /// Those of them that came into the projected document, by their numbers there.
+    projected: std.ArrayList(html_mod.tree.NodeId) = .empty,
+};
 
 fn projectNodeRec(
     dom: *const Dom,
     out: *html_mod.Document,
     src_id: NodeId,
-    extra_shadow_roots: []const NodeId,
+    listed: *ListedRoots,
     depth: usize,
     max_depth: usize,
     max_nodes: usize,
@@ -117,8 +117,9 @@ fn projectNodeRec(
         .shadow_mode = if (kind == .shadow_root) mapDomShadowMode(src.shadow_mode) else null,
         .shadow_delegates_focus = src.shadow_delegates_focus,
         .shadow_clonable = src.shadow_clonable,
-        .shadow_serializable = src.shadow_serializable or containsNodeId(extra_shadow_roots, src_id),
+        .shadow_serializable = src.shadow_serializable,
     });
+    if (kind == .shadow_root and std.mem.indexOfScalar(NodeId, listed.live, src_id) != null) try listed.projected.append(aa, new_id);
 
     // Project attached shadow root if present.
     if (src.shadow_root != dom_none) {
@@ -126,7 +127,7 @@ fn projectNodeRec(
             dom,
             out,
             src.shadow_root,
-            extra_shadow_roots,
+            listed,
             depth + 1,
             max_depth,
             max_nodes,
@@ -138,7 +139,7 @@ fn projectNodeRec(
     }
 
     if (src.content != dom_none) {
-        const content = try projectNodeRec(dom, out, src.content, extra_shadow_roots, depth + 1, max_depth, max_nodes);
+        const content = try projectNodeRec(dom, out, src.content, listed, depth + 1, max_depth, max_nodes);
         out.nodes.items[new_id].template_content = content;
     }
 
@@ -150,7 +151,7 @@ fn projectNodeRec(
             dom,
             out,
             child,
-            extra_shadow_roots,
+            listed,
             depth + 1,
             max_depth,
             max_nodes,
@@ -174,15 +175,15 @@ fn projectNodeRec(
 }
 
 /// Serializes the inner HTML of `node_id` using `html_mod.serializeInnerHtml`.
-/// When `opts.serializable_shadow_roots` is true, shadow roots marked
-/// `shadow_serializable` (or listed in `extra_shadow_roots`) are emitted as
+/// Shadow roots marked `shadow_serializable`, when `opts.serializable_shadow_roots`
+/// is true, and those in `shadow_roots` in any case are emitted as
 /// Declarative Shadow DOM `<template shadowrootmode="...">` elements.
 pub fn serializeInnerHtmlAlloc(
     allocator: std.mem.Allocator,
     dom: *const Dom,
     node_id: NodeId,
     opts: html_mod.SerializeOptions,
-    extra_shadow_roots: []const NodeId,
+    shadow_roots: []const NodeId,
 ) ![]u8 {
     if (dom.get(node_id) == null) return error.InvalidNode;
 
@@ -191,11 +192,12 @@ pub fn serializeInnerHtmlAlloc(
     };
     defer doc.deinit();
 
+    var listed: ListedRoots = .{ .live = shadow_roots };
     const projected_root = try projectNodeRec(
         dom,
         &doc,
         node_id,
-        extra_shadow_roots,
+        &listed,
         0,
         @min(opts.max_depth, dom.limits.max_depth),
         dom.limits.max_nodes,
@@ -203,9 +205,7 @@ pub fn serializeInnerHtmlAlloc(
     doc.root = projected_root;
 
     var effective_opts = opts;
-    if (extra_shadow_roots.len > 0) {
-        effective_opts.serializable_shadow_roots = true;
-    }
+    effective_opts.shadow_roots = listed.projected.items;
     return html_mod.serializeInnerHtml(allocator, &doc, projected_root, effective_opts);
 }
 
@@ -223,11 +223,12 @@ pub fn serializeOuterHtmlAlloc(
     };
     defer doc.deinit();
 
+    var listed: ListedRoots = .{};
     const projected_root = try projectNodeRec(
         dom,
         &doc,
         node_id,
-        &.{},
+        &listed,
         0,
         @min(opts.max_depth, dom.limits.max_depth),
         dom.limits.max_nodes,
@@ -268,12 +269,12 @@ pub fn addParsedAttributes(dom: *Dom, id: NodeId, namespace: html_mod.Namespace,
 
 /// Gives `host` the shadow root that a template says.
 pub fn attachParsedShadow(dom: *Dom, host: NodeId, src: *const html_mod.tree.Node) !NodeId {
-    const id = try dom.attachShadow(host, mapHtmlShadowMode(src.shadow_mode));
-    const n = dom.getMut(id).?;
-    n.shadow_delegates_focus = src.shadow_delegates_focus;
-    n.shadow_clonable = src.shadow_clonable;
-    n.shadow_serializable = src.shadow_serializable;
-    return id;
+    return dom.attachDeclarativeShadow(host, .{
+        .mode = mapHtmlShadowMode(src.shadow_mode),
+        .delegates_focus = src.shadow_delegates_focus,
+        .clonable = src.shadow_clonable,
+        .serializable = src.shadow_serializable,
+    });
 }
 
 fn importParsedNodeDetached(

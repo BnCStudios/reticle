@@ -91,7 +91,7 @@ const Registry = struct {
         // The window of the callback hears of that, not the one whose script ran when the
         // collection came, which can be of another origin.
         const before = vm.enter(realms.ofFunction(vm, self.cleanup));
-        defer _ = vm.enter(before);
+        defer vm.goBack(before);
         try vm.enqueueMicrotask(.{
             .reaction = .{
                 .on_fulfilled = .{ .native_fn = try vm.heap.newClosure("", cleanUp, self, 0) },

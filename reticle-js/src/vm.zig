@@ -344,6 +344,7 @@ pub const Vm = struct {
     pub const newRealm = realm_mod.create;
     pub const exchangeGlobals = realm_mod.exchangeGlobals;
     pub const enter = realm_mod.enter;
+    pub const goBack = realm_mod.goBack;
     pub const realmAt = realm_mod.at;
     pub const realmOf = realm_mod.of;
 

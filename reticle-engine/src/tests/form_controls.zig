@@ -434,3 +434,36 @@ test "reflected global and element attributes retain raw values and convert on r
     try p.run("v.crossOrigin=null; v.preload=''");
     try p.expect("[v.hasAttribute('crossorigin'),v.preload].join()", "false,auto");
 }
+
+test "each reflected property is on the interface that has it, and on no other element" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run(
+        \\function on(name) { return Object.getOwnPropertyNames(window).filter(k => /^[A-Z].*Element$|^Element$/.test(k) && Object.hasOwn(window[k].prototype, name)).map(k => k.replace(/^HTML|Element$/g, '') || 'HTML').sort().join(' '); }
+    );
+    for ([_][2][]const u8{
+        .{ "id", "HTML" },
+        .{ "dir", "HTML" },
+        .{ "inert", "HTML" },
+        .{ "tabIndex", "HTML MathML SVG" },
+        .{ "autofocus", "HTML MathML SVG" },
+        .{ "maxLength", "Input TextArea" },
+        .{ "colSpan", "TableCell" },
+        .{ "scope", "TableCell" },
+        .{ "cite", "Mod Quote" },
+        .{ "preload", "Media" },
+        .{ "poster", "Video" },
+        .{ "noValidate", "Form" },
+        .{ "formNoValidate", "Button Input" },
+        .{ "disabled", "Button FieldSet Input Link Option Select Style TextArea" },
+        .{ "src", "Embed IFrame Image Input Media Script Source Track" },
+    }) |case| {
+        var script: [64]u8 = undefined;
+        try p.expect(try std.fmt.bufPrint(&script, "on('{s}')", .{case[0]}), case[1]);
+    }
+    try p.expect("[Object.hasOwn(Element.prototype, 'id'), Object.hasOwn(HTMLElement.prototype, 'dir'), Object.hasOwn(Element.prototype, 'dir'), 'width' in q, 'width' in HTMLMediaElement.prototype].join()", "true,true,false,false,false");
+    // Without the property it is a name as any other.
+    try p.expect("q.colSpan = '3'; [q.colSpan, q.hasAttribute('colspan')].join()", "3,false");
+    try p.expect("try { Object.getOwnPropertyDescriptor(HTMLTableCellElement.prototype, 'colSpan').get.call(q) } catch (e) { e.name }", "TypeError");
+    try p.expect("var svg = document.createElementNS('http://www.w3.org/2000/svg', 'g'); svg.tabIndex = 3; [svg.tabIndex, svg.getAttribute('tabindex'), 'title' in svg].join()", "3,3,false");
+}

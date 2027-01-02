@@ -50,6 +50,9 @@ pub const Realm = struct {
     id: Id,
     /// Whether the embedder still needs it, whatever script has.
     is_held: bool = true,
+    /// How many calls of `enter` left it and have yet to go back. Only the native stack has it then,
+    /// where a collection does not look.
+    waiting: u32 = 0,
     /// Whether the current collection came to it.
     is_used: bool = false,
     host: ?Host = null,
@@ -230,7 +233,7 @@ pub const Realm = struct {
     }
 
     /// Fields that lead to no value of the heap.
-    const special_fields = .{ "id", "is_held", "is_used", "host", "global_hints", "module_loader", "code_policy" };
+    const special_fields = .{ "id", "is_held", "waiting", "is_used", "host", "global_hints", "module_loader", "code_policy" };
 
     fn visit(self: *const Realm, tracer: *trace.Tracer) void {
         @setEvalBranchQuota(100_000);
@@ -246,7 +249,7 @@ pub const Realm = struct {
 /// Every realm at the place of its number.
 pub const List = std.ArrayListUnmanaged(?*Realm);
 
-/// Makes a realm, which stays until `is_held` is false and nothing leads to it. It runs no script.
+/// Makes a realm, which stays until `is_held` is false, nothing leads to it and nobody goes back to it. It runs no script.
 pub fn create(vm: *Vm) Error!*Realm {
     const place = std.mem.indexOfScalar(?*Realm, vm.realms.items, null) orelse vm.realms.items.len;
     if (place >= max_realms) return error.HeapLimitExceeded;
@@ -267,21 +270,32 @@ pub fn create(vm: *Vm) Error!*Realm {
     vm.blind += 1;
     defer vm.blind -= 1;
     const before = enter(vm, made);
-    defer _ = enter(vm, before);
+    defer goBack(vm, before);
     try globals.install(vm);
     try builtins.install(vm);
     return made;
 }
 
-/// Goes over to `realm` and returns the one to go back to.
+/// Goes over to `realm` and returns the one to go back to, which stays until `goBack` has it.
 pub inline fn enter(vm: *Vm, realm: *Realm) *Realm {
     const before = vm.realm;
     if (before != realm) {
         @branchHint(.unlikely);
+        before.waiting += 1;
         vm.realm = realm;
         vm.heap.realm = realm.id;
     }
     return before;
+}
+
+/// Ends what the last `enter` began, which returned `before`.
+pub inline fn goBack(vm: *Vm, before: *Realm) void {
+    if (before != vm.realm) {
+        @branchHint(.unlikely);
+        before.waiting -= 1;
+        vm.realm = before;
+        vm.heap.realm = before.id;
+    }
 }
 
 /// Lets each of two objects have all that the other has, and be the global object of the realm that the
@@ -340,7 +354,7 @@ pub fn visitRoots(vm: *Vm, tracer: *trace.Tracer) void {
     };
     use(tracer, vm.realm.id);
     for (vm.realms.items) |known| if (known) |realm| {
-        if (realm.is_held) use(tracer, realm.id);
+        if (realm.is_held or realm.waiting > 0) use(tracer, realm.id);
     };
 }
 

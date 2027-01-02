@@ -1,5 +1,5 @@
-//! Properties of elements that show an attribute, such as `type` and `disabled`. All elements share
-//! one prototype, so each property says which elements have it; on others it is a plain one.
+//! Properties of elements that show an attribute, such as `type` and `disabled`. Each says which
+//! elements have it. `interfaces.zig` lets nothing else through to the functions here.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -26,7 +26,7 @@ const eql = std.mem.eql;
 
 const Kind = enum { text, flag, type, default_value, keyword, tab_index, signed_long, length, dimension, count, positive, url, cross_origin, size };
 
-const Reflected = struct {
+pub const Reflected = struct {
     property: []const u8,
     attribute: []const u8,
     kind: Kind = .text,
@@ -36,33 +36,23 @@ const Reflected = struct {
     fallback: u31 = 0,
     minimum: u31 = 0,
     maximum: u31 = std.math.maxInt(u31),
-    html_only: bool = true,
-    /// Empty for all of them.
+    /// The elements with the property: all that share an interface, as `interfaces.zig` takes from here
+    /// which ones it is on. Empty for one that is on no single kind of element.
     tags: []const []const u8 = &.{},
-
-    fn isOn(self: Reflected, node: *const dom_runtime_mod.Node) bool {
-        if (self.html_only and !dom_runtime_mod.names.isHtml(node)) return false;
-        const tag = node.tag;
-        if (self.tags.len == 0) return true;
-        for (self.tags) |other| {
-            if (std.mem.eql(u8, tag, other)) return true;
-        }
-        return false;
-    }
 };
 
 const fields: []const []const u8 = &.{ "input", "textarea" };
 const media: []const []const u8 = &.{ "audio", "video" };
-const properties = [_]Reflected{
+pub const properties = [_]Reflected{
     .{ .property = "dir", .attribute = "dir", .kind = .keyword, .words = &.{ "ltr", "rtl", "auto" } },
     .{ .property = "title", .attribute = "title" },
     .{ .property = "lang", .attribute = "lang" },
     .{ .property = "accessKey", .attribute = "accesskey" },
-    .{ .property = "tabIndex", .attribute = "tabindex", .kind = .tab_index, .html_only = false },
-    .{ .property = "autofocus", .attribute = "autofocus", .kind = .flag, .html_only = false },
+    .{ .property = "tabIndex", .attribute = "tabindex", .kind = .tab_index },
+    .{ .property = "autofocus", .attribute = "autofocus", .kind = .flag },
     .{ .property = "inert", .attribute = "inert", .kind = .flag },
     .{ .property = "align", .attribute = "align", .tags = &.{ "caption", "col", "colgroup", "div", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "input", "legend", "object", "p", "table", "tbody", "td", "tfoot", "th", "thead", "tr" } },
-    .{ .property = "width", .attribute = "width", .kind = .dimension, .tags = &.{ "canvas", "col", "colgroup", "embed", "hr", "input", "object", "pre", "source", "table", "td", "th", "video" } },
+    .{ .property = "width", .attribute = "width", .kind = .dimension, .tags = &.{ "canvas", "col", "colgroup", "embed", "hr", "input", "listing", "object", "pre", "source", "table", "td", "th", "video", "xmp" } },
     .{ .property = "height", .attribute = "height", .kind = .dimension, .tags = &.{ "canvas", "embed", "input", "object", "source", "td", "th", "video" } },
     .{ .property = "maxLength", .attribute = "maxlength", .kind = .length, .tags = fields },
     .{ .property = "minLength", .attribute = "minlength", .kind = .length, .tags = fields },
@@ -80,12 +70,10 @@ const properties = [_]Reflected{
     .{ .property = "vAlign", .attribute = "valign", .tags = &.{ "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr" } },
     .{ .property = "ch", .attribute = "char", .tags = &.{ "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr" } },
     .{ .property = "chOff", .attribute = "charoff", .tags = &.{ "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr" } },
-    .{ .property = "scope", .attribute = "scope", .kind = .keyword, .words = &.{ "row", "col", "rowgroup", "colgroup" }, .tags = &.{"th"} },
+    .{ .property = "scope", .attribute = "scope", .kind = .keyword, .words = &.{ "row", "col", "rowgroup", "colgroup" }, .tags = &.{ "td", "th" } },
     .{ .property = "abbr", .attribute = "abbr", .tags = &.{ "td", "th" } },
     .{ .property = "headers", .attribute = "headers", .tags = &.{ "td", "th" } },
     .{ .property = "open", .attribute = "open", .kind = .flag, .tags = &.{ "dialog", "details" } },
-    .{ .property = "noValidate", .attribute = "novalidate", .kind = .flag, .tags = &.{"form"} },
-    .{ .property = "formNoValidate", .attribute = "formnovalidate", .kind = .flag, .tags = &.{ "button", "input" } },
     .{ .property = "multiple", .attribute = "multiple", .kind = .flag, .tags = &.{ "select", "input" } },
     .{ .property = "accept", .attribute = "accept", .tags = &.{"input"} },
     .{ .property = "pattern", .attribute = "pattern", .tags = &.{"input"} },
@@ -102,8 +90,8 @@ const properties = [_]Reflected{
     .{ .property = "autoplay", .attribute = "autoplay", .kind = .flag, .tags = media },
     .{ .property = "loop", .attribute = "loop", .kind = .flag, .tags = media },
     .{ .property = "defaultMuted", .attribute = "muted", .kind = .flag, .tags = media },
-    .{ .property = "id", .attribute = "id", .html_only = false },
-    .{ .property = "className", .attribute = "class", .html_only = false },
+    .{ .property = "id", .attribute = "id" },
+    .{ .property = "className", .attribute = "class" },
     .{ .property = "type", .attribute = "type", .kind = .type, .tags = &.{ "input", "button", "select", "textarea" } },
     .{ .property = "disabled", .attribute = "disabled", .kind = .flag, .tags = &.{ "input", "button", "select", "textarea", "option", "fieldset" } },
     .{ .property = "hidden", .attribute = "hidden", .kind = .flag },
@@ -135,12 +123,6 @@ fn ReflectedAccessor(comptime property: Reflected) type {
             return write(vmFromOpaque(vm_p), bridgeFromCtx(ctx), this_val, &property, if (args.len > 0) args[0] else .undefined);
         }
     };
-}
-
-fn elementOf(bridge: *Bridge, this_val: Value, property: *const Reflected) ?NodeId {
-    const id = extractNodeId(this_val) orelse return null;
-    const node = bridge.dom.get(id) orelse return null;
-    return if (node.kind == .element and property.isOn(node)) id else null;
 }
 
 fn signed(text: []const u8) ?i32 {
@@ -182,7 +164,7 @@ fn forTag(property: *const Reflected, tag: []const u8) Reflected {
         },
         .dimension => {
             result.kind = .text;
-            if (eql(u8, tag, "pre")) result.kind = .signed_long;
+            if (eql(u8, tag, "pre") or eql(u8, tag, "listing") or eql(u8, tag, "xmp")) result.kind = .signed_long;
             if (dimensionDefault(tag, property.attribute)) |fallback| {
                 result.kind = .count;
                 result.fallback = fallback;
@@ -200,7 +182,7 @@ fn dimensionDefault(tag: []const u8, attr: []const u8) ?u31 {
 }
 
 fn read(vm: *Vm, bridge: *Bridge, this_val: Value, descriptor: *const Reflected) !Value {
-    const id = elementOf(bridge, this_val, descriptor) orelse return .undefined;
+    const id = extractNodeId(this_val).?;
     const tag = bridge.dom.get(id).?.tag;
     const property = forTag(descriptor, tag);
     const attribute = bridge.dom.getAttribute(id, property.attribute);
@@ -242,10 +224,7 @@ fn read(vm: *Vm, bridge: *Bridge, this_val: Value, descriptor: *const Reflected)
 }
 
 fn write(vm: *Vm, bridge: *Bridge, this_val: Value, descriptor: *const Reflected, val: Value) !Value {
-    const id = elementOf(bridge, this_val, descriptor) orelse {
-        if (this_val == .object) try this_val.object.set(vm.heap.alloc(), descriptor.property, val);
-        return .undefined;
-    };
+    const id = extractNodeId(this_val).?;
     const tag = bridge.dom.get(id).?.tag;
     const property = forTag(descriptor, tag);
     var buf: [12]u8 = undefined;

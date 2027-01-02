@@ -20,6 +20,8 @@ pub const SerializeOptions = struct {
     /// When true, emits `<template shadowrootmode="..." ...>` for attached
     /// shadow roots marked `shadowrootserializable`.
     serializable_shadow_roots: bool = false,
+    /// Shadow roots that are emitted as such templates in any case.
+    shadow_roots: []const tree.NodeId = &.{},
     /// Whether scripts can run in the document, as then `<noscript>` has only text.
     scripting: bool = true,
 };
@@ -154,9 +156,11 @@ fn serializeChildren(
     }
 
     // Optional Declarative Shadow DOM serialization (WHATWG getHTML / serializable shadow roots).
-    if (opts.serializable_shadow_roots and parent.kind == .element and parent.shadow_root != tree.none) {
+    if (parent.kind == .element and parent.shadow_root != tree.none) {
         const sr = doc.get(parent.shadow_root);
-        if (sr.kind == .shadow_root and sr.shadow_serializable) {
+        const is_asked_for = (opts.serializable_shadow_roots and sr.shadow_serializable) or
+            std.mem.indexOfScalar(tree.NodeId, opts.shadow_roots, parent.shadow_root) != null;
+        if (sr.kind == .shadow_root and is_asked_for) {
             try serializeShadowRootTemplate(w, doc, parent.shadow_root, depth + 1, opts);
         }
     }

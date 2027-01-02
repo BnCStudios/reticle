@@ -187,7 +187,7 @@ pub fn worldOf(st: *EngineState, number: u32) !*Bridge {
     // Functions that were made already point to it, so it stays, but nobody gets it.
     errdefer world.world = std.math.maxInt(u32);
     const before = vm.enter(realm);
-    defer _ = vm.enter(before);
+    defer vm.goBack(before);
     try world.install();
     world.time_origin_ms = window.time_origin_ms;
     return world;
@@ -327,7 +327,7 @@ pub fn makeWindow(parent: *EngineState, document: Document) !*EngineState {
     const realm = try vm.newRealm();
     errdefer realm.is_held = false;
     const before = vm.enter(realm);
-    defer _ = vm.enter(before);
+    defer vm.goBack(before);
     try connect(st, .{ .with = &page.bridge });
     st.bridge.realm = realm;
     st.csp = csp;

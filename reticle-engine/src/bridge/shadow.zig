@@ -1,17 +1,11 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
-const bridge_mod = @import("../bridge.zig");
-const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 
 const Call = members.Call;
 const Value = js_mod.Value;
-const Bridge = bridge_mod.Bridge;
-const addNodeMethod = host_fn_mod.addNodeMethod;
-const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const extractNodeId = host_fn_mod.extractNodeId;
-const vmFromOpaque = host_fn_mod.vmFromOpaque;
+const shadow = dom_runtime_mod.shadow;
 
 pub const slot: []const members.Member = &.{
     members.method("assignedNodes", 0, Assigned(.nodes).call),
@@ -28,7 +22,7 @@ fn Assigned(comptime which: enum { nodes, elements }) type {
             if (!options.isNullish() and !options.isObjectLike()) return it.fail("TypeError", "The provided value is not of type 'AssignedNodesOptions'.", .{});
             const flatten = !options.isNullish() and (try it.vm.getNamed(options, "flatten")).isTruthy();
             const allocator = it.bridge.allocator;
-            const find = if (which == .nodes) dom_runtime_mod.shadow.assignedNodes else dom_runtime_mod.shadow.assignedElements;
+            const find = if (which == .nodes) shadow.assignedNodes else shadow.assignedElements;
             const ids = try find(allocator, it.dom(), it.id, .{ .flatten = flatten });
             defer allocator.free(ids);
             // Finding them takes a look at the whole shadow tree and at what its host has.
@@ -45,47 +39,44 @@ fn assignedSlot(it: *Call) !Value {
     const parent = doc.get(it.node().parent) orelse return .null_val;
     if (parent.shadow_root == dom_runtime_mod.none) return .null_val;
     try it.vm.chargeElements(4 * doc.nodes.count);
-    return try it.wrap(dom_runtime_mod.shadow.assignedSlot(doc, it.id, true) orelse return .null_val);
+    return try it.wrap(shadow.assignedSlot(doc, it.id, true) orelse return .null_val);
 }
 
-pub fn install(self: *Bridge) !void {
-    try addNodeMethod(self, "attachShadow", jsElemAttachShadow);
+pub const host: []const members.Member = &.{members.method("attachShadow", 1, attachShadow)};
+
+/// Members of the dictionary are read in the order of their names, as script can see that.
+fn attachShadow(it: *Call) !Value {
+    const init = it.arg(0);
+    if (!init.isNullish() and !init.isObjectLike()) return it.fail("TypeError", "The provided value is not of type 'ShadowRootInit'.", .{});
+    var options: shadow.Options = .{};
+    options.clonable = try flag(it, init, "clonable");
+    options.delegates_focus = try flag(it, init, "delegatesFocus");
+    options.mode = try word(it, init, "mode", shadow.ShadowMode) orelse
+        return it.fail("TypeError", "Failed to read the 'mode' property from 'ShadowRootInit': Required member is undefined.", .{});
+    options.serializable = try flag(it, init, "serializable");
+    options.slot_assignment = try word(it, init, "slotAssignment", shadow.SlotAssignment) orelse .named;
+    const has_one = it.node().shadow_root != dom_runtime_mod.none;
+    const root = it.dom().attachShadowWith(it.id, options) catch |err| {
+        if (err != error.NotSupportedError) return err;
+        const why = if (has_one) "Shadow root cannot be created on a host which already hosts a shadow tree." else "This element does not support attachShadow";
+        return it.fail("NotSupportedError", "{s}", .{why});
+    };
+    return try it.wrap(root);
 }
 
-fn jsElemAttachShadow(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const nid = extractNodeId(this_val) orelse return .null_val;
+fn member(it: *Call, init: Value, name: []const u8) !Value {
+    return if (init.isNullish()) .undefined else try it.vm.getNamed(init, name);
+}
 
-    var mode: dom_runtime_mod.shadow.ShadowMode = .open;
-    var serializable = false;
-    var clonable = false;
-    var delegates_focus = false;
+fn flag(it: *Call, init: Value, name: []const u8) !bool {
+    return (try member(it, init, name)).isTruthy();
+}
 
-    if (args.len > 0) {
-        switch (args[0]) {
-            .object => |init_obj| {
-                if (init_obj.getOwn("mode")) |mv| {
-                    const ms = try vm.valueToString(mv);
-                    if (std.mem.eql(u8, ms.bytes, "closed")) {
-                        mode = .closed;
-                    } else if (std.mem.eql(u8, ms.bytes, "open")) {
-                        mode = .open;
-                    }
-                }
-                if (init_obj.getOwn("serializable")) |sv| serializable = sv.isTruthy();
-                if (init_obj.getOwn("clonable")) |cv| clonable = cv.isTruthy();
-                if (init_obj.getOwn("delegatesFocus")) |dv| delegates_focus = dv.isTruthy();
-            },
-            else => {},
-        }
-    }
-
-    const sr_id = bridge.dom.attachShadow(nid, mode) catch |err| return bridge.noteFailure(err);
-    if (bridge.dom.getMut(sr_id)) |sr_mut| {
-        sr_mut.shadow_serializable = serializable;
-        sr_mut.shadow_clonable = clonable;
-        sr_mut.shadow_delegates_focus = delegates_focus;
-    }
-    return try bridge.wrapNode(sr_id);
+/// Null for a member that is not there.
+fn word(it: *Call, init: Value, name: []const u8, comptime Enum: type) !?Enum {
+    const given = try member(it, init, name);
+    if (given == .undefined) return null;
+    const text = (try it.vm.valueToString(given)).bytes;
+    return std.meta.stringToEnum(Enum, text) orelse
+        it.fail("TypeError", "Failed to read the '{s}' property from 'ShadowRootInit': The provided value '{s}' is not a valid enum value of type {s}.", .{ name, text, if (Enum == shadow.ShadowMode) "ShadowRootMode" else "SlotAssignmentMode" });
 }

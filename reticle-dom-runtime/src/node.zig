@@ -261,7 +261,9 @@ pub const Node = struct {
     shadow_root: NodeId = none,
     /// The fragment with what is in a `<template>`.
     content: NodeId = none,
+    /// Whether markup made the shadow root and script has not taken it over with `attachShadow`.
     shadow_declarative: bool = false,
+    shadow_slot_assignment: shadow.SlotAssignment = .named,
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,

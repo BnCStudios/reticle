@@ -366,6 +366,8 @@ test "a frame that is gone does nothing more, and what script has of it still wo
         .{ "const f = add({ src: 'a.html' }, () => { const w = f.contentWindow; w.addEventListener('gone', () => note('heard')); f.onload = () => { w.dispatchEvent(new w.Event('gone')); note(w.name1) }; f.src = 'b.html' })", "b" },
         .{ "const f = add({}), w = f.contentWindow, d = f.contentDocument; const hear = who => new w.Function(`parent0.note('${who}')`); w.parent0 = window; d.body.addEventListener('x', hear('frame')); d.body.addEventListener('x', () => note('page')); d.body.onx = 1; d.body.onclick = hear('handler'); const tell = () => { d.body.dispatchEvent(new Event('x')); d.body.dispatchEvent(new Event('click')) }; tell(); f.remove(); tell()", "frame,page,handler,page" },
         .{ "const f = add({ srcdoc: '<iframe src=a.html></iframe>' }, () => note('outer', f.contentWindow[0].name1))", "outer,a" },
+        // The engine goes back to the realms of both once the handler is done, whatever was collected meanwhile.
+        .{ "const outer = add({ srcdoc: '<iframe src=a.html onload=\"parent.drop()\"></iframe>' }, () => note('never')); window.drop = () => { outer.remove(); for (let i = 0; i < 50; i++) add({}).remove(); note('dropped', length) }", "dropped,0" },
         .{ "const f = add({ srcdoc: '<iframe src=a.html></iframe><script>addEventListener(\"load\", () => parent.note(length)); frames[0].frameElement.remove()<\\/script>' }, () => note('outer'))", "0,outer" },
     });
 }

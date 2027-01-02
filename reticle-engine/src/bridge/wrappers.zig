@@ -109,6 +109,7 @@ pub fn install(self: *Bridge) !void {
         .{ "host", shadowHost },
         .{ "mode", shadowMode },
         .{ "delegatesFocus", delegatesFocus },
+        .{ "slotAssignment", slotAssignment },
         .{ "clonable", clonable },
         .{ "serializable", serializable },
     }) |property| {
@@ -142,6 +143,10 @@ fn shadowMode(self: *Bridge, _: NodeId, node: *const Node) !Value {
 
 fn delegatesFocus(_: *Bridge, _: NodeId, node: *const Node) !Value {
     return .{ .bool_val = node.shadow_delegates_focus };
+}
+
+fn slotAssignment(self: *Bridge, _: NodeId, node: *const Node) !Value {
+    return .{ .string = try self.internString(@tagName(node.shadow_slot_assignment)) };
 }
 
 fn clonable(_: *Bridge, _: NodeId, node: *const Node) !Value {

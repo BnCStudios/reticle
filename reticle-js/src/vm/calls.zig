@@ -49,7 +49,7 @@ pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Valu
             self.blind += 1;
             const before = self.enter(self.realmAt(nf.realm));
             defer {
-                _ = self.enter(before);
+                self.goBack(before);
                 self.blind -= 1;
                 self.holds = record.outer;
                 self.in_construct_call = prev_construct;
@@ -84,7 +84,7 @@ pub const max_spare_envs = 64;
 fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const Value, new_target: Value) Error!Value {
     const code = &self.chunks.items[f.chunk_index];
     const before = self.enter(self.realmAt(code.realm));
-    defer _ = self.enter(before);
+    defer self.goBack(before);
     try self.chargeBytes(args.len * @sizeOf(Value));
     if (f.is_generator or f.is_async) return try startSuspendable(self, f, code.body_ip, this_val, args);
 
@@ -355,7 +355,7 @@ pub fn constructVisible(self: *Vm, callee: Value, args: []const Value, new_targe
             self.blind += 1;
             const before = self.enter(self.realmAt(nf.realm));
             defer {
-                _ = self.enter(before);
+                self.goBack(before);
                 self.blind -= 1;
                 self.holds = record.outer;
                 self.in_construct_call = prev_construct;

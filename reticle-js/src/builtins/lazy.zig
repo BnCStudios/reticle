@@ -153,7 +153,7 @@ pub fn property(vm: *Vm, obj: *JsObject, key: []const u8, id: Id) Error!void {
 pub noinline fn fillProperty(vm: *Vm, obj: *const JsObject, key: []const u8, id: Id) Error!value.Property {
     const holder = obj.holderOf(key);
     const before = vm.enter(vm.realmAt(holder.realm));
-    defer _ = vm.enter(before);
+    defer vm.goBack(before);
     if (id == .host_accessor) {
         const host = vm.realm.host.?;
         const getter, const setter = try host.make_accessor.?(host.ctx, holder, key);

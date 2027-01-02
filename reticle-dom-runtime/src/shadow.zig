@@ -6,6 +6,22 @@ pub const ShadowMode = enum {
     closed,
 };
 
+/// Which slot shows a child of the host: the one with its name, or the one that script gives it to.
+/// As there is no `HTMLSlotElement.assign` yet, the name decides in both cases.
+pub const SlotAssignment = enum {
+    named,
+    manual,
+};
+
+/// What a new shadow root is like: DOM, "attach a shadow root".
+pub const Options = struct {
+    mode: ShadowMode = .open,
+    delegates_focus: bool = false,
+    slot_assignment: SlotAssignment = .named,
+    clonable: bool = false,
+    serializable: bool = false,
+};
+
 pub const AssignedNodesOptions = struct {
     flatten: bool = false,
 };
