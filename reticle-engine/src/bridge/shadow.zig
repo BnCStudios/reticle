@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
+const custom_elements = @import("custom_elements.zig");
 const members = @import("members.zig");
 
 const Call = members.Call;
@@ -72,6 +73,7 @@ fn attachShadow(it: *Call) !Value {
         return it.fail("TypeError", "Failed to read the 'mode' property from 'ShadowRootInit': Required member is undefined.", .{});
     options.serializable = try flag(it, init, "serializable");
     options.slot_assignment = try word(it, init, "slotAssignment", shadow.SlotAssignment) orelse .named;
+    if (!custom_elements.mayHaveShadow(it.bridge, it.id)) return it.fail("NotSupportedError", "attachShadow() is disabled by disabledFeatures static field.", .{});
     const has_one = it.node().shadow_root != dom_runtime_mod.none;
     const root = it.dom().attachShadowWith(it.id, options) catch |err| {
         if (err != error.NotSupportedError) return err;

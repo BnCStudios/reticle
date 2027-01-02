@@ -8,6 +8,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const html_mod = @import("html");
 const engine_mod = @import("../engine.zig");
 const collection = @import("../bridge/collection.zig");
+const custom_elements = @import("../bridge/custom_elements.zig");
 const data_url = @import("data_url.zig");
 const files_mod = @import("files.zig");
 const frames_mod = @import("frames.zig");
@@ -307,6 +308,7 @@ fn follow(self: *BrowserEngine, writer: *Writer, order: files_mod.Order) !void {
     if (!isOfWindow(self, writer.document)) return;
     st.dom.findLandmarks();
     try host_callbacks.followChanges(self, order);
+    try custom_elements.settleParsed(&st.bridge);
     if (st.dom.is_closed or writer.has_body or st.dom.body_id == none) return;
     writer.has_body = true;
     try st.bridge.adoptBodyHandlers();

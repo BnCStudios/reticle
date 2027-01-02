@@ -4,6 +4,7 @@
 //! node is a byte.
 
 const std = @import("std");
+const custom_elements = @import("custom_elements.zig");
 const Dom = @import("dom.zig").Dom;
 const MutationObserver = @import("observer.zig").MutationObserver;
 const mutation_notify = @import("mutation_notify.zig");
@@ -67,12 +68,14 @@ pub const NodeTable = struct {
     iterators: std.ArrayList(*NodeIterator) = .empty,
     /// Those that stay where they are while the tree changes.
     ranges: Ranges = .{},
+    custom: custom_elements.Table = .{},
 
     pub fn deinit(self: *NodeTable, allocator: Allocator) void {
         for (self.observers.items) |observer| observer.nodes = null;
         self.observers.deinit(allocator);
         self.iterators.deinit(allocator);
         self.ranges.deinit(allocator);
+        self.custom.deinit(allocator);
         for (self.in_use.items) |number| {
             const page = &self.pages.items[number];
             for (page.nodes.?, 0..) |*node, i| if (page.live.isSet(i)) node.deinit(allocator);

@@ -2,6 +2,7 @@
 //! trees that it needs with `keepNodesIn` and then calls `freeUnkept`.
 
 const std = @import("std");
+const custom_elements = @import("custom_elements.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 
@@ -147,6 +148,7 @@ pub fn freeUnkept(self: *Dom) usize {
         if (entry.node.kept) entry.node.kept = false else self.nodes.remove(self.allocator, entry.id);
     }
     for (self.nodes.observers.items) |observer| observer.forgetGone(self);
+    custom_elements.forgetGone(self);
     self.nodes.growth = .{};
     return had - self.nodes.count;
 }

@@ -13,6 +13,7 @@
 const std = @import("std");
 const html_mod = @import("html");
 const changed_scripts = @import("changed_scripts.zig");
+const custom_elements = @import("custom_elements.zig");
 const dom = @import("dom.zig");
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
@@ -182,6 +183,7 @@ pub fn setDocument(self: *const Dom, n: *Node, document: NodeId) void {
 pub fn adopt(self: *Dom, id: NodeId, document: NodeId) DomError!void {
     if (documentOf(self, id) == document) return;
     const contents = if (hasContent(self, id)) try contentsDocument(self, document) else none;
+    if (!self.nodes.custom.isUnused()) try custom_elements.noteAdopted(self, id, document);
     move(self, id, document, contents);
 }
 

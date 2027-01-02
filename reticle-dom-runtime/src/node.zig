@@ -1,5 +1,6 @@
 const std = @import("std");
 const html_mod = @import("html");
+const Custom = @import("custom_elements.zig").Custom;
 const FileState = @import("changed_files.zig").FileState;
 const ScriptState = @import("changed_scripts.zig").ScriptState;
 const Facts = @import("documents.zig").Facts;
@@ -154,7 +155,8 @@ pub const Attr = struct {
     }
 };
 
-/// Texts and slots that few nodes have. The others pay no more than a pointer for all of them.
+/// Texts and slots that few nodes have, and what there is to know of custom elements. The others pay no
+/// more than a pointer for all of them.
 pub const Rare = struct {
     own: ?*Own = null,
 
@@ -162,6 +164,7 @@ pub const Rare = struct {
         texts: std.EnumArray(Which, ?[]u8) = .initFill(null),
         /// Of a slot, or of what was given to one, by `shadow.assign`.
         manual: shadow.Manual = .{},
+        custom: ?*Custom = null,
     };
 
     pub const Which = enum {
@@ -199,6 +202,20 @@ pub const Rare = struct {
         self.own.?.texts.set(which, copy);
     }
 
+    pub inline fn custom(self: Rare) ?*Custom {
+        return (self.own orelse return null).custom;
+    }
+
+    pub fn ensureCustom(self: *Rare, allocator: std.mem.Allocator) std.mem.Allocator.Error!*Custom {
+        try self.reserve(allocator);
+        const own = self.own.?;
+        if (own.custom == null) {
+            own.custom = try allocator.create(Custom);
+            own.custom.?.* = .{};
+        }
+        return own.custom.?;
+    }
+
     /// The caller owns what comes back.
     pub fn take(self: *Rare, which: Which) ?[]u8 {
         const own = self.own orelse return null;
@@ -214,6 +231,7 @@ pub const Rare = struct {
         const own = self.own orelse return;
         for (&own.texts.values) |text| if (text) |known| allocator.free(known);
         own.manual.nodes.deinit(allocator);
+        if (own.custom) |known| known.destroy(allocator);
         allocator.destroy(own);
         self.own = null;
     }

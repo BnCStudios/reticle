@@ -9,6 +9,7 @@ const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const class_list = @import("class_list.zig");
 const css_rules = @import("css_rules.zig");
+const custom_elements = @import("custom_elements.zig");
 const documents = @import("documents.zig");
 const dom_exception = @import("dom_exception.zig");
 const dom_rect = @import("dom_rect.zig");
@@ -239,9 +240,15 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
 
 /// Ends a native function that began when the document was at `generation`.
 pub fn finish(bridge: *Bridge, generation: u64, result: anyerror!Value) anyerror!Value {
-    if (bridge.dom.generation != generation) try bridge.documentChanged(result catch .undefined);
+    if (bridge.dom.generation != generation) try documentChangedAtEnd(bridge, result catch .undefined);
     if (bridge.dom.text_events.items.len > 0) selection.tellLater(bridge) catch |err| return bridge.noteFailure(err);
     return result catch |err| bridge.noteFailure(err);
+}
+
+/// `documentChanged` for a native function that is done but for its result.
+pub fn documentChangedAtEnd(bridge: *Bridge, result: Value) !void {
+    try bridge.documentChanged(result);
+    if (!bridge.dom.nodes.custom.isUnused()) try custom_elements.settle(bridge, result, .at_end);
 }
 
 /// What this member of `Node` does on an `Attr`.
@@ -268,6 +275,7 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .Location => it.isThis(it.bridge.location_obj),
         .FontFaceSet => it.isThis(it.bridge.interfaces.fonts),
         .Crypto => it.isThis(it.bridge.interfaces.crypto),
+        .CustomElementRegistry => it.isThis(it.bridge.elements.object),
         .Navigator => it.isThis(it.bridge.interfaces.navigator.object),
         .XMLHttpRequestEventTarget, .XMLHttpRequest, .XMLHttpRequestUpload => xml_http_request.isOf(this, interface),
         .Attr => attribute_nodes.isAttribute(this),

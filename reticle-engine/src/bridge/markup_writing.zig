@@ -36,6 +36,8 @@ pub fn end(self: *Bridge, id: NodeId) !void {
 
 fn tell(it: *Call, step: Step) !void {
     if (documents.isXml(it.dom(), it.id)) return it.fail("InvalidStateError", "Only HTML documents support {s}().", .{if (step == .write) "write" else it.place.name});
+    // Only while the parser makes elements: see `settleParsed` in custom_elements.zig.
+    if (it.dom().defined.no_writing > 0 and it.id == it.dom().root) return it.fail("InvalidStateError", "Custom element constructors and callbacks may not use {s}() while the parser makes the element.", .{it.place.name});
     if (it.bridge.host.write_document) |ask| try ask(it.bridge.host.ctx, it.id, step);
 }
 

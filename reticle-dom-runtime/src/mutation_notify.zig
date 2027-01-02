@@ -1,4 +1,5 @@
 const std = @import("std");
+const custom_elements = @import("custom_elements.zig");
 const observer = @import("observer.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
@@ -69,6 +70,7 @@ pub fn notifyChildList(
     if (added.len == 0 and removed.len == 0) return;
     if (added.len > 0) range_mod.noteInsertion(self.nodes, target, added, next_sibling);
     if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, target);
+    if (!self.nodes.custom.isUnused()) try custom_elements.noteInserted(self, added);
     if (self.nodes.observers.items.len == 0) return;
     try notify(self, .{
         .kind = .childList,
@@ -82,8 +84,11 @@ pub fn notifyChildList(
 
 /// `name` can have a prefix if there is a namespace.
 pub fn notifyAttribute(self: *Dom, target: NodeId, name: []const u8, namespace: ?[]const u8, old_value: ?[]const u8) DomError!void {
-    if (self.nodes.observers.items.len == 0) return;
+    const custom = self.nodes.at(target).rare.custom();
+    if (custom == null and self.nodes.observers.items.len == 0) return;
     const local = if (namespace == null) name else name[if (std.mem.indexOfScalar(u8, name, ':')) |colon| colon + 1 else 0..];
+    if (custom != null) try custom_elements.noteAttribute(self, target, self.nodes.at(target), local, namespace, old_value);
+    if (self.nodes.observers.items.len == 0) return;
     try notify(self, .{ .kind = .attributes, .target = target, .attribute_name = local, .attribute_namespace = namespace, .old_value = old_value });
 }
 
@@ -96,6 +101,7 @@ pub fn notifyCharacterData(self: *Dom, target: NodeId, old_value: []const u8) Do
 /// `takeLateError`, as taking a node out cannot fail.
 pub fn noteRemoval(self: *Dom, parent: NodeId, child: NodeId) void {
     if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, parent);
+    if (!self.nodes.custom.isUnused()) custom_elements.noteRemoved(self, child) catch |err| noteLateError(self, err);
     for (self.nodes.iterators.items) |iterator| iterator.noteRemoval(self, child);
     range_mod.noteRemoval(self.nodes, parent, child);
     for (self.nodes.observers.items) |obs| obs.noteRemoval(self, parent, child) catch |err| noteLateError(self, err);

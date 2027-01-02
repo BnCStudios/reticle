@@ -20,6 +20,7 @@ const page_events_mod = @import("../devtools/page_events.zig");
 const BrowserEngine = engine_mod.BrowserEngine;
 const NodeId = dom_runtime_mod.NodeId;
 const Rules = @import("csp.zig").Rules;
+const custom_elements = @import("../bridge/custom_elements.zig");
 const none = dom_runtime_mod.none;
 
 pub const max_scripts_per_page: usize = 128;
@@ -89,6 +90,8 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
             try st.bridge.adoptBodyHandlers();
         }
         if (st.csp) |*csp| csp.position = sid;
+        try reachNode(self, sid);
+        if (st.dom.is_closed) return;
         if (executed >= max_scripts_per_page) {
             st.console.push(.err, "too many scripts: the rest of the markup's do not run") catch {};
             break;
@@ -107,7 +110,16 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
         // While the policies after this script are not in force yet.
         try self.decideStyles();
     }
+    try reachNode(self, none);
     if (!has_body) try st.bridge.adoptBodyHandlers();
+}
+
+/// The parser would have made all nodes before `to` by now, and with them the elements that scripts
+/// have defined.
+fn reachNode(self: *BrowserEngine, to: NodeId) !void {
+    const st = self.state;
+    dom_runtime_mod.custom_elements.reach(&st.dom, to) catch |err| return self.noteScriptFailure("custom element", err);
+    custom_elements.settleParsed(&st.bridge) catch |err| try self.noteScriptFailure("custom element", err);
 }
 
 /// Runs the scripts that wait for the end of the parser. Their files are only asked for now.

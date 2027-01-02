@@ -7,6 +7,7 @@ const storage_mod = @import("storage");
 const css_mod = @import("css");
 const collection_mod = @import("bridge/collection.zig");
 const cross_origin_mod = @import("bridge/cross_origin.zig");
+const custom_elements_mod = @import("bridge/custom_elements.zig");
 const document_mod = @import("bridge/document.zig");
 const event_target_mod = @import("bridge/event_target.zig");
 const failures_mod = @import("bridge/failures.zig");
@@ -178,6 +179,8 @@ pub const Bridge = struct {
     interfaces: interfaces_mod.Table = .{},
     /// What the functions on the prototypes have, set when those are made. It stays as long as `self`.
     homes: std.EnumArray(interfaces_mod.Interface, host_fn_mod.Home) = .initUndefined(),
+    /// `customElements`.
+    elements: custom_elements_mod.Registry = .{},
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
     performance_mark_proto: ?*JsObject = null,
@@ -273,6 +276,7 @@ pub const Bridge = struct {
         self.rejections.deinit(self.allocator);
         self.messages.deinit(self.allocator);
         self.console_labels.deinit(self.allocator);
+        self.elements.deinit(self.allocator);
         self.allocator.free(self.style_properties);
         if (self.has_shared) self.shared.destroy(self.allocator) else self.shared.remove(self);
         self.* = undefined;
@@ -302,6 +306,7 @@ pub const Bridge = struct {
         self.console_labels.clear(self.allocator);
         self.data_transfer_proto = null;
         self.interfaces = .{};
+        self.elements.clear(self.allocator);
         self.styles.forget();
         self.styles.cache.forgetNames();
         self.changed_sheets.clearRetainingCapacity();

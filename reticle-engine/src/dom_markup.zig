@@ -98,10 +98,13 @@ fn projectNodeRec(
         .processing_instruction => .processing_instruction,
     };
 
-    const attrs = try aa.alloc(html_mod.tokenizer.Attribute, src.attrs.items.len);
-    for (src.attrs.items, 0..) |a, i| {
+    // What an element was made with is in its markup, unless an attribute says something else.
+    const is = if (src.rare.custom()) |own| if (dom.hasAttribute(src_id, "is")) null else own.is else null;
+    const attrs = try aa.alloc(html_mod.tokenizer.Attribute, src.attrs.items.len + @intFromBool(is != null));
+    if (is) |text| attrs[0] = .{ .name = "is", .value = try aa.dupe(u8, text) };
+    for (src.attrs.items, attrs[attrs.len - src.attrs.items.len ..]) |a, *attr| {
         const prefix, const rest = dom_runtime_mod.names.inMarkup(a);
-        attrs[i] = .{
+        attr.* = .{
             .name = if (prefix) |text| try std.mem.concat(aa, u8, &.{ text, ":", rest }) else try aa.dupe(u8, rest),
             .value = try aa.dupe(u8, a.value),
         };
@@ -257,6 +260,7 @@ pub fn createParsedElement(dom: *Dom, src: *const html_mod.tree.Node, by: enum {
     // They are there all at once, so none of them has corrected what another one said.
     dom.getMut(id).?.form_state.forgetValue(dom.allocator);
     if (by == .pasted) dom_runtime_mod.scripts.notePasted(dom.getMut(id).?);
+    try dom_runtime_mod.custom_elements.noteParsed(dom, dom.getMut(id).?);
     return id;
 }
 
@@ -374,6 +378,7 @@ pub fn setInnerHtmlWithFragment(
         _ = try dom.removeChild(node_id, cur.first_child);
     }
 
+    const made = dom.nodes.made;
     const froot = fragmentRootId(&parsed);
     var child = parsed.get(froot).first_child;
     while (child != html_mod.tree.none) {
@@ -381,6 +386,7 @@ pub fn setInnerHtmlWithFragment(
         try dom.appendChild(node_id, imported);
         child = parsed.get(child).next_sibling;
     }
+    try dom_runtime_mod.custom_elements.noteMade(dom, made);
     dom.markDirty();
 }
 
@@ -408,6 +414,7 @@ pub fn setOuterHtmlWithFragment(
     );
     defer parsed.deinit();
 
+    const made = dom.nodes.made;
     const froot = fragmentRootId(&parsed);
     var child = parsed.get(froot).first_child;
     while (child != html_mod.tree.none) {
@@ -415,6 +422,7 @@ pub fn setOuterHtmlWithFragment(
         try dom.insertBefore(parent_id, imported, node_id);
         child = parsed.get(child).next_sibling;
     }
+    try dom_runtime_mod.custom_elements.noteMade(dom, made);
     _ = try dom.removeChild(parent_id, node_id);
     dom.markDirty();
 }
@@ -461,6 +469,7 @@ pub fn insertAdjacentHtmlWithFragment(
         .beforeend => dom_none,
     };
 
+    const made = dom.nodes.made;
     const froot = fragmentRootId(&parsed);
     var child = parsed.get(froot).first_child;
     while (child != html_mod.tree.none) {
@@ -472,5 +481,6 @@ pub fn insertAdjacentHtmlWithFragment(
         }
         child = parsed.get(child).next_sibling;
     }
+    try dom_runtime_mod.custom_elements.noteMade(dom, made);
     dom.markDirty();
 }

@@ -1,6 +1,7 @@
 const std = @import("std");
 const html_mod = @import("html");
 const forms = @import("forms.zig");
+const custom_elements = @import("custom_elements.zig");
 const shadow = @import("shadow.zig");
 const documents = @import("documents.zig");
 const dataset_mod = @import("dataset.zig");
@@ -102,6 +103,8 @@ pub const Dom = struct {
     text_state_generation: u64 = 0,
     /// `select` and `selectionchange` events that are still to be fired.
     text_events: std.ArrayList(text_edit.PendingEvent) = .empty,
+    /// The custom elements that script defined in the window.
+    defined: custom_elements.Registry = .{},
     /// While listeners and default actions of a mouse or key event run.
     handling_input: bool = false,
 
@@ -206,6 +209,7 @@ pub const Dom = struct {
                 try n.attrs.append(allocator, own);
             }
             changed_scripts.noteParsed(&n);
+            try custom_elements.noteParsed(self, &n);
             _ = try self.nodes.add(allocator, n);
         }
         self.root = first + parsed.root;
@@ -222,6 +226,7 @@ pub const Dom = struct {
     pub fn deinit(self: *Dom) void {
         self.selection.drop(self);
         self.text_events.deinit(self.allocator);
+        self.defined.deinit(self.allocator);
         if (!self.has_nodes) return;
         self.nodes.deinit(self.allocator);
         self.allocator.destroy(self.nodes);

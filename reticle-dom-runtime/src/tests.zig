@@ -22,6 +22,7 @@ comptime {
     _ = @import("xml_tests.zig");
     _ = @import("frame_documents_tests.zig");
     _ = @import("unused_nodes_tests.zig");
+    _ = @import("custom_elements_tests.zig");
     _ = @import("text_limit_tests.zig");
     _ = @import("node_table_tests.zig");
     _ = @import("allocation_failure_tests.zig");

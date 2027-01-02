@@ -5,6 +5,7 @@ const html_mod = @import("html");
 const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
+const custom_elements = @import("custom_elements.zig");
 const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const names = @import("names.zig");
@@ -109,6 +110,7 @@ pub fn parseFragment(self: *Dom, context: NodeId, text: []const u8) Error!?NodeI
     var added = self.nodes.iteratorFrom(made);
     while (added.next()) |entry| if (self.hasAttribute(entry.id, "style")) changed_styles.noteStyleAttribute(self, entry.id);
     changed_files.noteMade(self, made);
+    try custom_elements.noteMade(self, made);
     return fragment;
 }
 
@@ -198,6 +200,7 @@ fn make(self: *Dom, src: *const xml.Node, maker: Maker) Error!NodeId {
         .parser => changed_scripts.noteParsed(n),
         .script => changed_scripts.notePasted(n),
     }
+    try custom_elements.noteParsed(self, n);
     return id;
 }
 
