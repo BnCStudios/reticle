@@ -180,3 +180,19 @@ test "an end of a selection inside a surrogate pair counts as after it, as in Ch
         try expectValue(&doc, f, case.value);
     }
 }
+
+test "emptying a field whose caret is at its start already is no change of the selection" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, html, .{});
+    defer doc.deinit();
+    const f = doc.getElementById("f").?;
+    try text_edit.focused(&doc, f);
+    const Case = struct { []const u8, u32, []const u8, bool };
+    for ([_]Case{ .{ "text", 0, "", false }, .{ "text", 2, "", true }, .{ "text", 0, "new", true }, .{ "", 0, "new", true } }) |case| {
+        const value, const caret, const next, const tells = case;
+        try rt.forms.setValue(&doc, f, value);
+        _ = try text_edit.select(&doc, f, value, .{ .start = caret, .end = caret }, .none);
+        while (text_edit.nextEvent(&doc)) |_| {}
+        try rt.forms.setValue(&doc, f, next);
+        try testing.expectEqual(tells, text_edit.nextEvent(&doc) != null);
+    }
+}

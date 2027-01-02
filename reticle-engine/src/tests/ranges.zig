@@ -145,3 +145,66 @@ test "selectionchange is fired once for the changes of a frame" {
     _ = try engine.tickTimers(50);
     try expectJs(&engine, "before + log.join()", "0#document");
 }
+
+test "what a listener of selectionchange selects has a task of its own" {
+    try onBoth(struct {
+        fn check(engine: *BrowserEngine) !void {
+            _ = try engine.evalJs("var heard = (name, again) => () => { log.push(name); queueMicrotask(() => log.push('microtask')); if (log.length < 2) again() }, t = el('i')");
+            // From a timer, as what a script leaves waiting is fired when it ends. The `select` event of the
+            // field waits beside the change.
+            _ = try engine.evalJs("t.addEventListener('selectionchange', heard('change', () => t.setSelectionRange(2, 3))); setTimeout(() => t.setSelectionRange(0, 1))");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "change,microtask,change,microtask");
+            // The one that waits for the field already comes before that of the listener.
+            _ = try engine.evalJs("log = []; var told = heard('document', () => s.collapse(el('p'), 1)); document.onselectionchange = e => { if (e.target === document) told() }; setTimeout(() => { s.collapse(el('p'), 0); t.setSelectionRange(3, 3) })");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "document,change,microtask,microtask,document,microtask");
+        }
+    }.check);
+}
+
+test "selectionchange tells of an offset that children before it change" {
+    try onBoth(struct {
+        fn check(engine: *BrowserEngine) !void {
+            _ = try engine.evalJs("var q = el('q'); q.innerHTML = '<i></i><b></b><u></u>'; s.collapse(q, 2); document.onselectionchange = () => log.push(s.anchorOffset)");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "2");
+            _ = try engine.evalJs("q.prepend(document.createElement('a'))");
+            _ = try engine.tickTimers(50);
+            _ = try engine.evalJs("q.append(document.createElement('a')); q.lastChild.before('text'); q.lastChild.remove()");
+            _ = try engine.tickTimers(50);
+            _ = try engine.evalJs("q.firstChild.remove()");
+            _ = try engine.tickTimers(50);
+            _ = try engine.evalJs("q.firstChild.remove()");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "2,3,2,1");
+        }
+    }.check);
+}
+
+test "a node that is replaced with itself takes the points in it out" {
+    try onBoth(struct {
+        fn check(engine: *BrowserEngine) !void {
+            _ = try engine.evalJs("var r = of(el('b').firstChild, 1, el('p').lastChild, 2), seen = new MutationObserver(() => {}); seen.observe(el('p'), { childList: true })");
+            try expectJs(engine, "var same = el('p').replaceChild(el('b'), el('b')) === el('b'); same + seen.takeRecords().map(m => m.removedNodes.length + '' + m.addedNodes.length + called(m.previousSibling) + called(m.nextSibling)).join()", "true10#text:one#text:three,01#text:one#text:three");
+            try expectJs(engine, "ends(r) + el('p').textContent", "p,1,#text:three,2onetwothree");
+        }
+    }.check);
+}
+
+test "emptying a field whose caret is at its start fires no selectionchange" {
+    try onBoth(struct {
+        fn check(engine: *BrowserEngine) !void {
+            _ = try engine.evalJs("el('q').append(document.createElement('textarea')); var fields = [el('i'), el('q').lastChild, el('i').cloneNode()]; for (const t of fields) { t.addEventListener('selectionchange', () => log.push(t.localName)); t.select() }");
+            _ = try engine.tickTimers(50);
+            _ = try engine.evalJs("for (const t of fields) { t.value = 'XXXX'; t.blur(); t.setSelectionRange(0, 0) }");
+            _ = try engine.tickTimers(50);
+            for ([_][]const u8{ "fields[0]", "fields[1]", "fields[2]" }) |field| {
+                var buf: [128]u8 = undefined;
+                _ = try engine.evalJs(try std.fmt.bufPrint(&buf, "log = []; {s}.value = ''; {s}.setRangeText('foo')", .{ field, field }));
+                _ = try engine.tickTimers(50);
+                try expectJs(engine, "log.join()", "");
+            }
+        }
+    }.check);
+}

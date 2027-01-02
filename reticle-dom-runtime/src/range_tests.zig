@@ -382,3 +382,54 @@ test "nodes that a range is in stay, and the range can outlive the document" {
     doc.deinit();
     try testing.expect(range.nodes == null);
 }
+
+test "joining texts moves each point once, however many texts there are" {
+    var looks: [2]usize = undefined;
+    for (&looks, [_]u32{ 500, 1000 }) |*seen, count| {
+        var doc = try rt.Dom.initEmpty(testing.allocator, .{});
+        defer doc.deinit();
+        const top = try doc.createElement("p");
+        try doc.appendChild(doc.root, top);
+        var ranges: std.ArrayList(*Range) = .empty;
+        defer ranges.deinit(testing.allocator);
+        defer for (ranges.items) |range| range.release();
+        // Each from the middle of a text to the point behind it.
+        for (0..count) |_| {
+            const text = try doc.createTextNode("ab");
+            try doc.appendChild(top, text);
+            const range = try doc.createRange();
+            try ranges.append(testing.allocator, range);
+            try range.setStart(text, 1);
+            try range.setEndAfter(text);
+        }
+        const first = doc.get(top).?.first_child;
+        doc.nodes.ranges.looks = 0;
+        try testing.expectEqual(count - 1, try doc.joinTexts(first));
+        seen.* = doc.nodes.ranges.looks;
+        for (ranges.items[0 .. count - 1], 0..) |range, i| {
+            const offset: u32 = @intCast(2 * i);
+            try expectRange(range, first, offset + 1, first, offset + 2);
+        }
+        try expectRange(ranges.items[count - 1], first, 2 * count - 1, top, 1);
+        try testing.expect(seen.* <= 8 * count);
+    }
+    try testing.expect(looks[1] <= 3 * looks[0]);
+}
+
+test "a child that is replaced with itself goes and comes back" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, two_lines, .{});
+    defer doc.deinit();
+    const box = doc.getElementById("box").?;
+    const p1 = doc.getElementById("p1").?;
+    const p2 = doc.getElementById("p2").?;
+    for ([_]NodeId{ p1, p2 }, 0..) |child, index| {
+        const r = try doc.createRange();
+        defer r.release();
+        try r.selectNodeContents(childAt(&doc, child, 0));
+        try testing.expectEqual(child, try doc.replaceChild(box, child, child));
+        try expectRange(r, box, @intCast(index), box, @intCast(index));
+        try testing.expectEqual(p1, childAt(&doc, box, 0));
+        try testing.expectEqual(p2, childAt(&doc, box, 1));
+        try testing.expectEqual(p2, doc.get(box).?.last_child);
+    }
+}

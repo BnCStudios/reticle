@@ -175,13 +175,12 @@ pub fn joinTexts(self: *Dom, id: NodeId) DomError!usize {
         try rest.appendSlice(self.allocator, n.text);
         count += 1;
     }
-    var offset = if (count > 0 and self.nodes.ranges.count > 0) text_units.utf16Length(self.nodes.at(id).text) else 0;
+    if (count == 0) return 0;
+    const offset = if (self.nodes.ranges.count > 0) text_units.utf16Length(self.nodes.at(id).text) else 0;
     try appendText(self, id, rest.items);
+    range_mod.noteJoin(self.nodes, id, offset, count);
     for (0..count) |_| {
         const n = self.nodes.at(id);
-        const next = self.nodes.at(n.next_sibling);
-        range_mod.noteJoin(self.nodes, id, offset, n.next_sibling);
-        if (self.nodes.ranges.count > 0) offset += text_units.utf16Length(next.text);
         _ = try self.removeChild(n.parent, n.next_sibling);
     }
     return count;

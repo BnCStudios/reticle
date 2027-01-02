@@ -128,6 +128,8 @@ pub const Ranges = struct {
     clock: u64 = 1,
     /// The documents whose selection is not empty.
     selected: ?*Dom = null,
+    /// Goes up with each point that a search looks at.
+    looks: usize = 0,
 
     const Bucket = struct {
         first: ?*Boundary = null,
@@ -174,11 +176,13 @@ pub const Ranges = struct {
 
     /// Walks over the points that hang on one node. They may move on the way.
     const At = struct {
+        ranges: *Ranges,
         id: NodeId,
         due: ?*Boundary,
 
         fn next(self: *At) ?*Boundary {
             while (self.due) |boundary| {
+                self.ranges.looks +%= 1;
                 self.due = boundary.next;
                 if (boundary.place.key() == self.id) return boundary;
             }
@@ -186,19 +190,21 @@ pub const Ranges = struct {
         }
     };
 
-    fn at(self: *const Ranges, id: NodeId) At {
-        return .{ .id = id, .due = self.bucketOf(id).first };
+    fn at(self: *Ranges, id: NodeId) At {
+        return .{ .ranges = self, .id = id, .due = self.bucketOf(id).first };
     }
 
-    fn hasAt(self: *const Ranges, id: NodeId) bool {
+    fn hasAt(self: *Ranges, id: NodeId) bool {
         var found = self.at(id);
         return found.next() != null;
     }
 };
 
-/// To be called after children were put into `parent` before `next`, or at its end.
-pub fn noteInsertion(nodes: *NodeTable, parent: NodeId, next: NodeId) void {
-    if (nodes.ranges.count > 0 and next != none) nodes.ranges.noteOffsets(parent);
+/// To be called after `added` were put into `parent` before `next`, or at its end.
+pub fn noteInsertion(nodes: *NodeTable, parent: NodeId, added: []const NodeId, next: NodeId) void {
+    if (nodes.ranges.count == 0 or next == none) return;
+    nodes.ranges.noteOffsets(parent);
+    selection_mod.noteAdded(nodes, parent, added, next);
 }
 
 /// To be called before `child` is taken out from under `parent`.
@@ -208,16 +214,19 @@ pub fn noteRemoval(nodes: *NodeTable, parent: NodeId, child: NodeId) void {
     const n = nodes.at(child);
     const place: Place = .{ .container = parent, .before = n.prev_sibling };
     if (n.shadow_root != none or n.first_child != none) selection_mod.noteRemoval(nodes, child, place);
+    selection_mod.noteTaken(nodes, parent, child);
 
     var around = ranges.at(child);
     while (around.next()) |boundary| {
+        const is_behind = boundary.place.before == child;
         var new = place;
-        if (boundary.place.before == child and ranges.isCounted(boundary.place)) {
+        if (is_behind and ranges.isCounted(boundary.place)) {
             new.offset = boundary.place.offset - 1;
             new.counted_at = ranges.clock + 1;
         }
         if (new.before == none) new = .startOf(parent);
-        boundary.follow(ranges, new);
+        // Of those behind it, `noteTaken` told the selection.
+        if (is_behind) boundary.put(ranges, new) else boundary.follow(ranges, new);
     }
     if (n.next_sibling != none) ranges.noteOffsets(parent) else ranges.clock += 1;
     if (n.first_child != none) leaveSubtree(nodes, child, if (place.before == none) .startOf(parent) else place);
@@ -257,7 +266,7 @@ pub fn noteText(nodes: *NodeTable, node: NodeId, offset: usize, count: usize, ad
 }
 
 /// Whether a change of the text of `node` has to be told to `noteText`.
-pub fn hasPointsAt(nodes: *const NodeTable, node: NodeId) bool {
+pub fn hasPointsAt(nodes: *NodeTable, node: NodeId) bool {
     return nodes.ranges.count > 0 and nodes.ranges.hasAt(node);
 }
 
@@ -274,17 +283,24 @@ pub fn noteSplit(nodes: *NodeTable, node: NodeId, offset: usize, rest: NodeId) v
     }
 }
 
-/// To be called before `next` goes, which is behind `node` and whose text is now in that from `offset` on.
-pub fn noteJoin(nodes: *NodeTable, node: NodeId, offset: usize, next: NodeId) void {
-    if (nodes.ranges.count == 0) return;
-    const from: u32 = @intCast(offset);
-    var between = nodes.ranges.at(node);
-    while (between.next()) |boundary| {
-        if (boundary.place.before == node) boundary.follow(&nodes.ranges, .{ .container = node, .offset = from });
-    }
-    var inside = nodes.ranges.at(next);
-    while (inside.next()) |boundary| {
-        if (boundary.place.container == next) boundary.follow(&nodes.ranges, .{ .container = node, .offset = from + boundary.place.offset });
+/// To be called before the `count` texts behind `node` go, which are now also in its own from `offset`
+/// on. Each point moves once, however many texts there are.
+pub fn noteJoin(nodes: *NodeTable, node: NodeId, offset: usize, count: usize) void {
+    const ranges = &nodes.ranges;
+    if (ranges.count == 0) return;
+    var text = node;
+    var from: u32 = 0;
+    for (0..count + 1) |i| {
+        const n = nodes.at(text);
+        const end: u32 = if (i == 0) @intCast(offset) else from + @as(u32, @intCast(text_units.utf16Length(n.text)));
+        var points = ranges.at(text);
+        while (points.next()) |boundary| {
+            if (boundary.place.before == none) {
+                if (i > 0) boundary.follow(ranges, .{ .container = node, .offset = from + boundary.place.offset });
+            } else if (i < count) boundary.follow(ranges, .{ .container = node, .offset = end });
+        }
+        from = end;
+        text = n.next_sibling;
     }
 }
 

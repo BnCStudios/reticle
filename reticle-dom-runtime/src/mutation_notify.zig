@@ -67,7 +67,7 @@ pub fn notifyChildList(
     next_sibling: NodeId,
 ) DomError!void {
     if (added.len == 0 and removed.len == 0) return;
-    if (added.len > 0) range_mod.noteInsertion(self.nodes, target, next_sibling);
+    if (added.len > 0) range_mod.noteInsertion(self.nodes, target, added, next_sibling);
     if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, target);
     if (self.nodes.observers.items.len == 0) return;
     try notify(self, .{

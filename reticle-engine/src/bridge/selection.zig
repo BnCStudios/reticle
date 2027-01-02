@@ -96,11 +96,12 @@ fn nextChange(self: *const Bridge) ?usize {
     return null;
 }
 
-/// Fires what waits now. What a listener selects has a task of its own.
+/// Fires what waits now, oldest first. What a listener selects comes behind that and has a task of its own.
 fn tell(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self: *Bridge = @ptrCast(@alignCast(ctx.?));
     self.interfaces.tells_selection = false;
-    var left = self.dom.text_events.items.len;
+    var left: usize = 0;
+    for (self.dom.text_events.items) |waiting| left += @intFromBool(waiting.kind == .selection_change);
     while (left > 0) : (left -= 1) {
         const waiting = self.dom.text_events.orderedRemove(nextChange(self) orelse break);
         if (self.dom.get(waiting.field) == null) continue;

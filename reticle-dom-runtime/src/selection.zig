@@ -31,6 +31,10 @@ pub const Selection = struct {
     composed: ?*Range = null,
     /// Whether `range` is in a shadow tree.
     is_in_shadow: bool = false,
+    /// The children before the ends of `range` that are points between children, once a change there had
+    /// to be told from one behind them. Right only while `knows_earlier`.
+    earlier: std.AutoHashMapUnmanaged(NodeId, void) = .empty,
+    knows_earlier: bool = false,
     /// In `Ranges.selected`.
     next: ?*Dom = null,
     is_listed: bool = false,
@@ -58,6 +62,7 @@ pub const Selection = struct {
     pub fn drop(self: *Selection, doc: *Dom) void {
         self.dropRange();
         self.dropComposed();
+        self.earlier.clearAndFree(doc.allocator);
         if (!self.is_listed) return;
         self.is_listed = false;
         var link = &doc.nodes.ranges.selected;
@@ -72,6 +77,7 @@ pub const Selection = struct {
         const range = self.range orelse return;
         self.range = null;
         self.is_in_shadow = false;
+        self.knows_earlier = false;
         range.selection = null;
         range.release();
     }
@@ -109,6 +115,32 @@ pub const Selection = struct {
         self.list(doc);
     }
 
+    /// Whether an end of the range is a point of `parent` behind `child`, one of its children.
+    fn isBehind(self: *Selection, doc: *Dom, parent: NodeId, child: NodeId) Allocator.Error!bool {
+        const range = self.range orelse return false;
+        var is_near = false;
+        for ([_]Place{ range.start.place, range.end.place }) |place| {
+            if (place.container != parent or place.before == none) continue;
+            if (place.before == child) return true;
+            is_near = true;
+        }
+        if (!is_near) return false;
+        if (!self.knows_earlier) try self.learnEarlier(doc, range);
+        return self.earlier.contains(child);
+    }
+
+    fn learnEarlier(self: *Selection, doc: *Dom, range: *const Range) Allocator.Error!void {
+        self.earlier.clearRetainingCapacity();
+        for ([_]NodeId{ range.start.place.before, range.end.place.before }) |before| {
+            var cur = before;
+            while (cur != none) : (cur = doc.nodes.at(cur).prev_sibling) {
+                doc.nodes.observer_steps +|= 1;
+                if ((try self.earlier.getOrPut(doc.allocator, cur)).found_existing) break;
+            }
+        }
+        self.knows_earlier = true;
+    }
+
     /// To be called before the start of the range is set, into another tree if `crosses`.
     pub fn noteStart(self: *Selection, doc: *Dom, place: Place, crosses: bool) void {
         if (self.composed == null and !crosses) return;
@@ -139,9 +171,43 @@ fn announce(doc: *Dom) void {
 /// To be called after the range of the selection moved. That can free the range.
 pub fn noteMove(doc: *Dom) void {
     const self = &doc.selection;
+    self.knows_earlier = false;
     const start = self.range.?.startContainer();
     if (doc.isConnected(start)) self.is_in_shadow = doc.rootOfTree(start) != doc.root else self.drop(doc);
     announce(doc);
+}
+
+/// To be called after `added` were put into `parent` before `next`. Points behind them have another
+/// offset then.
+pub fn noteAdded(nodes: *NodeTable, parent: NodeId, added: []const NodeId, next: NodeId) void {
+    var cur = nodes.ranges.selected;
+    while (cur) |doc| : (cur = doc.selection.next) {
+        if (!isBehind(doc, parent, next)) continue;
+        const self = &doc.selection;
+        // Without room for them it is found out again when it is needed.
+        if (self.knows_earlier) for (added) |id| self.earlier.put(doc.allocator, id, {}) catch {
+            self.knows_earlier = false;
+            break;
+        };
+        announce(doc);
+    }
+}
+
+/// To be called before `child` goes from `parent` and before the points right behind it move.
+pub fn noteTaken(nodes: *NodeTable, parent: NodeId, child: NodeId) void {
+    var cur = nodes.ranges.selected;
+    while (cur) |doc| : (cur = doc.selection.next) {
+        if (!isBehind(doc, parent, child)) continue;
+        _ = doc.selection.earlier.remove(child);
+        announce(doc);
+    }
+}
+
+fn isBehind(doc: *Dom, parent: NodeId, child: NodeId) bool {
+    return doc.selection.isBehind(doc, parent, child) catch |err| {
+        mutation_notify.noteLateError(doc, err);
+        return false;
+    };
 }
 
 /// To be called before `child` goes, which has something below it or a shadow tree. What is selected in

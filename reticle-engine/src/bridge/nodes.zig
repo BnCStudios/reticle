@@ -134,12 +134,7 @@ fn replaceChild(it: *Call) !Value {
     try check(it, it.id, new, doc.get(old).?.next_sibling, old);
     const calm = try leaveFocus(it, new, .itself) and try leaveFocus(it, old, .itself);
     if (!calm) try check(it, it.id, new, doc.get(old).?.next_sibling, old);
-    if (new == old) {
-        // It goes and comes back, which those who observe it and ranges in it notice.
-        const next = doc.get(old).?.next_sibling;
-        _ = try doc.removeChild(it.id, old);
-        try doc.insertBefore(it.id, new, next);
-    } else _ = try doc.replaceChild(it.id, new, old);
+    _ = try doc.replaceChild(it.id, new, old);
     return it.arg(1);
 }
 

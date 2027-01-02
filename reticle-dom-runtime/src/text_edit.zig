@@ -342,8 +342,9 @@ pub fn valueSet(doc: *Dom, field: NodeId, value: []const u8) Allocator.Error!voi
     if (!isTextField(doc, field)) return;
     const end: Selection = .caret(length(value));
     const text = &doc.getMut(field).?.form_state.text;
-    // In the field that has the document's selection, the new text takes the place of the selected one.
-    if (doc.selection_field == field or !text.selection.sameRange(end)) try announce(doc, field, .selection_change, .none);
+    // In the field that has the document's selection, a new text takes the place of the selected one. In
+    // a field that is now empty only a caret that was elsewhere moves.
+    if ((doc.selection_field == field and value.len > 0) or !text.selection.sameRange(end)) try announce(doc, field, .selection_change, .none);
     text.selection = end;
     text.dropHistory(doc.allocator);
 }
