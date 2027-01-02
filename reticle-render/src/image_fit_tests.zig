@@ -53,8 +53,8 @@ test "object-position shares the free space and adds a length" {
 
 test "object-position center may come before left or right" {
     const fallback: Position2D = .{ .x_px = -7, .y_px = -9 };
-    try t.expectEqual(Position2D{ .x_pct = 0, .y_pct = 0.5 }, image_fit.parsePosition2D("center left", .{}, fallback));
-    try t.expectEqual(Position2D{ .x_pct = 1, .y_pct = 0.5 }, image_fit.parsePosition2D("center right", .{}, fallback));
+    try t.expectEqual(Position2D{ .x_pct = 0, .y_pct = 0.5 }, try image_fit.parsePosition2D(t.allocator, "center left", .{}, fallback));
+    try t.expectEqual(Position2D{ .x_pct = 1, .y_pct = 0.5 }, try image_fit.parsePosition2D(t.allocator, "center right", .{}, fallback));
 }
 
 test "a position can be a calculation, or start at any edge" {
@@ -71,8 +71,27 @@ test "a position can be a calculation, or start at any edge" {
         .{ "1px 2px left", fallback },
     }) |case| {
         errdefer std.debug.print("{s}\n", .{case[0]});
-        const at = image_fit.parsePosition2D(case[0], .{}, fallback);
-        inline for (comptime std.meta.fieldNames(Position2D)) |name| try t.expectApproxEqAbs(@field(case[1], name), @field(at, name), 1e-5);
+        const at = try image_fit.parsePosition2D(t.allocator, case[0], .{}, fallback);
+        inline for (.{ "x_pct", "x_px", "y_pct", "y_px" }) |name| try t.expectApproxEqAbs(@field(case[1], name), @field(at, name), 1e-5);
+        try t.expectEqual(.{ null, null }, .{ at.x_calc, at.y_calc });
+    }
+}
+
+test "a position that is not linear waits for the free space" {
+    var arena: std.heap.ArenaAllocator = .init(t.allocator);
+    defer arena.deinit();
+    // The free space is 100 by 40, and then 10 by -20.
+    for ([_]struct { []const u8, [4]f32 }{
+        .{ "min(50%, 40px)", .{ 40, 20, 5, -10 } },
+        .{ "max(10%, 1em) clamp(3px, 50%, 9px)", .{ 16, 9, 16, 3 } },
+        .{ "right min(50%, 40px) bottom max(25%, 4px)", .{ 60, 30, 5, -24 } },
+        .{ "calc(min(50%, 40px) + 1px) min(1px, 2px)", .{ 41, 1, 6, 1 } },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const pos = try image_fit.parsePosition2D(arena.allocator(), case[0], .{}, .center);
+        const wide = pos.resolve(110, 50, 10, 10);
+        const narrow = pos.resolve(20, 10, 10, 30);
+        for (case[1], [_]f32{ wide.x, wide.y, narrow.x, narrow.y }) |expected, actual| try t.expectApproxEqAbs(expected, actual, 1e-4);
     }
 }
 

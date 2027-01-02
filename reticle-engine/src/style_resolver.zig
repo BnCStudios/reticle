@@ -25,6 +25,8 @@ pub const Input = struct {
     /// What the document and its shadow roots have adopted.
     adopted: ?*const style_sheets.AdoptedTable = null,
     imports: ?*const sheet_imports.Table = null,
+    /// What some addresses in the sheets of `cache` are relative to.
+    bases: *sheet_urls.Bases,
     media: css_mod.MediaContext,
     limits: css_mod.Limits = .{},
     /// Pays for the work if script waits for it.
@@ -52,8 +54,8 @@ pub const Sheets = struct {
                 if (!applies) continue;
                 const known = cache.acquireNamed(part.name, input.limits, &total);
                 try self.add(cache, a, known orelse new: {
-                    const text = try sheet_urls.absolute(arena.allocator(), part.text, part.base, input.limits);
-                    break :new try acquire(cache, part.name, text, part.layers, input.limits, &total);
+                    const made = try sheet_urls.absolute(arena.allocator(), part.text, part.base, input.bases, input.limits);
+                    break :new try acquire(cache, part.name, made, part.layers, input.limits, &total);
                 });
             };
             const version = input.dom.sheetVersion(id);
@@ -65,18 +67,19 @@ pub const Sheets = struct {
                 // The addresses of any other sheet are relative to the document, whose base can change.
                 const linked = if (input.dom.get(id).?.sheet) |sheet| sheet.linked else null;
                 const base = if (linked) |file| file.address else "";
-                break :new try acquire(cache, name, try sheet_urls.absolute(arena.allocator(), text, base, input.limits), null, input.limits, &total);
+                const made = try sheet_urls.absolute(arena.allocator(), text, base, input.bases, input.limits);
+                break :new try acquire(cache, name, made, null, input.limits, &total);
             });
         }
         if (input.adopted) |table| if (table.get(scope)) |tree| for (tree.texts) |own| {
             const known = cache.acquireNamed(own.name, input.limits, &total);
-            try self.add(cache, a, known orelse try acquire(cache, own.name, own.text, null, input.limits, &total));
+            try self.add(cache, a, known orelse try acquire(cache, own.name, .{ .text = own.text, .limits = input.limits }, null, input.limits, &total));
         };
         return self;
     }
 
-    fn acquire(cache: *css_mod.StyleCache, name: css_mod.StyleCache.Name, text: []const u8, layers: ?[]const u8, limits: css_mod.Limits, total: *usize) !?*Sheet {
-        const sheet = try cache.acquireImport(text, layers, limits, total) orelse return null;
+    fn acquire(cache: *css_mod.StyleCache, name: css_mod.StyleCache.Name, made: sheet_urls.Made, layers: ?[]const u8, limits: css_mod.Limits, total: *usize) !?*Sheet {
+        const sheet = try cache.acquireImport(made.text, layers, made.limits, total) orelse return null;
         errdefer cache.release(sheet);
         try cache.giveName(name, limits, sheet);
         return sheet;

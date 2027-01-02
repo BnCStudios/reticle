@@ -78,7 +78,7 @@ pub fn mapComputedStyle(
     try @import("style/sizing.zig").map(&m);
     try @import("style/text.zig").map(&m);
     @import("style/effects.zig").map(&m);
-    @import("style/image.zig").map(&m);
+    try @import("style/image.zig").map(&m);
     try @import("style/background.zig").map(&m);
     try @import("style/border.zig").map(&m);
     try @import("style/flex.zig").map(&m);

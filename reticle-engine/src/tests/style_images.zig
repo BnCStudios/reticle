@@ -293,6 +293,119 @@ test "all that wait for a picture get it from one request" {
     try testing.expectEqual(3, (try engine.evalJs("n")).number);
 }
 
+/// Two images and a style want `name`, and each image notes its events.
+fn openThree(host: *Host, name: []const u8) !BrowserEngine {
+    const html = try std.mem.replaceOwned(u8, testing.allocator, "<!doctype html><script>seen = ''; onload = () => { seen += 'window ' }; note = (e) => { seen += e.target.id + ':' + e.type + ' ' }</script>" ++ start ++
+        "<img id=a src=@ onload=note(event) onerror=note(event)><img id=b src=@#x onload=note(event) onerror=note(event)><div style='height: 10px; background: url(@)'></div>", "@", name);
+    defer testing.allocator.free(html);
+    return host.open(html);
+}
+
+fn expectSeen(engine: *BrowserEngine, expected: []const u8) !void {
+    try testing.expectEqualStrings(expected, std.mem.trimEnd(u8, (try engine.evalJs("seen")).string.bytes, " "));
+}
+
+test "a late answer without a picture is the answer for all that wait" {
+    for ([_]enum { missing, none }{ .missing, .none }) |kind| {
+        var host: Host = try .init(&.{});
+        defer host.deinit();
+        var engine = try openThree(&host, "late-gone.png");
+        defer engine.deinit();
+        try host.expectAsked("/dir/late-gone.png");
+        try expectSeen(&engine, "");
+        try engine.finishLoad(host.waiting[0], if (kind == .missing) host.answer("/dir/late-gone.png") else null);
+        _ = try engine.tickTimers(0);
+        try expectSeen(&engine, "a:error b:error window");
+        _ = try engine.evalJs("document.body.append('x')");
+        _ = try engine.tickTimers(100);
+        try host.expectAsked("");
+    }
+}
+
+test "an answer at once without a picture is also the answer for all that wait" {
+    var host: Host = try .init(&.{});
+    defer host.deinit();
+    var engine = try openThree(&host, "gone.png");
+    defer engine.deinit();
+    try expectSeen(&engine, "a:error b:error window");
+    try host.expectAsked("/dir/gone.png");
+}
+
+test "a request that is given up is given up for all that wait, and script can ask again" {
+    var host: Host = try .init(&.{});
+    defer host.deinit();
+    var engine = try openThree(&host, "late-red.png");
+    defer engine.deinit();
+    try host.expectAsked("/dir/late-red.png");
+    _ = try engine.evalJs("a.onerror = () => { a.onerror = null; a.src = 'late-red.png' }");
+    try engine.failLoad(host.waiting[0], "net::ERR_ABORTED");
+    _ = try engine.tickTimers(0);
+    // What was asked for when the others heard of it is a new request.
+    try host.expectAsked("/dir/late-red.png");
+    try expectSeen(&engine, "b:error");
+    try engine.finishLoad(host.waiting[1], host.answer("/dir/late-red.png"));
+    _ = try engine.tickTimers(0);
+    try expectSeen(&engine, "b:error a:load window");
+    try host.expectAsked("");
+}
+
+test "the next one takes over when the element that asked is gone" {
+    // Without an answer yet, that one asks.
+    {
+        var host: Host = try .init(&.{});
+        defer host.deinit();
+        var engine = try openThree(&host, "late-red.png");
+        defer engine.deinit();
+        try host.expectAsked("/dir/late-red.png");
+        _ = try engine.evalJs("a.remove()");
+        _ = try engine.tickTimers(0);
+        try host.expectAsked("/dir/late-red.png");
+        try engine.finishLoad(host.waiting[1], host.answer("/dir/late-red.png"));
+        _ = try engine.tickTimers(0);
+        try expectSeen(&engine, "b:load window");
+        try host.expectAsked("");
+    }
+    // What the host has answered already is for the others, whatever it is.
+    for ([_][]const u8{ "late-red.png", "late-gone.png" }, [_][]const u8{ "b:load window", "b:error window" }) |name, seen| {
+        for ([_][]const u8{ "a.remove()", "a.src = ''; a.remove()" }) |script| {
+            var host: Host = try .init(&.{});
+            defer host.deinit();
+            var engine = try openThree(&host, name);
+            defer engine.deinit();
+            host.asked.clearRetainingCapacity();
+            const path = try std.mem.concat(testing.allocator, u8, &.{ "/dir/", name });
+            defer testing.allocator.free(path);
+            try engine.finishLoad(host.waiting[0], host.answer(path));
+            _ = try engine.evalJs("a.onerror = null");
+            _ = try engine.evalJs(script);
+            _ = try engine.tickTimers(0);
+            try expectSeen(&engine, seen);
+            try host.expectAsked("");
+        }
+    }
+}
+
+test "addresses in a sheet that has no room for longer ones are still relative to it" {
+    const rules = "@import 'sub/b.css'; .a { height: 10px; background: url(img/red.png); mask-image: url(m.png); --own: 1px url(n.png) }";
+    const inner = ".b { height: 10px; background: url('lime.png') }";
+    // As long as a sheet may be.
+    const long = try testing.allocator.alloc([4 << 20]u8, 2);
+    defer testing.allocator.free(long);
+    for (long, [_][]const u8{ rules, inner }) |*to, text| {
+        @memset(to, ' ');
+        @memcpy(to[to.len - text.len ..], text);
+    }
+
+    var host: Host = try .init(&.{ .{ .path = "/css/a.css", .text = &long[0] }, .{ .path = "/css/sub/b.css", .text = &long[1] } });
+    defer host.deinit();
+    var engine = try host.open(start ++ "<link rel=stylesheet href=/css/a.css><div class=a></div><div class=b>");
+    defer engine.deinit();
+    try host.expectAsked("/css/a.css /css/sub/b.css /css/img/red.png /css/sub/lime.png");
+    try expectPixels(&engine, &.{ .{ .{ 9, 9 }, red }, .{ .{ 9, 19 }, lime } });
+    try testing.expectEqualStrings("url(\"https://site.example/css/img/red.png\")", (try engine.evalJs("getComputedStyle(document.querySelector('.a')).backgroundImage")).string.bytes);
+    try testing.expectEqualStrings("1px url(\"https://site.example/css/n.png\")", (try engine.evalJs("getComputedStyle(document.querySelector('.a')).getPropertyValue('--own')")).string.bytes);
+}
+
 test "pictures that no style shows any more make room, and load again when one does" {
     var host: Host = try .init(&.{});
     defer host.deinit();

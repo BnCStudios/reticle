@@ -195,6 +195,8 @@ pub const Load = struct {
     in_order: bool,
     delays_window: bool,
     is_shared: bool,
+    /// Whether the host was asked for it, so that its answer is that for all who wait for the same.
+    is_asked: bool = false,
     was_connected: bool = false,
     cors: Cors,
     rules: ?Rules,
@@ -383,8 +385,8 @@ pub const Wanted = struct {
     in_order: bool = false,
     /// Whether the `load` event of the window waits for it.
     delays_window: bool = true,
-    /// For a picture of the document: `finish` looks for it in the list of available images first, so that
-    /// the host is asked only once for what several wait for.
+    /// For a picture of the document: `finish` gets it from `images.loaded`, so that the host is asked only
+    /// once for what several wait for, whether it comes or not.
     is_shared: bool = false,
     cors: Cors = .none,
     /// What the caller asked the policies of the page by, for the redirects. Null for what the host is
@@ -447,7 +449,39 @@ pub fn cancelLoad(self: *BrowserEngine, id: u64) void {
     const queue = &self.state.loads;
     const i = queue.indexOf(id) orelse return;
     var load = retireLoad(self, i);
+    passOn(queue, &load);
     load.deinit(self.state.allocator);
+}
+
+/// The answer to a request that nobody wants any more goes to the next one that waits for the same. Before
+/// there is an answer, that one asks for itself.
+fn passOn(queue: *Queue, load: *Load) void {
+    if (!load.is_asked or load.state != .answered) return;
+    for (queue.items.items) |*other| {
+        if (other.state != .new or !isSamePicture(other, load)) continue;
+        other.response = load.response;
+        load.response = null;
+        other.is_asked = true;
+        other.is_foreign = load.is_foreign;
+        other.is_aborted = load.is_aborted;
+        other.state = .answered;
+        return;
+    }
+}
+
+/// The host has answered `load`, and there is no picture. That also goes for all that wait for it now, but not
+/// for what script asks for when it hears of it.
+pub fn failWaiting(self: *BrowserEngine, load: *const Load) void {
+    if (!load.is_asked) return;
+    for (self.state.loads.items.items) |*other| {
+        if (other.state != .new or !isSamePicture(other, load)) continue;
+        other.is_aborted = load.is_aborted;
+        other.state = .answered;
+    }
+}
+
+fn isSamePicture(a: *const Load, b: *const Load) bool {
+    return a.is_shared and b.is_shared and a.cors == b.cors and std.mem.eql(u8, withoutFragment(a.url), withoutFragment(b.url));
 }
 
 /// Take the request before invoking any callback. Late answers cannot find it.
@@ -480,6 +514,7 @@ pub fn retireRemovedImages(self: *BrowserEngine) !void {
         const image = st.files.images.getPtr(id) orelse continue;
         if (image.load != load.id) continue;
         var removed = retireLoad(self, i);
+        passOn(queue, &removed);
         removed.deinit(st.allocator);
         image.deinit(st.allocator);
         _ = st.files.images.swapRemove(id);
@@ -785,6 +820,7 @@ fn nextAnswered(self: *BrowserEngine) !?usize {
         if (open.state == .new and open.is_shared) {
             if (try images_mod.available(self.state, open.cors, open.url) != null) open.state = .answered else if (isAskedFor(queue, open)) continue;
         }
+        if (open.state == .new) open.is_asked = true;
         if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules, .place = open.place, .from = open.from, .form = open.form })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
@@ -802,8 +838,7 @@ fn nextAnswered(self: *BrowserEngine) !?usize {
 /// Whether the host still owes the same picture to another request.
 fn isAskedFor(queue: *const Queue, wanted: *const Load) bool {
     for (queue.items.items) |*other| {
-        if (other.state == .asked and other.is_shared and other.cors == wanted.cors and
-            std.mem.eql(u8, withoutFragment(other.url), withoutFragment(wanted.url))) return true;
+        if (other.state == .asked and isSamePicture(other, wanted)) return true;
     }
     return false;
 }

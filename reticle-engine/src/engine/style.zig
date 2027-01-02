@@ -73,6 +73,7 @@ pub fn styleInput(self: *BrowserEngine) !Input {
         .external_stylesheets = st.options.external_stylesheets,
         .adopted = &st.bridge.adopted,
         .imports = &st.bridge.imports,
+        .bases = &st.bridge.sheet_bases,
         .media = media,
         .vm = &st.js.inner,
     };

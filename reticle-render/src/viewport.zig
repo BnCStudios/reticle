@@ -24,6 +24,7 @@ pub fn takeFromRoot(page: *PageContext) void {
         extras[0].gradient_index = extras[id].gradient_index;
         extras[0].bg_image = extras[id].bg_image;
         extras[0].lower_backgrounds = extras[id].lower_backgrounds;
+        extras[0].image_rendering = extras[id].image_rendering;
         extras[0].has_solid_bg = extras[id].has_solid_bg;
         nodes[0].style.background_color = nodes[id].style.background_color;
         extras[id].gradient_index = null;

@@ -35,7 +35,7 @@ pub fn map(m: *StyleMap) RenderError!void {
         var layer = try layerOf(m, images.next().?);
         if (repeats.next()) |text| layer.image.repeat = background_image.parseBackgroundRepeat(text);
         if (sizes.next()) |text| layer.image.size = try sizeOf(m, text);
-        if (positions.next()) |text| layer.image.position = image_fit.parsePosition2D(text, m.len_ctx, image_fit.Position2D.top_left);
+        if (positions.next()) |text| layer.image.position = try image_fit.parsePosition2D(page.text_arena.allocator(), text, m.len_ctx, image_fit.Position2D.top_left);
         if (attachments.next()) |text| layer.image.is_fixed = std.ascii.eqlIgnoreCase(css_mod.parser.trimCss(text), "fixed");
         // One without a picture shows what is below it.
         if (layer.gradient_index != null or layer.image.image_id > 0) {

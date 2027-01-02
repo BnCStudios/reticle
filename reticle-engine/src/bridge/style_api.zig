@@ -8,6 +8,7 @@ const computed_style = @import("../computed_style.zig");
 const dom_runtime_mod = @import("dom_runtime");
 const style_resolver = @import("../style_resolver.zig");
 const security_mod = @import("../security.zig");
+const sheet_urls = @import("../engine/sheet_urls.zig");
 const used_values = @import("../used_values.zig");
 const documents = @import("documents.zig");
 const host_fn_mod = @import("host_fn.zig");
@@ -129,6 +130,7 @@ fn inputNow(asking: *Bridge) !style_resolver.Input {
         .external_stylesheets = bridge.external_stylesheets,
         .adopted = &bridge.adopted,
         .imports = &bridge.imports,
+        .bases = &bridge.sheet_bases,
         .media = media,
         .vm = vm,
     };
@@ -147,11 +149,11 @@ fn valueNow(a: std.mem.Allocator, asking: *Bridge, subject: Subject, name: []con
     if (property) |p| if (p.kind == .image) {
         const base = try documents.baseOf(bridge, bridge.dom.documentOf(subject.node));
         defer bridge.allocator.free(base);
-        const urls: css_mod.properties.UrlResolver = .{ .ctx = &Start{ .address = base }, .resolve = absoluteUrl };
+        const urls: css_mod.properties.UrlResolver = .{ .ctx = &Start{ .address = base, .sheets = &bridge.sheet_bases }, .resolve = absoluteUrl };
         return css_mod.properties.computedImages(a, try subject.style(bridge, input), p.name, media, urls);
     };
     if (subject.pseudo != null and std.ascii.eqlIgnoreCase(name, "content") and std.mem.eql(u8, (try subject.style(bridge, input)).getOrInitial("content"), "normal")) return "none";
-    const computed = try css_mod.properties.computedValue(a, try subject.style(bridge, input), name, media);
+    const computed = try bridge.sheet_bases.resolveAll(a, try css_mod.properties.computedValue(a, try subject.style(bridge, input), name, media));
     const longhand = css_mod.properties.physicalName(try subject.style(bridge, input), (property orelse return computed).name);
     if (std.mem.eql(u8, longhand, "transform")) {
         // Only a percentage needs the layout.
@@ -167,12 +169,13 @@ fn valueNow(a: std.mem.Allocator, asking: *Bridge, subject: Subject, name: []con
 }
 
 /// Where relative addresses start.
-const Start = struct { address: []const u8 };
+const Start = struct { address: []const u8, sheets: *const sheet_urls.Bases };
 
-/// The address that a URL of a style sheet stands for. Style sheets do not know their own address,
-/// so it is relative to the base of the document, a `Start`.
-fn absoluteUrl(ctx: *const anyopaque, a: std.mem.Allocator, url: []const u8) std.mem.Allocator.Error![]const u8 {
+/// The address that a URL of a style sheet stands for. Without one of its sheet it is relative to the base of
+/// the document, a `Start`.
+fn absoluteUrl(ctx: *const anyopaque, a: std.mem.Allocator, written: []const u8) std.mem.Allocator.Error![]const u8 {
     const start: *const Start = @ptrCast(@alignCast(ctx));
+    const url = try start.sheets.resolve(a, written) orelse return written;
     const resolved = blk: {
         const base = net_mod.url.Url.parse(start.address) catch break :blk null;
         break :blk base.resolve(url) catch null;

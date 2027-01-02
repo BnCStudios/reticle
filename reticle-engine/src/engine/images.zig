@@ -291,7 +291,9 @@ fn ready(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
 
 /// What a request with `is_shared` brought, or another one for the same picture.
 pub fn loaded(self: *BrowserEngine, load: *loads_mod.Load) !?*Picture {
-    return if (load.response) |*response| try keep(self, load.cors, load.url, response) else try available(self.state, load.cors, load.url);
+    const picture = if (load.response) |*response| try keep(self, load.cors, load.url, response) else try available(self.state, load.cors, load.url);
+    if (picture == null) loads_mod.failWaiting(self, load);
+    return picture;
 }
 
 /// Returns null when the answer is no image. As in browsers its status does not matter.

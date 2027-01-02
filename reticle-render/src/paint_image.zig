@@ -21,35 +21,37 @@ const roundedRectSdf = box_sdf.roundedRectSdf;
 const rectSdf = box_sdf.rectSdf;
 const clampByte = framebuffer.clampByte;
 
+/// The two columns or rows of a picture that a place is between, and how far it is from the first.
+const Step = struct {
+    first: u32,
+    second: u32,
+    part: f32,
+
+    /// `along` is a share of all `count`, which is not 0.
+    fn of(along: f32, count: u32, is_nearest: bool) Step {
+        const place = along * @as(f32, @floatFromInt(count)) - @as(f32, if (is_nearest) 0 else 0.5);
+        // As an `f32` the last one can be rounded up to `count`, so only whole numbers are compared.
+        const last = count - 1;
+        const first = @min(std.math.lossyCast(u32, @floor(place)), last);
+        if (is_nearest or first == last or !(place > 0)) return .{ .first = first, .second = first, .part = 0 };
+        return .{ .first = first, .second = first + 1, .part = place - @as(f32, @floatFromInt(first)) };
+    }
+};
+
 fn sampleImageResampled(
     img: *const page.DecodedImage,
     u: f32,
     v: f32,
     rendering: image_fit.ImageRendering,
 ) layout_mod.Color {
-    const sw_f: f32 = @floatFromInt(img.width);
-    const sh_f: f32 = @floatFromInt(img.height);
-
-    if (rendering.isNearest()) {
-        const sx_f = std.math.clamp(@floor(u * sw_f), 0.0, sw_f - 1.0);
-        const sy_f = std.math.clamp(@floor(v * sh_f), 0.0, sh_f - 1.0);
-        return sampleImg(img, @intFromFloat(sx_f), @intFromFloat(sy_f));
-    }
-
-    const sx_f = std.math.clamp(u * sw_f - 0.5, 0.0, sw_f - 1.0);
-    const sy_f = std.math.clamp(v * sh_f - 0.5, 0.0, sh_f - 1.0);
-    const sx0: u32 = @intFromFloat(@floor(sx_f));
-    const sy0: u32 = @intFromFloat(@floor(sy_f));
-    const sx1: u32 = @min(sx0 + 1, img.width - 1);
-    const sy1: u32 = @min(sy0 + 1, img.height - 1);
-    const fx = sx_f - @as(f32, @floatFromInt(sx0));
-    const fy = sy_f - @as(f32, @floatFromInt(sy0));
-
-    const c00 = sampleImg(img, sx0, sy0);
-    const c10 = sampleImg(img, sx1, sy0);
-    const c01 = sampleImg(img, sx0, sy1);
-    const c11 = sampleImg(img, sx1, sy1);
-    return bilerpColor(c00, c10, c01, c11, fx, fy);
+    const x: Step = .of(u, img.width, rendering.isNearest());
+    const y: Step = .of(v, img.height, rendering.isNearest());
+    const c00 = sampleImg(img, x.first, y.first);
+    if (rendering.isNearest()) return c00;
+    const c10 = sampleImg(img, x.second, y.first);
+    const c01 = sampleImg(img, x.first, y.second);
+    const c11 = sampleImg(img, x.second, y.second);
+    return bilerpColor(c00, c10, c01, c11, x.part, y.part);
 }
 
 /// Which pixels an image in `rect` can change.
@@ -371,7 +373,9 @@ inline fn put(to: layers.Span, i: usize, pixel: [4]u8, coverage: u8) void {
 }
 
 fn hasAllPixels(img: *const page.DecodedImage) bool {
-    return img.pixels.len >= @as(usize, img.width) * img.height * 4;
+    // Whoever gives the picture says how large it is, which can be more than there are addresses.
+    const row = std.math.mul(usize, img.width, 4) catch return false;
+    return img.pixels.len >= std.math.mul(usize, row, img.height) catch return false;
 }
 
 /// How the columns or the rows of a picture lie on those of the target.
@@ -383,9 +387,6 @@ const Side = struct {
     covers: enum { everything, up_to_end, through_end },
     is_nearest: bool,
 
-    /// The two that a place is between, and how far it is from the first.
-    const Step = struct { first: u32, second: u32, part: f32 };
-
     /// Null beside the picture.
     fn at(self: *const Side, i: i32) ?Step {
         const along = @as(f32, @floatFromInt(i)) + 0.5 - self.start;
@@ -395,14 +396,7 @@ const Side = struct {
             .up_to_end => if (along < 0.0 or along >= self.size) return null,
             .through_end => if (u < 0.0 or u > 1.0) return null,
         }
-        const count: f32 = @floatFromInt(self.pixels);
-        if (self.is_nearest) {
-            const only: u32 = @intFromFloat(std.math.clamp(@floor(u * count), 0.0, count - 1.0));
-            return .{ .first = only, .second = only, .part = 0 };
-        }
-        const place = std.math.clamp(u * count - 0.5, 0.0, count - 1.0);
-        const first: u32 = @intFromFloat(@floor(place));
-        return .{ .first = first, .second = @min(first + 1, self.pixels - 1), .part = place - @as(f32, @floatFromInt(first)) };
+        return .of(u, self.pixels, self.is_nearest);
     }
 
     /// Leaves out what is beside the picture at both ends.
@@ -423,7 +417,7 @@ fn scaleTiles(target: RenderTarget, img: *const page.DecodedImage, across: Side,
     const columns = across.within(all.x0, all.x1);
     const rows = down.within(all.y0, all.y1);
     const width: usize = img.width;
-    var steps: [256]Side.Step = undefined;
+    var steps: [256]Step = undefined;
     var x = columns[0];
     while (x < columns[1]) {
         const end = @min(columns[1], x + @as(i32, steps.len));
@@ -459,8 +453,9 @@ inline fn mix(c00: [4]u8, c10: [4]u8, c01: [4]u8, c11: [4]u8, fx: f32, fy: f32) 
 }
 
 fn sampleImg(img: *const page.DecodedImage, x: u32, y: u32) layout_mod.Color {
-    const off = (@as(usize, y) * @as(usize, img.width) + @as(usize, x)) * 4;
-    if (off + 4 > img.pixels.len) return layout_mod.Color.transparent;
+    const index = @as(u64, y) * img.width + x;
+    if (index >= img.pixels.len / 4) return layout_mod.Color.transparent;
+    const off: usize = @intCast(index * 4);
     return .{
         .r = img.pixels[off],
         .g = img.pixels[off + 1],

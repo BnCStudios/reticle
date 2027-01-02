@@ -30,6 +30,7 @@ const shared_mod = @import("bridge/shared.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
 const sheet_imports_mod = @import("engine/sheet_imports.zig");
+const sheet_urls_mod = @import("engine/sheet_urls.zig");
 const style_sheets_mod = @import("bridge/style_sheets.zig");
 const web_storage_mod = @import("bridge/web_storage.zig");
 const window_mod = @import("bridge/window.zig");
@@ -217,6 +218,8 @@ pub const Bridge = struct {
     adopted: style_sheets_mod.AdoptedTable = .empty,
     /// What the style sheets of elements import.
     imports: sheet_imports_mod.Table = .{},
+    /// Where long style sheets are from.
+    sheet_bases: sheet_urls_mod.Bases,
     /// What the accessors of `CSSStyleDeclaration` are for.
     style_properties: []const style_declaration_mod.Named = &.{},
 
@@ -258,6 +261,7 @@ pub const Bridge = struct {
             .shared = common,
             .has_shared = shared == .max_listeners,
             .styles = .init(allocator),
+            .sheet_bases = .init(allocator),
         };
     }
 
@@ -268,6 +272,7 @@ pub const Bridge = struct {
         self.changed_sheets.deinit(self.allocator);
         self.adopted.deinit(self.allocator);
         self.imports.deinit(self.allocator);
+        self.sheet_bases.deinit();
         self.frames.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
         self.rejections.deinit(self.allocator);
@@ -307,6 +312,7 @@ pub const Bridge = struct {
         self.changed_sheets.clearRetainingCapacity();
         self.adopted.clearRetainingCapacity();
         self.imports.clear(self.allocator);
+        self.sheet_bases.clear();
         self.local_storage_obj = null;
         self.session_storage_obj = null;
         self.performance_mark_proto = null;

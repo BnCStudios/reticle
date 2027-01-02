@@ -87,11 +87,14 @@ fn find(ctx: *anyopaque, url: []const u8) error{OutOfMemory}!?render_mod.Picture
     return if (picture) |known| known.shown() else null;
 }
 
-/// What is there of the image at `raw`, which is relative to the document. Asks for one that is new.
+/// What is there of the image at `raw`, which is relative to the document if it has no other base. Asks for
+/// one that is new.
 fn pictureOf(self: *BrowserEngine, raw: []const u8) !?*Picture {
     const st = self.state;
     const styles = &st.files.styles;
-    const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
+    var arena: std.heap.ArenaAllocator = .init(st.allocator);
+    defer arena.deinit();
+    const text = std.mem.trim(u8, try st.bridge.sheet_bases.resolve(arena.allocator(), raw) orelse return null, " \t\r\n\x0c");
     if (text.len == 0 or text[0] == '#') return null;
     const is_data = data_url.isDataUrl(text);
     const full = if (is_data) null else try self.resolveUrl(text) orelse return null;
