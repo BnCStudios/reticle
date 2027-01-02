@@ -548,20 +548,10 @@ pub const Heap = struct {
         return p;
     }
 
-    pub fn newUrl(self: *Heap, parsed: *const url.ParsedUrl, params: *JsUrlSearchParams) HeapError!*JsUrl {
+    pub fn newUrl(self: *Heap, parsed: url.record.Record, params: *JsUrlSearchParams) HeapError!*JsUrl {
         try self.countObj();
         const u = try self.alloc().create(JsUrl);
-        u.* = .{
-            .scheme = try self.alloc().dupe(u8, parsed.scheme),
-            .username = try self.alloc().dupe(u8, parsed.username),
-            .password = try self.alloc().dupe(u8, parsed.password),
-            .hostname = try self.alloc().dupe(u8, parsed.hostname),
-            .port = try self.alloc().dupe(u8, parsed.port),
-            .pathname = try self.alloc().dupe(u8, parsed.pathname),
-            .hash = try self.alloc().dupe(u8, parsed.hash),
-            .search_params = params,
-            .realm = self.realm,
-        };
+        u.* = .{ .record = try parsed.clone(self.alloc()), .search_params = params, .realm = self.realm };
         return u;
     }
 

@@ -301,9 +301,9 @@ fn goOn(page: *Page, job: *Job, changes: intercept.Changes) !?[]const u8 {
         job.held.shows_answer = changes.shows_answer;
         return null;
     };
-    var buf: [net.url.max_url_bytes]u8 = undefined;
     const parsed = net.url.Url.parse(url[0 .. std.mem.indexOfScalar(u8, url, '#') orelse url.len]) catch return "Invalid URL";
-    const target = parsed.formatHref(&buf) catch return "Invalid URL";
+    const target = parsed.hrefAlloc(gpa, false) catch |err| return if (err == error.OutOfMemory) err else "Invalid URL";
+    defer gpa.free(target);
     if (!origins.isNetwork(target)) return "Invalid URL";
 
     var response = try made(gpa, 307, "", &.{.{ .name = "Location", .value = target }}, "");

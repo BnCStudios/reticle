@@ -19,7 +19,13 @@ pub fn parse(arena: Allocator, text: []const u8, is_special: bool) Error![]const
         for (text) |c| if (isForbidden(c)) return error.InvalidUrl;
         return try record.encoded(arena, text, .control);
     }
-    const domain = try idna.toAscii(arena, try decoded(arena, text));
+    const bytes = try decoded(arena, text);
+    // URL's non-strict domain parser accepts ASCII labels as written,
+    // including A-labels that strict Unicode conversion would reject.
+    const domain = if (@import("../value/string.zig").asciiLen(bytes) == bytes.len)
+        try std.ascii.allocLowerString(arena, bytes)
+    else
+        try idna.toAscii(arena, bytes);
     if (domain.len == 0) return error.InvalidUrl;
     for (domain) |c| if (isForbidden(c) or c < 0x20 or c == '%' or c == 0x7F) return error.InvalidUrl;
     if (!endsInNumber(domain)) return domain;

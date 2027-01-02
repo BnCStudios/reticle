@@ -29,6 +29,7 @@
         .{ .rule = "files", .path = "reticle-cli/src/tests/memory.zig", .count = 1, .reason = "reads how much memory that program has" },
         .{ .rule = "files", .path = "reticle-engine/src/main.zig", .count = 4, .reason = "a program: reads a page and writes a picture" },
         .{ .rule = "files", .path = "reticle-fetch/src/main.zig", .count = 1, .reason = "a program: writes the answer" },
+        .{ .rule = "files", .path = "reticle-fetch/src/sluice_url_budget.zig", .count = 1, .reason = "a build tool: writes the adapted Sluice sources" },
         .{ .rule = "files", .path = "reticle-font/src/host.zig", .count = 4, .reason = "reads the fonts of the machine, for programs on a desktop" },
         .{ .rule = "network.open", .path = "reticle-host/src/test_server.zig", .count = 5, .reason = "the site that the tests of several packages browse, on this machine" },
         .{ .rule = "files", .path = "reticle-mcp/src/server.zig", .count = 2, .reason = "MCP talks over the standard streams" },

@@ -603,7 +603,7 @@ pub const Page = struct {
     }
 
     /// The `Referer` of a request that the document at `from` makes, or null. It points into `buf`.
-    pub fn refererOf(self: *const Page, arena: std.mem.Allocator, from: []const u8, to: []const u8, buf: *[net.url.max_url_bytes]u8) !?[]const u8 {
+    pub fn refererOf(self: *const Page, arena: std.mem.Allocator, from: []const u8, to: []const u8, buf: *[net.url.max_referer_bytes]u8) !?[]const u8 {
         if (self.host.options.profile == .privacy and !try headers_mod.isSameSite(arena, from, to)) return null;
         return self.origins.referrerOf(from).referer(from, to, buf);
     }

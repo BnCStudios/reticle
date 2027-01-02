@@ -28,10 +28,9 @@ pub fn addressOf(gpa: std.mem.Allocator, io: std.Io, text: []const u8) ![]u8 {
 }
 
 fn normal(gpa: std.mem.Allocator, text: []const u8) ![]u8 {
-    var buf: [net.url.max_url_bytes + net.url.max_fragment_bytes]u8 = undefined;
     const parsed = net.url.Url.parse(text) catch |err| switch (err) {
         error.UnsupportedScheme => return gpa.dupe(u8, text),
         else => return err,
     };
-    return gpa.dupe(u8, try parsed.formatHrefWithFragment(&buf));
+    return parsed.hrefAlloc(gpa, true);
 }

@@ -302,18 +302,20 @@ pub const PageSession = struct {
     }
 
     pub fn resolveUrl(self: *const PageSession, raw_ref: []const u8, out: []u8) ![]const u8 {
+        return (try self.resolve(raw_ref)).formatHref(out);
+    }
+
+    fn resolve(self: *const PageSession, raw_ref: []const u8) !net_mod.url.Url {
         if (self.current_url) |cur_raw| {
             const doc_url = try net_mod.url.Url.parse(cur_raw);
-            const resolved = try net_mod.url.Url.resolveWithBaseHref(&doc_url, self.baseHref(), raw_ref);
-            return resolved.formatHref(out);
+            return net_mod.url.Url.resolveWithBaseHref(&doc_url, self.baseHref(), raw_ref);
         }
-        const parsed = try net_mod.url.Url.parse(raw_ref);
-        return parsed.formatHref(out);
+        return net_mod.url.Url.parse(raw_ref);
     }
 
     pub fn navigate(self: *PageSession, raw_url: []const u8) !u16 {
-        var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
-        const resolved = try self.resolveUrl(raw_url, &url_buf);
+        const resolved = try (try self.resolve(raw_url)).hrefAlloc(self.allocator, false);
+        defer self.allocator.free(resolved);
         return self.navigateInternal(.{ .method = .GET, .url = resolved }, true);
     }
 
@@ -322,15 +324,15 @@ pub const PageSession = struct {
     }
 
     fn navigateInternal(self: *PageSession, initial_req: FetchRequest, record_history: bool) !u16 {
-        var cur_url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
         var parsed_url = try net_mod.url.Url.parse(initial_req.url);
-        var cur_url = try parsed_url.formatHref(&cur_url_buf);
+        var cur_url = try parsed_url.hrefAlloc(self.allocator, false);
+        errdefer self.allocator.free(cur_url);
 
         var method = initial_req.method;
         var body = initial_req.body;
         var content_type = initial_req.content_type;
 
-        var ref_buf: [net_mod.url.max_url_bytes]u8 = undefined;
+        var ref_buf: [net_mod.url.max_referer_bytes]u8 = undefined;
         var referer: ?[]const u8 = initial_req.referer;
         if (referer == null) {
             if (self.current_url) |prev_raw| {
@@ -373,8 +375,11 @@ pub const PageSession = struct {
                 if (redirects >= self.limits.max_redirects) return error.TooManyRedirects;
                 const loc = resp.location orelse return error.RedirectMissingLocation;
                 const next_parsed = try parsed_url.resolve(loc);
-                parsed_url = next_parsed;
-                cur_url = try parsed_url.formatHref(&cur_url_buf);
+                // The next query can borrow either Location or the previous URL.
+                const next_url = try next_parsed.hrefAlloc(self.allocator, false);
+                self.allocator.free(cur_url);
+                cur_url = next_url;
+                parsed_url = try net_mod.url.Url.parse(cur_url);
                 if (resp.status == 303 or ((resp.status == 301 or resp.status == 302) and method == .POST)) {
                     method = .GET;
                     body = "";
@@ -388,9 +393,6 @@ pub const PageSession = struct {
             var new_doc = try dom.Dom.loadHtml(self.allocator, resp.body, self.limits.dom);
             errdefer new_doc.deinit();
 
-            const new_url_dup = try self.allocator.dupe(u8, cur_url);
-            errdefer self.allocator.free(new_url_dup);
-
             if (record_history) {
                 try self.pushHistoryEntry(cur_url, null);
             }
@@ -398,7 +400,7 @@ pub const PageSession = struct {
             self.doc.deinit();
             self.doc = new_doc;
             if (self.current_url) |old| self.allocator.free(old);
-            self.current_url = new_url_dup;
+            self.current_url = cur_url;
             self.last_status = resp.status;
             self.events.clear();
             self.clearSubresources();
@@ -466,21 +468,17 @@ pub const PageSession = struct {
     }
 
     pub fn pushState(self: *PageSession, state: ?[]const u8, raw_url: []const u8) !void {
-        var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
-        const resolved = try self.resolveUrl(raw_url, &url_buf);
-        const dup = try self.allocator.dupe(u8, resolved);
-        errdefer self.allocator.free(dup);
+        const resolved = try (try self.resolve(raw_url)).hrefAlloc(self.allocator, false);
+        errdefer self.allocator.free(resolved);
 
         try self.pushHistoryEntry(resolved, state);
         if (self.current_url) |old| self.allocator.free(old);
-        self.current_url = dup;
+        self.current_url = resolved;
     }
 
     pub fn replaceState(self: *PageSession, state: ?[]const u8, raw_url: []const u8) !void {
-        var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
-        const resolved = try self.resolveUrl(raw_url, &url_buf);
-        const dup = try self.allocator.dupe(u8, resolved);
-        errdefer self.allocator.free(dup);
+        const resolved = try (try self.resolve(raw_url)).hrefAlloc(self.allocator, false);
+        errdefer self.allocator.free(resolved);
 
         if (self.history_index) |idx| {
             var next = HistoryEntry{
@@ -495,7 +493,7 @@ pub const PageSession = struct {
         }
 
         if (self.current_url) |old| self.allocator.free(old);
-        self.current_url = dup;
+        self.current_url = resolved;
     }
 
     pub fn discoverSubresources(self: *PageSession) !usize {
@@ -540,16 +538,14 @@ pub const PageSession = struct {
                 if (raw_ref_opt) |raw_ref| {
                     if (raw_ref.len > 0) {
                         if (net_mod.url.Url.resolveWithBaseHref(doc_url, base, raw_ref)) |resolved| {
-                            var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
-                            if (resolved.formatHref(&url_buf)) |href| {
-                                const dup = try self.allocator.dupe(u8, href);
+                            if (resolved.hrefAlloc(self.allocator, false)) |dup| {
                                 errdefer self.allocator.free(dup);
                                 try self.subresources.append(self.allocator, .{
                                     .kind = kind,
                                     .node_id = cur,
                                     .resolved_url = dup,
                                 });
-                            } else |_| {}
+                            } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
                         } else |_| {}
                     }
                 }
@@ -572,7 +568,7 @@ pub const PageSession = struct {
         const doc_url_opt: ?net_mod.url.Url = if (self.current_url) |u| net_mod.url.Url.parse(u) catch null else null;
 
         for (self.subresources.items) |*sr| {
-            var ref_buf: [net_mod.url.max_url_bytes]u8 = undefined;
+            var ref_buf: [net_mod.url.max_referer_bytes]u8 = undefined;
             var cookie_buf: [1024]u8 = undefined;
             var referer: ?[]const u8 = null;
             var cookie_hdr: ?[]const u8 = null;
@@ -747,4 +743,24 @@ pub const PageSession = struct {
 
 fn isRedirectStatus(status: u16) bool {
     return status == 301 or status == 302 or status == 303 or status == 307 or status == 308;
+}
+
+test "fragment redirect retains the previous response's long query" {
+    const location = "/a?" ++ @as([640]u8, @splat('q'));
+    const expected = "https://example.test" ++ location;
+    const Server = struct {
+        count: usize = 0,
+        fn fetch(ptr: *anyopaque, a: std.mem.Allocator, req: FetchRequest) anyerror!FetchResponse {
+            const server: *@This() = @ptrCast(@alignCast(ptr));
+            server.count += 1;
+            if (server.count > 1) try std.testing.expectEqualStrings(expected, req.url);
+            if (server.count == 3) return .{ .body = try a.dupe(u8, "<p>done</p>") };
+            return .{ .status = 302, .body = &.{}, .location = try a.dupe(u8, if (server.count == 1) location else "#x") };
+        }
+    };
+    var server: Server = .{};
+    var session = try PageSession.init(std.testing.allocator, .{ .ptr = &server, .fetchFn = Server.fetch }, .{});
+    defer session.deinit();
+    try std.testing.expectEqual(200, try session.navigate("https://example.test/"));
+    try std.testing.expectEqualStrings(expected, session.current_url.?);
 }

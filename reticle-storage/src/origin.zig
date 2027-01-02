@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub const max_url_bytes: usize = 8 * 1024;
+pub const max_url_bytes: usize = 2 * 1024 * 1024;
 pub const max_scheme_bytes: usize = 32;
 pub const max_host_bytes: usize = 255;
 
@@ -24,17 +24,27 @@ pub const ParsedUrl = struct {
     scheme: []u8,
     host: []u8,
     port: u16,
-    path: []u8,
+    path: []const u8,
+    owns_path: bool = true,
     is_ipv4: bool = false,
     is_ipv6: bool = false,
 
     pub fn deinit(self: *ParsedUrl, allocator: std.mem.Allocator) void {
         allocator.free(self.scheme);
         allocator.free(self.host);
-        allocator.free(self.path);
+        if (self.owns_path) allocator.free(self.path);
     }
 
     pub fn parse(allocator: std.mem.Allocator, raw: []const u8) (UrlError || std.mem.Allocator.Error)!ParsedUrl {
+        return parseParts(allocator, raw, true);
+    }
+
+    /// Scheme and host use scratch storage. The path borrows from raw.
+    pub fn parseBorrowingPath(allocator: std.mem.Allocator, raw: []const u8) !ParsedUrl {
+        return parseParts(allocator, raw, false);
+    }
+
+    fn parseParts(allocator: std.mem.Allocator, raw: []const u8, own: bool) !ParsedUrl {
         const trimmed = std.mem.trim(u8, raw, " \t\r\n");
         if (trimmed.len == 0) return error.InvalidUrl;
         if (trimmed.len > max_url_bytes) return error.UrlTooLong;
@@ -58,12 +68,13 @@ pub const ParsedUrl = struct {
             // Non-hierarchical scheme (e.g. data:, about:, blob:, javascript:)
             const host = try allocator.dupe(u8, "");
             errdefer allocator.free(host);
-            const path = try allocator.dupe(u8, after_colon);
+            const path = if (own) try allocator.dupe(u8, after_colon) else after_colon;
             return .{
                 .scheme = scheme,
                 .host = host,
                 .port = 0,
                 .path = path,
+                .owns_path = own,
             };
         }
 
@@ -127,13 +138,14 @@ pub const ParsedUrl = struct {
 
         const host = try lowerDup(allocator, norm_raw_host);
         errdefer allocator.free(host);
-        const path = try allocator.dupe(u8, path_part);
+        const path = if (own) try allocator.dupe(u8, path_part) else path_part;
 
         return .{
             .scheme = scheme,
             .host = host,
             .port = port,
             .path = path,
+            .owns_path = own,
             .is_ipv4 = !is_ipv6 and isIpv4Literal(host),
             .is_ipv6 = is_ipv6,
         };

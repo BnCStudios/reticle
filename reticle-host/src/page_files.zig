@@ -182,7 +182,7 @@ fn send(page: *Page, file: File, url: []const u8, body: []const u8) !*Job {
     const arena = arena_state.allocator();
     var headers: std.ArrayList(fetch.Header) = .empty;
     try headers.append(arena, .{ .name = "Accept", .value = headers_mod.acceptOf(file.kind) });
-    var buf: [net.url.max_url_bytes]u8 = undefined;
+    var buf: [net.url.max_referer_bytes]u8 = undefined;
     const referrer = page.origins.referrerOf(from);
     if (try page.refererOf(arena, from, url, &buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
     if (body.len > 0) if (file.content_type) |kind| try headers.append(arena, .{ .name = "Content-Type", .value = kind });
@@ -228,10 +228,9 @@ pub fn redirectOf(response: *const fetch.Response) ?[]const u8 {
 }
 
 pub fn resolve(arena: std.mem.Allocator, base: []const u8, location: []const u8) ![]u8 {
-    const buf = try arena.alloc(u8, net.url.max_url_bytes);
     const without_fragment = location[0 .. std.mem.indexOfScalar(u8, location, '#') orelse location.len];
     const url = try (try net.url.Url.parse(base)).resolve(without_fragment);
-    return buf[0..(try url.formatHref(buf)).len];
+    return url.hrefAlloc(arena, false);
 }
 
 fn readFile(page: *Page, from: []const u8, url: []const u8) !loads.Answer {

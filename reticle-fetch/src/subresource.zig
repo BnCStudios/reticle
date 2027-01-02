@@ -26,23 +26,24 @@ pub fn submitForm(
     const doc_url = try url_mod.Url.parse(doc_url_raw);
     const target_url = try url_mod.Url.resolveWithBaseHref(&doc_url, base_href, action);
 
-    var ref_buf: [url_mod.max_url_bytes]u8 = undefined;
+    var ref_buf: [url_mod.max_referer_bytes]u8 = undefined;
     const computed_ref = try url_mod.computeReferer(&doc_url, &target_url, &ref_buf);
 
     var req_opts = opts;
     req_opts.referer = computed_ref;
 
-    var url_buf: [url_mod.max_url_bytes]u8 = undefined;
     switch (method) {
         .GET => {
-            const get_url = try net.forms.buildFormGetUrl(&doc_url, base_href, action, fields, &url_buf);
+            const get_url = try net.forms.formGetAlloc(allocator, target_url, fields);
+            defer allocator.free(get_url);
             req_opts.method = .GET;
             req_opts.body = "";
             req_opts.content_type = null;
             return client.fetch(allocator, io, get_url, req_opts);
         },
         .POST => {
-            const post_url = try target_url.formatHref(&url_buf);
+            const post_url = try target_url.hrefAlloc(allocator, false);
+            defer allocator.free(post_url);
             const encoded = try net.forms.encodeFormUrlEncodedAlloc(allocator, fields, net.forms.max_form_encoded_bytes);
             defer allocator.free(encoded);
             req_opts.method = .POST;
@@ -76,10 +77,10 @@ pub fn fetchSubresource(
     const doc_url = try url_mod.Url.parse(doc_url_raw);
     const target_url = try url_mod.Url.resolveWithBaseHref(&doc_url, base_href, subresource_ref);
 
-    var target_buf: [url_mod.max_url_bytes]u8 = undefined;
-    const target_href = try target_url.formatHref(&target_buf);
+    const target_href = try target_url.hrefAlloc(allocator, false);
+    defer allocator.free(target_href);
 
-    var ref_buf: [url_mod.max_url_bytes]u8 = undefined;
+    var ref_buf: [url_mod.max_referer_bytes]u8 = undefined;
     const computed_ref = try url_mod.computeReferer(&doc_url, &target_url, &ref_buf);
 
     var req_opts = opts.request;

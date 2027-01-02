@@ -23,15 +23,14 @@ pub const ParsedUrl = struct {
     host_buf: [max_host_bytes]u8 = @splat(0),
     host_len: usize = 0,
     port: u16 = 80,
-    path_buf: [max_path_bytes]u8 = @splat(0),
-    path_len: usize = 0,
+    target: []const u8 = "",
 
     pub fn host(self: *const ParsedUrl) []const u8 {
         return self.host_buf[0..self.host_len];
     }
 
     pub fn path(self: *const ParsedUrl) []const u8 {
-        return self.path_buf[0..self.path_len];
+        return self.target;
     }
 
     /// Returns only the path component without any `?query` suffix.
@@ -78,7 +77,15 @@ pub const ParsedUrl = struct {
         return out[0 .. origin.len + p.len];
     }
 
-    pub fn parse(raw: []const u8) !ParsedUrl {
+    pub fn canonicalAlloc(self: *const ParsedUrl, allocator: std.mem.Allocator) ![]u8 {
+        var buf: [max_host_bytes + 32]u8 = undefined;
+        const origin = try self.formatOrigin(&buf);
+        if (origin.len + self.target.len > max_url_bytes) return error.UrlTooLong;
+        return std.mem.concat(allocator, u8, &.{ origin, self.target });
+    }
+
+    /// The target and redirect temporaries live in the caller's request arena.
+    pub fn parse(arena: std.mem.Allocator, raw: []const u8) !ParsedUrl {
         const s = std.mem.trim(u8, raw, " \t\r\n");
         var out: ParsedUrl = .{};
         var rest: []const u8 = undefined;
@@ -116,20 +123,11 @@ pub const ParsedUrl = struct {
         if (authority.len == 0) return error.InvalidUrl;
 
         const tail = rest[auth_end..];
-        if (tail.len == 0) {
-            out.path_buf[0] = '/';
-            out.path_len = 1;
-        } else if (tail[0] == '?') {
-            // Query with no explicit path -> implicit '/' prefix.
-            if (1 + tail.len > max_path_bytes) return error.UrlTooLong;
-            out.path_buf[0] = '/';
-            @memcpy(out.path_buf[1 .. 1 + tail.len], tail);
-            out.path_len = 1 + tail.len;
-        } else {
-            if (tail.len > max_path_bytes) return error.UrlTooLong;
-            @memcpy(out.path_buf[0..tail.len], tail);
-            out.path_len = tail.len;
-        }
+        if (s.len > max_url_bytes) return error.UrlTooLong;
+        out.target = if (tail.len == 0) "/" else if (tail[0] == '?')
+            try std.mem.concat(arena, u8, &.{ "/", tail })
+        else
+            try arena.dupe(u8, tail);
 
         // Parse host[:port], supporting bracketed IPv6 [::1]:8080
         var h_slice: []const u8 = authority;
@@ -151,19 +149,16 @@ pub const ParsedUrl = struct {
         return out;
     }
 
-    pub fn resolveLocation(base: *const ParsedUrl, loc_raw: []const u8) !ParsedUrl {
+    pub fn resolveLocation(base: *const ParsedUrl, arena: std.mem.Allocator, loc_raw: []const u8) !ParsedUrl {
         const loc = std.mem.trim(u8, loc_raw, " \t\r\n");
         if (loc.len == 0) return error.InvalidRedirectLocation;
         if (std.mem.startsWith(u8, loc, "http://") or std.mem.startsWith(u8, loc, "https://")) {
-            return ParsedUrl.parse(loc);
+            return ParsedUrl.parse(arena, loc);
         }
         if (std.mem.startsWith(u8, loc, "//")) {
-            var tmp: [max_url_bytes]u8 = undefined;
             const prefix = if (base.scheme == .https) "https:" else "http:";
-            if (prefix.len + loc.len > tmp.len) return error.UrlTooLong;
-            @memcpy(tmp[0..prefix.len], prefix);
-            @memcpy(tmp[prefix.len .. prefix.len + loc.len], loc);
-            return ParsedUrl.parse(tmp[0 .. prefix.len + loc.len]);
+            if (prefix.len + loc.len > max_url_bytes) return error.UrlTooLong;
+            return ParsedUrl.parse(arena, try std.mem.concat(arena, u8, &.{ prefix, loc }));
         }
         var next = base.*;
         const clean = if (std.mem.indexOfScalar(u8, loc, '#')) |h| loc[0..h] else loc;
@@ -174,9 +169,7 @@ pub const ParsedUrl = struct {
         if (clean[0] == '?') {
             const base_path_only = base.pathWithoutQuery();
             if (base_path_only.len + clean.len > max_path_bytes) return error.UrlTooLong;
-            @memcpy(next.path_buf[0..base_path_only.len], base_path_only);
-            @memcpy(next.path_buf[base_path_only.len .. base_path_only.len + clean.len], clean);
-            next.path_len = base_path_only.len + clean.len;
+            next.target = try std.mem.concat(arena, u8, &.{ base_path_only, clean });
             return next;
         }
 
@@ -185,28 +178,14 @@ pub const ParsedUrl = struct {
         const ref_path = if (q_idx) |qi| clean[0..qi] else clean;
         const ref_query = if (q_idx) |qi| clean[qi..] else "";
 
-        var merged: [max_path_bytes]u8 = undefined;
-        var merged_len: usize = 0;
-
-        if (ref_path[0] == '/') {
-            if (ref_path.len > merged.len) return error.UrlTooLong;
-            @memcpy(merged[0..ref_path.len], ref_path);
-            merged_len = ref_path.len;
-        } else {
-            const base_path_only = base.pathWithoutQuery();
-            const dir_end = if (std.mem.lastIndexOfScalar(u8, base_path_only, '/')) |s| s + 1 else 1;
-            if (dir_end + ref_path.len > merged.len) return error.UrlTooLong;
-            @memcpy(merged[0..dir_end], base_path_only[0..dir_end]);
-            @memcpy(merged[dir_end .. dir_end + ref_path.len], ref_path);
-            merged_len = dir_end + ref_path.len;
-        }
-
-        var norm_buf: [max_path_bytes]u8 = undefined;
-        const norm_path = try normalizeDotSegments(merged[0..merged_len], &norm_buf);
-        if (norm_path.len + ref_query.len > max_path_bytes) return error.UrlTooLong;
-        @memcpy(next.path_buf[0..norm_path.len], norm_path);
-        @memcpy(next.path_buf[norm_path.len .. norm_path.len + ref_query.len], ref_query);
-        next.path_len = norm_path.len + ref_query.len;
+        const path_only = base.pathWithoutQuery();
+        const dir_len = if (ref_path[0] == '/') 0 else (std.mem.lastIndexOfScalar(u8, path_only, '/') orelse 0) + 1;
+        if (dir_len + clean.len > max_path_bytes) return error.UrlTooLong;
+        const merged = try std.mem.concat(arena, u8, &.{ path_only[0..dir_len], ref_path });
+        const buf = try arena.alloc(u8, merged.len + ref_query.len);
+        const normalized = try normalizeDotSegments(merged, buf);
+        @memcpy(buf[normalized.len..][0..ref_query.len], ref_query);
+        next.target = buf[0 .. normalized.len + ref_query.len];
         return next;
     }
 };
@@ -273,28 +252,34 @@ fn breaksRequestLine(s: []const u8) bool {
 }
 
 test "url parsing handles query without slash ipv6 host brackets and query-only redirects" {
-    const u_query = try ParsedUrl.parse("http://127.0.0.1:8080?x=1");
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const u_query = try ParsedUrl.parse(arena, "http://127.0.0.1:8080?x=1");
     try std.testing.expectEqualStrings("127.0.0.1", u_query.host());
     try std.testing.expectEqual(@as(u16, 8080), u_query.port);
     try std.testing.expectEqualStrings("/?x=1", u_query.path());
     try std.testing.expectEqualStrings("/", u_query.pathWithoutQuery());
 
-    const base = try ParsedUrl.parse("http://127.0.0.1/catalog/items?page=1");
-    const q_redir = try base.resolveLocation("?page=2");
+    const base = try ParsedUrl.parse(arena, "http://127.0.0.1/catalog/items?page=1");
+    const q_redir = try base.resolveLocation(arena, "?page=2");
     try std.testing.expectEqualStrings("/catalog/items?page=2", q_redir.path());
 
-    const dot_redir = try base.resolveLocation("../other/./list?sort=asc");
+    const dot_redir = try base.resolveLocation(arena, "../other/./list?sort=asc");
     try std.testing.expectEqualStrings("/other/list?sort=asc", dot_redir.path());
 
     // An IPv6 address keeps its brackets, and a default port is left out.
     var buf: [64]u8 = undefined;
-    const with_port = try ParsedUrl.parse("http://[::1]:8080/");
+    const with_port = try ParsedUrl.parse(arena, "http://[::1]:8080/");
     try std.testing.expectEqualStrings("http://[::1]:8080/", try with_port.formatCanonicalUrl(&buf));
-    const without_port = try ParsedUrl.parse("https://[::1]:443/");
+    const without_port = try ParsedUrl.parse(arena, "https://[::1]:443/");
     try std.testing.expectEqualStrings("https://[::1]/", try without_port.formatCanonicalUrl(&buf));
 }
 
 test "an address that could add lines to the request is refused" {
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
     for ([_][]const u8{
         "http://127.0.0.1/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:",
         "http://127.0.0.1/a b",
@@ -305,12 +290,12 @@ test "an address that could add lines to the request is refused" {
         "http://127.0.0.1?\nb",
     }) |raw| {
         errdefer std.debug.print("url: {s}\n", .{raw});
-        try std.testing.expectError(error.InvalidUrl, ParsedUrl.parse(raw));
+        try std.testing.expectError(error.InvalidUrl, ParsedUrl.parse(arena, raw));
     }
-    const base = try ParsedUrl.parse(" http://127.0.0.1/a#not sent\r\n");
+    const base = try ParsedUrl.parse(arena, " http://127.0.0.1/a#not sent\r\n");
     try std.testing.expectEqualStrings("/a", base.path());
     for ([_][]const u8{ "/a b", "b\tc", "?a\x01b", "//127.0.0.1/a b" }) |raw| {
         errdefer std.debug.print("location: {s}\n", .{raw});
-        if (base.resolveLocation(raw)) |_| return error.TestUnexpectedResult else |_| {}
+        if (base.resolveLocation(arena, raw)) |_| return error.TestUnexpectedResult else |_| {}
     }
 }

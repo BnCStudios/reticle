@@ -167,10 +167,12 @@ const Part = enum { protocol, host, hostname, port, pathname, search };
 /// The address that the page shows, in parts. Null when it has none, as `about:blank`.
 fn parse(bridge: *Bridge) !?ParsedUrl {
     bridge.js.inner.noteElements(loads_mod.addressCost("", shownUrl(bridge)));
-    var buf: [net_mod.url.max_url_bytes]u8 = undefined;
+    var owned: ?[]u8 = null;
+    defer if (owned) |bytes| bridge.allocator.free(bytes);
     var text = shownUrl(bridge);
     if (net_mod.url.Url.parse(text)) |url| {
-        text = url.formatHrefWithFragment(&buf) catch text;
+        owned = url.hrefAlloc(bridge.allocator, true) catch |err| if (err == error.OutOfMemory) return err else null;
+        text = owned orelse text;
     } else |_| {}
     return js_url.parseUrl(bridge.allocator, text, null) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

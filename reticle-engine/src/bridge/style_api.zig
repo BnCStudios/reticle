@@ -181,8 +181,7 @@ fn absoluteUrl(ctx: *const anyopaque, a: std.mem.Allocator, written: []const u8)
         break :blk base.resolve(url) catch null;
     };
     if (resolved) |known| {
-        const buf = try a.alloc(u8, 2 * net_mod.url.max_url_bytes);
-        if (known.formatHrefWithFragment(buf)) |text| return text else |_| {}
+        if (known.hrefAlloc(a, true)) |text| return text else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
     }
     return security_mod.resolveUrlAlloc(a, start.address, url);
 }

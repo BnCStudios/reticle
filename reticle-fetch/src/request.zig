@@ -129,6 +129,8 @@ pub const Response = struct {
         if (self.content_security_policy) |csp| self.allocator.free(csp);
         self.content_security_policy = null;
         self.headers.deinit(self.allocator);
+        self.allocator.free(self.final_url.target);
+        self.final_url.target = "";
         self.allocator.free(self.body);
         self.body = &.{};
     }

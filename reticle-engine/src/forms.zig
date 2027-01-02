@@ -402,8 +402,9 @@ pub fn prepareSubmission(
     defer freeEntries(allocator, entries);
     const base: net_mod.url.Url = try .parse(base_url_raw);
     const resolved = try base.resolve(choices.action);
-    var buf: [net_mod.url.max_url_bytes]u8 = undefined;
-    return encodeSubmission(allocator, entries, &choices, try resolved.formatHrefWithFragment(&buf), encoding);
+    const action = try resolved.hrefAlloc(allocator, true);
+    defer allocator.free(action);
+    return encodeSubmission(allocator, entries, &choices, action, encoding);
 }
 
 pub fn shouldSkipValidation(doc: *const Dom, form_id: NodeId, submitter_id: ?NodeId) bool {

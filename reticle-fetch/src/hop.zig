@@ -63,10 +63,7 @@ pub fn acceptEncoding(scheme: request_url.Scheme) []const u8 {
     };
 }
 
-pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Hop, opts: *const RequestOptions) !Answer {
-    var url_buf: [request_url.max_url_bytes]u8 = undefined;
-    const url = hop.url.formatCanonicalUrl(&url_buf) catch return error.UrlTooLong;
-
+pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, url: []const u8, hop: *const Hop, opts: *const RequestOptions) !Answer {
     const cookie = try cookiesFor(gpa, url, hop, opts);
     defer gpa.free(cookie);
     var headers: std.ArrayList(WireHeader) = .empty;
@@ -232,9 +229,6 @@ const Receiver = struct {
         if (parsed.body_offset > self.opts.max_header_bytes) return error.ResponseHeadersTooLarge;
         if (parsed.header_count > self.opts.max_header_count) return error.TooManyHeaders;
         if (head.status == 101) return error.UnsupportedUpgrade;
-        for (parsed.headers[0..parsed.header_count]) |header| {
-            if (std.ascii.eqlIgnoreCase(header.name, "location") and header.value.len > request_url.max_url_bytes) return error.UrlTooLong;
-        }
         self.head = parsed.*;
         self.decodes = head.decodes != null;
         if (head.isBodyless()) return &self.body.writer;

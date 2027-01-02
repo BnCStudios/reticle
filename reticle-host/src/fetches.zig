@@ -56,7 +56,7 @@ pub fn start(ctx: ?*anyopaque, request: engine_mod.FetchRequest) anyerror!void {
     var headers: std.ArrayList(fetch.Header) = .empty;
     defer headers.deinit(gpa);
     for (request.headers) |h| try headers.append(gpa, .{ .name = h.name, .value = h.value });
-    var buf: [net.url.max_url_bytes]u8 = undefined;
+    var buf: [net.url.max_referer_bytes]u8 = undefined;
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     if (try page.refererOf(arena.allocator(), from, request.url, &buf)) |referer| try headers.append(gpa, .{ .name = "referer", .value = referer });

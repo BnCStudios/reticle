@@ -3,10 +3,11 @@
 const std = @import("std");
 
 /// Addresses exactly as the URL Standard has them.
+pub const idna = @import("url/idna.zig");
 pub const record = @import("url/record.zig");
 
-pub const MAX_URL_BYTES: usize = 16 * 1024;
-pub const MAX_QUERY_BYTES: usize = 64 * 1024;
+pub const MAX_URL_BYTES: usize = record.max_bytes;
+pub const MAX_QUERY_BYTES: usize = record.max_bytes;
 pub const MAX_PARAMS: usize = 1024;
 
 pub const Error = error{
@@ -63,158 +64,15 @@ pub fn defaultPort(scheme: []const u8) ?[]const u8 {
     return null;
 }
 
-fn isSchemeChar(c: u8, first: bool) bool {
-    if (std.ascii.isAlphabetic(c)) return true;
-    if (first) return false;
-    return std.ascii.isDigit(c) or c == '+' or c == '-' or c == '.';
-}
-
-fn hasControlOrTab(s: []const u8) bool {
-    for (s) |c| {
-        if (c < 0x20 or c == 0x7f) return true;
-    }
-    return false;
-}
-
-fn trimAsciiSpace(s: []const u8) []const u8 {
-    return std.mem.trim(u8, s, " \t\r\n");
-}
-
-fn findSchemeEnd(input: []const u8) ?usize {
-    if (input.len == 0 or !isSchemeChar(input[0], true)) return null;
-    var i: usize = 1;
-    while (i < input.len) : (i += 1) {
-        const c = input[i];
-        if (c == ':') return i;
-        if (!isSchemeChar(c, false)) return null;
-    }
-    return null;
-}
-
-fn validatePort(raw: []const u8, scheme: []const u8) Error![]const u8 {
-    if (raw.len == 0) return "";
-    const digits = std.mem.trimStart(u8, raw, "0");
-    const port_str = if (digits.len == 0) "0" else digits;
-    if (port_str.len > 5) return error.InvalidUrl;
-    var val: u32 = 0;
-    for (port_str) |c| {
-        if (!std.ascii.isDigit(c)) return error.InvalidUrl;
-        val = val * 10 + (c - '0');
-    }
-    if (val > 65535) return error.InvalidUrl;
-    if (defaultPort(scheme)) |dp| {
-        if (std.mem.eql(u8, port_str, dp)) return "";
-    }
-    return port_str;
-}
-
-/// Normalize dot-segments (`.` and `..`) per RFC 3986 section 5.2.4.
+/// Normalize an HTTP path through the same parser as URL.pathname.
 pub fn normalizePath(allocator: std.mem.Allocator, raw_path: []const u8) Error![]u8 {
-    if (raw_path.len == 0) return try allocator.dupe(u8, "/");
-
-    var segments: std.ArrayListUnmanaged([]const u8) = .empty;
-    defer segments.deinit(allocator);
-
-    const trailing_slash = raw_path[raw_path.len - 1] == '/';
-    var it = std.mem.splitScalar(u8, raw_path, '/');
-    while (it.next()) |seg| {
-        if (seg.len == 0 or std.mem.eql(u8, seg, ".")) {
-            continue;
-        } else if (std.mem.eql(u8, seg, "..")) {
-            if (segments.items.len > 0) _ = segments.pop();
-        } else {
-            try segments.append(allocator, seg);
-        }
-    }
-
-    var out: std.ArrayListUnmanaged(u8) = .empty;
-    errdefer out.deinit(allocator);
-    if (segments.items.len == 0) {
-        try out.append(allocator, '/');
-        return try out.toOwnedSlice(allocator);
-    }
-    for (segments.items) |seg| {
-        try out.append(allocator, '/');
-        try out.appendSlice(allocator, seg);
-    }
-    if (trailing_slash and out.items.len > 1) {
-        try out.append(allocator, '/');
-    }
-    return try out.toOwnedSlice(allocator);
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    var r: record.Record = .{ .scheme = "http", .host = "" };
+    try r.set(scratch.allocator(), .pathname, raw_path);
+    return allocator.dupe(u8, r.path);
 }
 
-fn mergeRelativePath(allocator: std.mem.Allocator, base_path: []const u8, rel_path: []const u8) Error![]u8 {
-    if (rel_path.len == 0) return try allocator.dupe(u8, if (base_path.len == 0) "/" else base_path);
-    if (rel_path[0] == '/') return try normalizePath(allocator, rel_path);
-
-    const last_slash = std.mem.lastIndexOfScalar(u8, base_path, '/');
-    const dir = if (last_slash) |idx| base_path[0 .. idx + 1] else "/";
-    var combined: std.ArrayListUnmanaged(u8) = .empty;
-    defer combined.deinit(allocator);
-    try combined.appendSlice(allocator, dir);
-    try combined.appendSlice(allocator, rel_path);
-    return try normalizePath(allocator, combined.items);
-}
-
-const AuthorityParts = struct {
-    username: []const u8 = "",
-    password: []const u8 = "",
-    hostname: []const u8 = "",
-    port: []const u8 = "",
-};
-
-/// Takes the user, the host and the port apart, of which the host may still need to be escaped.
-fn splitAuthority(auth: []const u8, scheme: []const u8) Error!AuthorityParts {
-    var parts = AuthorityParts{};
-    var hostport = auth;
-
-    if (std.mem.lastIndexOfScalar(u8, auth, '@')) |at_idx| {
-        const userinfo = auth[0..at_idx];
-        hostport = auth[at_idx + 1 ..];
-        if (std.mem.indexOfScalar(u8, userinfo, ':')) |colon| {
-            parts.username = userinfo[0..colon];
-            parts.password = userinfo[colon + 1 ..];
-        } else {
-            parts.username = userinfo;
-        }
-    }
-
-    if (hostport.len == 0) {
-        if (isSpecialScheme(scheme)) return error.InvalidUrl;
-        return parts;
-    }
-
-    if (hostport[0] == '[') {
-        // IPv6 literal host.
-        const close = std.mem.indexOfScalar(u8, hostport, ']') orelse return error.InvalidUrl;
-        parts.hostname = hostport[0 .. close + 1];
-        const after = hostport[close + 1 ..];
-        if (after.len > 0) {
-            if (after[0] != ':') return error.InvalidUrl;
-            parts.port = try validatePort(after[1..], scheme);
-        }
-    } else if (std.mem.lastIndexOfScalar(u8, hostport, ':')) |colon| {
-        parts.hostname = hostport[0..colon];
-        parts.port = try validatePort(hostport[colon + 1 ..], scheme);
-    } else {
-        parts.hostname = hostport;
-    }
-
-    if (isSpecialScheme(scheme) and parts.hostname.len == 0) return error.InvalidUrl;
-    if (!isHost(parts.hostname, isSpecialScheme(scheme))) return error.InvalidUrl;
-    return parts;
-}
-
-fn parseAuthority(auth: []const u8, scheme: []const u8) Error!AuthorityParts {
-    const parts = try splitAuthority(auth, scheme);
-    // Browsers escape it, which is not done here.
-    if (std.mem.indexOfScalar(u8, parts.hostname, ' ') != null) return error.InvalidUrl;
-    return parts;
-}
-
-/// Whether browsers take `host` in an address. That of a special scheme names a computer, so it is
-/// unescaped, and one that ends in a number has to be an IPv4 address. A space is allowed there.
-/// Letters outside of ASCII are not looked at.
 pub fn isHost(host: []const u8, special: bool) bool {
     if (std.mem.startsWith(u8, host, "[")) {
         return std.mem.endsWith(u8, host, "]") and isIpv6(host[1 .. host.len - 1]);
@@ -230,7 +88,7 @@ pub fn isHost(host: []const u8, special: bool) bool {
             c = high << 4 | low;
             i += 2;
         }
-        if (c < 0x20 or c == 0x7f or std.mem.indexOfScalar(u8, "#%/:<>?@[\\]^|", c) != null) return false;
+        if (c <= 0x20 or c == 0x7f or std.mem.indexOfScalar(u8, "#%/:<>?@[\\]^|", c) != null) return false;
         numbers.add(c);
     }
     return numbers.isAllowed();
@@ -339,206 +197,40 @@ fn isPlainIpv4(text: []const u8) bool {
 
 /// Whether browsers take `raw` as an address of its own, without a page that it belongs to.
 pub fn isAbsolute(allocator: std.mem.Allocator, raw: []const u8) error{OutOfMemory}!bool {
-    const text = try allocator.dupe(u8, std.mem.trim(u8, raw, &space_and_controls));
-    defer allocator.free(text);
-    var len: usize = 0;
-    for (text) |c| {
-        if (c == '\t' or c == '\n' or c == '\r') continue;
-        text[len] = std.ascii.toLower(c);
-        len += 1;
-    }
-    const colon = findSchemeEnd(text[0..len]) orelse return false;
-    const scheme = text[0..colon];
-    const rest = text[colon + 1 .. len];
-    if (isSpecialScheme(scheme)) {
-        // These have a host, however many slashes are before it.
-        const from_host = std.mem.trimStart(u8, rest, "/\\");
-        _ = splitAuthority(untilAny(from_host, "/\\?#"), scheme) catch return false;
-        return true;
-    }
-    if (std.mem.eql(u8, scheme, "file")) {
-        if (rest.len < 2 or std.mem.indexOfAny(u8, rest[0..2], "/\\") != 0 or std.mem.lastIndexOfAny(u8, rest[0..2], "/\\") != 1) return true;
-        const host = untilAny(rest[2..], "/\\?#");
-        const is_drive = host.len == 2 and std.ascii.isAlphabetic(host[0]) and (host[1] == ':' or host[1] == '|');
-        return host.len == 0 or is_drive or isHost(host, true);
-    }
-    if (std.mem.startsWith(u8, rest, "//")) _ = splitAuthority(untilAny(rest[2..], "/?#"), scheme) catch return false;
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    _ = record.parse(scratch.allocator(), raw, null) catch |err| switch (err) {
+        error.InvalidUrl => return false,
+        error.OutOfMemory => return error.OutOfMemory,
+    };
     return true;
 }
 
-const space_and_controls = blk: {
-    var out: [0x21]u8 = undefined;
-    for (&out, 0..) |*c, i| c.* = i;
-    break :blk out;
-};
-
-fn untilAny(text: []const u8, ends: []const u8) []const u8 {
-    return text[0 .. std.mem.indexOfAny(u8, text, ends) orelse text.len];
-}
-
-/// Parses an absolute URL or resolves a relative URL against an optional base.
+/// Owned fields for callers that do not retain a parser arena.
 pub fn parseUrl(allocator: std.mem.Allocator, raw_input: []const u8, base_opt: ?*const ParsedUrl) Error!ParsedUrl {
-    const input = trimAsciiSpace(raw_input);
-    if (input.len > MAX_URL_BYTES) return error.UrlTooLong;
-    if (hasControlOrTab(input)) return error.InvalidUrl;
-
-    if (findSchemeEnd(input)) |colon| {
-        const raw_scheme = input[0..colon];
-        const scheme = try allocator.alloc(u8, raw_scheme.len);
-        errdefer allocator.free(scheme);
-        for (raw_scheme, 0..) |c, i| scheme[i] = std.ascii.toLower(c);
-
-        var rest = input[colon + 1 ..];
-        var hash_slice: []const u8 = "";
-        if (std.mem.indexOfScalar(u8, rest, '#')) |h_idx| {
-            hash_slice = rest[h_idx + 1 ..];
-            rest = rest[0..h_idx];
-        }
-        var search_slice: []const u8 = "";
-        if (std.mem.indexOfScalar(u8, rest, '?')) |q_idx| {
-            search_slice = rest[q_idx + 1 ..];
-            rest = rest[0..q_idx];
-        }
-
-        if (std.mem.startsWith(u8, rest, "//")) {
-            const after_slashes = rest[2..];
-            const path_idx = std.mem.indexOfScalar(u8, after_slashes, '/') orelse after_slashes.len;
-            const auth_slice = after_slashes[0..path_idx];
-            const raw_path = after_slashes[path_idx..];
-
-            const auth = try parseAuthority(auth_slice, scheme);
-            const username = try allocator.dupe(u8, auth.username);
-            errdefer allocator.free(username);
-            const password = try allocator.dupe(u8, auth.password);
-            errdefer allocator.free(password);
-            const hostname = try allocator.alloc(u8, auth.hostname.len);
-            errdefer allocator.free(hostname);
-            for (auth.hostname, 0..) |c, i| hostname[i] = std.ascii.toLower(c);
-            const port = try allocator.dupe(u8, auth.port);
-            errdefer allocator.free(port);
-            const pathname = try normalizePath(allocator, raw_path);
-            errdefer allocator.free(pathname);
-            const search = try allocator.dupe(u8, search_slice);
-            errdefer allocator.free(search);
-            const hash = try allocator.dupe(u8, hash_slice);
-            errdefer allocator.free(hash);
-
-            return .{
-                .scheme = scheme,
-                .username = username,
-                .password = password,
-                .hostname = hostname,
-                .port = port,
-                .pathname = pathname,
-                .search = search,
-                .hash = hash,
-            };
-        }
-
-        // Special schemes require `//authority`.
-        if (isSpecialScheme(scheme)) return error.InvalidUrl;
-
-        const username = try allocator.dupe(u8, "");
-        errdefer allocator.free(username);
-        const password = try allocator.dupe(u8, "");
-        errdefer allocator.free(password);
-        const hostname = try allocator.dupe(u8, "");
-        errdefer allocator.free(hostname);
-        const port = try allocator.dupe(u8, "");
-        errdefer allocator.free(port);
-        const pathname = try allocator.dupe(u8, rest);
-        errdefer allocator.free(pathname);
-        const search = try allocator.dupe(u8, search_slice);
-        errdefer allocator.free(search);
-        const hash = try allocator.dupe(u8, hash_slice);
-        errdefer allocator.free(hash);
-
-        return .{
-            .scheme = scheme,
-            .username = username,
-            .password = password,
-            .hostname = hostname,
-            .port = port,
-            .pathname = pathname,
-            .search = search,
-            .hash = hash,
-        };
+    if (raw_input.len > MAX_URL_BYTES) return error.UrlTooLong;
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const base: ?record.Record = if (base_opt) |b| .{
+        .scheme = b.scheme,
+        .username = b.username,
+        .password = b.password,
+        .host = if (b.hostname.len != 0 or record.isSpecialScheme(b.scheme)) b.hostname else null,
+        .port = if (b.port.len == 0) null else std.fmt.parseInt(u16, b.port, 10) catch return error.InvalidUrl,
+        .path = b.pathname,
+        .has_opaque_path = b.hostname.len == 0 and !std.mem.startsWith(u8, b.pathname, "/"),
+        .query = if (b.search.len == 0) null else b.search,
+    } else null;
+    const r = try record.parse(arena, raw_input, if (base) |*b| b else null);
+    var result: ParsedUrl = .{ .scheme = &.{}, .username = &.{}, .password = &.{}, .hostname = &.{}, .port = &.{}, .pathname = &.{}, .search = &.{}, .hash = &.{} };
+    errdefer result.deinit(allocator);
+    inline for (.{ "scheme", "username", "password", "hostname", "port", "pathname", "search", "hash" }, .{
+        r.scheme, r.username, r.password, r.host orelse "", try r.get(arena, .port), r.path, r.query orelse "", r.fragment orelse "",
+    }) |name, text| {
+        @field(result, name) = try allocator.dupe(u8, text);
     }
-
-    // Relative URL requires a valid base.
-    const base = base_opt orelse return error.InvalidUrl;
-
-    // Protocol-relative URL: `//host/path`
-    if (std.mem.startsWith(u8, input, "//")) {
-        var combined: std.ArrayListUnmanaged(u8) = .empty;
-        defer combined.deinit(allocator);
-        try combined.appendSlice(allocator, base.scheme);
-        try combined.append(allocator, ':');
-        try combined.appendSlice(allocator, input);
-        return try parseUrl(allocator, combined.items, null);
-    }
-
-    var rest = input;
-    var hash_slice: []const u8 = "";
-    var has_hash = false;
-    if (std.mem.indexOfScalar(u8, rest, '#')) |h_idx| {
-        hash_slice = rest[h_idx + 1 ..];
-        rest = rest[0..h_idx];
-        has_hash = true;
-    }
-    var search_slice: []const u8 = "";
-    var has_search = false;
-    if (std.mem.indexOfScalar(u8, rest, '?')) |q_idx| {
-        search_slice = rest[q_idx + 1 ..];
-        rest = rest[0..q_idx];
-        has_search = true;
-    }
-
-    const scheme = try allocator.dupe(u8, base.scheme);
-    errdefer allocator.free(scheme);
-    const username = try allocator.dupe(u8, base.username);
-    errdefer allocator.free(username);
-    const password = try allocator.dupe(u8, base.password);
-    errdefer allocator.free(password);
-    const hostname = try allocator.dupe(u8, base.hostname);
-    errdefer allocator.free(hostname);
-    const port = try allocator.dupe(u8, base.port);
-    errdefer allocator.free(port);
-
-    const pathname = if (rest.len == 0)
-        try allocator.dupe(u8, base.pathname)
-    else
-        try mergeRelativePath(allocator, base.pathname, rest);
-    errdefer allocator.free(pathname);
-
-    const final_search = if (has_search)
-        search_slice
-    else if (rest.len == 0)
-        base.search
-    else
-        "";
-    const search = try allocator.dupe(u8, final_search);
-    errdefer allocator.free(search);
-
-    const final_hash = if (has_hash)
-        hash_slice
-    else if (rest.len == 0 and !has_search)
-        base.hash
-    else
-        "";
-    const hash = try allocator.dupe(u8, final_hash);
-    errdefer allocator.free(hash);
-
-    return .{
-        .scheme = scheme,
-        .username = username,
-        .password = password,
-        .hostname = hostname,
-        .port = port,
-        .pathname = pathname,
-        .search = search,
-        .hash = hash,
-    };
+    return result;
 }
 
 pub fn formatHost(allocator: std.mem.Allocator, hostname: []const u8, port: []const u8) ![]u8 {
@@ -653,6 +345,11 @@ pub fn encodeFormComponent(allocator: std.mem.Allocator, out: *std.ArrayListUnma
 pub fn parseQuery(allocator: std.mem.Allocator, raw: []const u8) Error![]SearchParam {
     if (raw.len > MAX_QUERY_BYTES) return error.UrlTooLong;
     const trimmed = if (raw.len > 0 and raw[0] == '?') raw[1..] else raw;
+    return parseQueryBody(allocator, trimmed);
+}
+
+pub fn parseQueryBody(allocator: std.mem.Allocator, trimmed: []const u8) Error![]SearchParam {
+    if (trimmed.len > MAX_QUERY_BYTES) return error.UrlTooLong;
     if (trimmed.len == 0) return try allocator.alloc(SearchParam, 0);
 
     var list: std.ArrayListUnmanaged(SearchParam) = .empty;
@@ -732,29 +429,37 @@ test "parseQuery and form percent encoding" {
 
 test "an address of its own is one that Chrome takes" {
     for ([_][]const u8{
-        "http://a b/",       "http:// /",       "http://[::1]/",           "http://[1:2:3:4:5:6:7::]", "http://[::ffff:1.2.3.4]/",
-        "http://a/b c",      "http://a%41/",    "http:///a",               "http:a",                   "http:/a",
-        "https://a:/",       "https://u:p@h/",  "http://1.2.3/",           "http://a..b/",             "http://.a/",
-        "http://a./",        "foo:a b",         "foo:",                    "mailto:x",                 "file://a b/",
-        "file:///x",         "file://c:/x",     "javascript:1",            "data:,x",                  "http://\u{e4}/",
-        "http://a_b/",       "http://a*b/",     "http://a\"b/",            "http://{a}/",              "http://a\\b/",
-        "HTTP://A B/",       "about:blank",     "view-source:http://a b/", "http://a@b@c/",            "http://a\tc/",
-        " http://a/ ",       "http://0x7f.1/",  "http://4294967295/",      "foo://a%zz/",              "http://1.2.3.x/",
-        "http://a:000080/",  "http://a:0/",     "http://a:000/",           "http://a:00065535/",       "http://1.2.3.4./",
-        "http://1.2.3.4../", "http://%31.%32/",
+        "http://[::1]/",      "http://[1:2:3:4:5:6:7::]", "http://[::ffff:1.2.3.4]/",
+        "http://a/b c",       "http://a%41/",             "http:///a",
+        "http:a",             "http:/a",                  "https://a:/",
+        "https://u:p@h/",     "http://1.2.3/",            "http://a..b/",
+        "http://.a/",         "http://a./",               "foo:a b",
+        "foo:",               "mailto:x",                 "file:///x",
+        "file://c:/x",        "javascript:1",             "data:,x",
+        "http://\u{e4}/",     "http://a_b/",              "http://a*b/",
+        "http://a\"b/",       "http://{a}/",              "http://a\\b/",
+        "about:blank",        "view-source:http://a b/",  "http://a@b@c/",
+        "http://a\tc/",       " http://a/ ",              "http://0x7f.1/",
+        "http://4294967295/", "foo://a%zz/",              "http://1.2.3.x/",
+        "http://a:000080/",   "http://a:0/",              "http://a:000/",
+        "http://a:00065535/", "http://1.2.3.4./",         "http://1.2.3.4../",
+        "http://%31.%32/",
     }) |text| {
         errdefer std.debug.print("{s}\n", .{text});
         try std.testing.expect(try isAbsolute(std.testing.allocator, text));
     }
     for ([_][]const u8{
-        "http://[x]/",       "http://[::1",                 "http://[1:2]/",                  "http://[::1]x/",      "http://[]/",
-        "http://[1::2::3]/", "http://[1:2:3:4:5:6:7:8:9]/", "http://[::1.2.3.256]/",          "http://[1:]/",        "http://[fe80::1%25eth0]/",
-        "http://a<b/",       "http://a^b/",                 "http://a|b/",                    "http://a%/",          "http://%zz/",
-        "http://a%2fb/",     "http://a%23b/",               "http://",                        "https://a:99999/",    "https://a:x/",
-        "https://user@/",    "http://256.1.1.1/",           "http://1.2.3.4.5/",              "http://0x100000000/", "http://1.2.3.09/",
-        "http://09/",        "foo://a b/",                  "foo://[x]/",                     "foo://a<b",           "file://[x]/",
-        "http://a:80:80/",   "http://a:00065536/",          "http://a:99999999999999999999/", "http://a:+80/",       "http://1..2/",
-        "x y:z",             "1a:b",                        "//a/b",                          ":",                   "http",
+        "http://a b/",                    "http:// /",                "file://a b/",                 "HTTP://A B/",
+        "http://[x]/",                    "http://[::1",              "http://[1:2]/",               "http://[::1]x/",
+        "http://[]/",                     "http://[1::2::3]/",        "http://[1:2:3:4:5:6:7:8:9]/", "http://[::1.2.3.256]/",
+        "http://[1:]/",                   "http://[fe80::1%25eth0]/", "http://a<b/",                 "http://a^b/",
+        "http://a|b/",                    "http://a%/",               "http://%zz/",                 "http://a%2fb/",
+        "http://a%23b/",                  "http://",                  "https://a:99999/",            "https://a:x/",
+        "https://user@/",                 "http://256.1.1.1/",        "http://1.2.3.4.5/",           "http://0x100000000/",
+        "http://1.2.3.09/",               "http://09/",               "foo://a b/",                  "foo://[x]/",
+        "foo://a<b",                      "file://[x]/",              "http://a:80:80/",             "http://a:00065536/",
+        "http://a:99999999999999999999/", "http://a:+80/",            "http://1..2/",                "x y:z",
+        "1a:b",                           "//a/b",                    ":",                           "http",
         "",
     }) |text| {
         errdefer std.debug.print("{s}\n", .{text});

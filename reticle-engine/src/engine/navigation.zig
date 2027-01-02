@@ -220,23 +220,26 @@ pub fn followHref(self: *BrowserEngine, href_raw: []const u8, replace_fragment: 
     // Script URLs are not supported, and running one would not leave the document either.
     if (std.ascii.startsWithIgnoreCase(href, "javascript:")) return false;
 
-    var resolved_buf: [net_mod.url.max_url_bytes]u8 = undefined;
-    var current_buf: [net_mod.url.max_url_bytes]u8 = undefined;
     // Without its fragment, because that is how routes are registered.
+    var owned: ?[]u8 = null;
+    defer if (owned) |bytes| st.allocator.free(bytes);
     var resolved = href;
-    var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
     var url = href;
     var normalized = false;
     if (net_mod.url.Url.parse(st.current_url)) |base| {
         if (net_mod.url.Url.resolveWithBaseHref(&base, null, href)) |u| {
-            if (u.formatHref(&resolved_buf)) |s| {
+            if (u.hrefAlloc(st.allocator, true)) |full| {
+                owned = full;
+                const s = loads_mod.withoutFragment(full);
                 normalized = true;
                 resolved = s;
-                url = u.formatHrefWithFragment(&url_buf) catch s;
-                const current = base.formatHref(&current_buf) catch "";
-                const same_document = u.has_fragment and std.mem.eql(u8, s, current);
-                if (same_document) return self.followFragment(u.fragment_buf[0..u.fragment_len], replace_fragment);
-            } else |_| {}
+                url = full;
+                if (u.has_fragment) {
+                    const current = try base.hrefAlloc(st.allocator, false);
+                    defer st.allocator.free(current);
+                    if (std.mem.eql(u8, s, current)) return self.followFragment(u.fragment_buf[0..u.fragment_len], replace_fragment);
+                }
+            } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
         } else |_| {}
     } else |_| {}
     if (std.mem.startsWith(u8, href, "#")) return self.followFragment(href[1..], replace_fragment);

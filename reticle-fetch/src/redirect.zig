@@ -41,13 +41,14 @@ pub fn isRedirectStatus(status: u16) bool {
 /// Evaluates a single HTTP redirect transition with RFC 9110 method/body rules,
 /// scheme-downgrade protection, and cross-origin credential stripping.
 pub fn evaluateRedirectTransition(
+    arena: @import("std").mem.Allocator,
     current_url: *const ParsedUrl,
     status: u16,
     location: []const u8,
     current_method: Method,
     block_scheme_downgrade: bool,
 ) !RedirectTransition {
-    const next_url = try ParsedUrl.resolveLocation(current_url, location);
+    const next_url = try ParsedUrl.resolveLocation(current_url, arena, location);
     if (block_scheme_downgrade and current_url.scheme == .https and next_url.scheme == .http) {
         return error.SchemeDowngradeBlocked;
     }

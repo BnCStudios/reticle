@@ -11,20 +11,20 @@ const ParsedUrl = request_url.ParsedUrl;
 
 const cache_mod = net.cache;
 
-/// What the cache knows one hop by. Its text lies in the value itself.
+/// What the cache knows one hop by. The canonical URL lives through this hop.
 pub const Slot = struct {
     cache: *cache_mod.HttpCache,
     origin_buf: [cache_mod.max_origin_bytes]u8 = undefined,
     origin_len: usize = 0,
-    url_buf: [request_url.max_url_bytes]u8 = undefined,
-    url_len: usize = 0,
+    canonical: []const u8,
     etag_buf: [cache_mod.max_etag_bytes]u8 = undefined,
     vary: cache_mod.VaryRequestHeaders,
     now_sec: i64,
 
-    pub fn init(cache: *cache_mod.HttpCache, url: *const ParsedUrl, opts: *const RequestOptions, now_sec: i64) ?Slot {
+    pub fn init(cache: *cache_mod.HttpCache, canonical: []const u8, url: *const ParsedUrl, opts: *const RequestOptions, now_sec: i64) ?Slot {
         var slot: Slot = .{
             .cache = cache,
+            .canonical = canonical,
             .now_sec = now_sec,
             .vary = .{
                 .accept_encoding = hop_mod.acceptEncoding(url.scheme),
@@ -35,7 +35,6 @@ pub const Slot = struct {
             },
         };
         slot.origin_len = (url.formatOrigin(&slot.origin_buf) catch return null).len;
-        slot.url_len = (url.formatCanonicalUrl(&slot.url_buf) catch return null).len;
         return slot;
     }
 
@@ -44,7 +43,7 @@ pub const Slot = struct {
     }
 
     fn canonicalUrl(self: *const Slot) []const u8 {
-        return self.url_buf[0..self.url_len];
+        return self.canonical;
     }
 
     pub fn invalidate(self: *const Slot) void {
@@ -58,9 +57,9 @@ pub const Slot = struct {
         miss,
     };
 
-    pub fn find(self: *Slot, gpa: std.mem.Allocator, url: *const ParsedUrl, method: Method) !Found {
+    pub fn find(self: *Slot, gpa: std.mem.Allocator, method: Method) !Found {
         return switch (self.cache.lookup(self.origin(), self.canonicalUrl(), self.vary, self.now_sec)) {
-            .fresh => |entry| .{ .fresh = try respond(gpa, url, method, entry) },
+            .fresh => |entry| .{ .fresh = try respond(gpa, method, entry) },
             .stale_revalidate => |entry| blk: {
                 if (entry.etag_len == 0) break :blk .miss;
                 @memcpy(self.etag_buf[0..entry.etag_len], entry.etag());
@@ -71,7 +70,7 @@ pub const Slot = struct {
     }
 
     /// The kept response, brought up to date with a 304. Null when it is gone.
-    pub fn revalidate(self: *const Slot, gpa: std.mem.Allocator, url: *const ParsedUrl, method: Method, answer: *const hop_mod.Answer) !?Response {
+    pub fn revalidate(self: *const Slot, gpa: std.mem.Allocator, method: Method, answer: *const hop_mod.Answer) !?Response {
         const headers = &answer.headers;
         var vary_buf: [cache_mod.max_vary_header_bytes]u8 = undefined;
         const merged = self.cache.applyNotModified(.{
@@ -92,7 +91,7 @@ pub const Slot = struct {
         defer if (hasPolicy(answer)) self.invalidate();
         const csp = try headers.securityPolicy(gpa);
         errdefer if (csp) |text| gpa.free(text);
-        var response = try respond(gpa, url, method, merged);
+        var response = try respond(gpa, method, merged);
         response.revalidated = true;
         response.content_security_policy = csp;
         return response;
@@ -126,10 +125,9 @@ fn hasPolicy(answer: *const hop_mod.Answer) bool {
     return false;
 }
 
-fn respond(gpa: std.mem.Allocator, url: *const ParsedUrl, method: Method, entry: anytype) !Response {
+fn respond(gpa: std.mem.Allocator, method: Method, entry: anytype) !Response {
     var response: Response = .{
         .status = entry.status,
-        .final_url = url.*,
         .content_type = entry.content_type,
         .from_cache = true,
         .body = try gpa.dupe(u8, if (method == .HEAD) "" else entry.body),

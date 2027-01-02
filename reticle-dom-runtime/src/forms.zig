@@ -637,16 +637,14 @@ pub fn buildSubmission(
     const doc_url = try net_mod.url.Url.parse(doc_url_raw);
     const target_url = try net_mod.url.Url.resolveWithBaseHref(&doc_url, base_href, action);
 
-    var ref_buf: [net_mod.url.max_url_bytes]u8 = undefined;
+    var ref_buf: [net_mod.url.max_referer_bytes]u8 = undefined;
     const ref_opt = try net_mod.url.computeReferer(&doc_url, &target_url, &ref_buf);
     const referer: ?[]u8 = if (ref_opt) |r| try allocator.dupe(u8, r) else null;
     errdefer if (referer) |r| allocator.free(r);
 
-    var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
     switch (method) {
         .GET => {
-            const get_url = try net_mod.forms.buildFormGetUrl(&doc_url, base_href, action, fields.items, &url_buf);
-            const url_dup = try allocator.dupe(u8, get_url);
+            const url_dup = try net_mod.forms.formGetAlloc(allocator, target_url, fields.items);
             errdefer allocator.free(url_dup);
             const body_dup = try allocator.dupe(u8, "");
             return .{
@@ -658,8 +656,7 @@ pub fn buildSubmission(
             };
         },
         .POST => {
-            const post_url = try target_url.formatHref(&url_buf);
-            const url_dup = try allocator.dupe(u8, post_url);
+            const url_dup = try target_url.hrefAlloc(allocator, false);
             errdefer allocator.free(url_dup);
             const encoded = try net_mod.forms.encodeFormUrlEncodedAlloc(
                 allocator,
