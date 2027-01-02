@@ -70,6 +70,7 @@ pub const Resolver = struct {
     /// Gives the style its custom properties: those of the parent, what this element says of them, and the initial
     /// values of those that `@property` defines.
     pub fn settle(self: *Resolver) Error!void {
+        try self.reserve();
         if (self.parent) |parent| {
             var inherited = parent.custom_props.iterator();
             while (inherited.next()) |entry| {
@@ -91,7 +92,6 @@ pub const Resolver = struct {
             }
             has_types = has_types or isTyped(registration);
             _ = self.values.remove(name);
-            _ = self.result.custom_props.remove(name);
             try self.add(.{ .name = name, .text = text, .is_custom = true, .registration = registration });
         }
         var definitions = self.cascade.registered.iterator();
@@ -107,6 +107,30 @@ pub const Resolver = struct {
             try self.add(.{ .name = name, .text = text, .is_custom = false });
         };
         for (0..customs) |i| try self.visit(i);
+
+        // The style outlives the rest, so it has room for those with a value and no more.
+        try self.result.custom_props.ensureTotalCapacity(self.aa, self.values.count());
+        var known = self.values.iterator();
+        while (known.next()) |entry| self.result.custom_props.putAssumeCapacityNoClobber(entry.key_ptr.*, entry.value_ptr.*);
+    }
+
+    /// Makes room for all at once. What comes out of one hash map in its order piles up in a smaller one, so a map that
+    /// grows meanwhile takes quadratic time.
+    fn reserve(self: *Resolver) Error!void {
+        var declared: u32 = 0;
+        var names = self.winners.keyIterator();
+        while (names.next()) |name| declared += @intFromBool(std.mem.startsWith(u8, name.*, "--"));
+        var before: u32 = if (self.parent) |parent| parent.custom_props.count() else 0;
+        // Most parents have those that `@property` defines already. One outside of a shadow tree can have others.
+        var definitions = self.cascade.registered.iterator();
+        while (definitions.next()) |entry| {
+            before += @intFromBool(entry.value_ptr.*.initial != null and self.inheritedValue(entry.key_ptr.*) == null);
+        }
+        try self.values.ensureTotalCapacity(before + declared);
+        if (declared == 0) return;
+        const most = declared + @as(u32, of_font.len);
+        try self.places.ensureTotalCapacity(self.sa, most);
+        try self.nodes.ensureTotalCapacity(self.sa, most);
     }
 
     fn add(self: *Resolver, new: Node) Error!void {
@@ -143,13 +167,9 @@ pub const Resolver = struct {
     fn give(self: *Resolver, name: []const u8, value: ?[]const u8) Error!void {
         const text = value orelse {
             _ = self.values.remove(name);
-            _ = self.result.custom_props.remove(name);
             return;
         };
-        const kept_name = try self.aa.dupe(u8, name);
-        const kept = try self.aa.dupe(u8, text);
-        try self.values.put(kept_name, kept);
-        try self.result.custom_props.put(self.aa, kept_name, kept);
+        try self.values.put(try self.aa.dupe(u8, name), try self.aa.dupe(u8, text));
     }
 
     /// Finds the values of `first` and of all that it needs (Tarjan's algorithm). A style sheet decides how long the
