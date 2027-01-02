@@ -68,12 +68,11 @@ pub fn encodeFormUrlEncodedAlloc(
     fields: []const FormField,
     max_bytes: usize,
 ) ![]u8 {
-    const cap = @min(max_bytes, max_form_encoded_bytes);
     var total: usize = 0;
     for (fields, 0..) |field, idx| {
         if (idx > 0) total += 1;
         total += encodedComponentLen(field.name) + 1 + encodedComponentLen(field.value);
-        if (total > cap) return error.FormTooLarge;
+        if (total > max_bytes) return error.FormTooLarge;
     }
     const buf = try allocator.alloc(u8, total);
     errdefer allocator.free(buf);
@@ -131,17 +130,14 @@ pub fn buildFormGetUrl(
     out: []u8,
 ) ![]const u8 {
     var resolved = try url_mod.Url.resolveWithBaseHref(doc_url, base_href, action);
-    var encoded_buf: [url_mod.max_query_bytes]u8 = undefined;
-    const encoded = encodeFormUrlEncoded(fields, &encoded_buf) catch return error.FormTooLarge;
-
-    if (encoded.len > url_mod.max_query_bytes) return error.FormTooLarge;
-    @memcpy(resolved.query_buf[0..encoded.len], encoded);
-    resolved.query_len = encoded.len;
-    resolved.has_query = encoded.len > 0;
-    resolved.has_fragment = false;
-    resolved.fragment_len = 0;
-
-    return try resolved.formatHref(out);
+    resolved.has_query = false;
+    const dest = out[0..@min(out.len, url_mod.max_url_bytes)];
+    const prefix = try resolved.formatHref(dest);
+    if (fields.len == 0) return prefix;
+    if (prefix.len == dest.len) return error.FormTooLarge;
+    dest[prefix.len] = '?';
+    const encoded = encodeFormUrlEncoded(fields, dest[prefix.len + 1 ..]) catch return error.FormTooLarge;
+    return dest[0 .. prefix.len + 1 + encoded.len];
 }
 
 test "encodeFormUrlEncoded encodes spaces reserved and non-ascii bytes" {
@@ -171,12 +167,28 @@ test "every line break in a form is sent as CR LF" {
     try std.testing.expectEqualStrings(expected, owned);
 }
 
-test "a form of a few thousand bytes fits in a URL" {
-    const doc_url = try url_mod.Url.parse("https://example.com/search?old=1");
-    var buf: [url_mod.max_url_bytes]u8 = undefined;
-    const text: [6000]u8 = @splat('&');
-    const url = try buildFormGetUrl(&doc_url, null, "find", &.{.{ .name = "q", .value = text[0..2500] }}, &buf);
-    try std.testing.expectStringStartsWith(url, "https://example.com/find?q=%26%26");
-    try std.testing.expectEqual("https://example.com/find?q=".len + 3 * 2500, url.len);
-    try std.testing.expectError(error.FormTooLarge, buildFormGetUrl(&doc_url, null, "find", &.{.{ .name = "q", .value = &text }}, &buf));
+test "GET forms use the full URL budget, including the encoded query" {
+    const alloc = std.testing.allocator;
+    const doc = try url_mod.Url.parse("https://example.com/search?old=1");
+    const prefix = "https://example.com/find?q=";
+    const buf = try alloc.alloc(u8, url_mod.max_url_bytes);
+    defer alloc.free(buf);
+    const text = try alloc.alloc(u8, buf.len);
+    defer alloc.free(text);
+    @memset(text, 'x');
+    for ([_]usize{ 9000, 1 << 20, buf.len - prefix.len }) |len| {
+        const fields = [_]FormField{.{ .name = "q", .value = text[0..len] }};
+        const url = try buildFormGetUrl(&doc, null, "find", &fields, buf);
+        try std.testing.expectStringStartsWith(url, prefix);
+        const parsed = try url_mod.Url.parse(url);
+        const encoded = try encodeFormUrlEncodedAlloc(alloc, &fields, url_mod.max_query_bytes);
+        defer alloc.free(encoded);
+        try std.testing.expectEqualStrings(encoded, parsed.query().?);
+        try std.testing.expectEqualStrings(text[0..len], encoded[2..]);
+    }
+    @memset(text, '&');
+    const escaped = try buildFormGetUrl(&doc, null, "find", &.{.{ .name = "q", .value = text[0..6000] }}, buf);
+    try std.testing.expectEqual(prefix.len + 18000, escaped.len);
+    try std.testing.expectStringStartsWith(escaped, prefix ++ "%26%26");
+    try std.testing.expectError(error.FormTooLarge, buildFormGetUrl(&doc, null, "find", &.{.{ .name = "q", .value = text }}, buf));
 }

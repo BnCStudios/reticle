@@ -625,25 +625,17 @@ pub fn slotValue(vm: *Vm, val: Value, key: []const u8) Error!?Value {
 fn urlPart(vm: *Vm, u: *const value.JsUrl, key: []const u8) Error!?Value {
     const eql = std.mem.eql;
     if (eql(u8, key, "searchParams")) return .{ .url_search_params = u.search_params };
-    if (eql(u8, key, "username")) return .{ .string = try vm.heap.newString(u.username) };
-    if (eql(u8, key, "password")) return .{ .string = try vm.heap.newString(u.password) };
-    if (eql(u8, key, "hostname")) return .{ .string = try vm.heap.newString(u.hostname) };
-    if (eql(u8, key, "port")) return .{ .string = try vm.heap.newString(u.port) };
-    if (eql(u8, key, "pathname")) return .{ .string = try vm.heap.newString(u.pathname) };
-    const text = if (eql(u8, key, "protocol"))
-        try std.fmt.allocPrint(vm.backing, "{s}:", .{u.scheme})
-    else if (eql(u8, key, "host"))
-        try u.formatHostAlloc(vm.backing)
+    var scratch = std.heap.ArenaAllocator.init(vm.backing);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const r = if (eql(u8, key, "search") or eql(u8, key, "href")) try u.current(arena) else u.record;
+    const text = if (eql(u8, key, "href"))
+        try r.href(arena)
     else if (eql(u8, key, "origin"))
-        try u.formatOriginAlloc(vm.backing)
-    else if (eql(u8, key, "search"))
-        try u.formatSearchAlloc(vm.backing)
-    else if (eql(u8, key, "hash"))
-        try std.fmt.allocPrint(vm.backing, "{s}{s}", .{ if (u.hash.len > 0) "#" else "", u.hash })
-    else if (eql(u8, key, "href"))
-        try u.formatHrefAlloc(vm.backing)
+        try r.origin(arena)
+    else if (std.meta.stringToEnum(@import("../url.zig").record.Part, key)) |part|
+        try r.get(arena, part)
     else
         return null;
-    defer vm.backing.free(text);
     return .{ .string = try vm.heap.newString(text) };
 }

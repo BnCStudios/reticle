@@ -1,8 +1,8 @@
 const std = @import("std");
 const assert = std.debug.assert;
 
-/// A whole URL without its fragment. Servers take about this much in a request line.
-pub const max_url_bytes: usize = 8 * 1024;
+/// Serialized URL budget shared with the browser URL parser.
+pub const max_url_bytes: usize = 2 << 20;
 pub const max_host_bytes: usize = 256;
 pub const max_path_bytes: usize = 4 * 1024;
 pub const max_query_bytes: usize = max_url_bytes;
@@ -43,8 +43,12 @@ pub const Url = struct {
     port: u16 = 80,
     path_buf: [max_path_bytes]u8 = @splat(0),
     path_len: usize = 0,
-    query_buf: [max_query_bytes]u8 = @splat(0),
+    // Keep ordinary URLs self-contained. Large serialized queries borrow their
+    // input so that copying a URL never copies megabytes of unused storage.
+    query_buf: [512]u8 = undefined,
+    external_query: ?[]const u8 = null,
     query_len: usize = 0,
+    encode_query: bool = false,
     has_query: bool = false,
     fragment_buf: [max_fragment_bytes]u8 = @splat(0),
     fragment_len: usize = 0,
@@ -58,9 +62,10 @@ pub const Url = struct {
         return self.path_buf[0..self.path_len];
     }
 
+    /// Query bytes as supplied, before special-query percent encoding.
     pub fn query(self: *const Url) ?[]const u8 {
         if (!self.has_query) return null;
-        return self.query_buf[0..self.query_len];
+        return self.external_query orelse self.query_buf[0..self.query_len];
     }
 
     pub fn fragment(self: *const Url) ?[]const u8 {
@@ -100,31 +105,31 @@ pub const Url = struct {
 
     /// Formats `path[?query]` for HTTP/1.1 request-target.
     pub fn formatRequestTarget(self: *const Url, out: []u8) UrlError![]const u8 {
-        var w: std.Io.Writer = .fixed(out);
-        w.writeAll(self.path()) catch return error.BufferTooSmall;
-        if (self.has_query) {
-            w.writeByte('?') catch return error.BufferTooSmall;
-            w.writeAll(self.query_buf[0..self.query_len]) catch return error.BufferTooSmall;
+        return self.writeTarget(out);
+    }
+
+    fn writeTarget(self: *const Url, out: []u8) UrlError![]const u8 {
+        const p = self.path();
+        if (p.len > out.len) return error.BufferTooSmall;
+        @memcpy(out[0..p.len], p);
+        const raw = self.query() orelse return out[0..p.len];
+        if (p.len == out.len) return error.BufferTooSmall;
+        out[p.len] = '?';
+        const dest = out[p.len + 1 ..];
+        if (self.encode_query) {
+            const encoded = normalizePercentEncoding(raw, .query, dest) catch return error.BufferTooSmall;
+            return out[0 .. p.len + 1 + encoded.len];
         }
-        return w.buffered();
+        if (raw.len > dest.len) return error.BufferTooSmall;
+        @memmove(dest[0..raw.len], raw);
+        return out[0 .. p.len + 1 + raw.len];
     }
 
     /// Formats normalized absolute URL without `#fragment` (used for network fetches & cache keys).
     pub fn formatHref(self: *const Url, out: []u8) UrlError![]const u8 {
         const origin = try self.formatOrigin(out);
-        var pos = origin.len;
-        const p = self.path();
-        if (pos + p.len > out.len) return error.BufferTooSmall;
-        @memcpy(out[pos .. pos + p.len], p);
-        pos += p.len;
-        if (self.has_query) {
-            if (pos + 1 + self.query_len > out.len) return error.BufferTooSmall;
-            out[pos] = '?';
-            pos += 1;
-            @memcpy(out[pos .. pos + self.query_len], self.query_buf[0..self.query_len]);
-            pos += self.query_len;
-        }
-        return out[0..pos];
+        const target = try self.writeTarget(out[origin.len..]);
+        return out[0 .. origin.len + target.len];
     }
 
     /// Formats normalized absolute URL including `#fragment` if present.
@@ -143,37 +148,37 @@ pub const Url = struct {
 
     /// Parses an absolute `http://` or `https://` URL with WHATWG normalization.
     /// Rejects non-network schemes (`javascript:`, `file:`, `data:`, etc.) fail-closed.
+    /// Keep the input alive for queries longer than the inline buffer.
     pub fn parse(raw: []const u8) UrlError!Url {
+        if (raw.len > max_url_bytes) return error.UrlTooLong;
         const s = trimC0AndSpace(raw);
         if (s.len == 0) return error.InvalidUrl;
         if (containsControlBytes(s)) return error.InvalidUrl;
 
         const colon = detectSchemeColon(s) orelse return error.UnsupportedScheme;
         const scheme_raw = s[0..colon];
-        var out: Url = .{};
-        if (std.ascii.eqlIgnoreCase(scheme_raw, "https")) {
-            out.scheme = .https;
-            out.port = 443;
-        } else if (std.ascii.eqlIgnoreCase(scheme_raw, "http")) {
-            out.scheme = .http;
-            out.port = 80;
-        } else {
+        const scheme: Scheme = if (std.ascii.eqlIgnoreCase(scheme_raw, "https"))
+            .https
+        else if (std.ascii.eqlIgnoreCase(scheme_raw, "http"))
+            .http
+        else
             return error.UnsupportedScheme;
-        }
 
         const after_colon = s[colon + 1 ..];
         if (after_colon.len < 2 or !isSlashOrBackslash(after_colon[0]) or !isSlashOrBackslash(after_colon[1])) {
             return error.InvalidUrl;
         }
-        return parseFromAuthority(out.scheme, after_colon[2..]);
+        return parseFromAuthority(scheme, after_colon[2..]);
     }
 
     /// Resolves `input_raw` against `base` (WHATWG-style relative URL resolution).
     /// Supports absolute, scheme-relative (`//`), root-relative (`/`), path-relative,
     /// query-only (`?`), fragment-only (`#`), and empty references.
     /// Rejects non-http(s) schemes (`javascript:`, `file:`, `data:`, etc.) fail-closed.
+    /// As with parse, long queries borrow from the input or base.
     pub fn resolve(base: *const Url, input_raw: []const u8) UrlError!Url {
         assert(base.host_len > 0 and base.path_len > 0 and base.port > 0);
+        if (input_raw.len > max_url_bytes) return error.UrlTooLong;
         const s = trimC0AndSpace(input_raw);
         if (containsControlBytes(s)) return error.InvalidUrl;
 
@@ -230,6 +235,7 @@ pub const Url = struct {
             try setNormalizedQuery(&next, before_hash[qi + 1 ..]);
         } else {
             next.has_query = false;
+            next.external_query = null;
             next.query_len = 0;
         }
 
@@ -328,23 +334,24 @@ fn parseFromAuthority(scheme: Scheme, rest_in: []const u8) UrlError!Url {
             if (authority[close + 1] != ':') return error.InvalidUrl;
             const port_str = authority[close + 2 ..];
             if (port_str.len > 0) {
-                out.port = std.fmt.parseInt(u16, port_str, 10) catch return error.InvalidUrl;
+                out.port = try parsePort(port_str);
             }
         }
     } else if (std.mem.lastIndexOfScalar(u8, authority, ':')) |colon| {
         host_raw = authority[0..colon];
         const port_str = authority[colon + 1 ..];
         if (port_str.len > 0) {
-            out.port = std.fmt.parseInt(u16, port_str, 10) catch return error.InvalidUrl;
+            out.port = try parsePort(port_str);
         }
     }
 
     if (host_raw.len == 0 or host_raw.len > max_host_bytes or out.port == 0) return error.InvalidUrl;
-    for (host_raw, 0..) |ch, i| {
-        if (ch == ' ' or ch == '\t' or ch < 0x20 or ch == 0x7f) return error.InvalidUrl;
-        out.host_buf[i] = std.ascii.toLower(ch);
-    }
-    out.host_len = host_raw.len;
+    if (authority[0] == '[') {
+        if (std.mem.indexOfScalar(u8, host_raw, '%') != null) return error.InvalidUrl;
+        _ = std.Io.net.Ip6Address.parse(host_raw, 0) catch return error.InvalidUrl;
+        _ = std.ascii.lowerString(&out.host_buf, host_raw);
+        out.host_len = host_raw.len;
+    } else try setDomain(&out, host_raw);
 
     const tail = before_hash[auth_end..];
     if (tail.len == 0) {
@@ -373,6 +380,88 @@ fn parseFromAuthority(scheme: Scheme, rest_in: []const u8) UrlError!Url {
     return out;
 }
 
+fn parsePort(text: []const u8) UrlError!u16 {
+    for (text) |ch| if (!std.ascii.isDigit(ch)) return error.InvalidUrl;
+    return std.fmt.parseInt(u16, text, 10) catch error.InvalidUrl;
+}
+
+fn setDomain(out: *Url, text: []const u8) UrlError!void {
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) {
+        var c = text[i];
+        if (c == '%') {
+            if (i + 2 >= text.len) return error.InvalidUrl;
+            const hi = hexVal(text[i + 1]) orelse return error.InvalidUrl;
+            const lo = hexVal(text[i + 2]) orelse return error.InvalidUrl;
+            c = @as(u8, hi) << 4 | lo;
+            i += 2;
+        }
+        switch (c) {
+            0...0x20, 0x7f, '#', '%', '/', ':', '<', '>', '?', '@', '[', '\\', ']', '^', '|' => return error.InvalidUrl,
+            else => {},
+        }
+        out.host_buf[out.host_len] = std.ascii.toLower(c);
+        out.host_len += 1;
+    }
+    const domain = out.host();
+    if (endsInNumber(domain)) {
+        const ip = try parseIpv4(domain);
+        const name = std.fmt.bufPrint(&out.host_buf, "{d}.{d}.{d}.{d}", .{ ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255 }) catch unreachable;
+        out.host_len = name.len;
+    }
+}
+
+fn withoutEnd(text: []const u8) []const u8 {
+    return if (std.mem.endsWith(u8, text, ".")) text[0 .. text.len - 1] else text;
+}
+
+fn endsInNumber(domain: []const u8) bool {
+    const text = withoutEnd(domain);
+    const last = text[if (std.mem.lastIndexOfScalar(u8, text, '.')) |dot| dot + 1 else 0..];
+    if (last.len == 0) return false;
+    for (last) |c| {
+        if (!std.ascii.isDigit(c)) break;
+    } else return true;
+    return parseNumber(last) != null;
+}
+
+/// Decimal, octal after a zero, or hexadecimal after `0x`. A number that is too large stays so.
+fn parseNumber(text: []const u8) ?u64 {
+    if (text.len == 0) return null;
+    var base: u8 = 10;
+    var digits = text;
+    if (std.ascii.startsWithIgnoreCase(text, "0x")) {
+        base = 16;
+        digits = text[2..];
+    } else if (text.len > 1 and text[0] == '0') {
+        base = 8;
+        digits = text[1..];
+    }
+    var number: u64 = 0;
+    for (digits) |c| number = number *| base +| (std.fmt.charToDigit(c, base) catch return null);
+    return number;
+}
+
+fn parseIpv4(domain: []const u8) error{InvalidUrl}!u32 {
+    var parts = std.mem.splitScalar(u8, withoutEnd(domain), '.');
+    var address: u64 = 0;
+    var count: u6 = 0;
+    while (parts.next()) |part| {
+        count += 1;
+        if (count > 4) return error.InvalidUrl;
+        const number = parseNumber(part) orelse return error.InvalidUrl;
+        if (parts.peek() == null) {
+            // The last one stands for all bytes that are left.
+            const left = 8 * (5 - count);
+            if (number >= @as(u64, 1) << left) return error.InvalidUrl;
+            return @intCast(address << left | number);
+        }
+        if (number > 255) return error.InvalidUrl;
+        address = address << 8 | number;
+    }
+    return error.InvalidUrl;
+}
+
 fn setNormalizedPath(out: *Url, raw_path: []const u8) UrlError!void {
     var pct_buf: [max_path_bytes * 2]u8 = undefined;
     const pct = try normalizePercentEncoding(raw_path, .path, &pct_buf);
@@ -381,8 +470,10 @@ fn setNormalizedPath(out: *Url, raw_path: []const u8) UrlError!void {
 }
 
 fn setNormalizedQuery(out: *Url, raw_query: []const u8) UrlError!void {
-    const norm = try normalizePercentEncoding(raw_query, .query, &out.query_buf);
-    out.query_len = norm.len;
+    out.query_len = raw_query.len;
+    out.external_query = if (raw_query.len > out.query_buf.len) raw_query else null;
+    if (out.external_query == null) @memcpy(out.query_buf[0..raw_query.len], raw_query);
+    out.encode_query = queryNeedsEncoding(raw_query);
     out.has_query = true;
 }
 
@@ -399,7 +490,7 @@ fn normalizePercentEncoding(input: []const u8, ctx: PctContext, out: []u8) UrlEr
     var i: usize = 0;
     while (i < input.len) {
         const ch = input[i];
-        if (ch == '%' and i + 2 < input.len) {
+        if (ctx != .query and ch == '%' and i + 2 < input.len) {
             if (hexVal(input[i + 1])) |hi| {
                 if (hexVal(input[i + 2])) |lo| {
                     const byte: u8 = (@as(u8, hi) << 4) | @as(u8, lo);
@@ -471,8 +562,30 @@ fn trimC0AndSpace(raw: []const u8) []const u8 {
 }
 
 fn containsControlBytes(s: []const u8) bool {
-    for (s) |ch| {
-        if (ch < 0x20 or ch == 0x7f) return true;
+    return scan(s, false);
+}
+
+fn queryNeedsEncoding(s: []const u8) bool {
+    return scan(s, true);
+}
+
+// Scan one cache line in two vectors. For a query the four additional
+// punctuation bytes are all in the low ASCII range.
+fn scan(s: []const u8, comptime query: bool) bool {
+    const V = @Vector(32, u8);
+    var i: usize = 0;
+    while (i + 32 <= s.len) : (i += 32) {
+        const v: V = s[i..][0..32].*;
+        const flags = if (query)
+            (v <= @as(V, @splat(0x20))) | (v >= @as(V, @splat(0x7f))) |
+                (v == @as(V, @splat('"'))) | (v == @as(V, @splat(0x27))) |
+                (v == @as(V, @splat('<'))) | (v == @as(V, @splat('>')))
+        else
+            (v < @as(V, @splat(0x20))) | (v == @as(V, @splat(0x7f)));
+        if (@reduce(.Or, flags)) return true;
+    }
+    for (s[i..]) |ch| {
+        if (if (query) needsPercentEncode(ch, .query) else ch < 0x20 or ch == 0x7f) return true;
     }
     return false;
 }
@@ -496,58 +609,36 @@ fn detectSchemeColon(s: []const u8) ?usize {
 
 /// RFC 3986 §5.2.4 / WHATWG dot-segment normalization on a rooted path.
 pub fn normalizeDotSegments(input: []const u8, out: []u8) UrlError![]const u8 {
-    var seg_starts: [128]usize = undefined;
-    var seg_lens: [128]usize = undefined;
-    var seg_count: usize = 0;
-
-    const trailing_slash = input.len > 1 and input[input.len - 1] == '/';
-    var it = std.mem.splitScalar(u8, input, '/');
-    var last_was_dot = false;
-    while (it.next()) |seg| {
-        if (seg.len == 0) continue;
-        if (std.mem.eql(u8, seg, ".")) {
-            last_was_dot = true;
-            continue;
+    // Each byte is appended once and can be popped at most once.
+    var len: usize = 0;
+    var segments = std.mem.splitScalar(u8, if (std.mem.startsWith(u8, input, "/")) input[1..] else input, '/');
+    while (segments.next()) |segment| {
+        var part = segment;
+        if (std.mem.eql(u8, part, "..") or std.mem.eql(u8, part, ".")) {
+            if (part.len == 2) len = std.mem.lastIndexOfScalar(u8, out[0..len], '/') orelse 0;
+            if (segments.peek() != null) continue;
+            part = "";
         }
-        if (std.mem.eql(u8, seg, "..")) {
-            if (seg_count > 0) seg_count -= 1;
-            last_was_dot = true;
-            continue;
-        }
-        last_was_dot = false;
-        if (seg_count >= seg_starts.len) return error.UrlTooLong;
-        const offset = @intFromPtr(seg.ptr) - @intFromPtr(input.ptr);
-        seg_starts[seg_count] = offset;
-        seg_lens[seg_count] = seg.len;
-        seg_count += 1;
+        if (len + 1 + part.len > out.len) return error.UrlTooLong;
+        out[len] = '/';
+        len += 1;
+        @memcpy(out[len..][0..part.len], part);
+        len += part.len;
     }
+    return out[0..len];
+}
 
-    var pos: usize = 0;
-    if (seg_count == 0) {
-        if (out.len < 1) return error.UrlTooLong;
-        out[0] = '/';
-        return out[0..1];
+test "network authorities reject forbidden bytes, invalid addresses and malformed ports" {
+    for ([_][]const u8{ "http://a%2fb", "http://%xx", "http://a|b", "http://1.2.3.256", "http://1..1", "http://08", "http://[a::b::c]", "http://[x]", "http://a:+4", "http://a:1_2", "http://a:65536" }) |bad| {
+        try std.testing.expectError(error.InvalidUrl, Url.parse(bad));
     }
-
-    var i: usize = 0;
-    while (i < seg_count) : (i += 1) {
-        const seg = input[seg_starts[i] .. seg_starts[i] + seg_lens[i]];
-        if (pos + 1 + seg.len > out.len) return error.UrlTooLong;
-        out[pos] = '/';
-        pos += 1;
-        @memcpy(out[pos .. pos + seg.len], seg);
-        pos += seg.len;
-    }
-    if (trailing_slash or last_was_dot) {
-        if (pos + 1 > out.len) return error.UrlTooLong;
-        out[pos] = '/';
-        pos += 1;
-    }
-    return out[0..pos];
+    const parsed = try Url.parse("http://0177.0x0.1./a//b/../c?x=a b%2f");
+    var buf: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("http://127.0.0.1/a//c?x=a%20b%2f", try parsed.formatHref(&buf));
 }
 
 test "url resolution covers absolute scheme-relative root path query fragment and base href" {
-    var buf: [max_url_bytes]u8 = undefined;
+    var buf: [8192]u8 = undefined;
     const doc = try Url.parse("HTTPS://Example.COM:443/docs/v1/guide.html?lang=en#intro");
 
     // Default port stripped, scheme & host lowercased.
@@ -590,23 +681,28 @@ test "url resolution covers absolute scheme-relative root path query fragment an
 }
 
 test "a long url is kept whole and one that is too long is refused" {
-    var buf: [max_url_bytes]u8 = undefined;
+    const alloc = std.testing.allocator;
+    const buf = try alloc.alloc(u8, max_url_bytes);
+    defer alloc.free(buf);
+    const storage = try alloc.alloc(u8, max_url_bytes + 1);
+    defer alloc.free(storage);
     const site = "https://example.com";
-    const letters: [max_url_bytes]u8 = comptime @splat('x');
-    const path = "/" ++ letters[0 .. max_path_bytes - 1];
-    const query = "?" ++ letters[0 .. max_url_bytes - site.len - path.len - 1];
-    const long = site ++ path ++ query;
+    const prefix = site ++ "/?";
+    @memcpy(storage[0..prefix.len], prefix);
+    @memset(storage[prefix.len..], 'x');
+    const long = storage[0..max_url_bytes];
     const doc = try Url.parse(long);
-    try std.testing.expectEqualStrings(long, try doc.formatHref(&buf));
-    try std.testing.expectEqualStrings(long, try (try (try Url.parse(site)).resolve(path ++ query)).formatHref(&buf));
-    try std.testing.expectError(error.BufferTooSmall, (try Url.parse(long ++ "x")).formatHref(&buf));
-    try std.testing.expectError(error.UrlTooLong, Url.parse(site ++ path ++ "x"));
-    try std.testing.expectError(error.UrlTooLong, doc.resolve("?x" ++ letters));
+    try std.testing.expectEqualStrings(long, try doc.formatHref(buf));
+    const base = try Url.parse(site);
+    const resolved = try base.resolve(long[site.len..]);
+    try std.testing.expectEqualStrings(long, try resolved.formatHref(buf));
+    try std.testing.expectError(error.UrlTooLong, Url.parse(storage));
+    try std.testing.expectError(error.UrlTooLong, doc.resolve(storage));
 
     // Such a referrer is cut down to its origin, a shorter one is not.
-    try std.testing.expectEqualStrings(site ++ "/", (try computeReferer(&doc, &doc, &buf)).?);
+    try std.testing.expectEqualStrings(site ++ "/", (try computeReferer(&doc, &doc, buf)).?);
     const shorter = try Url.parse(long[0..max_referer_bytes]);
-    try std.testing.expectEqualStrings(long[0..max_referer_bytes], (try computeReferer(&shorter, &doc, &buf)).?);
+    try std.testing.expectEqualStrings(long[0..max_referer_bytes], (try computeReferer(&shorter, &doc, buf)).?);
 }
 
 test "url resolver fails closed on non-network schemes control chars and userinfo" {
@@ -634,7 +730,7 @@ test "url resolver fails closed on non-network schemes control chars and userinf
 }
 
 test "computeReferer enforces strict-origin-when-cross-origin and strips https-to-http downgrade" {
-    var buf: [max_url_bytes]u8 = undefined;
+    var buf: [8192]u8 = undefined;
     const https_doc = try Url.parse("https://app.example.com/account/settings?tab=1#top");
     const same_origin = try Url.parse("https://app.example.com/api/profile");
     const cross_https = try Url.parse("https://cdn.other.com/img.png");

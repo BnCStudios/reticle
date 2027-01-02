@@ -30,7 +30,10 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     // URL
     try install_fn.method(vm, vm.realm.url_proto, "toString", 0, urlToString);
     try install_fn.method(vm, vm.realm.url_proto, "toJSON", 0, urlToString);
-    _ = try install_fn.constructor(vm, "URL", 1, urlCtor, vm.realm.url_proto);
+    const ctor = try install_fn.constructor(vm, "URL", 1, urlCtor, vm.realm.url_proto);
+    const statics = try install_fn.statics(vm, ctor);
+    try install_fn.method(vm, statics, "parse", 1, urlParse);
+    try install_fn.method(vm, statics, "canParse", 1, urlCanParse);
 }
 
 fn appendParamChecked(vm: *Vm, p: *value.JsUrlSearchParams, key: []const u8, val: []const u8) vm_mod.Error!void {
@@ -170,6 +173,7 @@ fn uspAppend(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const k = (try vm.toUsvString(args[0])).bytes;
     const v = (try vm.toUsvString(args[1])).bytes;
     try appendParamChecked(vm, p, k, v);
+    p.changed = true;
     return .undefined;
 }
 
@@ -201,6 +205,7 @@ fn uspSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     if (!found) {
         try appendParamChecked(vm, p, k, v);
     }
+    p.changed = true;
     return .undefined;
 }
 
@@ -222,6 +227,7 @@ fn uspDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
             i += 1;
         }
     }
+    p.changed = true;
     return .undefined;
 }
 
@@ -243,6 +249,7 @@ fn uspSort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value
         }
     }{ .vm = vm });
     @memcpy(p.entries.items, sorted);
+    p.changed = true;
     return .undefined;
 }
 
@@ -304,38 +311,64 @@ fn uspToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const V
 }
 
 fn chargeUrl(vm: *Vm, text: []const u8) vm_mod.Error!void {
-    try vm.chargeScan(text.len);
-    try vm.chargeElements(@min(text.len, url.MAX_URL_BYTES));
+    // record.parse rejects oversized input before reading any of its bytes.
+    if (text.len <= url.record.max_bytes) try vm.chargeElements(text.len);
 }
 
 fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0) return vm.throwJsError("TypeError", "URL constructor requires at least 1 argument");
+    return parseArgs(vmFromOpaque(vm_ptr), args, .construct);
+}
+
+fn urlParse(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return parseArgs(vmFromOpaque(vm_ptr), args, .parse);
+}
+
+fn urlCanParse(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return parseArgs(vmFromOpaque(vm_ptr), args, .can_parse);
+}
+
+const Operation = enum {
+    construct,
+    parse,
+    can_parse,
+
+    fn invalid(self: Operation, vm: *Vm) vm_mod.Error!Value {
+        return switch (self) {
+            .construct => vm.throwJsError("TypeError", "Invalid URL"),
+            .parse => .null_val,
+            .can_parse => .{ .bool_val = false },
+        };
+    }
+};
+
+fn parseArgs(vm: *Vm, args: []const Value, op: Operation) vm_mod.Error!Value {
+    if (args.len == 0) return vm.throwJsError("TypeError", "URL requires at least 1 argument");
     const input = (try vm.toUsvString(args[0])).bytes;
 
-    var base_parsed: ?url.ParsedUrl = null;
-    defer if (base_parsed) |*bp| bp.deinit(vm.backing);
+    var scratch = std.heap.ArenaAllocator.init(vm.backing);
+    defer scratch.deinit();
+    var base_parsed: ?url.record.Record = null;
 
     if (args.len >= 2 and args[1] != .undefined) {
         const base_str = (try vm.toUsvString(args[1])).bytes;
         try chargeUrl(vm, base_str);
-        base_parsed = url.parseUrl(vm.backing, base_str, null) catch |err| switch (err) {
+        base_parsed = url.record.parse(scratch.allocator(), base_str, null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return vm.throwJsError("TypeError", "Invalid base URL"),
+            else => return op.invalid(vm),
         };
     }
 
     try chargeUrl(vm, input);
-    var parsed = url.parseUrl(vm.backing, input, if (base_parsed) |*bp| bp else null) catch |err| switch (err) {
+    const parsed = url.record.parse(scratch.allocator(), input, if (base_parsed) |*bp| bp else null) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        else => return vm.throwJsError("TypeError", "Invalid URL"),
+        else => return op.invalid(vm),
     };
-    defer parsed.deinit(vm.backing);
 
+    if (op == .can_parse) return .{ .bool_val = true };
     const params = try vm.heap.newUrlSearchParams();
-    if (parsed.search.len > 0) {
-        try vm.chargeElements(parsed.search.len);
-        const qp = url.parseQuery(vm.backing, parsed.search) catch |err| switch (err) {
+    if (parsed.query) |query| {
+        try vm.chargeElements(query.len);
+        const qp = url.parseQueryBody(vm.backing, query) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return vm.throwJsError("RangeError", "URL query exceeds budget"),
         };
@@ -345,7 +378,7 @@ fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
         }
     }
 
-    const u = try vm.heap.newUrl(&parsed, params);
+    const u = try vm.heap.newUrl(parsed, params);
     return .{ .url = u };
 }
 

@@ -501,7 +501,7 @@ test "a search that starts past the end takes no steps" {
 
 test "work that is not finished is not paid for" {
     // Far longer than any pattern, URL or line that is accepted.
-    try expectEval("var p = 'a'.repeat(1000000), u = 'http://' + p, n = 0; for (var i = 0; i < 20; i++) { try { new RegExp(p); } catch (e) { n++; } try { new URL(u); } catch (e) { n++; } } n", "40");
+    try expectEval("var p = 'a'.repeat(1000000), u = 'http://example.org/?' + 'aaaaaaaaaaaaaaaa'.repeat(2 ** 17), n = 0; for (var i = 0; i < 20; i++) { try { new RegExp(p); } catch (e) { n++; } try { new URL(u); } catch (e) { n++; } } n", "40");
     try expectEval("console.log('x'.repeat(1000000), 'y'); console.log('z'); 1", "1");
     // The result cannot outgrow the largest string.
     try expectLimit(.{}, error.StringLimitExceeded, "var a = 'x'.repeat(40000); (a + 'y').replace(/y/, '$`'.repeat(1000))");

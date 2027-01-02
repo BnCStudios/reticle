@@ -29,6 +29,18 @@ pub const Record = struct {
     query: ?[]const u8 = null,
     fragment: ?[]const u8 = null,
 
+    /// Detach the record from its input and the parser's temporary storage.
+    pub fn clone(self: Record, arena: Allocator) error{OutOfMemory}!Record {
+        var copy = self;
+        inline for (.{ "scheme", "username", "password", "path" }) |name| {
+            @field(copy, name) = try arena.dupe(u8, @field(self, name));
+        }
+        inline for (.{ "host", "query", "fragment" }) |name| {
+            if (@field(self, name)) |text| @field(copy, name) = try arena.dupe(u8, text);
+        }
+        return copy;
+    }
+
     pub fn isSpecial(self: *const Record) bool {
         return isSpecialScheme(self.scheme);
     }

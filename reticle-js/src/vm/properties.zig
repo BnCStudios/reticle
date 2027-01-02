@@ -332,29 +332,39 @@ fn setQuickly(self: *Vm, obj: Value, key: []const u8, val: Value) Error!?bool {
             return true;
         },
         .url => |u| {
-            const s = (try self.valueToString(val)).bytes;
+            const href = std.mem.eql(u8, key, "href");
+            const part = std.meta.stringToEnum(url.record.Part, key);
+            if (!href and part == null) return null;
+            const s = (try self.toUsvString(val)).bytes;
             try self.chargeElements(s.len);
-            if (std.mem.eql(u8, key, "pathname")) {
-                const norm = url.normalizePath(self.backing, s) catch return false;
-                defer self.backing.free(norm);
-                u.pathname = try self.heap.alloc().dupe(u8, norm);
-                return true;
-            } else if (std.mem.eql(u8, key, "hash")) {
-                const stripped = if (s.len > 0 and s[0] == '#') s[1..] else s;
-                u.hash = try self.heap.alloc().dupe(u8, stripped);
-                return true;
-            } else if (std.mem.eql(u8, key, "search")) {
-                const parsed = url.parseQuery(self.backing, s) catch return false;
-                defer url.freeParams(self.backing, parsed);
-                u.search_params.entries.items.len = 0;
-                for (parsed) |p| {
-                    try u.search_params.entries.append(self.heap.alloc(), .{
-                        .key = try self.heap.alloc().dupe(u8, p.key),
-                        .val = try self.heap.alloc().dupe(u8, p.val),
-                    });
-                }
-                return true;
+            var scratch = std.heap.ArenaAllocator.init(self.backing);
+            defer scratch.deinit();
+            const arena = scratch.allocator();
+            var next = u.record;
+            if (href) {
+                next = url.record.parse(arena, s, null) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.InvalidUrl => return self.throwJsError("TypeError", "Invalid URL"),
+                };
+            } else try next.set(arena, part.?, s);
+            const alloc = self.heap.alloc();
+            if (href or part == .search) {
+                const parsed = url.parseQueryBody(arena, next.query orelse "") catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => return false,
+                };
+                var entries: @TypeOf(u.search_params.entries) = try .initCapacity(alloc, parsed.len);
+                for (parsed) |p| entries.appendAssumeCapacity(.{
+                    .key = try alloc.dupe(u8, p.key),
+                    .val = try alloc.dupe(u8, p.val),
+                });
+                u.record = try next.clone(alloc);
+                u.search_params.entries = entries;
+                u.search_params.changed = false;
+            } else {
+                u.record = try next.clone(alloc);
             }
+            return true;
         },
         else => {},
     }

@@ -23,6 +23,8 @@ pub const SearchParamEntry = struct {
 };
 
 pub const JsUrlSearchParams = struct {
+    // The original query uses URL escaping until a params method updates it.
+    changed: bool = false,
     entries: std.ArrayListUnmanaged(SearchParamEntry) = .empty,
     props: ?*JsObject = null,
     realm: u16 = 0,
@@ -41,46 +43,25 @@ pub const JsUrlSearchParams = struct {
 };
 
 pub const JsUrl = struct {
-    scheme: []const u8,
-    username: []const u8,
-    password: []const u8,
-    hostname: []const u8,
-    port: []const u8,
-    pathname: []const u8,
-    hash: []const u8,
+    record: url.record.Record,
     search_params: *JsUrlSearchParams,
     props: ?*JsObject = null,
     realm: u16 = 0,
 
-    pub fn formatHostAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
-        return try url.formatHost(allocator, self.hostname, self.port);
-    }
-
-    pub fn formatOriginAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
-        return try url.formatOrigin(allocator, self.scheme, self.hostname, self.port);
-    }
-
-    pub fn formatSearchAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
-        const encoded = try self.search_params.formatAlloc(allocator);
-        defer allocator.free(encoded);
-        if (encoded.len == 0) return try allocator.dupe(u8, "");
-        return try std.fmt.allocPrint(allocator, "?{s}", .{encoded});
+    pub fn current(self: *const JsUrl, arena: std.mem.Allocator) !url.record.Record {
+        var r = self.record;
+        if (self.search_params.changed) {
+            r.query = if (self.search_params.entries.items.len == 0) null else try self.search_params.formatAlloc(arena);
+        }
+        return r;
     }
 
     pub fn formatHrefAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
-        const encoded = try self.search_params.formatAlloc(allocator);
-        defer allocator.free(encoded);
-        return try url.formatHref(
-            allocator,
-            self.scheme,
-            self.username,
-            self.password,
-            self.hostname,
-            self.port,
-            self.pathname,
-            encoded,
-            self.hash,
-        );
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+        defer scratch.deinit();
+        const arena = scratch.allocator();
+        const r = try self.current(arena);
+        return allocator.dupe(u8, try r.href(arena));
     }
 };
 

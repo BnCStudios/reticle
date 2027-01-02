@@ -24,7 +24,17 @@ const zwj = 0x200D;
 
 /// "Domain to ASCII", not strict.
 pub fn toAscii(arena: Allocator, domain: []const u8) Error![]const u8 {
-    if (string.asciiLen(domain) == domain.len) return try std.ascii.allocLowerString(arena, domain);
+    if (string.asciiLen(domain) == domain.len) {
+        const lower = try std.ascii.allocLowerString(arena, domain);
+        var labels = std.mem.splitScalar(u8, lower, '.');
+        while (labels.next()) |label| {
+            if (std.mem.startsWith(u8, label, "xn--")) {
+                if (label.len > max_bytes) return error.InvalidUrl;
+                _ = try checkEncoded(arena, try mapped(arena, label[4..]));
+            }
+        }
+        return lower;
+    }
     if (domain.len > max_bytes) return error.InvalidUrl;
     const chars = try mapped(arena, domain);
     var out: Text = .empty;
@@ -49,6 +59,8 @@ fn mapped(arena: Allocator, text: []const u8) Error![]Char {
         i += step.len;
         const cp = step.cp orelse return error.InvalidUrl;
         if (isIgnored(cp)) continue;
+        // A compatibility decomposition must not create a label separator.
+        if (cp == 0xFE12) return error.InvalidUrl;
         if (cp == 0x1E9E) {
             try out.append(arena, .{ .cp = 0xDF, .class = 0 });
             continue;
@@ -68,7 +80,7 @@ fn mapped(arena: Allocator, text: []const u8) Error![]Char {
 
 fn isIgnored(cp: u21) bool {
     return switch (cp) {
-        0xAD, 0x34F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B...0x180F, 0x200B, 0x2060...0x2064, 0x206A...0x206F, 0x3164, 0xFE00...0xFE0F, 0xFEFF, 0xFFA0, 0xE0100...0xE01EF => true,
+        0xAD, 0x34F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B...0x180F, 0x200B, 0x2060...0x2064, 0x206A...0x206F, 0x3164, 0xFE00...0xFE0F, 0xFEFF, 0xFFA0, 0x1D173...0x1D17A, 0xE0100...0xE01EF => true,
         else => false,
     };
 }
@@ -80,7 +92,7 @@ fn appendLabel(arena: Allocator, out: *Text, label: []const Char) Error!void {
     const has_prefix = label.len >= 4 and label[0].cp == 'x' and label[1].cp == 'n' and label[2].cp == '-' and label[3].cp == '-';
     if (has_prefix) {
         if (!is_ascii) return error.InvalidUrl;
-        try checkEncoded(arena, label[4..]);
+        _ = try checkEncoded(arena, label[4..]);
     } else if (!is_ascii) {
         try check(label);
         try out.appendSlice(arena, "xn--");
@@ -90,7 +102,8 @@ fn appendLabel(arena: Allocator, out: *Text, label: []const Char) Error!void {
 }
 
 /// What was encoded before has to be a name that would have been encoded.
-fn checkEncoded(arena: Allocator, digits: []const Char) Error!void {
+fn checkEncoded(arena: Allocator, digits: []const Char) Error![]const u8 {
+    if (digits.len == 0) return error.InvalidUrl;
     const chars = try decode(arena, digits);
     var text: Text = .empty;
     var is_ascii = true;
@@ -103,6 +116,21 @@ fn checkEncoded(arena: Allocator, digits: []const Char) Error!void {
     if (again.len != chars.len) return error.InvalidUrl;
     for (chars, again) |a, b| if (a.cp != b.cp) return error.InvalidUrl;
     try check(again);
+    return text.items;
+}
+
+/// Return validated Unicode labels for display, preserving empty labels.
+pub fn toUnicode(arena: Allocator, domain: []const u8) Error![]const u8 {
+    const ascii = try toAscii(arena, domain);
+    var labels = std.mem.splitScalar(u8, ascii, '.');
+    var out: Text = .empty;
+    while (labels.next()) |label| {
+        if (std.mem.startsWith(u8, label, "xn--")) {
+            try out.appendSlice(arena, try checkEncoded(arena, try mapped(arena, label[4..])));
+        } else try out.appendSlice(arena, label);
+        if (labels.peek() != null) try out.append(arena, '.');
+    }
+    return out.items;
 }
 
 const marks = unicode.Category("M");
@@ -137,12 +165,19 @@ fn isJoinerAllowed(label: []const Char, i: usize) bool {
     if (i == 0) return false;
     if (label[i - 1].class == 9) return true;
     if (label[i].cp == zwj) return false;
-    return i + 1 < label.len and isJoined(label[i - 1].cp) and isJoined(label[i + 1].cp);
+    var before = i;
+    var after = i + 1;
+    while (before > 0 and marks.has(label[before - 1].cp)) before -= 1;
+    while (after < label.len and marks.has(label[after].cp)) after += 1;
+    return before > 0 and after < label.len and isJoined(label[before - 1].cp, .left) and isJoined(label[after].cp, .right);
 }
 
-fn isJoined(cp: u21) bool {
+// Unicode 17 DerivedJoiningType.txt, L, R and D for the ContextJ rule.
+fn isJoined(cp: u21, side: enum { left, right }) bool {
     return switch (cp) {
-        0x620...0x64A, 0x66E...0x6D3, 0x6FA...0x6FC, 0x710...0x72F, 0x74D...0x77F, 0x8A0...0x8C7 => true,
+        0xA872, 0x10ACD, 0x10AD7, 0x10D00, 0x10FCB => side == .left,
+        0x0622...0x0625, 0x0627, 0x0629, 0x062F...0x0632, 0x0648, 0x0671...0x0673, 0x0675...0x0677, 0x0688...0x0699, 0x06C0, 0x06C3...0x06CB, 0x06CD, 0x06CF, 0x06D2...0x06D3, 0x06D5, 0x06EE...0x06EF, 0x0710, 0x0715...0x0719, 0x071E, 0x0728, 0x072A, 0x072C, 0x072F, 0x074D, 0x0759...0x075B, 0x076B...0x076C, 0x0771, 0x0773...0x0774, 0x0778...0x0779, 0x0840, 0x0846...0x0847, 0x0849, 0x0854, 0x0856...0x0858, 0x0867, 0x0869...0x086A, 0x0870...0x0882, 0x088E, 0x08AA...0x08AC, 0x08AE, 0x08B1...0x08B2, 0x08B9, 0x10AC5, 0x10AC7, 0x10AC9...0x10ACA, 0x10ACE...0x10AD2, 0x10ADD, 0x10AE1, 0x10AE4, 0x10AEF, 0x10B81, 0x10B83...0x10B85, 0x10B89, 0x10B8C, 0x10B8E...0x10B8F, 0x10B91, 0x10BA9...0x10BAC, 0x10D22, 0x10EC2, 0x10F33, 0x10F54, 0x10F74...0x10F75, 0x10FB4...0x10FB6, 0x10FB9...0x10FBA, 0x10FBD, 0x10FC2...0x10FC3, 0x10FC9 => side == .right,
+        0x0620, 0x0626, 0x0628, 0x062A...0x062E, 0x0633...0x063F, 0x0641...0x0647, 0x0649...0x064A, 0x066E...0x066F, 0x0678...0x0687, 0x069A...0x06BF, 0x06C1...0x06C2, 0x06CC, 0x06CE, 0x06D0...0x06D1, 0x06FA...0x06FC, 0x06FF, 0x0712...0x0714, 0x071A...0x071D, 0x071F...0x0727, 0x0729, 0x072B, 0x072D...0x072E, 0x074E...0x0758, 0x075C...0x076A, 0x076D...0x0770, 0x0772, 0x0775...0x0777, 0x077A...0x077F, 0x07CA...0x07EA, 0x0841...0x0845, 0x0848, 0x084A...0x0853, 0x0855, 0x0860, 0x0862...0x0865, 0x0868, 0x0886, 0x0889...0x088D, 0x088F, 0x08A0...0x08A9, 0x08AF...0x08B0, 0x08B3...0x08B8, 0x08BA...0x08C8, 0x1807, 0x1820...0x1842, 0x1843, 0x1844...0x1878, 0x1887...0x18A8, 0x18AA, 0xA840...0xA871, 0x10AC0...0x10AC4, 0x10AD3...0x10AD6, 0x10AD8...0x10ADC, 0x10ADE...0x10AE0, 0x10AEB...0x10AEE, 0x10B80, 0x10B82, 0x10B86...0x10B88, 0x10B8A...0x10B8B, 0x10B8D, 0x10B90, 0x10BAD...0x10BAE, 0x10D01...0x10D21, 0x10D23, 0x10EC3...0x10EC4, 0x10EC6...0x10EC7, 0x10F30...0x10F32, 0x10F34...0x10F44, 0x10F51...0x10F53, 0x10F70...0x10F73, 0x10F76...0x10F81, 0x10FB0, 0x10FB2...0x10FB3, 0x10FB8, 0x10FBB...0x10FBC, 0x10FBE...0x10FBF, 0x10FC1, 0x10FC4, 0x10FCA, 0x1E900...0x1E943 => true,
         else => false,
     };
 }
@@ -224,6 +259,7 @@ fn decode(arena: Allocator, digits: []const Char) Error![]const Char {
     for (digits, 0..) |c, at| if (c.cp == '-') {
         i = at + 1;
     };
+    if (i == 1) return error.InvalidUrl;
     if (i > 0) try out.appendSlice(arena, digits[0 .. i - 1]);
     var n: u32 = first_n;
     var place: u32 = 0;
@@ -254,4 +290,17 @@ fn decode(arena: Allocator, digits: []const Char) Error![]const Char {
         place += 1;
     }
     return out.items;
+}
+
+test "RFC 3492 and UTS 46 round trips and invalid A-labels" {
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const plain = "b\u{fc}cher.ma\u{f1}ana.\u{4f8b}\u{3048}.";
+    const ascii = "xn--bcher-kva.xn--maana-pta.xn--r8jz45g.";
+    try std.testing.expectEqualStrings(ascii, try toAscii(arena, plain));
+    try std.testing.expectEqualStrings(plain, try toUnicode(arena, ascii));
+    for ([_][]const u8{ "xn--", "xn--abc-", "XN--a", "xn---zca", "xn--999999999999", "a\u{200c}b", "\u{fe12}" }) |bad| {
+        try std.testing.expectError(error.InvalidUrl, toAscii(arena, bad));
+    }
 }

@@ -102,3 +102,39 @@ fn stdlibUrlOomWorkload(allocator: std.mem.Allocator) anyerror!void {
 test "URL and URLSearchParams FailingAllocator OOM sweep has zero leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, stdlibUrlOomWorkload, .{});
 }
+
+test "URL constructor uses the host parser and preserves URL escapes until params change" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+    const ok = try eng.eval(
+        \\const invalid = ["http://a%xx", "http://a%00", "http://a|b", "foo://a^b",
+        \\  "http://1.2.3.256", "http://08", "http://1..2", "http://1.2.3.4.5",
+        \\  "http://[:::]", "http://[::g]", "http://[::1:]", "http://[::ffff:01.2.3.4]",
+        \\  "http://a:65536", "http://a:+8", "1http://x", "https://xn--a.\u00df/"];
+        \\let failures = 0;
+        \\for (const input of invalid) {
+        \\  try { new URL(input); } catch (e) { if (e.name === "TypeError") failures++; }
+        \\}
+        \\const x = new URL(" \tht\ntps:\\\\B\u00dcCHER.de\\a\\%2e%2e\\b?x=a%20b# ");
+        \\const before = x.href === "https://xn--bcher-kva.de/b?x=a%20b#";
+        \\x.searchParams.append("c", "d");
+        \\before && x.href === "https://xn--bcher-kva.de/b?x=a+b&c=d#" &&
+        \\  new URL("http://0177.0x0.1.").hostname === "127.0.0.1" &&
+        \\  new URL("http://[::ffff:192.0.2.1]/").hostname === "[::ffff:c000:201]" &&
+        \\  new URL("foo://EXAMPLE/%zz?#").href === "foo://EXAMPLE/%zz?#" &&
+        \\  URL.canParse("/x", "http://a/") && URL.parse("http://[:::]") === null &&
+        \\  URL.parse("https://xn--/").href === "https://xn--/" && failures === invalid.length;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "owned URL fields and relative references use the record parser" {
+    const a = testing.allocator;
+    var base = try js.url.parseUrl(a, "https://0x7f.1/a/b", null);
+    defer base.deinit(a);
+    var child = try js.url.parseUrl(a, "../c?q", &base);
+    defer child.deinit(a);
+    try testing.expectEqualStrings("127.0.0.1", child.hostname);
+    try testing.expectEqualStrings("/c", child.pathname);
+    try testing.expect(!try js.url.isAbsolute(a, "http://bad host"));
+}
