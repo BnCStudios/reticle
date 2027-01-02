@@ -34,6 +34,7 @@ const Content = struct {
 };
 
 pub const BuildCtx = struct {
+    in_word: bool = false,
     page: *PageContext,
     dom_to_elem: []const ?usize,
     computed: []const ?*const css_mod.StyleSet.Shared,
@@ -86,6 +87,13 @@ pub const BuildCtx = struct {
         try self.countWith(shared, depth);
         if (parent_layout == self.page.tree.root) style.holds_fixed = effects.holdsFixed(&shared.style, true);
         if (mapped.contents) return self.buildChildren(dom_id, parent_layout, style, extra, depth);
+        const detached = style.position == .absolute or style.position == .fixed or style.float != .none;
+        const separate = detached or style.display != .inline_flow;
+        const previous = self.in_word;
+        if (separate) self.in_word = false;
+        defer if (separate) {
+            self.in_word = detached and previous;
+        };
         if (style.display == .table_cell) {
             style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "colspan"), 1, 1000);
             style.rowspan = spanAttr(self.page.doc.getAttr(dom_id, "rowspan"), 0, 65534);
@@ -192,6 +200,13 @@ pub const BuildCtx = struct {
         try self.countWith(shared, depth);
         const text = try self.generatedText(dom_id, content);
         if (mapped.contents) return if (text.len > 0) self.addText(dom_id, parent, text, textStyle(mapped.style), mapped.extra);
+        const detached = mapped.style.position == .absolute or mapped.style.position == .fixed or mapped.style.float != .none;
+        const separate = detached or mapped.style.display != .inline_flow;
+        const previous = self.in_word;
+        if (separate) self.in_word = false;
+        defer if (separate) {
+            self.in_word = detached and previous;
+        };
         const id = try self.page.tree.addNode(.element, mapped.style);
         try appendNodeMeta(self.page, dom_id, mapped.extra);
         self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
@@ -248,7 +263,8 @@ pub const BuildCtx = struct {
         style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
     ) RenderError!void {
-        const id = try self.page.tree.addText(text, style);
+        const shown = try extra.text_transform.applyInFlow(self.page.text_arena.allocator(), text, &self.in_word);
+        const id = try self.page.tree.addText(shown, style);
         try appendNodeMeta(self.page, dom_id, .{ .text_decoration = extra.text_decoration, .text_shadows = extra.text_shadows });
         self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
         try self.page.tree.appendChild(parent, id);

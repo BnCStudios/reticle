@@ -481,3 +481,22 @@ test "text: letters of a font that the page did not name stand on whole pixels" 
         try testing.expectEqual(@as(u8, if (dark) 0 else 255), page.framebuffer.getPixel(@intCast(x), 10).r);
     }
 }
+
+test "transform measures and paints the same glyphs as literal text" {
+    inline for (.{
+        .{ "uppercase", "aa", "AA" },
+        .{ "lowercase", "AA", "aa" },
+        .{ "capitalize", "a a", "A A" },
+    }) |case| {
+        var actual: Page = undefined;
+        try actual.init("<div id=t style='text-transform:" ++ case[0] ++ "'>" ++ case[1] ++ "</div>");
+        defer actual.deinit();
+        var expected = try paint(testing.allocator, &actual.fonts.library, "<div id=t>" ++ case[2] ++ "</div>");
+        defer expected.deinit();
+        const a = &actual.rendered.page;
+        const b = &expected.page;
+        const width = a.tree.nodes.items[a.findLayoutNodeById("t").?].geom.content.w;
+        try testing.expectEqual(b.tree.nodes.items[b.findLayoutNodeById("t").?].geom.content.w, width);
+        try testing.expectEqualSlices(u8, expected.framebuffer.pixels, actual.rendered.framebuffer.pixels);
+    }
+}

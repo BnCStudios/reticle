@@ -257,3 +257,17 @@ test "what is in a rendered canvas can take the focus without a box" {
     _ = try engine.tickTimers(50);
     try expectJs(&engine, "document.activeElement.tagName", "BODY");
 }
+
+test "Tab and fragment navigation find split links starting with a block" {
+    inline for (.{ "", "two" }) |tail| {
+        var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240 });
+        defer engine.deinit();
+        try engine.navigateHtml("https://form.example/page", "<body style='margin:0'><div style='height:1000px'></div><a href='#s' id=s style='position:relative'><div id=x>x</div>" ++ tail ++ "</a><div style='height:1000px'></div>");
+        _ = try engine.dispatchKeyInput(devtools_mod.input.keyDownFor("Tab").?, .human);
+        try expectJs(&engine, "document.activeElement.id", "s");
+        try expectJs(&engine, "String(document.getElementById('x').offsetTop)", "0");
+        try engine.scrollTo(.{ 0, 0 });
+        _ = try engine.evalJs("location.hash = 's'");
+        try testing.expectEqual(@as(f32, 1000), engine.state.scroll_y);
+    }
+}

@@ -19,6 +19,7 @@ pub fn map(m: *StyleMap) RenderError!void {
     const out = &m.out;
     const extra = &m.extra;
 
+    extra.text_transform = .parse(cs.getOrInitial("text-transform"));
     if (page.fonts) |fonts| out.font = try selectFont(fonts, cs);
     if (cs.get("white-space")) |ws| {
         out.white_space = parseWhiteSpace(ws);

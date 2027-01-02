@@ -448,7 +448,7 @@ fn buildFingerprints(
                     hashRect(&h, cmd.rect);
                     hashAffine(&h, cur_xf);
                     if (page.nodeExtra(cmd.node_id)) |ex| {
-                        if (!ex.corner_radii.isZero()) hashResolvedRadii(&h, ex.paddingRadii(cmd.rect));
+                        if (!cmd.square_clip and !ex.corner_radii.isZero()) hashResolvedRadii(&h, ex.paddingRadii(cmd.rect));
                     }
                     clip_stack[clip_len] = .{ .bounds = next_bounds, .hash = h };
                     clip_len += 1;

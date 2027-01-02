@@ -49,6 +49,7 @@ pub fn collectInlineItem(
     measurer: TextMeasurer,
     depth: usize,
     items: *std.ArrayList(InlineItem),
+    start: box.Rect,
     /// How far the baseline of the box around it is above that of the line.
     raised: f32,
     /// Boxes out of flow, which take no room but start where they stand.
@@ -145,17 +146,24 @@ pub fn collectInlineItem(
     // Inline margins and padding occur once, at the outer edges of the first and last
     // fragments. The content bounds themselves still come from the children.
     const child_count = cn.children.items.len;
-    // Empty wrappers have no painted fragment here, but their margins still advance the line.
-    const left = cn.style.margin.left + if (child_count != 0) cn.style.padding.left else 0;
-    const right = cn.style.margin.right + if (child_count != 0) cn.style.padding.right else 0;
+    const left = cn.style.margin.left + cn.style.padding.left + cn.style.border.left;
+    const right = cn.style.margin.right + cn.style.padding.right + cn.style.border.right;
     const use_edges = (left != 0 or right != 0) and cn.style.display == .inline_flow and !hasBlockChild(tree, cid);
     if (use_edges and left != 0) try appendEdge(tree, items, cid, left, null, floats_before);
     const content_at = items.items.len;
     for (0..child_count) |i| {
         const gc = tree.nodes.items[cid].children.items[i];
-        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, own_raise, out_of_flow, floats);
+        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items, start, own_raise, out_of_flow, floats);
     }
     if (use_edges and left != 0 and content_at < items.items.len) items.items[content_at].glued = true;
+    // An empty continuation anchors positioned descendants without creating a line.
+    if (!use_edges and (cn.is_continuation or cn.next_fragment != box.invalid_node)) {
+        for (items.items[@min(first_item, items.items.len)..]) |it| {
+            if (!it.collapsible_ws) return;
+        }
+        const metrics = measurer.measure("", cn.style.textFont());
+        tree.syncBoxes(cid, .{ .x = start.x, .y = start.y, .h = metrics.ascent + metrics.descent });
+    }
     if (use_edges and right != 0) try appendEdge(tree, items, cid, right, @intCast(out_of_flow.items.len), @intCast(floats.ids.items.len));
 }
 
@@ -613,6 +621,12 @@ pub fn flushInlineLine(
                 expandNodeBounds(tree, it.node_id, cur_x, item_y, it.width, height);
                 propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, height);
             } else if (isEdge(tree, &it)) {
+                const edge = &tree.nodes.items[it.node_id];
+                if (edge.children.items.len == 0) {
+                    const metrics = measurer.measure("", edge.style.textFont());
+                    const x = cur_x + edge.style.margin.left + edge.style.padding.left + edge.style.border.left;
+                    if (edge.geom.content.h == 0) tree.syncBoxes(it.node_id, .{ .x = x, .y = item_baseline - metrics.ascent, .h = metrics.ascent + metrics.descent });
+                }
                 // The wrapper's bounds come from its children. Only its ancestors include this margin.
                 propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, 0);
             } else {

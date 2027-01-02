@@ -264,7 +264,7 @@ pub const Painter = struct {
                     const rect = render.snapToPixels(open.command.rect);
                     var radii: render.ResolvedCornerRadii = .{};
                     if (self.page.nodeExtra(open.command.node_id)) |extra| {
-                        if (!extra.corner_radii.isZero()) radii = extra.paddingRadii(open.command.rect);
+                        if (!open.command.square_clip and !extra.corner_radii.isZero()) radii = extra.paddingRadii(open.command.rect);
                     }
                     radii.clampToBox(rect.w, rect.h);
                     try self.content.op("q", .{});

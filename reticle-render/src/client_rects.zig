@@ -28,7 +28,15 @@ pub fn ofBox(allocator: std.mem.Allocator, page: *const PageContext, id: NodeId,
         const own = page.textMeasurer().measure("", node.style.textFont());
         const all = own.ascent + own.descent;
         const in_line: [2]f32 = if (node.style.hasMiddleBaseline()) .{ all - @floor(all / 2), @floor(all / 2) } else .{ own.ascent, own.descent };
-        try addLines(allocator, tree, id, in_line, &out, 0);
+        var part = id;
+        while (part != layout_mod.invalid_node) : (part = tree.nodes.items[part].next_fragment) {
+            const fragment = &tree.nodes.items[part];
+            const before = out.items.len;
+            try addLines(allocator, tree, part, in_line, &out, 0);
+            if (out.items.len == before and !isEmpty(fragment.geom.border)) try out.append(allocator, inUnits(fragment.geom.border));
+            const between = fragment.intervening_block;
+            if (between != layout_mod.invalid_node) try out.append(allocator, inUnits(tree.nodes.items[between].geom.border));
+        }
     }
     if (out.items.len == 0) try out.append(allocator, inUnits(node.geom.border));
     if (space == .viewport) {
@@ -36,6 +44,17 @@ pub fn ofBox(allocator: std.mem.Allocator, page: *const PageContext, id: NodeId,
         for (out.items) |*rect| rect.* = to_viewport.boundsOf(rect.*);
     }
     return out.toOwnedSlice(allocator);
+}
+
+/// Include lifted blocks and continuations when a single border box is insufficient.
+pub fn bounds(page: *const PageContext, id: NodeId, space: Space) !Rect {
+    const node = &page.tree.nodes.items[id];
+    if (node.next_fragment == layout_mod.invalid_node) {
+        return if (space == .document) node.geom.border else shown(page, id, node.geom.border);
+    }
+    const rects = try ofBox(page.allocator, page, id, space);
+    defer page.allocator.free(rects);
+    return around(rects, .not_empty);
 }
 
 /// Where the viewport shows a rectangle of the box `id`.

@@ -169,7 +169,7 @@ fn paint(
             .push_clip => {
                 var radii: corner_radii.ResolvedCornerRadii = .{};
                 if (page.nodeExtra(cmd.node_id)) |extra| {
-                    if (!extra.corner_radii.isZero()) radii = extra.paddingRadii(cmd.rect);
+                    if (!cmd.square_clip and !extra.corner_radii.isZero()) radii = extra.paddingRadii(cmd.rect);
                 }
                 if (clip_len < max_clip_depth) {
                     var entry: ClipEntry = .{ .bounds = .{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 } };

@@ -89,7 +89,7 @@ pub fn build(page: *PageContext, dom: DomId, control: layout_mod.NodeId, style: 
     const font = style.textFont();
     var width: f32 = 0;
     var options: html_mod.tree.SelectOptions = .{ .select = dom };
-    while (options.next(&page.doc)) |id| width = @max(width, measurer.measure(try labelOf(page, id), font).width);
+    while (options.next(&page.doc)) |id| width = @max(width, measurer.measure(try extra.text_transform.apply(page.text_arena.allocator(), try labelOf(page, id)), font).width);
 
     var label = text;
     label.display = .block;
@@ -103,7 +103,7 @@ pub fn build(page: *PageContext, dom: DomId, control: layout_mod.NodeId, style: 
     if (has_arrow) label.margin.left = label_gap;
     const box = try add(page, dom, control, label, .{ .text_decoration = extra.text_decoration, .text_shadows = extra.text_shadows });
     if (chosen(&page.doc, dom)) |id| {
-        const shown = try labelOf(page, id);
+        const shown = try extra.text_transform.apply(page.text_arena.allocator(), try labelOf(page, id));
         if (shown.len > 0) {
             var line = box_tree.textStyle(label);
             line.white_space = .pre;

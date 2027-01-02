@@ -113,6 +113,13 @@ pub const LayoutNode = struct {
     natural: Natural = .{},
     interactive: bool = false,
     parent: NodeId = invalid_node,
+    /// Flow uses the flattened children. Positioning and compositing follow
+    /// the original hierarchy, with each split inline visited just once.
+    original_children: ?[]const NodeId = null,
+    is_continuation: bool = false,
+    next_fragment: NodeId = invalid_node,
+    intervening_block: NodeId = invalid_node,
+
     children: std.ArrayList(NodeId) = .empty,
     geom: BoxGeom = .{},
     first_run: ?u32 = null,
@@ -134,6 +141,9 @@ pub const LayoutNode = struct {
     /// Scroll offset persisted across layouts/scrollBy calls.
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
+    pub fn logicalChildren(self: *const LayoutNode) []const NodeId {
+        return self.original_children orelse self.children.items;
+    }
 };
 
 /// Column and row sizes a grid container ended up with.

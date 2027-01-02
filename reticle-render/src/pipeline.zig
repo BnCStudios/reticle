@@ -347,6 +347,7 @@ pub fn buildPageFrom(allocator: std.mem.Allocator, document: html_mod.Document, 
             try ctx.buildSubtree(child, root_layout_id, root_style, root_extra, 0);
         }
     }
+    try @import("inline_split.zig").normalize(&page, ca);
     viewport.takeFromRoot(&page);
     takeWritingMode(&page);
     try table_look.prepare(&page, ca);

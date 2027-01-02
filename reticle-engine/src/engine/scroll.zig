@@ -76,7 +76,10 @@ pub fn scrollToElement(self: *BrowserEngine, node: NodeId) !void {
         if (tree.nodes.items[cur].style.position == .fixed and layout_mod.isFixedToViewport(tree, cur)) return;
     }
     if (id == tree.root) return self.scrollTo(.{ self.state.scroll_x, 0 });
-    const rect = layout_mod.getBoundingClientRect(tree, id) orelse return;
+    const rect = if (tree.nodes.items[id].next_fragment != layout_mod.invalid_node)
+        try render_mod.client_rects.bounds(page, id, .viewport)
+    else
+        layout_mod.getBoundingClientRect(tree, id) orelse return;
     const width: f32 = @floatFromInt(self.state.options.viewport_width);
     const before = rect.x < 0;
     const after = rect.right() > width;

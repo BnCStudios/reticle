@@ -102,6 +102,7 @@ const table = .{
     .{ line_width, .{ "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "outline-width" } },
     .{ line_style, .{ "border-top-style", "border-right-style", "border-bottom-style", "border-left-style" } },
     .{ "auto | none | dotted | dashed | solid | double | groove | ridge | inset | outset", .{"outline-style"} },
+    .{ "auto | rect( [ auto | <length> ] , [ auto | <length> ] , [ auto | <length> ] , [ auto | <length> ] ) | rect( [ auto | <length> ]{4} )", .{"clip"} },
     .{ "<length>", .{"outline-offset"} },
     .{ radius, .{ "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius" } },
     .{ "none | [ <color>? && <length>{2} [ <length [0,]> <length>? ]? && inset? ]#", .{"box-shadow"} },

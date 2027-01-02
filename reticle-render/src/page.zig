@@ -178,6 +178,8 @@ pub const NodePaintExtra = struct {
     bg_image: background_image.BackgroundImageSpec = .{},
     text_decoration: text_paint_style.TextDecoration = .{},
     text_shadows: text_paint_style.TextShadowSlice = .{},
+    clip_rect: ?[4]?f32 = null,
+    text_transform: @import("text_transform.zig").Transform = .none,
     text_overflow: text_paint_style.TextOverflow = .clip,
     color_scheme: css_mod.ColorScheme = .light,
     /// Of a cell: without content it shows no background or border.

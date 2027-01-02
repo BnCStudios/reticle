@@ -146,7 +146,14 @@ pub fn getBoxModel(it: Request) ![]u8 {
     };
     const page = try it.engine.ensureLayout();
     const box = page.boxes.get(node) orelse return it.refuse("Could not compute box model.");
-    const geom = page.tree.nodes.items[box].geom;
+    const n = &page.tree.nodes.items[box];
+    var geom = n.geom;
+    if (n.next_fragment != layout_mod.invalid_node) {
+        geom.border = try client_rects.bounds(page, box, .document);
+        geom.padding = geom.border.inset(n.style.border);
+        geom.content = geom.padding.inset(n.style.padding);
+        geom.margin = geom.border.expand(n.style.margin);
+    }
     var w: Writer = .init(it.allocator);
     defer w.deinit();
     try w.raw("{\"model\":{");

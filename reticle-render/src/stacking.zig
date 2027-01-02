@@ -37,6 +37,7 @@ pub const RenderCommand = struct {
     node_id: NodeId = layout_mod.box.invalid_node,
     rect: Rect = .{},
     color: Color = Color.transparent,
+    square_clip: bool = false,
     radius: f32 = 0,
     stroke_width: f32 = 0,
     /// Of a border that belongs to no single box.
@@ -135,12 +136,7 @@ const StackingItem = struct {
     dom_order: usize,
     scroll_dx: f32,
     scroll_dy: f32,
-    clip_chain: []const ClipAnc,
-};
-
-const ClipAnc = struct {
-    node_id: NodeId,
-    rect: Rect,
+    clip: ?Rect,
 };
 
 const FlowEntry = struct {
@@ -148,7 +144,31 @@ const FlowEntry = struct {
     scroll_dx: f32,
     scroll_dy: f32,
     is_stacking_context: bool = false,
+    clip: ?Rect,
 };
+
+fn cssClip(tree: *const layout_mod.LayoutTree, extras: []const page.NodePaintExtra, id: NodeId, dx: f32, dy: f32) ?Rect {
+    if (id >= extras.len) return null;
+    const edges = extras[id].clip_rect orelse return null;
+    const b = tree.nodes.items[id].geom.border;
+    const x = edges[3] orelse 0;
+    const y = edges[0] orelse 0;
+    return .{ .x = b.x + dx + x, .y = b.y + dy + y, .w = @max(0, (edges[1] orelse b.w) - x), .h = @max(0, (edges[2] orelse b.h) - y) };
+}
+
+// Positioned descendants escape z-index:auto ancestors, but still inherit
+// their clips. Between stacking contexts these rectangles share one space.
+fn combined(outer: ?Rect, inner: ?Rect) ?Rect {
+    const a = outer orelse return inner;
+    const b = inner orelse return outer;
+    const x = @max(a.x, b.x);
+    const y = @max(a.y, b.y);
+    return .{ .x = x, .y = y, .w = @max(0, @min(a.right(), b.right()) - x), .h = @max(0, @min(a.bottom(), b.bottom()) - y) };
+}
+
+fn pushRect(list: *RenderDisplayList, id: NodeId, clip: ?Rect) !void {
+    if (clip) |rect| try list.push(.{ .kind = .push_clip, .node_id = id, .rect = rect, .square_clip = true });
+}
 
 fn emitStackingContext(
     tree: *const layout_mod.LayoutTree,
@@ -185,6 +205,9 @@ fn emitStackingContext(
             pushed_transform = true;
         }
     }
+
+    const clip_rect = cssClip(tree, node_extras, root_id, scroll_dx, scroll_dy);
+    try pushRect(list, root_id, clip_rect);
 
     // Push offscreen compositing layer if opacity < 1, blend mode != normal, filters non-empty, or isolation: isolate.
     const op = std.math.clamp(rn.style.opacity, 0.0, 1.0);
@@ -243,6 +266,7 @@ fn emitStackingContext(
         root_id,
         child_dx,
         child_dy,
+        null,
         &neg,
         &zero_or_positioned,
         &pos,
@@ -264,6 +288,7 @@ fn emitStackingContext(
     // Phase 2: Child stacking contexts with negative z-index (most negative first).
     for (neg.items) |it| {
         const dx, const dy = scrolledBy(tree, it.id, .{ it.scroll_dx, it.scroll_dy });
+        try pushRect(list, it.id, it.clip);
         try emitStackingContext(
             tree,
             node_extras,
@@ -274,6 +299,7 @@ fn emitStackingContext(
             depth + 1,
             false,
         );
+        if (it.clip != null) try list.push(.{ .kind = .pop_clip, .node_id = it.id });
     }
 
     // Phase 3: In-flow, non-inline-level, non-positioned descendants (block backgrounds & borders).
@@ -288,17 +314,20 @@ fn emitStackingContext(
     // Phase 6: Positioned descendants with z-index: auto / 0, and stacking contexts with z-index: 0 (or auto).
     for (zero_or_positioned.items) |entry| {
         const dx, const dy = scrolledBy(tree, entry.id, .{ entry.scroll_dx, entry.scroll_dy });
+        try pushRect(list, entry.id, entry.clip);
         if (entry.is_stacking_context) {
             try emitStackingContext(tree, node_extras, entry.id, dx, dy, list, depth + 1, false);
         } else {
             // Positioned with z-index: auto paints as a pseudo-stacking context (phases 1,3,4,5).
             try emitPseudoStackingSubtree(tree, node_extras, entry.id, dx, dy, list, depth + 1);
         }
+        if (entry.clip != null) try list.push(.{ .kind = .pop_clip, .node_id = entry.id });
     }
 
     // Phase 7: Child stacking contexts with positive z-index (ascending).
     for (pos.items) |it| {
         const dx, const dy = scrolledBy(tree, it.id, .{ it.scroll_dx, it.scroll_dy });
+        try pushRect(list, it.id, it.clip);
         try emitStackingContext(
             tree,
             node_extras,
@@ -309,6 +338,7 @@ fn emitStackingContext(
             depth + 1,
             false,
         );
+        if (it.clip != null) try list.push(.{ .kind = .pop_clip, .node_id = it.id });
     }
 
     if (pushed_clip) {
@@ -317,6 +347,7 @@ fn emitStackingContext(
     if (needs_layer) {
         try list.push(.{ .kind = .pop_layer, .node_id = root_id });
     }
+    if (clip_rect != null) try list.push(.{ .kind = .pop_clip, .node_id = root_id });
     if (pushed_transform) {
         try list.push(.{ .kind = .pop_transform, .node_id = root_id });
     }
@@ -347,6 +378,7 @@ fn collectPositionedAndStacking(
     parent_id: NodeId,
     scroll_dx: f32,
     scroll_dy: f32,
+    clip: ?Rect,
     neg: *std.ArrayList(StackingItem),
     zero_or_pos: *std.ArrayList(FlowEntry),
     pos: *std.ArrayList(StackingItem),
@@ -375,7 +407,7 @@ fn collectPositionedAndStacking(
                     .dom_order = ord,
                     .scroll_dx = scroll_dx,
                     .scroll_dy = scroll_dy,
-                    .clip_chain = &.{},
+                    .clip = clip,
                 });
             } else if (zv > 0) {
                 try pos.append(allocator, .{
@@ -384,13 +416,14 @@ fn collectPositionedAndStacking(
                     .dom_order = ord,
                     .scroll_dx = scroll_dx,
                     .scroll_dy = scroll_dy,
-                    .clip_chain = &.{},
+                    .clip = clip,
                 });
             } else {
                 try zero_or_pos.append(allocator, .{
                     .id = cid,
                     .scroll_dx = scroll_dx,
                     .scroll_dy = scroll_dy,
+                    .clip = clip,
                     .is_stacking_context = true,
                 });
             }
@@ -405,6 +438,7 @@ fn collectPositionedAndStacking(
                 .id = cid,
                 .scroll_dx = scroll_dx,
                 .scroll_dy = scroll_dy,
+                .clip = clip,
                 .is_stacking_context = false,
             });
             if (!is_clip) {
@@ -416,6 +450,7 @@ fn collectPositionedAndStacking(
                     cid,
                     next_dx,
                     next_dy,
+                    combined(clip, cssClip(tree, node_extras, cid, scroll_dx, scroll_dy)),
                     neg,
                     zero_or_pos,
                     pos,
@@ -441,6 +476,7 @@ fn collectPositionedAndStacking(
             cid,
             next_dx,
             next_dy,
+            clip,
             neg,
             zero_or_pos,
             pos,
@@ -469,7 +505,7 @@ const Children = struct {
 
 /// The children in the order in which they are painted, which `order` changes for items.
 fn paintOrder(tree: *const layout_mod.LayoutTree, parent_id: NodeId, allocator: std.mem.Allocator) error{OutOfMemory}!Children {
-    const ids = tree.nodes.items[parent_id].children.items;
+    const ids = tree.nodes.items[parent_id].logicalChildren();
     if (!isFlexOrGrid(tree, parent_id)) return .{ .ids = ids };
     for (ids) |id| {
         if (orderOf(tree, id) != 0) break;
@@ -543,10 +579,9 @@ fn emitFlowPhase(
                     try emitBoxBackgroundAndBorder(tree, node_extras, cid, scroll_dx, scroll_dy, list);
                     try emitBoxForegroundContent(tree, node_extras, cid, scroll_dx, scroll_dy, list);
                 }
-                const next_dx = scroll_dx - cn.scroll_x;
-                const next_dy = scroll_dy - cn.scroll_y;
-                try emitFlowPhase(tree, node_extras, cid, next_dx, next_dy, .inlines, list, depth + 1);
             }
+            if (phase == .inlines or cn.next_fragment != layout_mod.invalid_node)
+                try emitFlowPhase(tree, node_extras, cid, scroll_dx - cn.scroll_x, scroll_dy - cn.scroll_y, phase, list, depth + 1);
             continue;
         }
 
@@ -596,6 +631,8 @@ fn emitPseudoStackingSubtree(
         return;
     }
 
+    const clip = cssClip(tree, node_extras, node_id, scroll_dx, scroll_dy);
+    try pushRect(list, node_id, clip);
     if (n.style.visible) {
         try emitBoxBackgroundAndBorder(tree, node_extras, node_id, scroll_dx, scroll_dy, list);
         try emitBoxForegroundContent(tree, node_extras, node_id, scroll_dx, scroll_dy, list);
@@ -607,6 +644,7 @@ fn emitPseudoStackingSubtree(
     try emitFlowPhase(tree, node_extras, node_id, child_dx, child_dy, .blocks, list, depth + 1);
     try emitFlowPhase(tree, node_extras, node_id, child_dx, child_dy, .floats, list, depth + 1);
     try emitFlowPhase(tree, node_extras, node_id, child_dx, child_dy, .inlines, list, depth + 1);
+    if (clip != null) try list.push(.{ .kind = .pop_clip, .node_id = node_id });
 }
 
 /// Whether the box can be hit where its contents are not. An inline box is as large as its text,
@@ -624,6 +662,12 @@ fn emitBoxBackgroundAndBorder(
     dy: f32,
     list: *RenderDisplayList,
 ) layout_mod.LayoutError!void {
+    var part = id;
+    while (part != layout_mod.invalid_node) : (part = tree.nodes.items[part].next_fragment)
+        try emitFragment(tree, node_extras, part, dx, dy, list);
+}
+
+fn emitFragment(tree: *const layout_mod.LayoutTree, node_extras: []const page.NodePaintExtra, id: NodeId, dx: f32, dy: f32, list: *RenderDisplayList) layout_mod.LayoutError!void {
     const n = &tree.nodes.items[id];
     const s = &n.style;
     const border = if (s.display == .table) table_backgrounds.withoutCaptions(tree, id) else n.geom.border;

@@ -117,7 +117,13 @@ fn applyPositioning(
         g.rel_right = right orelse 0 - dx;
         g.rel_bottom = bottom orelse 0 - dy;
         if (dx != 0 or dy != 0) {
-            tree.shiftSubtree(id, dx, dy, depth);
+            // Each piece owns a disjoint subtree in normal flow.
+            var part = id;
+            while (part != box.invalid_node) : (part = tree.nodes.items[part].next_fragment) {
+                tree.shiftSubtree(part, dx, dy, depth);
+                const between = tree.nodes.items[part].intervening_block;
+                if (between != box.invalid_node) tree.shiftSubtree(between, dx, dy, depth);
+            }
         }
     } else if (style.position == .absolute or style.position == .fixed) {
         const holder = if (style.position == .fixed) fixed_cb else abs_cb;
@@ -215,11 +221,11 @@ fn applyPositioning(
     else
         frames.ownFrame(&tree.nodes.items[id], flow_around.frame);
     const next_abs_cb: Around = if (style.establishesAbsoluteContainingBlock(tree.root == id))
-        .{ .rect = tree.nodes.items[id].geom.padding, .frame = own }
+        .{ .rect = positionedPadding(tree, id), .frame = own }
     else
         abs_cb;
     const next_fixed_cb: Around = if (style.establishesFixedContainingBlock())
-        .{ .rect = tree.nodes.items[id].geom.padding, .frame = own }
+        .{ .rect = positionedPadding(tree, id), .frame = own }
     else
         fixed_cb;
 
@@ -230,13 +236,34 @@ fn applyPositioning(
         if (!own.isVertical() and !tree.nodes.items[id].has_given_height and style.height.resolve(flow_cb.h) == null and tree.root != id) next_flow_cb.rect.h = indefinite;
     }
 
-    for (tree.nodes.items[id].children.items) |cid| {
+    for (tree.nodes.items[id].logicalChildren()) |cid| {
         const position = tree.nodes.items[cid].style.position;
         if ((position == .absolute or position == .fixed) and (style.display == .flex or style.display == .grid)) {
             const contains = if (position == .fixed) style.establishesFixedContainingBlock() else style.establishesAbsoluteContainingBlock(tree.root == id);
             tree.setStaticArea(cid, if (contains and style.display == .grid) static_position.containingBlock(tree, id, cid) else tree.nodes.items[id].geom.content);
         }
         try applyPositioning(tree, cid, next_flow_cb, next_abs_cb, next_fixed_cb, measurer, depth + 1);
+    }
+}
+
+// CSS 2.1 10.1 uses the start of the first fragment and the end of the last.
+fn positionedPadding(tree: *const LayoutTree, id: NodeId) Rect {
+    var last = id;
+    while (tree.nodes.items[last].next_fragment != box.invalid_node) last = tree.nodes.items[last].next_fragment;
+    const first = tree.nodes.items[id].geom.padding;
+    if (last == id) return first;
+    const frame = tree.nodes.items[id].style.writing;
+    const a = frame.from(first);
+    const b = frame.from(tree.nodes.items[last].geom.padding);
+    return frame.toPage(.{ .x = a.x, .y = a.y, .w = @max(0, b.right() - a.x), .h = @max(0, b.bottom() - a.y) });
+}
+
+fn shiftSticky(tree: *LayoutTree, id: NodeId, dx: f32, dy: f32, depth: usize) void {
+    var part = id;
+    while (part != box.invalid_node) : (part = tree.nodes.items[part].next_fragment) {
+        tree.shiftSubtreeExcludingFixed(part, dx, dy, depth);
+        const between = tree.nodes.items[part].intervening_block;
+        if (between != box.invalid_node) tree.shiftSubtreeExcludingFixed(between, dx, dy, depth);
     }
 }
 
@@ -266,11 +293,11 @@ fn updateStickySubtree(
     const s = &tree.nodes.items[id].style;
     if (s.display == .none) return;
 
-    if (s.position == .sticky) {
+    if (s.position == .sticky and !tree.nodes.items[id].is_continuation) {
         const prev_dx = tree.nodes.items[id].geom.sticky_dx;
         const prev_dy = tree.nodes.items[id].geom.sticky_dy;
         if (prev_dx != 0 or prev_dy != 0) {
-            tree.shiftSubtreeExcludingFixed(id, -prev_dx, -prev_dy, depth);
+            shiftSticky(tree, id, -prev_dx, -prev_dy, depth);
             tree.nodes.items[id].geom.sticky_dx = 0;
             tree.nodes.items[id].geom.sticky_dy = 0;
         }
@@ -315,7 +342,7 @@ fn updateStickySubtree(
         const dx = target_x - orig.x;
         const dy = target_y - orig.y;
         if (dx != 0 or dy != 0) {
-            tree.shiftSubtreeExcludingFixed(id, dx, dy, depth);
+            shiftSticky(tree, id, dx, dy, depth);
             tree.nodes.items[id].geom.sticky_dx = dx;
             tree.nodes.items[id].geom.sticky_dy = dy;
         }
