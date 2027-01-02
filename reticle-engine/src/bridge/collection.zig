@@ -142,6 +142,8 @@ fn visitWindow(self: *Bridge, tracer: *Tracer) void {
     visitObjects(self, tracer);
     tracer.visit(self.interfaces);
     tracer.visit(self.cross_origin);
+    // Script gets to this one from the window, with everything that it put on it.
+    if (self.dom.selection.range) |range| if (range.script_object) |object| tracer.visit(@as(*JsObject, @ptrCast(@alignCast(object))));
     for (self.messages.waiting.items) |*message| tracer.visit(.{ message.data, message.origin });
     forgetOldSheets(self);
     tracer.visit(.{ self.window_handlers, self.changed_sheets.items });
@@ -373,6 +375,7 @@ fn freeNodes(shared: *Shared) void {
 fn forgetObservers(shared: *Shared, tracer: *const Tracer) void {
     const page = shared.page();
     shared.iterators.forget(page.dom, page.allocator, tracer);
+    shared.ranges.forget(page.allocator, tracer);
     shared.mutations.entries.forget(page.allocator, tracer);
     shared.views.entries.forget(page.allocator, tracer);
 }

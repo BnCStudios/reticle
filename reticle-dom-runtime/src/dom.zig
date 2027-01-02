@@ -5,6 +5,7 @@ const shadow = @import("shadow.zig");
 const documents = @import("documents.zig");
 const dataset_mod = @import("dataset.zig");
 const range_mod = @import("range.zig");
+const selection_mod = @import("selection.zig");
 const traversal = @import("traversal.zig");
 const node_mod = @import("node.zig");
 const class_list = @import("class_list.zig");
@@ -90,6 +91,7 @@ pub const Dom = struct {
     last_changed_file: NodeId = none,
     /// Whether a `<meta>` was inserted or got an attribute since the host last cleared this.
     meta_changed: bool = true,
+    selection: selection_mod.Selection = .{},
     /// The text field that the selection of the document is in, also after it lost the focus.
     selection_field: NodeId = none,
     /// The number or search field that the pointer is over, which shows its buttons.
@@ -218,6 +220,7 @@ pub const Dom = struct {
     pub const parseXmlFragment = xml_documents.parseFragment;
 
     pub fn deinit(self: *Dom) void {
+        self.selection.drop(self);
         self.text_events.deinit(self.allocator);
         if (!self.has_nodes) return;
         self.nodes.deinit(self.allocator);
@@ -250,8 +253,9 @@ pub const Dom = struct {
         return .{ .doc = self, .node_id = id };
     }
 
-    pub fn createRange(self: *Dom) range_mod.Range {
-        return range_mod.Range.init(self);
+    /// At the start of the document, until `Range.release`.
+    pub fn createRange(self: *Dom) std.mem.Allocator.Error!*range_mod.Range {
+        return range_mod.Range.create(self, self.root);
     }
 
     pub fn createTreeWalker(
@@ -488,6 +492,9 @@ pub const Dom = struct {
     pub const getChildText = text_content.getChildText;
     pub const setTextContent = text_content.setTextContent;
     pub const appendText = text_content.appendText;
+    pub const replaceData = text_content.replaceData;
+    pub const splitText = text_content.splitText;
+    pub const joinTexts = text_content.joinTexts;
 
     pub const fragmentContext = markup.fragmentContext;
     pub const insertAdjacentHTML = markup.insertAdjacentHTML;

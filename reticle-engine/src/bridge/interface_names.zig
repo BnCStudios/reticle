@@ -105,6 +105,10 @@ pub const Interface = enum {
     IntersectionObserverEntry,
     MutationObserver,
     MutationRecord,
+    AbstractRange,
+    Range,
+    StaticRange,
+    Selection,
     NodeFilter,
     NodeIterator,
     ResizeObserver,
@@ -234,7 +238,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .DOMParser, .XMLSerializer, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto, .Navigator => null,
+            .EventTarget, .DOMImplementation, .DOMParser, .XMLSerializer, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule, .Event, .IntersectionObserver, .IntersectionObserverEntry, .MutationObserver, .MutationRecord, .AbstractRange, .Selection, .NodeFilter, .NodeIterator, .ResizeObserver, .ResizeObserverEntry, .ResizeObserverSize, .TreeWalker, .Crypto, .Navigator => null,
             .UIEvent, .AnimationEvent, .TransitionEvent, .ProgressEvent, .CloseEvent, .MessageEvent, .HashChangeEvent, .PageTransitionEvent, .PopStateEvent, .PromiseRejectionEvent, .SubmitEvent, .FormDataEvent, .ToggleEvent, .TrackEvent, .ErrorEvent, .StorageEvent, .CustomEvent, .BeforeUnloadEvent, .CommandEvent, .ClipboardEvent, .DeviceMotionEvent, .DeviceOrientationEvent => .Event,
             .MouseEvent, .KeyboardEvent, .FocusEvent, .InputEvent, .CompositionEvent, .TextEvent => .UIEvent,
             .WheelEvent, .PointerEvent, .DragEvent => .MouseEvent,
@@ -251,6 +255,7 @@ pub const Interface = enum {
             .HTMLDocument, .XMLDocument => .Document,
             .ShadowRoot => .DocumentFragment,
             .DOMRect => .DOMRectReadOnly,
+            .Range, .StaticRange => .AbstractRange,
             .HTMLElement, .SVGElement, .MathMLElement => .Element,
             .HTMLAudioElement, .HTMLVideoElement => .HTMLMediaElement,
             .SVGGraphicsElement, .SVGClipPathElement, .SVGDescElement, .SVGFilterElement, .SVGGradientElement, .SVGMarkerElement, .SVGMaskElement, .SVGPatternElement, .SVGScriptElement, .SVGStopElement, .SVGStyleElement, .SVGTitleElement, .SVGViewElement => .SVGElement,

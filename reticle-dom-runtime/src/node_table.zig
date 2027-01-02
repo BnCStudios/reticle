@@ -10,6 +10,7 @@ const mutation_notify = @import("mutation_notify.zig");
 const node_mod = @import("node.zig");
 const text_limit = @import("text_limit.zig");
 const NodeIterator = @import("traversal.zig").NodeIterator;
+const Ranges = @import("range.zig").Ranges;
 const unused_nodes = @import("unused_nodes.zig");
 const UsedNames = @import("used_names.zig").UsedNames;
 
@@ -64,11 +65,14 @@ pub const NodeTable = struct {
     watcher: ?mutation_notify.Watcher = null,
     /// Those that move on when nodes are taken out.
     iterators: std.ArrayList(*NodeIterator) = .empty,
+    /// Those that stay where they are while the tree changes.
+    ranges: Ranges = .{},
 
     pub fn deinit(self: *NodeTable, allocator: Allocator) void {
         for (self.observers.items) |observer| observer.nodes = null;
         self.observers.deinit(allocator);
         self.iterators.deinit(allocator);
+        self.ranges.deinit(allocator);
         for (self.in_use.items) |number| {
             const page = &self.pages.items[number];
             for (page.nodes.?, 0..) |*node, i| if (page.live.isSet(i)) node.deinit(allocator);

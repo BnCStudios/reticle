@@ -22,6 +22,8 @@ const Look = struct {
     /// Does not end the line that it is taken out of.
     is_floating: bool = false,
     is_visible: bool = true,
+    /// Counts for what is selected only.
+    is_selectable: bool = true,
     keeps_spaces: bool = false,
     keeps_newlines: bool = false,
     letters: enum { as_given, upper, lower, capital } = .as_given,
@@ -88,6 +90,64 @@ pub fn of(bridge: *Bridge, id: NodeId) !?[]u8 {
     return try writer.text();
 }
 
+/// The text that a user sees of what is selected. To be freed by the caller.
+pub fn ofRange(bridge: *Bridge, range: *const dom_runtime_mod.Range) ![]u8 {
+    var arena: std.heap.ArenaAllocator = .init(bridge.allocator);
+    defer arena.deinit();
+    const dom = bridge.dom;
+    const common = range.commonAncestorContainer();
+    const top = if (dom.get(common).?.isCharacterData()) dom.get(common).?.parent else common;
+    var clip: Clip = .{ .start = range.start.place, .end = range.end.place };
+    for ([_]*[]const NodeId{ &clip.start_way, &clip.end_way }, [_]NodeId{ clip.start.container, clip.end.container }) |way, from| {
+        var nodes: std.ArrayList(NodeId) = .empty;
+        var cur = from;
+        while (cur != top) : (cur = dom.get(cur).?.parent) try nodes.append(arena.allocator(), cur);
+        try nodes.append(arena.allocator(), top);
+        way.* = nodes.items;
+    }
+    var writer: Writer = .{ .bridge = bridge, .vm = &bridge.js.inner, .a = arena.allocator(), .clip = clip };
+    const element = if (dom.get(top).?.isShadowRoot()) dom.get(top).?.shadow_host else top;
+    if (dom.get(element).?.kind != .element) {
+        try writer.children(top, .{});
+    } else if (try writer.placeOf(element) == .shown) {
+        var look = try writer.lookOf(element, false);
+        var cur = element;
+        look.is_selectable = while (dom.get(cur)) |_| : (cur = dom_runtime_mod.shadow.flatParent(dom, cur)) {
+            if (try writer.selects(cur)) |known| break known;
+        } else true;
+        if (!look.is_selectable) look.is_visible = false;
+        if (element == top) try writer.inside(top, look) else try writer.children(top, look);
+    }
+    return try writer.text();
+}
+
+/// The part of the tree that is asked for, with the nodes from each of its ends up to the top.
+const Clip = struct {
+    start: dom_runtime_mod.range.Place,
+    end: dom_runtime_mod.range.Place,
+    start_way: []const NodeId = &.{},
+    end_way: []const NodeId = &.{},
+
+    /// The first child of `id` that has something of it, for a node on the way to its start.
+    fn firstIn(self: *const Clip, dom: *const dom_runtime_mod.Dom, id: NodeId) NodeId {
+        const i = std.mem.indexOfScalar(NodeId, self.start_way, id) orelse return dom.get(id).?.first_child;
+        return if (i > 0) self.start_way[i - 1] else self.start.childAfter(dom.nodes);
+    }
+
+    /// The first child behind it, or `none`.
+    fn stopIn(self: *const Clip, dom: *const dom_runtime_mod.Dom, id: NodeId) NodeId {
+        const i = std.mem.indexOfScalar(NodeId, self.end_way, id) orelse return none;
+        return if (i > 0) dom.get(self.end_way[i - 1]).?.next_sibling else self.end.childAfter(dom.nodes);
+    }
+
+    fn textOf(self: *const Clip, id: NodeId, text: []const u8) []const u8 {
+        const byteOffset = dom_runtime_mod.text_units.byteOffset;
+        const from = if (id == self.start.container) byteOffset(text, self.start.offset) else 0;
+        const to = if (id == self.end.container) byteOffset(text, self.end.offset) else text.len;
+        return text[from..to];
+    }
+};
+
 const Piece = struct {
     /// Between two texts, the greatest number of line breaks counts.
     breaks: u8 = 0,
@@ -113,6 +173,8 @@ const Writer = struct {
     bytes: std.ArrayList(u8) = .empty,
     pieces: std.ArrayList(Piece) = .empty,
     line: Line = .{},
+    /// Null for all of an element. What the user cannot select counts only in a selection.
+    clip: ?Clip = null,
 
     fn get(self: *const Writer, id: NodeId) ?*const Node {
         return self.bridge.dom.get(id);
@@ -263,6 +325,9 @@ const Writer = struct {
         const node = self.get(id).?;
         if (isTag(node, "noscript") or isTag(node, "template")) look.outside = .none;
         look.is_visible = std.mem.eql(u8, style.get("visibility") orelse "visible", "visible");
+        if (self.clip != null) {
+            if (std.mem.eql(u8, style.get("content-visibility") orelse "visible", "hidden")) look.outside = .none;
+        }
         const white_space = style.get("white-space") orelse "normal";
         const keeps_all = for ([_][]const u8{ "pre", "pre-wrap", "break-spaces" }) |name| {
             if (std.mem.eql(u8, white_space, name)) break true;
@@ -289,6 +354,13 @@ const Writer = struct {
             else => {},
         };
         return look;
+    }
+
+    /// Whether the user can select the text of a node, or null if that is as around it.
+    fn selects(self: *Writer, id: NodeId) !?bool {
+        if (self.get(id).?.kind != .element) return null;
+        const wanted = (try style_api.styleOf(self.bridge, id)).get("user-select") orelse return null;
+        return if (std.mem.eql(u8, wanted, "auto")) null else !std.mem.eql(u8, wanted, "none");
     }
 
     /// Whether an element is rendered. The styles of all elements around it count.
@@ -398,7 +470,7 @@ const Writer = struct {
         const node = self.get(id).?;
         switch (kindOf(node)) {
             .line_break, .replaced => {},
-            .select => try self.options(id, look, isList(node, self.bridge.dom, id)),
+            .select => if (self.clip == null) try self.options(id, look, isList(node, self.bridge.dom, id)),
             .svg => try self.drawing(id),
             .details => if (self.shownPart(id)) |shown| {
                 if (shown != none) try self.element(shown, look);
@@ -411,8 +483,10 @@ const Writer = struct {
         const in_slots = self.bridge.dom.internalShadowRoot(id) != null;
         var last_slot: NodeId = none;
         var shows_slot = false;
-        var cur = self.get(id).?.first_child;
+        var cur = if (self.clip) |*clip| clip.firstIn(self.bridge.dom, id) else self.get(id).?.first_child;
+        const stop = if (self.clip) |*clip| clip.stopIn(self.bridge.dom, id) else none;
         while (self.get(cur)) |node| {
+            if (cur == stop) break;
             const next = node.next_sibling;
             defer cur = next;
             if (node.kind != .text and node.kind != .element) continue;
@@ -431,13 +505,17 @@ const Writer = struct {
                 if (isBlank(node.text)) continue;
                 self.line = .{};
             }
-            try self.words(node.text, look);
+            try self.words(if (self.clip) |*clip| clip.textOf(cur, node.text) else node.text, look);
         }
     }
 
     fn element(self: *Writer, id: NodeId, above: Look) anyerror!void {
         var look = try self.lookOf(id, above.inside == .items);
         if (look.outside == .none) return;
+        if (self.clip != null) {
+            look.is_selectable = try self.selects(id) orelse above.is_selectable;
+            if (!look.is_selectable) look.is_visible = false;
+        }
         const kind = kindOf(self.get(id).?);
         if (look.outside == .contents) {
             if (above.inside != .flow) look.inside = above.inside;

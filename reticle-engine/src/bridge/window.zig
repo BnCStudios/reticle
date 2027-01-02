@@ -5,6 +5,7 @@ const bridge_mod = @import("../bridge.zig");
 const event_object_mod = @import("event_object.zig");
 const handlers_mod = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
+const selection_mod = @import("selection.zig");
 const strings_mod = @import("strings.zig");
 const style_api_mod = @import("style_api.zig");
 
@@ -160,6 +161,7 @@ pub fn install(self: *Bridge) !void {
     for ([_][]const u8{ "self", "frames" }) |name| try win_obj.set(ha, name, window);
     try addHostMethod(vm, win_obj, "getComputedStyle", self, jsWindowGetComputedStyle);
     try addHostMethod(vm, win_obj, "matchMedia", self, jsWindowMatchMedia);
+    try addHostMethod(vm, win_obj, "getSelection", self, selection_mod.ofWindow);
     try host_fn_mod.addHostAccessor(vm, win_obj, "event", self, currentEvent, replaceEvent);
     try handlers_mod.addProperties(self, win_obj, .window);
 }

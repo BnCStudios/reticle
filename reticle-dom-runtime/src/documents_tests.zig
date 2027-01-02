@@ -368,11 +368,12 @@ test "CDATA sections and processing instructions keep their kind" {
     try testing.expectEqualStrings("t", doc.get(copy.last_child).?.tag);
     try testing.expectEqualStrings("u<v", doc.get(copy.last_child).?.text);
 
-    var range = doc.createRange();
+    const range = try doc.createRange();
+    defer range.release();
     for ([_]rt.NodeId{ section, instruction }, [_]u8{ 4, 7 }) |id, node_type| {
         try range.setStart(id, 1);
         try range.setEnd(id, 3);
-        const part = doc.get(doc.get(try range.cloneContents()).?.first_child).?;
+        const part = doc.get(doc.get(try range.cloneContents(&doc)).?.first_child).?;
         try testing.expectEqual(node_type, part.nodeType());
         try testing.expectEqualStrings(doc.get(id).?.text[1..], part.text);
     }

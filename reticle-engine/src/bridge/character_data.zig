@@ -72,53 +72,49 @@ fn length(it: *Call) !Value {
     return number(try units(it));
 }
 
-/// The bytes from the offset in argument 0 on, as many units as argument 1 says.
-fn range(it: *Call) !struct { usize, usize } {
-    const offset = try it.index(0);
-    const count = try it.index(1);
-    const own = it.node().text;
+/// Puts `new` in the place of `count` units from `offset` on.
+fn replace(it: *Call, offset: u32, count: u32, new: []const u8) !Value {
     const len = try units(it);
-    if (offset > len) return it.fail("IndexSizeError", "The offset {d} is greater than the node's length ({d}).", .{ offset, len });
-    return .{ text_units.byteOffset(own, offset), text_units.byteOffset(own, offset + @min(count, len - offset)) };
+    if (offset > len) return tooFar(it, offset, len);
+    try it.vm.chargeBytes(it.node().text.len + new.len);
+    try it.dom().replaceData(it.id, offset, count, new);
+    return .undefined;
 }
 
-fn splice(it: *Call, from: usize, to: usize, new: []const u8) !Value {
-    const own = it.node().text;
-    const joined = try std.mem.concat(it.bridge.allocator, u8, &.{ own[0..from], new, own[to..] });
-    defer it.bridge.allocator.free(joined);
-    try write(it, joined);
-    return .undefined;
+fn tooFar(it: *Call, offset: u32, len: usize) anyerror {
+    return it.fail("IndexSizeError", "The offset {d} is greater than the node's length ({d}).", .{ offset, len });
 }
 
 fn appendData(it: *Call) !Value {
     const new = try it.text(0);
-    const end = it.node().text.len;
-    return try splice(it, end, end, new);
+    // Observers hear of nothing added, too.
+    if (new.len == 0) return try replace(it, @intCast(try units(it)), 0, "");
+    try it.vm.chargeBytes(new.len);
+    try it.dom().appendText(it.id, new);
+    return .undefined;
 }
 
 fn deleteData(it: *Call) !Value {
-    const from, const to = try range(it);
-    return try splice(it, from, to, "");
+    return try replace(it, try it.index(0), try it.index(1), "");
 }
 
 fn insertData(it: *Call) !Value {
-    const offset = try it.index(0);
-    const new = try it.text(1);
-    const len = try units(it);
-    if (offset > len) return it.fail("IndexSizeError", "The offset {d} is greater than the node's length ({d}).", .{ offset, len });
-    const at = text_units.byteOffset(it.node().text, offset);
-    return try splice(it, at, at, new);
+    return try replace(it, try it.index(0), 0, try it.text(1));
 }
 
 fn replaceData(it: *Call) !Value {
-    const new = try it.text(2);
-    const from, const to = try range(it);
-    return try splice(it, from, to, new);
+    const offset = try it.index(0);
+    const count = try it.index(1);
+    return try replace(it, offset, count, try it.text(2));
 }
 
 fn substringData(it: *Call) !Value {
-    const from, const to = try range(it);
-    return try it.string(it.node().text[from..to]);
+    const offset = try it.index(0);
+    const count = try it.index(1);
+    const own = it.node().text;
+    const len = try units(it);
+    if (offset > len) return tooFar(it, offset, len);
+    return try it.string(own[text_units.byteOffset(own, offset)..text_units.byteOffset(own, @as(usize, offset) + count)]);
 }
 
 fn wholeText(it: *Call) !Value {
@@ -144,13 +140,6 @@ fn splitText(it: *Call) !Value {
     const offset = try it.index(0);
     const doc = it.dom();
     if (offset > try units(it)) return it.fail("IndexSizeError", "The offset {d} is larger than the Text node's length.", .{offset});
-    const at = text_units.byteOffset(it.node().text, offset);
-    const rest_text = it.node().text[at..];
-    const rest = if (it.node().is_cdata) try doc.createCdataSection(rest_text) else try doc.createTextNode(rest_text);
-    const before = it.node();
-    if (before.parent != none) try doc.insertBefore(before.parent, rest, before.next_sibling);
-    const kept = try it.bridge.allocator.dupe(u8, it.node().text[0..at]);
-    defer it.bridge.allocator.free(kept);
-    try doc.setTextContent(it.id, kept);
-    return try it.wrap(rest);
+    try it.vm.chargeBytes(it.node().text.len);
+    return try it.wrap(try doc.splitText(it.id, offset));
 }
