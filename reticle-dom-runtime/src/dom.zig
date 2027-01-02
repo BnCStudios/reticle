@@ -141,9 +141,17 @@ pub const Dom = struct {
         var texts: usize = 0;
         for (parsed.nodes.items) |*src| {
             texts +|= src.tag.len +| src.text.len;
-            for (src.attrs) |attr| texts +|= attr.name.len +| attr.value.len;
+            // Include the namespace strings owned by live nodes, as in text_limit.bytesOf.
+            if (src.namespace != .html) texts +|= if (src.namespace == .svg) names.svg.len else names.mathml.len;
+            for (src.attrs) |attr| {
+                texts +|= attr.name.len +| attr.value.len;
+                if (src.namespace != .html) texts +|= text_limit.lengthOf(names.ofForeignAttribute(attr.name));
+            }
         }
-        if (first == 0) self.nodes.texts.added = texts else try text_limit.reserve(self, texts);
+        if (first == 0) {
+            if (texts > self.limits.max_text_bytes) return error.TextLimitExceeded;
+            self.nodes.texts.added = texts;
+        } else try text_limit.reserve(self, texts);
         const of = struct {
             fn of(base: NodeId, id: NodeId) NodeId {
                 return if (id == none) none else base + id;

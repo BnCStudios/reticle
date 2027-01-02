@@ -92,8 +92,7 @@ pub fn modeBeforeHead(self: *Builder, tok: tokenizer.Token) Error!StepResult {
         .doctype => return .done,
         .start_tag => |st| {
             if (std.mem.eql(u8, st.name, "html")) {
-                try self.mergeMissingAttrs(self.doc.html_id, st.attrs);
-                return .done;
+                return try self.modeInBody(tok, null);
             }
             if (std.mem.eql(u8, st.name, "head")) {
                 const id = try self.insertHtmlElement(st.name, st.attrs, st.self_closing);

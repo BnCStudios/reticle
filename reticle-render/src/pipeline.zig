@@ -32,9 +32,20 @@ pub fn buildPage(
     options: RenderOptions,
 ) RenderError!PageContext {
     try checkViewport(options);
-    // Shadow trees count for the depth of the document like anything else.
-    const limits: html_mod.Limits = .{ .max_shadow_depth = (html_mod.Limits{}).max_depth };
-    return buildPageFrom(allocator, try html_mod.parse(allocator, html, limits), options);
+    var limits: html_mod.Limits = .{
+        // Shadow trees count for the depth of the document like anything else.
+        .max_shadow_depth = (html_mod.Limits{}).max_depth,
+        // Live node IDs and script-built selects can make copies larger than on load.
+        .soft_stop_clones = true,
+    };
+    const doc = html_mod.parse(allocator, html, limits) catch |err| blk: {
+        // Earlier copies may have used slots needed by nodes later in the input.
+        // Retry once without copies, keeping the same limit on the document.
+        if (err != error.TooManyNodes or std.ascii.findIgnoreCase(html, "<selectedcontent") == null) return err;
+        limits.max_clone_bytes = 0;
+        break :blk try html_mod.parse(allocator, html, limits);
+    };
+    return buildPageFrom(allocator, doc, options);
 }
 
 /// The body says which way the lines of the document run, and those of the root element with them.

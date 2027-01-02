@@ -16,8 +16,7 @@ const Controls = struct {
     doc: *const Document,
 
     pub fn tagOf(self: Controls, id: NodeId) []const u8 {
-        const n = self.doc.get(id);
-        return if (n.namespace == .html) n.tag else "";
+        return self.doc.get(id).htmlTag();
     }
 
     pub fn marked(self: Controls, id: NodeId) bool {

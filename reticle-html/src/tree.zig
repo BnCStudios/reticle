@@ -23,6 +23,7 @@ pub const ShadowRootMode = document.ShadowRootMode;
 pub const NodeKind = document.NodeKind;
 pub const Node = document.Node;
 pub const Document = document.Document;
+pub const SelectOptions = @import("tree_selectedcontent.zig").SelectOptions;
 pub const isVoidElement = elements.isVoidElement;
 pub const isValidShadowHostTag = elements.isValidShadowHostTag;
 const Builder = tree_builder.Builder;

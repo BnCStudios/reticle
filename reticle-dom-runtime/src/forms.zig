@@ -48,7 +48,8 @@ const Controls = struct {
     }
 
     pub fn marked(self: Controls, id: dom.NodeId) bool {
-        return self.doc.get(id).?.form_state.disabled orelse self.doc.hasAttribute(id, "disabled");
+        const n = self.doc.get(id).?;
+        return n.form_state.disabled orelse self.doc.hasAttribute(id, "disabled");
     }
 
     pub fn parent(self: Controls, id: dom.NodeId) ?dom.NodeId {
@@ -354,15 +355,44 @@ pub fn nextChosen(doc: *const dom.Dom, select_id: dom.NodeId, after: ?dom.NodeId
     return null;
 }
 
-/// The `select` that the option belongs to.
-pub fn selectOf(doc: *const dom.Dom, option: dom.NodeId) ?dom.NodeId {
-    var id = doc.get(option).?.parent;
-    var n = doc.get(id) orelse return null;
-    if (n.kind == .element and std.mem.eql(u8, n.tag, "optgroup")) {
-        id = n.parent;
-        n = doc.get(id) orelse return null;
+/// The boundaries used by both HTML's "list of options" and "nearest ancestor select".
+const OptionNode = enum {
+    select,
+    optgroup,
+    option,
+    selectedcontent,
+    datalist,
+    hr,
+    other,
+
+    fn of(n: *const dom.Node) OptionNode {
+        if (n.kind != .element or !names.isHtml(n)) return .other;
+        return std.meta.stringToEnum(OptionNode, n.tag) orelse .other;
     }
-    return if (n.kind == .element and std.mem.eql(u8, n.tag, "select")) id else null;
+};
+
+/// The `select` that the option belongs to, through at most one group.
+pub fn selectOf(doc: *const dom.Dom, option: dom.NodeId) ?dom.NodeId {
+    var visited: usize = 0;
+    return ancestorSelect(doc, option, false, &visited);
+}
+
+fn ancestorSelect(doc: *const dom.Dom, start: dom.NodeId, in_group: bool, visited: *usize) ?dom.NodeId {
+    var id = (doc.get(start) orelse return null).parent;
+    var grouped = in_group;
+    while (doc.get(id)) |n| : (id = n.parent) {
+        visited.* += 1;
+        switch (OptionNode.of(n)) {
+            .select => return id,
+            .option, .selectedcontent, .datalist, .hr => return null,
+            .optgroup => {
+                if (grouped) return null;
+                grouped = true;
+            },
+            .other => {},
+        }
+    }
+    return null;
 }
 
 pub fn optionIndex(doc: *const dom.Dom, select_id: dom.NodeId, option: dom.NodeId) ?usize {
@@ -393,22 +423,36 @@ pub fn chooseOption(doc: *dom.Dom, option: dom.NodeId, chosen: bool) void {
     }
 }
 
-/// The options of a `select` in their order: its children, and those of its groups. Null after the last.
+/// The options of a `select` in tree order, skipping the descendants of each option.
 pub fn nextOption(doc: *const dom.Dom, select_id: dom.NodeId, after: ?dom.NodeId) ?dom.NodeId {
-    var cur = if (after) |id| doc.get(id).?.next_sibling else (doc.get(select_id) orelse return null).first_child;
-    var parent = if (after) |id| doc.get(id).?.parent else select_id;
-    while (true) {
-        while (doc.get(cur)) |n| : (cur = n.next_sibling) {
-            if (n.kind != .element) continue;
-            if (std.mem.eql(u8, n.tag, "option")) return cur;
-            if (parent != select_id or !std.mem.eql(u8, n.tag, "optgroup")) continue;
-            var child = n.first_child;
-            while (doc.get(child)) |c| : (child = c.next_sibling) if (c.kind == .element and std.mem.eql(u8, c.tag, "option")) return child;
-        }
-        if (parent == select_id) return null;
-        cur = (doc.get(parent) orelse return null).next_sibling;
-        parent = select_id;
+    var visited: usize = 0;
+    return nextOptionCounted(doc, select_id, after, &visited);
+}
+
+/// Count the wrappers too, so a script pays for the tree the collection walked.
+pub fn nextOptionCounted(doc: *const dom.Dom, select_id: dom.NodeId, after: ?dom.NodeId, visited: *usize) ?dom.NodeId {
+    var cur = if (after) |id| afterSubtree(doc, select_id, id) else (doc.get(select_id) orelse return null).first_child;
+    while (doc.get(cur)) |n| {
+        visited.* += 1;
+        const descend = switch (OptionNode.of(n)) {
+            .option => return cur,
+            .select, .selectedcontent, .datalist, .hr => false,
+            .optgroup => n.first_child != dom.none and ancestorSelect(doc, cur, true, visited) == select_id,
+            .other => true,
+        };
+        cur = if (descend and n.first_child != dom.none) n.first_child else afterSubtree(doc, select_id, cur);
     }
+    return null;
+}
+
+fn afterSubtree(doc: *const dom.Dom, root: dom.NodeId, id: dom.NodeId) dom.NodeId {
+    var cur = id;
+    while (cur != root) {
+        const n = doc.get(cur) orelse break;
+        if (n.next_sibling != dom.none) return n.next_sibling;
+        cur = n.parent;
+    }
+    return dom.none;
 }
 
 pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool {

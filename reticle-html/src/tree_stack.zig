@@ -18,7 +18,6 @@ const ScopeKind = enum {
     list_item,
     button,
     table,
-    select,
 };
 
 pub fn pushStack(self: *Builder, id: NodeId) Error!void {
@@ -61,10 +60,6 @@ fn isScopeBoundary(node: *const Node, kind: ScopeKind) bool {
                 std.mem.eql(u8, node.tag, "table") or
                 std.mem.eql(u8, node.tag, "template"));
         },
-        .select => {
-            if (node.namespace != .html) return true;
-            return !std.mem.eql(u8, node.tag, "optgroup") and !std.mem.eql(u8, node.tag, "option");
-        },
         .default, .list_item, .button => {
             switch (node.namespace) {
                 .html => {
@@ -76,6 +71,7 @@ fn isScopeBoundary(node: *const Node, kind: ScopeKind) bool {
                         std.mem.eql(u8, node.tag, "th") or
                         std.mem.eql(u8, node.tag, "marquee") or
                         std.mem.eql(u8, node.tag, "object") or
+                        std.mem.eql(u8, node.tag, "select") or
                         std.mem.eql(u8, node.tag, "template"))
                     {
                         return true;

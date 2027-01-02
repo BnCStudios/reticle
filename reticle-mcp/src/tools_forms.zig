@@ -63,7 +63,7 @@ pub const Forms = struct {
         const tab = try actions.fresh(call, args.at);
         const doc = tab.engine().dom();
         const form = formOf(doc, args.node) orelse return call.raise(error.NoForm, "this control belongs to no form", .{});
-        const outcome = if (isSubmitButton(doc, args.node))
+        const outcome = if (engine_mod.forms.isSubmitButton(doc, args.node))
             try actions.perform(call, tab, args.node, .click)
         else if (defaultButton(doc, doc.root, form, 0)) |button|
             try actions.perform(call, tab, button, .click)
@@ -78,19 +78,11 @@ fn formOf(doc: *const Dom, node: NodeId) ?NodeId {
     return forms.formOwner(doc, node) orelse forms.findAncestorForm(doc, node);
 }
 
-fn isSubmitButton(doc: *const Dom, node: NodeId) bool {
-    const n = doc.get(node) orelse return false;
-    if (n.kind != .element) return false;
-    const kind = doc.getAttribute(node, "type") orelse "";
-    if (std.mem.eql(u8, n.tag, "button")) return !std.ascii.eqlIgnoreCase(kind, "button") and !std.ascii.eqlIgnoreCase(kind, "reset");
-    return std.mem.eql(u8, n.tag, "input") and (std.ascii.eqlIgnoreCase(kind, "submit") or std.ascii.eqlIgnoreCase(kind, "image"));
-}
-
 /// HTML: the first submit button of the form in tree order.
 fn defaultButton(doc: *const Dom, node: NodeId, form: NodeId, depth: usize) ?NodeId {
     if (depth > doc.limits.max_depth) return null;
     const n = doc.get(node) orelse return null;
-    if (isSubmitButton(doc, node) and forms.formOwner(doc, node) == form) return node;
+    if (engine_mod.forms.isSubmitButton(doc, node) and forms.formOwner(doc, node) == form) return node;
     var child = n.first_child;
     while (child != dom_runtime.none) : (child = doc.nodes.at(child).next_sibling) {
         if (defaultButton(doc, child, form, depth + 1)) |found| return found;

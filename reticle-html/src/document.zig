@@ -10,6 +10,12 @@ pub const none: NodeId = std.math.maxInt(NodeId);
 
 pub const Limits = struct {
     max_nodes: usize = 100_000,
+    /// Total payload and attribute slots copied into selectedcontent across the document.
+    /// A live DOM owns each copy even when the parser shares its storage.
+    max_clone_bytes: usize = 8 << 20,
+    max_clone_attrs: usize = 65_536,
+    /// Leave unfinished selectedcontent targets empty when a copy budget runs out.
+    soft_stop_clones: bool = false,
     max_depth: usize = 256,
     max_active_formatting: usize = 64,
     max_shadow_depth: usize = 32,
@@ -56,8 +62,8 @@ pub const Node = struct {
     namespace: Namespace = .html,
     /// Element tag name (lowercased for HTML; case-adjusted for SVG/MathML).
     tag: []const u8 = "",
-    /// Owned attributes slice (for `.element`).
-    attrs: []tokenizer.Attribute = &.{},
+    /// Immutable in the document arena. Clones can share the slice.
+    attrs: []const tokenizer.Attribute = &.{},
     /// Decoded text / comment / doctype payload.
     text: []const u8 = "",
     self_closing: bool = false,
@@ -77,6 +83,8 @@ pub const Node = struct {
     shadow_serializable: bool = false,
     /// Internal parser marker for `<template shadowrootmode="...">` while open.
     is_declarative_shadow: bool = false,
+    /// A copy in selectedcontent has its own identity even if it inherited a node ID attribute.
+    is_selectedcontent_clone: bool = false,
 
     /// The tag of an HTML element, or nothing.
     pub fn htmlTag(self: *const Node) []const u8 {
@@ -84,7 +92,7 @@ pub const Node = struct {
     }
 };
 
-/// The namespaces of an element of XML, empty for none.
+/// Namespace URIs for XML elements and foreign content in HTML, empty for none.
 pub const NamespacesOf = struct {
     element: []const u8,
     /// One for each attribute.

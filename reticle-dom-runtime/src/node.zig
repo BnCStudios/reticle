@@ -24,6 +24,8 @@ pub const Limits = struct {
     max_nodes: usize = 65_536,
     max_attrs_per_node: usize = 64,
     max_html_bytes: usize = 8 << 20,
+    max_clone_bytes: usize = (html_mod.Limits{}).max_clone_bytes,
+    max_clone_attrs: usize = (html_mod.Limits{}).max_clone_attrs,
     /// Of all texts, attributes and values together. The HTML standard on one page has 11 MB.
     max_text_bytes: usize = 128 << 20,
     max_depth: usize = 256,
@@ -39,6 +41,8 @@ pub const Limits = struct {
     pub fn htmlLimits(self: Limits) html_mod.Limits {
         return .{
             .max_nodes = self.max_nodes,
+            .max_clone_bytes = self.max_clone_bytes,
+            .max_clone_attrs = self.max_clone_attrs,
             .max_depth = self.max_depth,
             .scripting = self.scripting,
             .tokenizer = .{

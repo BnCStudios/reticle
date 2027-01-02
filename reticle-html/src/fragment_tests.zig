@@ -17,6 +17,7 @@ fn expectDomEqual(a: *const html.Document, a_id: html.tree.NodeId, b: *const htm
     try std.testing.expectEqual(na.shadow_delegates_focus, nb.shadow_delegates_focus);
     try std.testing.expectEqual(na.shadow_clonable, nb.shadow_clonable);
     try std.testing.expectEqual(na.shadow_serializable, nb.shadow_serializable);
+    try std.testing.expectEqualDeep(a.namespaces.get(a_id), b.namespaces.get(b_id));
     try std.testing.expectEqual(na.attrs.len, nb.attrs.len);
     for (na.attrs, nb.attrs) |aa, ab| {
         try std.testing.expectEqualStrings(aa.name, ab.name);
@@ -193,18 +194,19 @@ test "parseFragment SVG and MathML foreign-content contexts" {
         try std.testing.expectEqualStrings("https://example.org", frag.getAttr(second, "definitionURL").?);
     }
 
-    // Breakout tag directly inside SVG fragment context must not loop infinitely.
+    // After closing the HTML breakout element the SVG context applies again.
     {
         var frag = try html.parseFragment(
             allocator,
-            "<div>stay-foreign</div>",
+            "<div>html</div><rect/>",
             .{ .tag = "svg", .namespace = .svg },
             .{},
         );
         defer frag.deinit();
         const first = frag.get(frag.root).first_child;
         try std.testing.expect(first != html.tree.none);
-        try std.testing.expectEqual(html.Namespace.svg, frag.get(first).namespace);
+        try std.testing.expect(frag.isElementInNs(first, .html, "div"));
+        try std.testing.expect(frag.isElementInNs(frag.get(first).next_sibling, .svg, "rect"));
     }
 }
 
@@ -375,6 +377,7 @@ test "StreamParser deterministic chunk-boundary equivalence (1-byte to prime str
         \\  <template><tr><td>in-template</td></tr></template>
         \\  <my-widget><template shadowrootmode="open" shadowrootserializable><span>dsd</span></template><p>slotted</p></my-widget>
         \\  <svg viewbox="0 0 10 10"><lineargradient><stop offset="1"/></lineargradient></svg>
+        \\  <select><button><selectedcontent></button><option>one<option selected><svg><use xlink:href="#symbol"/></svg>two</select>
         \\  <math><mi>x</mi><mo>+</mo><mn>2</mn></math>
         \\</body>
         \\</html>
@@ -550,7 +553,13 @@ test "templates make shadow roots only where they may" {
 }
 
 test "a comment after the body of a fragment comes after the body" {
-    var doc = try html.parseFragment(std.testing.allocator, "<body></body><!--c-->", .{ .tag = "html" }, .{});
+    for ([_][]const u8{ "<body></body><!--c-->", "</html><!--c-->", "<html lang=en></html><!--c-->" }) |input| {
+        try expectCommentAfterBody(input);
+    }
+}
+
+fn expectCommentAfterBody(input: []const u8) !void {
+    var doc = try html.parseFragment(std.testing.allocator, input, .{ .tag = "html" }, .{});
     defer doc.deinit();
     var expected = [_][]const u8{ "head", "body", "" };
     var id = doc.get(doc.root).first_child;

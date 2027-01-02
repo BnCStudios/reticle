@@ -125,6 +125,8 @@ pub const ua_stylesheet =
     \\}
     \\select { box-sizing: border-box; align-items: center; background-color: rgb(239, 239, 239); white-space: pre; }
     \\option { padding-right: 2px; padding-bottom: 1px; padding-left: 2px; white-space: nowrap; }
+    \\/* Only live choices set :checked. Copies from the parser carry the selected attribute. */
+    \\select selectedcontent > option:not(:checked):not([selected]) { display: none; }
     \\optgroup { font-weight: bold; }
     \\button, input[type=button i], input[type=submit i], input[type=reset i] {
     \\  box-sizing: border-box; background-color: rgb(239, 239, 239); cursor: default; text-align: center;

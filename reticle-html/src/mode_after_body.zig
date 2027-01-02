@@ -29,7 +29,7 @@ pub fn modeAfterBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Toke
         },
         .end_tag => |name| {
             if (std.mem.eql(u8, name, "html")) {
-                self.mode = .after_after_body;
+                if (self.fragment_context == none) self.mode = .after_after_body;
                 return .done;
             }
         },

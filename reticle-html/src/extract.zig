@@ -98,6 +98,12 @@ fn containsTokenIgnoreCase(haystack: []const u8, needle: []const u8) bool {
     return false;
 }
 
+fn isButtonType(kind: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(kind, "button") or
+        std.ascii.eqlIgnoreCase(kind, "submit") or
+        std.ascii.eqlIgnoreCase(kind, "reset");
+}
+
 fn a11yRoleForElement(doc: *const tree.Document, id: tree.NodeId) ?[]const u8 {
     const node = doc.get(id);
     if (node.kind != .element or node.namespace != .html) return null;
@@ -128,9 +134,7 @@ fn a11yRoleForElement(doc: *const tree.Document, id: tree.NodeId) ?[]const u8 {
         const t = doc.getAttr(id, "type") orelse "text";
         if (std.ascii.eqlIgnoreCase(t, "checkbox")) return "checkbox";
         if (std.ascii.eqlIgnoreCase(t, "radio")) return "radio";
-        if (std.ascii.eqlIgnoreCase(t, "button") or
-            std.ascii.eqlIgnoreCase(t, "submit") or
-            std.ascii.eqlIgnoreCase(t, "reset")) return "button";
+        if (isButtonType(t)) return "button";
         if (std.ascii.eqlIgnoreCase(t, "hidden")) return null;
         return "textbox";
     }
@@ -246,7 +250,7 @@ const Extractor = struct {
                 }
             } else if (std.mem.eql(u8, tag, "form")) {
                 var controls: std.ArrayListUnmanaged(FormControl) = .empty;
-                try self.collectFormControls(id, &controls);
+                try self.collectFormControls(id, &controls, false);
                 const raw_method = self.doc.getAttr(id, "method") orelse "get";
                 const method = try self.alloc.alloc(u8, raw_method.len);
                 for (raw_method, 0..) |c, i| method[i] = std.ascii.toLower(c);
@@ -343,14 +347,18 @@ const Extractor = struct {
         self: *Extractor,
         id: tree.NodeId,
         controls: *std.ArrayListUnmanaged(FormControl),
+        inside_select: bool,
     ) !void {
-        var child = self.doc.get(id).first_child;
+        const parent = self.doc.get(id);
+        var child = parent.first_child;
         while (child != tree.none) {
             const cn = self.doc.get(child);
             if (cn.kind == .element and cn.namespace == .html) {
                 const tag = cn.tag;
-                if (std.mem.eql(u8, tag, "template")) {
-                    // Inert template content is not part of the form.
+                const picker = std.mem.eql(u8, tag, "button") and std.mem.eql(u8, parent.tag, "select") and
+                    !isButtonType(self.doc.getAttr(child, "type") orelse "");
+                if (picker or std.mem.eql(u8, tag, "template") or (inside_select and std.mem.eql(u8, tag, "selectedcontent"))) {
+                    // Skip the select's own button, inert contents and copies of controls from options.
                 } else if (std.mem.eql(u8, tag, "input") or
                     std.mem.eql(u8, tag, "button") or
                     std.mem.eql(u8, tag, "select") or
@@ -378,8 +386,9 @@ const Extractor = struct {
                         .required = self.doc.hasAttr(child, "required"),
                         .options = try opts.toOwnedSlice(self.alloc),
                     });
+                    if (std.mem.eql(u8, tag, "select")) try self.collectFormControls(child, controls, true);
                 } else {
-                    try self.collectFormControls(child, controls);
+                    try self.collectFormControls(child, controls, inside_select);
                 }
             }
             child = cn.next_sibling;
@@ -388,26 +397,16 @@ const Extractor = struct {
 
     fn collectSelectOptions(
         self: *Extractor,
-        id: tree.NodeId,
+        select: tree.NodeId,
         opts: *std.ArrayListUnmanaged([]const u8),
     ) !void {
-        var child = self.doc.get(id).first_child;
-        while (child != tree.none) {
-            const cn = self.doc.get(child);
-            if (cn.kind == .element and cn.namespace == .html) {
-                if (std.mem.eql(u8, cn.tag, "template")) {
-                    // Skip inert template content.
-                } else if (std.mem.eql(u8, cn.tag, "option")) {
-                    const txt = if (self.doc.getAttr(child, "value")) |v|
-                        try self.alloc.dupe(u8, v)
-                    else
-                        trimAscii(try self.doc.textContent(child, self.alloc));
-                    try opts.append(self.alloc, txt);
-                } else {
-                    try self.collectSelectOptions(child, opts);
-                }
-            }
-            child = cn.next_sibling;
+        var options: tree.SelectOptions = .{ .select = select };
+        while (options.next(self.doc)) |child| {
+            const txt = if (self.doc.getAttr(child, "value")) |v|
+                try self.alloc.dupe(u8, v)
+            else
+                trimAscii(try self.doc.textContent(child, self.alloc));
+            try opts.append(self.alloc, txt);
         }
     }
 };

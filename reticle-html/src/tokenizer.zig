@@ -19,7 +19,7 @@ pub const Limits = struct {
     max_tokens: usize = 500_000,
     max_attrs_per_tag: usize = 128,
     max_tag_name_bytes: usize = 128,
-    max_attr_name_bytes: usize = 256,
+    max_attr_name_bytes: usize = 4096,
     max_attr_value_bytes: usize = 65_536,
     max_comment_bytes: usize = 65_536,
 };

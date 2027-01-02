@@ -35,6 +35,24 @@ fn keep(doc: *Dom, way: Way, given: NodeId, i: usize) !void {
 
 fn ignore(_: ?*anyopaque, _: []const rt.MutationRecord, _: *rt.MutationObserver) void {}
 
+test "the first HTML load checks all node text before making the live copies" {
+    const input = "<select><selectedcontent></selectedcontent><option><svg xlink:href='v'>xy</svg></option></select>";
+    const copy = "svgxlink:hrefvxy".len + rt.names.svg.len + rt.names.xlink.len;
+    const bytes = "htmlheadbodyselectselectedcontentoption".len + 2 * copy;
+    var doc = try Dom.loadHtml(testing.allocator, input, .{ .max_text_bytes = bytes });
+    defer doc.deinit();
+    try testing.expectError(error.TextLimitExceeded, Dom.loadHtml(testing.allocator, input, .{ .max_text_bytes = bytes - 1 }));
+}
+
+test "HTML loads enforce the configured selectedcontent copy budgets" {
+    const input = "<select><selectedcontent></selectedcontent><option><b a=v>X</b></option></select>";
+    const bytes = "bavX".len;
+    var doc = try Dom.loadHtml(testing.allocator, input, .{ .max_clone_bytes = bytes, .max_clone_attrs = 1 });
+    defer doc.deinit();
+    try testing.expectError(error.OutputTooLarge, Dom.loadHtml(testing.allocator, input, .{ .max_clone_bytes = bytes - 1 }));
+    try testing.expectError(error.TooManyAttributes, Dom.loadHtml(testing.allocator, input, .{ .max_clone_attrs = 0 }));
+}
+
 test "whatever keeps text counts for the limit" {
     for (std.enums.values(Way)) |way| {
         errdefer std.debug.print("{s}\n", .{@tagName(way)});

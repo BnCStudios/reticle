@@ -138,6 +138,14 @@ test "observing, filling and submitting a form" {
     try f.expect(find ++ "page.act(pick(\"Again\")).title", "\"Order\"");
 }
 
+test "forms.submit skips a select's picker and clicks the form's default button" {
+    var f: Fixture = undefined;
+    try f.init(.{});
+    defer f.deinit();
+    try f.expect(find ++ "tabs.open({ url: \"$/picker\" }); forms.submit(pick(\"User\")).title", "\"Done\"");
+    try f.site.expectAsked("POST /done via=send");
+}
+
 test "an old observation acts on nothing" {
     var f: Fixture = undefined;
     try f.init(.{});

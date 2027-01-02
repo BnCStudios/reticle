@@ -211,8 +211,7 @@ pub fn modeInColumnGroup(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.
         .doctype => return .done,
         .start_tag => |st| {
             if (std.mem.eql(u8, st.name, "html")) {
-                if (self.doc.html_id != none) try self.mergeMissingAttrs(self.doc.html_id, st.attrs);
-                return .done;
+                return try self.modeInBody(tok, lex);
             }
             if (std.mem.eql(u8, st.name, "col")) {
                 _ = try self.insertHtmlVoidElement(st.name, st.attrs, st.self_closing);

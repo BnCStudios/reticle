@@ -781,27 +781,73 @@ test "atob and btoa turn bytes into base64 and back" {
     }
 }
 
+fn expectDrawnText(engine: *BrowserEngine, expected: []const u8) !void {
+    const page = try engine.ensureLayout();
+    var drawn: std.ArrayList(u8) = .empty;
+    defer drawn.deinit(std.testing.allocator);
+    for (page.render_list.commands.items) |cmd| try drawn.appendSlice(std.testing.allocator, cmd.text);
+    try std.testing.expectEqualStrings(expected, drawn.items);
+}
+
 test "a closed select draws the live selectedIndex" {
     var engine = try BrowserEngine.init(std.testing.allocator, .{});
     defer engine.deinit();
     try engine.navigateHtml("https://site.example/",
-        \\<select id=s><option selected>Auto</option><optgroup label="Theme"><option>Dark</option></optgroup></select>
+        \\<select id=s><div><option selected>Aa<option>Bb</div><optgroup label="Theme"><option>Dark</option></optgroup></select>
         \\<script>const s = document.getElementById('s'), o = document.createElement('option');
         \\o.text = 'Light'; o.selected = true; s.add(o);</script>
     );
     for ([_][2][]const u8{
         .{ "s.selectedIndex", "Light" },
-        .{ "s.selectedIndex = 1", "Dark" },
+        .{ "s.selectedIndex = 2", "Dark" },
+        .{ "s.selectedIndex = 1", "Bb" },
         .{ "s.selectedIndex = -1", "" },
-        .{ "s.options[0].selected = true", "Auto" },
+        .{ "s.options[0].selected = true", "Aa" },
     }) |case| {
         _ = try engine.evalJs(case[0]);
-        const page = try engine.ensureLayout();
-        var drawn: std.ArrayList(u8) = .empty;
-        defer drawn.deinit(std.testing.allocator);
-        for (page.render_list.commands.items) |cmd| try drawn.appendSlice(std.testing.allocator, cmd.text);
-        try std.testing.expectEqualStrings(case[1], drawn.items);
+        try expectDrawnText(&engine, case[1]);
     }
+    _ = try engine.chooseOption(engine.dom().getElementById("s").?, 1, .agent);
+    try std.testing.expectEqualStrings("Bb", (try engine.evalJs("s.value")).string.bytes);
+    try expectDrawnText(&engine, "Bb");
+}
+
+test "layout survives the selectedcontent copy budget after adding node IDs" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(alloc);
+    // Each selection replaces 32 copies. At 8191 bytes each, 32 selections
+    // fit just under 8 MiB until the renderer adds data-zbe-nid to each span.
+    const value: [8191 - "spanx".len]u8 = @splat('a');
+    try html.appendSlice(alloc, "<h1 style='width:73px'>Heading</h1><select>");
+    for (0..32) |_| try html.appendSlice(alloc, "<selectedcontent></selectedcontent>");
+    for (0..32) |_| try html.appendSlice(alloc, "<option selected><span x='" ++ value ++ "'></span></option>");
+    try html.appendSlice(alloc, "</select>");
+    try engine.navigateHtml("https://site.example/", html.items);
+
+    const width = try engine.evalJs("String(document.querySelector('h1').getBoundingClientRect().width)");
+    try std.testing.expectEqualStrings("73", width.string.bytes);
+    const page = try engine.ensureLayout();
+    const last_target = page.doc.get(page.doc.findFirst("option").?).prev_sibling;
+    try std.testing.expectEqual(@import("html").tree.none, page.doc.get(last_target).first_child);
+}
+
+test "a chosen option in a multiple select keeps its own row below the first option" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{});
+    defer engine.deinit();
+    // The copy has a one-pixel box at the top of the first row.
+    try engine.navigateHtml("https://site.example/",
+        \\<style>select { display: block; border: 0 } option { height: 18px; padding: 0 }
+        \\selectedcontent { display: block; height: 0 } selectedcontent option { height: 1px }</style>
+        \\<select multiple><selectedcontent></selectedcontent><option>Aa<option selected>Bb</select>
+    );
+    const rows = try engine.evalJs(
+        \\const [a, b] = [...document.querySelector('select').options].map(o => o.getBoundingClientRect());
+        \\[a.y, b.y, b.height].join()
+    );
+    try std.testing.expectEqualStrings("8,26,18", rows.string.bytes);
 }
 
 test "add and remove change the options of a select and keep its choice" {

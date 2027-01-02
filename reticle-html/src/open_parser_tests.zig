@@ -12,6 +12,7 @@ const pages = [_][]const u8{
     "<style>a > b { content: '</sty' }</style><textarea>\n&lt;</text</textarea><svg><g/><title>t</title></svg>",
     "<template><i>in</i></template><div><template shadowrootmode=open><slot></slot></template>light</div><plaintext>a<b>c",
     "<title>a</title><frameset cols=1,1><frame><frameset><frame></frameset></frameset><noframes>b</noframes><p>c",
+    "<select><button><selectedcontent></button><option>one &amp; more<option selected><b>two</b>",
 };
 
 fn expectSame(expected: *const html.Document, actual: *const html.Document) !void {
@@ -151,6 +152,51 @@ test "text shows as soon as nothing can change it any more" {
         for (parser.changes.list.items) |change| if (change == .text) try shown.appendSlice(gpa, change.text.data);
         try std.testing.expectEqualStrings(step.shown, shown.items);
     }
+}
+
+test "followed selectedcontent is complete before script pauses and reports clone changes" {
+    const gpa = std.testing.allocator;
+    const parser = try OpenParser.create(gpa, .{});
+    defer parser.destroy();
+    parser.follow();
+    try parser.write("<select><button><selectedcontent></button><option><b>first");
+    try std.testing.expectEqual(null, try parser.next(.written));
+    try parser.write(" &amp; more</b></option><script>one</script>");
+    const first_script = (try parser.next(.written)).?;
+    const target = parser.doc.findFirst("selectedcontent").?;
+    const first = try html.serializeInnerHtml(gpa, &parser.doc, target, .{});
+    defer gpa.free(first);
+    try std.testing.expectEqualStrings("<b>first &amp; more</b>", first);
+
+    const clone = parser.doc.get(target).first_child;
+    const clone_text = parser.doc.get(clone).first_child;
+    var placed_clone = false;
+    var placed_text = false;
+    for (parser.changes.list.items) |change| switch (change) {
+        .placed => |placed| {
+            if (placed.node == clone) placed_clone = true;
+            if (placed.node == clone_text) placed_text = true;
+        },
+        .text => |text| {
+            if (text.node == clone_text) placed_text = true;
+        },
+        else => {},
+    };
+    try std.testing.expect(placed_clone and placed_text);
+
+    parser.changes.list.clearRetainingCapacity();
+    try parser.write("<option selected>second</option><script>two</script></select>");
+    const second_script = (try parser.next(.written)).?;
+    try std.testing.expect(first_script != second_script);
+    const second = try html.serializeInnerHtml(gpa, &parser.doc, target, .{});
+    defer gpa.free(second);
+    try std.testing.expectEqualStrings("second", second);
+    var removed_clone = false;
+    for (parser.changes.list.items) |change| {
+        if (change == .removed and change.removed == clone) removed_clone = true;
+    }
+    try std.testing.expect(removed_clone);
+    try std.testing.expectEqual(null, try parser.next(.end));
 }
 
 test "what is written is bounded in all, and nothing is read after an error" {

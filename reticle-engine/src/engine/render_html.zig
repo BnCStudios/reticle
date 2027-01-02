@@ -91,8 +91,8 @@ pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId
     }
     if (shown) |text| try sink.put("value", text);
     if (checked orelse false) try sink.put("checked", "");
-    if (std.mem.eql(u8, n.tag, "optgroup")) return choice;
-    if (!std.mem.eql(u8, n.tag, "select") or forms.hasSeveral(doc, id)) return null;
+    if (!std.mem.eql(u8, n.tag, "select")) return choice;
+    if (forms.hasSeveral(doc, id)) return null;
     const chosen = forms.nextChosen(doc, id, null) orelse none;
     if (chosen == none) try sink.put("data-zbe-no-choice", "");
     return chosen;
