@@ -43,9 +43,7 @@ fn expectDue(doc: *rt.Dom, expected: []const u8) !void {
 }
 
 fn define(doc: *rt.Dom, name: []const u8, local_name: []const u8) !custom.Number {
-    const number = try custom.define(doc, name, local_name, &.{ "a", "href" }, all);
-    try custom.upgradeFor(doc, number);
-    return number;
+    return custom.define(doc, name, local_name, &.{ "a", "href" }, all);
 }
 
 test "names of custom elements" {
@@ -150,18 +148,149 @@ test "a definition finds the noted elements in the order of the tree" {
     try testing.expect(total > 240);
 }
 
-test "noted elements that are gone do not pile up" {
+/// Defines `count` names with two elements each, far apart under one parent, and returns the steps of
+/// that. The elements are there from the start, or come just before their definition.
+fn stepsOfPairs(count: usize, come: enum { at_once, one_by_one }) !usize {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<div id=top><i id=middle></i></div>", .{});
+    defer doc.deinit();
+    _ = try define(&doc, "x-other", "x-other");
+    const top, const middle = .{ doc.getElementById("top").?, doc.getElementById("middle").? };
+    const pairs = try testing.allocator.alloc([2]rt.NodeId, count);
+    defer testing.allocator.free(pairs);
+    var buf: [16]u8 = undefined;
+    const table = &doc.nodes.custom;
+    var steps: usize = 0;
+    for ([_]bool{ false, true }) |is_time| for (pairs, 0..) |*pair, i| {
+        const name = try std.fmt.bufPrint(&buf, "x-{d}", .{i});
+        if (is_time == (come == .one_by_one)) {
+            // The first goes to the end, the second before `middle`, the last to the start: the order in
+            // which they come is the wrong one.
+            for (pair) |*id| id.* = try doc.createElement(name);
+            try doc.appendChild(top, pair[0]);
+            try doc.insertBefore(top, pair[1], middle);
+            try doc.insertBefore(top, try doc.createElement("b"), doc.get(top).?.first_child);
+        }
+        if (!is_time) continue;
+        table.steps = 0;
+        _ = try define(&doc, name, name);
+        steps += table.steps;
+        try testing.expectEqualSlices(rt.NodeId, &.{ pair[1], pair[0] }, table.elements.items);
+        custom.dropDue(&doc);
+    };
+    return steps;
+}
+
+test "two elements for each of many names take no walk through their siblings" {
+    for ([_]usize{ 250, 500, 1000 }) |count| {
+        try testing.expect(try stepsOfPairs(count, .at_once) <= 16 * count);
+        try testing.expect(try stepsOfPairs(count, .one_by_one) <= 16 * count);
+    }
+}
+
+/// The elements with a name in the order of the tree, a shadow tree before what its host has itself.
+fn collectNamed(doc: *const rt.Dom, id: rt.NodeId, name: []const u8, out: *std.ArrayList(rt.NodeId)) !void {
+    const n = doc.get(id).?;
+    if (std.mem.eql(u8, n.tag, name)) try out.append(testing.allocator, id);
+    if (n.shadow_root != rt.none) try collectNamed(doc, n.shadow_root, name, out);
+    var child = n.first_child;
+    while (child != rt.none) : (child = doc.get(child).?.next_sibling) try collectNamed(doc, child, name, out);
+}
+
+test "the order holds while the tree changes between definitions" {
+    for (0..8) |seed| {
+        var doc = try rt.Dom.loadHtml(testing.allocator, "<div id=top></div>", .{});
+        defer doc.deinit();
+        _ = try define(&doc, "x-other", "x-other");
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const random = prng.random();
+        var all_made: std.ArrayList(rt.NodeId) = .empty;
+        defer all_made.deinit(testing.allocator);
+        try all_made.append(testing.allocator, doc.getElementById("top").?);
+        var buf: [16]u8 = undefined;
+        for (0..400) |i| {
+            const id = try doc.createElement(try std.fmt.bufPrint(&buf, "x-{d}", .{i % 40}));
+            try doc.appendChild(all_made.items[random.uintLessThan(usize, all_made.items.len)], id);
+            try all_made.append(testing.allocator, id);
+            if (i % 11 == 0) try all_made.append(testing.allocator, try doc.attachShadow(id, .open));
+        }
+        for (0..40) |i| {
+            for (0..30) |_| {
+                const parent = all_made.items[random.uintLessThan(usize, all_made.items.len)];
+                const moved = all_made.items[1 + random.uintLessThan(usize, all_made.items.len - 1)];
+                if (doc.get(moved).?.parent == rt.none) continue;
+                const before = switch (random.uintLessThan(u8, 3)) {
+                    0 => rt.none,
+                    1 => doc.get(parent).?.first_child,
+                    else => doc.get(parent).?.last_child,
+                };
+                doc.insertBefore(parent, moved, before) catch |err| if (err != error.HierarchyRequestError) return err;
+            }
+            const name = try std.fmt.bufPrint(&buf, "x-{d}", .{i});
+            var expected: std.ArrayList(rt.NodeId) = .empty;
+            defer expected.deinit(testing.allocator);
+            try collectNamed(&doc, doc.root, name, &expected);
+            custom.dropDue(&doc);
+            _ = try custom.define(&doc, name, name, &.{}, .{});
+            try testing.expectEqualSlices(rt.NodeId, expected.items, doc.nodes.custom.elements.items);
+            if (i % 10 == 9) for (doc.nodes.custom.elements.items) |id| doc.keepTree(id);
+            if (i % 10 == 9) _ = doc.freeUnkept();
+        }
+    }
+}
+
+test "names and elements that are gone do not pile up" {
     var doc = try rt.Dom.loadHtml(testing.allocator, "<div id=top></div>", .{});
     defer doc.deinit();
     _ = try define(&doc, "x-other", "x-other");
+    const awaited = &doc.defined.awaited;
     const top = doc.getElementById("top").?;
-    for (0..1000) |_| {
+    var buf: [24]u8 = undefined;
+    for (0..4) |_| {
+        for (0..2000) |i| {
+            const id = try doc.createElement(try std.fmt.bufPrint(&buf, "x-{d}", .{i}));
+            if (i % 2 == 0) try custom.setIs(&doc, doc.getMut(id).?, try std.fmt.bufPrint(&buf, "x-is-{d}", .{i}));
+            try doc.appendChild(top, id);
+            _ = try doc.removeChild(top, id);
+        }
+        try testing.expectEqual(3000, awaited.count());
+        try testing.expectEqual(2000, doc.freeUnkept());
+        try testing.expectEqual(0, awaited.count());
+        try testing.expectEqual(0, awaited.capacity());
+    }
+
+    // What is still there stays noted, alone under its name.
+    const kept = try doc.createElement("x-a");
+    try doc.appendChild(top, kept);
+    for (0..2000) |_| {
         const id = try doc.createElement("x-a");
         try doc.appendChild(top, id);
         _ = try doc.removeChild(top, id);
-        doc.nodes.remove(testing.allocator, id);
     }
-    try testing.expect(doc.defined.awaited.get("x-a").?.ids.count() <= 64);
+    try testing.expectEqual(2000, doc.freeUnkept());
+    try testing.expectEqual(1, awaited.count());
+    try testing.expectEqualSlices(rt.NodeId, &.{kept}, awaited.get("x-a").?.keys());
+    _ = try define(&doc, "x-a", "x-a");
+    try expectDue(&doc, "x-a:upgrade x-a:connected");
+    try testing.expectEqual(0, awaited.count());
+}
+
+test "a frame that is closed waits for no names" {
+    var page = try rt.Dom.loadHtml(testing.allocator, "", .{});
+    defer page.deinit();
+    var parsed = try html.parse(testing.allocator, "<x-a></x-a>", page.limits.htmlLimits());
+    defer parsed.deinit();
+    var frame: rt.Dom = undefined;
+    try page.openFrame(&frame, .{ .html = &parsed });
+    defer frame.deinit();
+    _ = try define(&frame, "x-other", "x-other");
+    try testing.expectEqual(1, frame.defined.awaited.count());
+    // A collection of the page looks after the frames as well.
+    try frame.setInnerHTML(frame.body_id, "<x-b></x-b>");
+    try testing.expectEqual(1, page.freeUnkept());
+    try testing.expectEqual(1, frame.defined.awaited.count());
+    try testing.expect(frame.defined.awaited.contains("x-b"));
+    frame.closeFrame("");
+    try testing.expectEqual(0, frame.defined.awaited.count());
 }
 
 test "moving custom elements queues what they hear" {
@@ -338,8 +467,8 @@ test "nothing is queued and no node has more while nothing is defined" {
 fn defineAndMove(allocator: std.mem.Allocator) !void {
     var doc = try rt.Dom.loadHtml(allocator, "<x-a id=i a=1></x-a><p is=x-p a=2></p><div id=d></div>", .{});
     defer doc.deinit();
-    try custom.upgradeFor(&doc, try custom.define(&doc, "x-a", "x-a", &.{ "a", "href" }, all));
-    try custom.upgradeFor(&doc, try custom.define(&doc, "x-p", "p", &.{}, all));
+    _ = try custom.define(&doc, "x-a", "x-a", &.{ "a", "href" }, all);
+    _ = try custom.define(&doc, "x-p", "p", &.{}, all);
     const id = doc.getElementById("i").?;
     try testing.expect(try custom.beginUpgrade(&doc, id, custom.take(&doc, id).?.upgrade));
     try custom.noteCustom(&doc, id, 0);
@@ -352,4 +481,43 @@ fn defineAndMove(allocator: std.mem.Allocator) !void {
 
 test "a failed allocation leaves nothing behind" {
     try testing.checkAllAllocationFailures(testing.allocator, defineAndMove, .{});
+}
+
+test "a definition that fails for want of memory can be made again" {
+    const rows: [16][]const u8 = @splat("<x-a id=1></x-a><p><x-a id=2></x-a></p><x-b id=3></x-b><x-a id=4></x-a><i></i>");
+    const markup = try std.mem.concat(testing.allocator, u8, &rows);
+    defer testing.allocator.free(markup);
+    for ([_]bool{ true, false }) |is_first| {
+        var fail_index: usize = 0;
+        while (true) : (fail_index += 1) {
+            var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+            var doc = try rt.Dom.loadHtml(failing.allocator(), markup, .{});
+            defer doc.deinit();
+            const table = &doc.nodes.custom;
+            if (!is_first) _ = try define(&doc, "x-other", "x-other");
+            const before = table.definitions.items.len;
+
+            failing.fail_index = failing.alloc_index + fail_index;
+            const first = define(&doc, "x-a", "x-a");
+            failing.fail_index = std.math.maxInt(usize);
+            if (first) |_| {
+                // Each place where memory can run out was tried.
+                try testing.expect(fail_index > 8);
+                break;
+            } else |err| try testing.expectEqual(error.OutOfMemory, err);
+
+            try testing.expectEqual(null, doc.defined.numbers.get("x-a"));
+            try testing.expectEqual(before, doc.defined.numbers.count());
+            try testing.expectEqual(before, table.definitions.items.len);
+            try testing.expect(!table.isDue());
+            for (0..doc.nodes.made) |id| if (doc.get(@intCast(id)).?.rare.custom()) |own| {
+                try testing.expect(!own.is_due and own.waiting().len == 0 and own.state == .plain);
+            };
+            if (!is_first) try testing.expectEqual(48, doc.defined.awaited.get("x-a").?.count());
+
+            _ = try define(&doc, "x-a", "x-a");
+            try testing.expectEqual(48, table.elements.items.len);
+            try testing.expect(std.sort.isSorted(rt.NodeId, table.elements.items, {}, std.sort.asc(rt.NodeId)));
+        }
+    }
 }

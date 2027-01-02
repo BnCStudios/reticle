@@ -14,6 +14,7 @@ const names = @import("names.zig");
 const node_mod = @import("node.zig");
 const NodeTable = @import("node_table.zig").NodeTable;
 const text_limit = @import("text_limit.zig");
+const tree_order = @import("tree_order.zig");
 
 const Allocator = std.mem.Allocator;
 const Dom = dom.Dom;
@@ -59,6 +60,20 @@ pub const Definition = struct {
         adopted: bool = false,
         attribute: bool = false,
     };
+
+    fn create(allocator: Allocator, name: []const u8, local_name: []const u8, observed: []const []const u8, hears: Hears) Allocator.Error!Definition {
+        const own_name = try allocator.dupe(u8, name);
+        errdefer allocator.free(own_name);
+        const own_local = try allocator.dupe(u8, local_name);
+        errdefer allocator.free(own_local);
+        const own_observed = try allocator.alloc([]u8, observed.len);
+        errdefer allocator.free(own_observed);
+        for (observed, own_observed, 0..) |attribute, *copy, i| copy.* = allocator.dupe(u8, attribute) catch |err| {
+            for (own_observed[0..i]) |made| allocator.free(made);
+            return err;
+        };
+        return .{ .name = own_name, .local_name = own_local, .observed = own_observed, .hears = hears };
+    }
 
     fn deinit(self: *Definition, allocator: Allocator) void {
         allocator.free(self.name);
@@ -185,11 +200,14 @@ pub const Table = struct {
     taken_out: NodeId = none,
     /// What finding the elements that change took, for the host to charge.
     steps: usize = 0,
+    /// For the order of the elements that one definition upgrades.
+    ranks: tree_order.Ranks = .{},
 
     pub fn deinit(self: *Table, allocator: Allocator) void {
         for (self.definitions.items) |*definition| definition.deinit(allocator);
         self.definitions.deinit(allocator);
         self.elements.deinit(allocator);
+        self.ranks.deinit(allocator);
         self.* = undefined;
     }
 
@@ -224,63 +242,85 @@ pub const Registry = struct {
     /// By the name that script gave. The definitions own them.
     numbers: std.StringHashMapUnmanaged(Number) = .empty,
     /// The elements that came into the document before they were defined, by their names, so that a
-    /// definition does not have to look for them. They are noted from the first definition on.
-    awaited: std.StringHashMapUnmanaged(Awaited) = .empty,
+    /// definition does not have to look for them. They are noted from the first definition on. Some may
+    /// be gone until `forgetGone`, or elsewhere.
+    awaited: std.StringArrayHashMapUnmanaged(Awaited) = .empty,
     is_noting: bool = false,
-    /// "Throw-on-dynamic-markup-insertion counter": while the parser waits for the elements it made.
+    /// "Throw-on-dynamic-markup-insertion counter" of the document. It is up only while the parser waits
+    /// for what its own elements do, not when script inserts an element.
     no_writing: usize = 0,
     /// The nodes that the parser would not have made yet are in the document from the start. Those with
     /// these numbers are none of its custom elements so far.
     unreached: struct { from: NodeId = 0, to: NodeId = 0 } = .{},
 
-    /// Some may be gone, or elsewhere.
-    const Awaited = struct {
-        ids: std.AutoArrayHashMapUnmanaged(NodeId, void) = .empty,
-        /// How many there may be before those that are gone are dropped.
-        most: usize = 64,
-
-        fn add(self: *Awaited, allocator: Allocator, nodes: *const NodeTable, id: NodeId) Allocator.Error!void {
-            try self.ids.put(allocator, id, {});
-            if (self.ids.count() <= self.most) return;
-            var i = self.ids.count();
-            while (i > 0) {
-                i -= 1;
-                if (nodes.get(self.ids.keys()[i]) == null) self.ids.swapRemoveAt(i);
-            }
-            self.most = @max(64, 2 * self.ids.count());
-        }
-    };
+    const Awaited = std.AutoArrayHashMapUnmanaged(NodeId, void);
 
     pub fn deinit(self: *Registry, allocator: Allocator) void {
         self.numbers.deinit(allocator);
-        var noted = self.awaited.iterator();
-        while (noted.next()) |entry| {
-            allocator.free(entry.key_ptr.*);
-            entry.value_ptr.ids.deinit(allocator);
-        }
-        self.awaited.deinit(allocator);
+        self.forgetAwaited(allocator);
         self.* = undefined;
+    }
+
+    /// Nothing will be defined any more.
+    pub fn forgetAwaited(self: *Registry, allocator: Allocator) void {
+        for (self.awaited.keys(), self.awaited.values()) |name, *ids| {
+            allocator.free(name);
+            ids.deinit(allocator);
+        }
+        self.awaited.clearAndFree(allocator);
+    }
+
+    fn stopAwaiting(self: *Registry, allocator: Allocator, name: []const u8) void {
+        var noted = self.awaited.fetchSwapRemove(name) orelse return;
+        allocator.free(noted.key);
+        noted.value.deinit(allocator);
+    }
+
+    /// Drops the nodes that were freed, and the names that only they had.
+    fn forgetGone(self: *Registry, allocator: Allocator, nodes: *const NodeTable) void {
+        var i = self.awaited.count();
+        while (i > 0) {
+            i -= 1;
+            const ids = &self.awaited.values()[i];
+            var at = ids.count();
+            while (at > 0) {
+                at -= 1;
+                if (nodes.get(ids.keys()[at]) == null) ids.swapRemoveAt(at);
+            }
+            if (ids.count() > 0) continue;
+            ids.deinit(allocator);
+            const name = self.awaited.keys()[i];
+            self.awaited.swapRemoveAt(i);
+            allocator.free(name);
+        }
+        if (self.awaited.count() == 0) self.awaited.clearAndFree(allocator);
     }
 
     fn isUnreached(self: *const Registry, id: NodeId) bool {
         return id >= self.unreached.from and id < self.unreached.to;
     }
 
-    fn expect(self: *Registry, allocator: Allocator, nodes: *const NodeTable, id: NodeId) Allocator.Error!void {
-        const n = nodes.at(id);
+    fn expect(self: *Registry, allocator: Allocator, id: NodeId, n: *const Node) Allocator.Error!void {
         for ([_]?[]const u8{ n.tag, isOf(n) }) |given| if (given) |name| {
-            const known = try self.awaited.getOrPut(allocator, name);
-            if (!known.found_existing) {
-                known.value_ptr.* = .{};
-                known.key_ptr.* = allocator.dupe(u8, name) catch |err| {
-                    self.awaited.removeByPtr(known.key_ptr);
-                    return err;
-                };
+            if (self.awaited.getPtr(name)) |ids| {
+                try ids.put(allocator, id, {});
+                continue;
             }
-            try known.value_ptr.add(allocator, nodes, id);
+            try self.awaited.ensureUnusedCapacity(allocator, 1);
+            var ids: Awaited = .empty;
+            errdefer ids.deinit(allocator);
+            try ids.put(allocator, id, {});
+            self.awaited.putAssumeCapacity(try allocator.dupe(u8, name), ids);
         };
     }
 };
+
+/// To be called after nodes were freed.
+pub fn forgetGone(self: *Dom) void {
+    self.nodes.custom.ranks.clear(self.allocator);
+    self.defined.forgetGone(self.allocator, self.nodes);
+    for (self.nodes.windows.values()) |view| if (view != self) view.defined.forgetGone(self.allocator, self.nodes);
+}
 
 fn isOf(n: *const Node) ?[]const u8 {
     return (n.rare.custom() orelse return null).is;
@@ -336,59 +376,72 @@ fn lookUpIn(self: *const Dom, registry: *const Registry, local_name: []const u8,
     return null;
 }
 
-/// Adds a definition to the document of this window, where there is none of that name. `upgrade` does
-/// the rest.
+/// Adds a definition to the document of this window, where there is none of that name, and queues the
+/// upgrades of the elements that it is for. An error leaves everything as it was.
 pub fn define(self: *Dom, name: []const u8, local_name: []const u8, observed: []const []const u8, hears: Definition.Hears) DomError!Number {
     const allocator = self.allocator;
     const definitions = &self.nodes.custom.definitions;
-    std.debug.assert(self.defined.numbers.get(name) == null);
+    const numbers = &self.defined.numbers;
+    std.debug.assert(numbers.get(name) == null);
     try definitions.ensureUnusedCapacity(allocator, 1);
-    try self.defined.numbers.ensureUnusedCapacity(allocator, 1);
-    const own_name = try allocator.dupe(u8, name);
-    errdefer allocator.free(own_name);
-    const own_local = try allocator.dupe(u8, local_name);
-    errdefer allocator.free(own_local);
-    const own_observed = try allocator.alloc([]u8, observed.len);
-    errdefer allocator.free(own_observed);
-    for (observed, own_observed, 0..) |attribute, *copy, i| copy.* = allocator.dupe(u8, attribute) catch |err| {
-        for (own_observed[0..i]) |made| allocator.free(made);
-        return err;
-    };
+    try numbers.ensureUnusedCapacity(allocator, 1);
+    var made: Definition = try .create(allocator, name, local_name, observed, hears);
+    errdefer made.deinit(allocator);
     const number: Number = @intCast(definitions.items.len);
-    definitions.appendAssumeCapacity(.{ .name = own_name, .local_name = own_local, .observed = own_observed, .hears = hears });
-    self.defined.numbers.putAssumeCapacity(own_name, number);
+    definitions.appendAssumeCapacity(made);
+    numbers.putAssumeCapacity(made.name, number);
+    errdefer {
+        _ = numbers.remove(made.name);
+        _ = definitions.pop();
+    }
+    if (!self.is_closed) try upgradeFor(self, number);
     return number;
 }
 
-/// Puts an element into the queue on top of the stack, unless it is there.
-fn putOnStack(self: *Dom, id: NodeId, own: *Custom) Allocator.Error!void {
+/// Puts an element into the queue on top of the stack, which has room for it, unless it is there.
+fn putOnStack(self: *Dom, id: NodeId, own: *Custom) void {
     const table = &self.nodes.custom;
     const elements = &table.elements;
     if (own.place >= table.base and own.place < elements.items.len and elements.items[own.place] == id) return;
-    try elements.append(self.allocator, id);
+    elements.appendAssumeCapacity(id);
     own.place = elements.items.len - 1;
 }
 
 fn enqueue(self: *Dom, id: NodeId, own: *Custom, reaction: Reaction) Allocator.Error!void {
     try own.reactions.ensureUnusedCapacity(self.allocator, 1);
-    try putOnStack(self, id, own);
+    try self.nodes.custom.elements.ensureUnusedCapacity(self.allocator, 1);
+    putOnStack(self, id, own);
     own.reactions.appendAssumeCapacity(reaction);
+}
+
+/// Queues the upgrades of elements that the definition is for, where they can have one, in this order.
+/// An error leaves the queues as they were.
+fn queueUpgrades(self: *Dom, ids: []const NodeId, number: Number) Allocator.Error!void {
+    try self.nodes.custom.elements.ensureUnusedCapacity(self.allocator, ids.len);
+    for (ids) |id| try (try customOf(self, id)).reactions.ensureUnusedCapacity(self.allocator, 1);
+    for (ids) |id| {
+        const own = self.nodes.at(id).rare.custom().?;
+        if (!own.is_due) {
+            if (own.state != .plain) continue;
+            own.reactions.appendAssumeCapacity(.{ .upgrade = number });
+            own.is_due = true;
+        }
+        putOnStack(self, id, own);
+    }
 }
 
 /// "Try to upgrade an element".
 fn tryUpgrade(self: *Dom, view: *Dom, id: NodeId, n: *Node) Allocator.Error!void {
     if (n.rare.custom()) |own| {
-        // What script does now may not go on before it, whatever it waited for.
-        if (own.is_due) return try putOnStack(self, id, own);
+        if (own.is_due) {
+            // What script does now may not go on before it, whatever it waited for.
+            try self.nodes.custom.elements.ensureUnusedCapacity(self.allocator, 1);
+            return putOnStack(self, id, own);
+        }
         if (own.state != .plain) return;
     }
-    const number = lookUpIn(self, &view.defined, n.tag, isOf(n)) orelse {
-        if (view.defined.is_noting) try view.defined.expect(self.allocator, self.nodes, id);
-        return;
-    };
-    const own = try customOf(self, id);
-    try enqueue(self, id, own, .{ .upgrade = number });
-    own.is_due = true;
+    if (lookUpIn(self, &view.defined, n.tag, isOf(n))) |number| return queueUpgrades(self, &.{id}, number);
+    if (view.defined.is_noting) try view.defined.expect(self.allocator, id, n);
 }
 
 /// Goes through the elements of a tree with its shadow trees in their order.
@@ -396,10 +449,6 @@ const Walk = struct {
     self: *Dom,
     top: NodeId,
     next_id: NodeId,
-    /// Without these nothing is looked for in a node.
-    above: ?*const Nodes = null,
-
-    const Nodes = std.AutoHashMapUnmanaged(NodeId, void);
 
     fn of(self: *Dom, top: NodeId) Walk {
         return .{ .self = self, .top = top, .next_id = top };
@@ -412,8 +461,7 @@ const Walk = struct {
             const id = walk.next_id;
             const n = nodes.at(id);
             nodes.custom.steps += 1;
-            const is_above = if (walk.above) |above| above.contains(id) else true;
-            walk.next_id = if (is_above and n.shadow_root != none) n.shadow_root else if (is_above and n.first_child != none) n.first_child else walk.after(id);
+            walk.next_id = if (n.shadow_root != none) n.shadow_root else if (n.first_child != none) n.first_child else walk.after(id);
             if (isCandidate(n)) return id;
         }
         return null;
@@ -441,8 +489,9 @@ fn isPlainLeaf(n: *const Node) bool {
     return n.first_child == none and n.shadow_root == none and !isCandidate(n);
 }
 
-/// To be called after nodes were put under the same parent.
+/// To be called after nodes, each the next sibling of the one before, were put under a parent.
 pub fn noteInserted(self: *Dom, added: []const NodeId) Allocator.Error!void {
+    self.nodes.custom.ranks.noteInserted(self.allocator, self.nodes, added);
     var view: ?*Dom = null;
     for (added) |id| {
         const n = self.nodes.at(id);
@@ -465,6 +514,7 @@ pub fn noteInserted(self: *Dom, added: []const NodeId) Allocator.Error!void {
 
 /// To be called before a node is taken out of its parent.
 pub fn noteRemoved(self: *Dom, id: NodeId) Allocator.Error!void {
+    self.nodes.custom.ranks.noteRemoved(id);
     if (self.nodes.custom.taken_out == id) {
         self.nodes.custom.taken_out = none;
         return;
@@ -537,60 +587,49 @@ pub fn upgradeIn(self: *Dom, top: NodeId) DomError!void {
     while (walk.next()) |id| try tryUpgrade(self, view, id, self.nodes.at(id));
 }
 
-/// Upgrades the elements that the document of this window has for a definition that is new.
-pub fn upgradeFor(self: *Dom, number: Number) DomError!void {
-    if (self.is_closed) return;
+/// Queues the upgrades that a new definition of this window brings, all of them or none.
+fn upgradeFor(self: *Dom, number: Number) Allocator.Error!void {
+    const allocator = self.allocator;
     const registry = &self.defined;
+    var due: std.ArrayList(NodeId) = .empty;
+    defer due.deinit(allocator);
     if (!registry.is_noting) {
-        registry.is_noting = true;
-        errdefer registry.is_noting = false;
         var walk: Walk = .of(self, self.root);
-        // `reach` looks at those that are left out.
-        while (walk.next()) |id| if (!registry.isUnreached(id)) try tryUpgrade(self, self, id, self.nodes.at(id));
+        while (walk.next()) |id| {
+            // `reach` looks at those that are left out.
+            if (registry.isUnreached(id)) continue;
+            const n = self.nodes.at(id);
+            if (lookUpIn(self, registry, n.tag, isOf(n)) == number) try due.append(allocator, id) else try registry.expect(allocator, id, n);
+        }
+        try queueUpgrades(self, due.items, number);
+        registry.is_noting = true;
         return;
     }
-    const allocator = self.allocator;
-    const noted = registry.awaited.fetchRemove(self.nodes.custom.definitions.items[number].name) orelse return;
-    allocator.free(noted.key);
-    var awaited = noted.value.ids;
-    defer awaited.deinit(allocator);
-    try upgradeNoted(self, awaited.keys(), number);
+    const name = self.nodes.custom.definitions.items[number].name;
+    const noted = registry.awaited.getPtr(name) orelse return;
+    try due.ensureTotalCapacity(allocator, noted.count());
+    for (noted.keys()) |id| {
+        const n = self.nodes.get(id) orelse continue;
+        if (registry.isUnreached(id) or lookUpIn(self, registry, n.tag, isOf(n)) != number) continue;
+        if (self.isInDocument(id) and self.documentOf(id) == self.root) due.appendAssumeCapacity(id);
+    }
+    self.nodes.custom.steps += noted.count();
+    try sortByTree(self, &due, number);
+    try queueUpgrades(self, due.items, number);
+    registry.stopAwaiting(allocator, name);
 }
 
-/// Upgrades those of `ids` that the definition is for, in the order of the tree.
-fn upgradeNoted(self: *Dom, ids: []NodeId, number: Number) DomError!void {
-    const allocator = self.allocator;
+/// Puts all elements that the definition is for into the order of the tree.
+fn sortByTree(self: *Dom, due: *std.ArrayList(NodeId), number: Number) Allocator.Error!void {
     const nodes = self.nodes;
-    var count: usize = 0;
-    for (ids) |id| {
-        const n = nodes.get(id) orelse continue;
-        if (self.defined.isUnreached(id) or lookUpIn(self, &self.defined, n.tag, isOf(n)) != number) continue;
-        if (!self.isInDocument(id) or self.documentOf(id) != self.root) continue;
-        ids[count] = id;
-        count += 1;
-    }
-    nodes.custom.steps += ids.len;
-    if (count == 0) return;
-    if (count == 1) return try tryUpgrade(self, self, ids[0], nodes.at(ids[0]));
-
-    // Going through all nodes is faster than through the ancestors of many.
-    var above: Walk.Nodes = .empty;
-    defer above.deinit(allocator);
-    const is_many = count > nodes.count / 16;
-    if (!is_many) for (ids[0..count]) |id| {
-        var ancestor = id;
-        while (ancestor != none) {
-            if ((try above.getOrPut(allocator, ancestor)).found_existing) break;
-            nodes.custom.steps += 1;
-            const n = nodes.at(ancestor);
-            ancestor = if (n.is_shadow_root) n.shadow_host else n.parent;
-        }
-    };
+    if (due.items.len < 2) return;
+    if (due.items.len <= nodes.count / 16) return tree_order.sort(&nodes.custom.ranks, self.allocator, nodes, due.items, &nodes.custom.steps);
+    // Going through all nodes is faster than sorting many.
+    due.clearRetainingCapacity();
     var walk: Walk = .of(self, self.root);
-    if (!is_many) walk.above = &above;
     while (walk.next()) |id| {
         const n = nodes.at(id);
-        if (!self.defined.isUnreached(id) and lookUpIn(self, &self.defined, n.tag, isOf(n)) == number) try tryUpgrade(self, self, id, n);
+        if (!self.defined.isUnreached(id) and lookUpIn(self, &self.defined, n.tag, isOf(n)) == number) try due.append(self.allocator, id);
     }
 }
 

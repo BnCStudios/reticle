@@ -275,3 +275,71 @@ test "an isolated world has no registry, and its changes are told to the page" {
         try testing.expectEqualStrings("a new box,a in box,a k  1 ,a out box,a new ,a in ", (try c.engine.evalJs("take()")).string.bytes);
     }
 }
+
+/// What `document.write` and the others do in `connectedCallback`, which says it in `log`.
+const writer =
+    \\<script>customElements.define('a-b', class extends HTMLElement {
+    \\  connectedCallback() { log.push(thrown(() => document.write('<i>written</i>'))) }
+    \\})</script>
+;
+
+test "elements of the parser cannot write into the document, those that script inserts can" {
+    try expectPages(&.{
+        // The parser makes the element.
+        .{ writer ++ "<a-b></a-b><p></p><script>out = [take(), document.querySelectorAll('i').length, document.querySelectorAll('p').length].join()</script>", "InvalidStateError DOM,0,1" },
+        // So it is for what its callbacks insert.
+        .{ writer ++ "<script>customElements.define('c-d', class extends HTMLElement { connectedCallback() { this.append(document.createElement('a-b')) } })</script><c-d></c-d><script>out = [take(), document.querySelectorAll('i').length].join()</script>", "InvalidStateError DOM,0" },
+        // A script inserts it while the page loads: what is written comes after the script.
+        .{ writer ++ "<p></p><script>document.body.prepend(document.createElement('a-b')); out = [take(), document.querySelectorAll('p + script + i').length].join()</script>", "nothing,1" },
+        // And when the page has loaded: writing opens the document anew.
+        .{ writer ++ "<p></p><script>onload = () => setTimeout(() => { document.body.append(document.createElement('a-b')); document.close(); out = [take(), document.body.innerHTML].join() })</script>", "nothing,<i>written</i>" },
+        .{ writer ++ "<p></p><script>onload = () => setTimeout(() => { customElements.define('e-f', class extends HTMLElement { connectedCallback() { for (const f of ['open', 'write', 'writeln', 'close']) log.push(thrown(() => document[f]('x'))) } }); document.body.append(document.createElement('e-f')); out = [take(), document.body.textContent].join() })</script>", "nothing,nothing,nothing,nothing,xx\n" },
+    });
+}
+
+test "names of elements that are gone are forgotten" {
+    var engine = try open("<!doctype html>" ++ helpers ++ "<body>", true);
+    defer engine.deinit();
+    _ = try engine.evalJs("customElements.define('a-b', told('a')); for (let i = 0; i < 300; i++) { const e = document.createElement('x-' + i); document.body.append(e); e.remove() }");
+    _ = try engine.evalJs("document.body.append(document.createElement('y-y'))");
+    const awaited = &engine.state.dom.defined.awaited;
+    try testing.expect(awaited.contains("y-y"));
+    try testing.expect(awaited.count() <= 2);
+}
+
+test "a definition that fails for want of memory leaves one answer" {
+    for ([_][]const u8{ "", "customElements.define('x-other', class extends HTMLElement {});" }) |before| {
+        var step: usize = 0;
+        while (true) : (step += 1) {
+            errdefer std.debug.print("allocation {d} after \"{s}\"\n", .{ step, before });
+            var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+            var engine = try BrowserEngine.init(failing.allocator(), .{});
+            defer engine.deinit();
+            try engine.navigateHtml(page_url, "<!doctype html><body><x-a id=1></x-a><p><x-a id=2></x-a></p><script>" ++
+                "var order = [], settled; const ask = () => promise.then((made) => settled = made === A); class A extends HTMLElement { constructor() { super(); order.push(this.id) } }; const promise = customElements.whenDefined('x-a'); ask()</script>");
+            _ = try engine.evalJs(before);
+
+            failing.fail_index = failing.alloc_index + step;
+            const first = engine.evalJs("customElements.define('x-a', A)");
+            failing.fail_index = std.math.maxInt(usize);
+            const is_done = if (first) |_| !failing.has_induced_failure else |_| false;
+
+            // Jobs of the script that failed may be lost, so the promise is asked again.
+            _ = try engine.evalJs("ask()");
+            const state = try engine.evalJs("const got = customElements.get('x-a'); [got === A, got === undefined, customElements.getName(A), customElements.whenDefined('x-a') === promise, settled].join()");
+            const is_defined = std.mem.eql(u8, state.string.bytes, "true,false,x-a,false,true");
+            if (!is_defined) {
+                try testing.expectEqualStrings("false,true,,true,", state.string.bytes);
+                // Nothing is in the way of the next try.
+                const retried = try engine.evalJs("customElements.define('x-a', A); order.join()");
+                try testing.expectEqualStrings("1,2", retried.string.bytes);
+                const after = try engine.evalJs("[customElements.get('x-a') === A, settled].join()");
+                try testing.expectEqualStrings("true,true", after.string.bytes);
+            }
+            if (is_done) {
+                try testing.expect(is_defined and step > 8);
+                break;
+            }
+        }
+    }
+}

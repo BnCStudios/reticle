@@ -236,8 +236,9 @@ fn define(it: *Call) !Value {
         defer own.is_defining = false;
         break :read try readConstructor(it, &made);
     };
-    const number = try add(it, name, local_name, &made, observed);
-    try custom.upgradeFor(it.dom(), number);
+    // Once the element is defined, its promise has to follow.
+    if (own.awaited.get(name)) |promise| try it.vm.microtasks.ensureUnusedCapacity(it.vm.backing, @max(1, promise.reactions.items.len));
+    try add(it, name, local_name, &made, observed);
     if (own.awaited.fetchOrderedRemove(name)) |promise| {
         self.allocator.free(promise.key);
         try it.vm.resolvePromise(promise.value, constructor);
@@ -267,7 +268,8 @@ fn readConstructor(it: *Call, made: *Definition) ![]const Value {
     return observed;
 }
 
-fn add(it: *Call, name: []const u8, local_name: []const u8, made: *const Definition, observed: []const Value) !Number {
+/// Defines the element here and in the document, or nowhere if there is an error.
+fn add(it: *Call, name: []const u8, local_name: []const u8, made: *const Definition, observed: []const Value) !void {
     const self = it.bridge;
     const allocator = self.allocator;
     const definitions = &self.shared.custom.definitions;
@@ -285,7 +287,6 @@ fn add(it: *Call, name: []const u8, local_name: []const u8, made: *const Definit
     std.debug.assert(number == definitions.items.len);
     definitions.appendAssumeCapacity(made.*);
     self.elements.numbers.putAssumeCapacity(addressOf(made.constructor).?, number);
-    return number;
 }
 
 fn named(it: *Call, name: []const u8) ?*const Definition {
@@ -560,7 +561,14 @@ pub fn settle(self: *Bridge, result: Value, when: When) !void {
     failure catch |err| return self.noteFailure(err);
 }
 
-/// `settle` for elements that the parser has made. Their functions cannot write into what it reads.
+/// `settle` for elements that the parser has made. HTML, "create an element for a token", has the
+/// "throw-on-dynamic-markup-insertion counter" up while constructors and `attributeChangedCallback`
+/// run, so that `document.open`, `write`, `writeln` and `close` throw in place of erasing the document
+/// that is being read. Here `connectedCallback` runs along with them, so it cannot write either, while
+/// HTML has the counter down again before it inserts the element.
+///
+/// Nothing else raises the counter. When script inserts an element, while the page loads or later, the
+/// callbacks may open and write the document, as in HTML.
 pub fn settleParsed(self: *Bridge) !void {
     self.elements.is_parsing = true;
     defer self.elements.is_parsing = false;

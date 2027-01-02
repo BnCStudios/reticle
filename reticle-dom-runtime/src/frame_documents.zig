@@ -61,6 +61,7 @@ pub fn closeFrame(self: *Dom, url: []const u8) void {
     self.selection.drop(self);
     self.active_element = none;
     self.focus_start = none;
+    self.defined.forgetAwaited(self.allocator);
     const facts = self.nodes.at(self.root).facts.?;
     facts.type = self.page_type;
     // Without memory it says that it is `about:blank`.
