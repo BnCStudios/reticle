@@ -145,9 +145,8 @@ pub fn collectInlineItem(
     // Inline margins and padding occur once, at the outer edges of the first and last
     // fragments. The content bounds themselves still come from the children.
     const child_count = cn.children.items.len;
-    // Empty wrappers have no painted fragment here, but their margins still advance the line.
-    const left = cn.style.margin.left + if (child_count != 0) cn.style.padding.left + cn.style.border.left else 0;
-    const right = cn.style.margin.right + if (child_count != 0) cn.style.padding.right + cn.style.border.right else 0;
+    const left = cn.style.margin.left + cn.style.padding.left + cn.style.border.left;
+    const right = cn.style.margin.right + cn.style.padding.right + cn.style.border.right;
     const use_edges = (left != 0 or right != 0) and cn.style.display == .inline_flow and !hasBlockChild(tree, cid);
     if (use_edges and left != 0) try appendEdge(tree, items, cid, left, null, floats_before);
     const content_at = items.items.len;
@@ -613,6 +612,12 @@ pub fn flushInlineLine(
                 expandNodeBounds(tree, it.node_id, cur_x, item_y, it.width, height);
                 propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, height);
             } else if (isEdge(tree, &it)) {
+                const edge = &tree.nodes.items[it.node_id];
+                if (edge.children.items.len == 0) {
+                    const metrics = measurer.measure("", edge.style.textFont());
+                    const x = cur_x + edge.style.margin.left + edge.style.padding.left + edge.style.border.left;
+                    if (edge.geom.content.h == 0) tree.syncBoxes(it.node_id, .{ .x = x, .y = item_baseline - metrics.ascent, .h = metrics.ascent + metrics.descent });
+                }
                 // The wrapper's bounds come from its children. Only its ancestors include this margin.
                 propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, 0);
             } else {

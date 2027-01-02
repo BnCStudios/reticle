@@ -27,6 +27,7 @@ const writing_mode = @import("writing_mode.zig");
 pub const container = @import("container.zig");
 
 pub const box = struct {
+    pub const max_nodes = box_mod.max_nodes;
     pub const max_depth = box_mod.max_depth;
     pub const max_display_commands = box_mod.max_display_commands;
     pub const invalid_node = box_mod.invalid_node;

@@ -40,21 +40,37 @@ pub fn normalize(page: *Page, scratch: std.mem.Allocator) Error!void {
     for (marked, 0..) |needed, index| {
         if (!needed or wrapper(&page.tree.nodes.items[index])) continue;
         const root: Id = @intCast(index);
-        const children = take(page, root);
-        for (children) |child| {
+        if (page.tree.isFull()) break;
+        var path: [layout.box.max_depth + 1]Id = undefined;
+        for (take(page, root)) |child| {
             try link(page, root, child);
-            if (marked[child] and wrapper(&page.tree.nodes.items[child])) {
-                const end = try split(page, marked, root, child);
-                try link(page, root, end);
-            }
+            if (!marked[child] or !wrapper(&page.tree.nodes.items[child])) continue;
+            // Reserve the entire subtree before detaching any of its lists.
+            const room = layout.box.max_nodes - page.tree.nodes.items.len;
+            if (page.tree.isFull() or required(&page.tree, marked, child, 1) > room) continue;
+            path[0] = child;
+            try split(page, marked, root, &path, 1);
         }
     }
+}
+
+fn required(tree: *const layout.LayoutTree, marked: []const bool, id: Id, depth: usize) usize {
+    if (depth > layout.box.max_depth) return layout.box.max_nodes;
+    var count: usize = 0;
+    for (tree.nodes.items[id].children.items) |child| {
+        const n = &tree.nodes.items[child];
+        if (block(n)) count += depth else if (marked[child] and wrapper(n)) {
+            count += required(tree, marked, child, depth + 1);
+        }
+    }
+    return count;
 }
 
 fn take(page: *Page, id: Id) []const Id {
     // Child lists live in the tree arena. Detach before appending new nodes.
     const list = &page.tree.nodes.items[id].children;
     const old = list.items;
+    page.tree.nodes.items[id].original_children = old;
     list.* = .empty;
     return old;
 }
@@ -65,27 +81,28 @@ fn link(page: *Page, parent: Id, id: Id) Error!void {
     page.tree.nodes.items[id].parent = parent;
 }
 
-/// Return only the last fragment to the caller. Intermediate siblings go
-/// straight to root, never through a list copied at every enclosing level.
-fn split(page: *Page, marked: []const bool, root: Id, first: Id) Error!Id {
-    var current = first;
-    for (take(page, first)) |child| {
+/// Reopen the full stack at every break, outermost first. Work is
+/// proportional to the number of input boxes plus the fragments emitted.
+fn split(page: *Page, marked: []const bool, root: Id, path: []Id, depth: usize) Error!void {
+    for (take(page, path[depth - 1])) |child| {
         const n = &page.tree.nodes.items[child];
-        if (wrapper(n) and marked[child]) {
-            if (current != first) try link(page, root, current);
-            try link(page, current, child);
-            const last = try split(page, marked, root, child);
-            current = try continueAfter(page, current);
-            try link(page, current, last);
-        } else if (block(n)) {
-            if (current != first) try link(page, root, current);
+        if (block(n)) {
             try link(page, root, child);
-            current = try continueAfter(page, current);
+            var parent = root;
+            for (path[0..depth]) |*part| {
+                page.tree.nodes.items[part.*].intervening_block = child;
+                part.* = try continueAfter(page, part.*);
+                try link(page, parent, part.*);
+                parent = part.*;
+            }
         } else {
-            try link(page, current, child);
+            try link(page, path[depth - 1], child);
+            if (marked[child] and wrapper(n)) {
+                path[depth] = child;
+                try split(page, marked, root, path, depth + 1);
+            }
         }
     }
-    return current;
 }
 
 fn continueAfter(page: *Page, id: Id) Error!Id {
@@ -93,32 +110,37 @@ fn continueAfter(page: *Page, id: Id) Error!Id {
     const next = try tree.addNode(.element, tree.nodes.items[id].style);
     try @import("box_tree.zig").appendNodeMeta(page, page.layout_to_dom.items[id], page.node_extras.items[id]);
     tree.nodes.items[next].interactive = tree.nodes.items[id].interactive;
-    const rtl = tree.nodes.items[id].style.writing.rtl;
-    try removeEdge(page, id, !rtl);
-    try removeEdge(page, next, rtl);
+    tree.nodes.items[id].next_fragment = next;
+    const start: usize = switch (tree.nodes.items[id].style.writing.lineStart()) {
+        .top => 0,
+        .right => 1,
+        .bottom => 2,
+        .left => 3,
+    };
+    try removeEdge(page, id, (start + 2) % 4);
+    try removeEdge(page, next, start);
     return next;
 }
 
-fn removeEdge(page: *Page, id: Id, right: bool) Error!void {
+fn removeEdge(page: *Page, id: Id, side: usize) Error!void {
     const s = &page.tree.nodes.items[id].style;
     const extra = &page.node_extras.items[id];
     if (s.relative_edges) |original| {
         const edges = try page.text_arena.allocator().create(layout.RelativeEdges);
         edges.* = original.*;
-        const side: usize = if (right) 1 else 3;
         edges.margin[side] = .{ .px = 0 };
         edges.padding[side] = .{ .px = 0 };
         s.relative_edges = edges;
     }
-    if (right) {
-        s.margin.right = 0;
-        s.padding.right = 0;
-        s.border.right = 0;
-        extra.border_widths.right = 0;
-    } else {
-        s.margin.left = 0;
-        s.padding.left = 0;
-        s.border.left = 0;
-        extra.border_widths.left = 0;
+    inline for (.{ "top", "right", "bottom", "left" }, .{ "tl", "tr", "br", "bl" }, .{ "tr", "br", "bl", "tl" }, 0..) |name, a, b, i| {
+        if (i == side) {
+            @field(s.margin, name) = 0;
+            @field(s.padding, name) = 0;
+            @field(s.border, name) = 0;
+            @field(extra.border_widths, name) = 0;
+            @field(extra.corner_radii, a) = .{};
+            @field(extra.corner_radii, b) = .{};
+        }
     }
+    if (extra.corner_radii.isZero()) s.border_radius = 0;
 }

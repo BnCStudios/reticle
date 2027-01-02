@@ -117,7 +117,13 @@ fn applyPositioning(
         g.rel_right = right orelse 0 - dx;
         g.rel_bottom = bottom orelse 0 - dy;
         if (dx != 0 or dy != 0) {
-            tree.shiftSubtree(id, dx, dy, depth);
+            // Each piece owns a disjoint subtree in normal flow.
+            var part = id;
+            while (part != box.invalid_node) : (part = tree.nodes.items[part].next_fragment) {
+                tree.shiftSubtree(part, dx, dy, depth);
+                const between = tree.nodes.items[part].intervening_block;
+                if (between != box.invalid_node) tree.shiftSubtree(between, dx, dy, depth);
+            }
         }
     } else if (style.position == .absolute or style.position == .fixed) {
         const holder = if (style.position == .fixed) fixed_cb else abs_cb;
@@ -230,7 +236,7 @@ fn applyPositioning(
         if (!own.isVertical() and !tree.nodes.items[id].has_given_height and style.height.resolve(flow_cb.h) == null and tree.root != id) next_flow_cb.rect.h = indefinite;
     }
 
-    for (tree.nodes.items[id].children.items) |cid| {
+    for (tree.nodes.items[id].logicalChildren()) |cid| {
         const position = tree.nodes.items[cid].style.position;
         if ((position == .absolute or position == .fixed) and (style.display == .flex or style.display == .grid)) {
             const contains = if (position == .fixed) style.establishesFixedContainingBlock() else style.establishesAbsoluteContainingBlock(tree.root == id);

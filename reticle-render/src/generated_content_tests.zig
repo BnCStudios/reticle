@@ -177,7 +177,7 @@ test "a block breaks all enclosing inline boxes, including their decoration" {
     }
 }
 
-test "nested inline splits add at most one continuation per affected edge" {
+test "nested inline splits add one continuation per ancestor at each break" {
     const depth = 32;
     const count = 64;
     var html: std.ArrayList(u8) = .empty;
@@ -189,10 +189,119 @@ test "nested inline splits add at most one continuation per affected edge" {
     var shown = try open(html.items);
     defer shown.deinit();
     const nodes = shown.page.tree.nodes.items;
-    try testing.expect(nodes.len <= 2 * depth + 3 * count + 5);
+    try testing.expect(nodes.len <= depth * (count + 1) + 2 * count + 5);
     var blocks: usize = 0;
     for (nodes) |n| {
         if (n.style.display == .block and n.children.items.len == 0) blocks += 1;
     }
     try testing.expectEqual(@as(usize, count), blocks);
+}
+
+test "relative inline moves a lifted block and holds absolute descendants across the break" {
+    var shown = try open("<style>body{margin:0}span{position:relative;left:30px;top:10px}div{height:30px}b{position:absolute;top:0;left:0}</style><span id=s>one<div id=m><b id=a>x</b></div>two<b id=z>x</b></span>");
+    defer shown.deinit();
+    const p = &shown.page;
+    const nodes = p.tree.nodes.items;
+    const id = p.findLayoutNodeById("s").?;
+    const first = nodes[id].geom.padding;
+    const m = nodes[p.findLayoutNodeById("m").?].geom.border;
+    try testing.expectEqual(@as(f32, 30), m.x);
+    inline for (.{ "a", "z" }) |name| {
+        const child = nodes[p.findLayoutNodeById(name).?].geom.border;
+        try testing.expectEqual(first.x, child.x);
+        try testing.expectEqual(first.y, child.y);
+    }
+    const boxes = try render.client_rects.ofBox(testing.allocator, p, id, .viewport);
+    defer testing.allocator.free(boxes);
+    try testing.expectEqual(@as(usize, 3), boxes.len);
+    try testing.expectEqual(m, boxes[1]);
+    try testing.expect(render.client_rects.around(boxes, .not_empty).h > 30);
+}
+
+test "block-only link retains its geometry, stacking position and opacity" {
+    var shown = try open("<style>body{margin:0}a{position:relative;left:30px;top:10px;opacity:.5;z-index:2}div{height:30px;background:red}aside{position:absolute;inset:0;background:blue;z-index:1}</style><a id=s><div></div></a><aside></aside>");
+    defer shown.deinit();
+    const p = &shown.page;
+    const boxes = try render.client_rects.ofBox(testing.allocator, p, p.findLayoutNodeById("s").?, .document);
+    defer testing.allocator.free(boxes);
+    try testing.expectEqual(@as(usize, 1), boxes.len);
+    try testing.expectEqual(@as(f32, 30), boxes[0].x);
+    try testing.expectEqual(@as(f32, 10), boxes[0].y);
+    try testing.expectEqual(@as(f32, 30), boxes[0].h);
+    const color = shown.framebuffer.getPixel(35, 15);
+    try testing.expect(color.r >= 126 and color.r <= 129 and color.b >= 126 and color.b <= 129);
+}
+
+test "middle run retains both wrappers and only outside corners are rounded" {
+    var shown = try open("<span id=s style='border-radius:4px;background:red'><i>aaa<div></div><b id=m>bbb</b><div></div>ccc</i></span>");
+    defer shown.deinit();
+    const p = &shown.page;
+    const nodes = p.tree.nodes.items;
+    const first = p.findLayoutNodeById("s").?;
+    const middle = nodes[first].next_fragment;
+    try testing.expectEqual(middle, nodes[nodes[p.findLayoutNodeById("m").?].parent].parent);
+    try testing.expect(p.nodeExtra(first).?.corner_radii.tl.isPositive());
+    try testing.expect(!p.nodeExtra(first).?.corner_radii.tr.isPositive());
+    try testing.expect(p.nodeExtra(middle).?.corner_radii.isZero());
+    try testing.expect(p.nodeExtra(nodes[middle].next_fragment).?.corner_radii.tr.isPositive());
+}
+
+test "an over-budget split leaves the whole original subtree linked" {
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(testing.allocator);
+    for (0..64) |_| try html.appendSlice(testing.allocator, "<span>");
+    for (0..4100) |_| try html.appendSlice(testing.allocator, "<div></div>");
+    for (0..64) |_| try html.appendSlice(testing.allocator, "</span>");
+    var shown = try open(html.items);
+    defer shown.deinit();
+    for (shown.page.tree.nodes.items) |*n| {
+        if (n.children.items.len == 4100) {
+            for (n.children.items) |child| try testing.expectEqual(n.id, shown.page.tree.nodes.items[child].parent);
+            return;
+        }
+    }
+    return error.MissingChildren;
+}
+
+test "clip is square for paint and hit testing and lets descendants compete by z-index" {
+    var shown = try open("<style>body{margin:0}div,aside,b{position:absolute;inset:0;width:80px;height:80px}div{border-radius:40px;clip:rect(20px,60px,60px,20px)}b{background:red;z-index:5}aside{background:blue;z-index:1}</style><div><b id=top></b></div><aside></aside>");
+    defer shown.deinit();
+    try testing.expectEqual(@as(u8, 255), shown.framebuffer.getPixel(21, 21).r);
+    try testing.expectEqual(@as(u8, 255), shown.framebuffer.getPixel(19, 21).b);
+    try testing.expectEqualStrings("top", render.hitTestPage(&shown.page, 58, 58).?.id.?);
+}
+
+test "capitalize follows words across inline boundaries and transforms Unicode labels" {
+    try expectText("<div style='text-transform:capitalize'><span>h</span>ello wor<b>ld</b> école foo&nbsp;bar “hello”</div>", "H|ello Wor|ld| École Foo\u{a0}Bar “Hello”|");
+    try expectText("<div style='text-transform:uppercase'>café straße ж</div>", "CAFÉ STRASSE Ж|");
+    try expectText("<select style='text-transform:lowercase'><option>ÉCOLE Ж</option></select>", "école ж|");
+}
+
+test "vertical breaks cut the bottom then top edge" {
+    var shown = try open("<style>body{writing-mode:vertical-rl}span{border:2px solid}</style><span id=s>x<div></div>y</span>");
+    defer shown.deinit();
+    const nodes = shown.page.tree.nodes.items;
+    const first = &nodes[shown.page.findLayoutNodeById("s").?];
+    try testing.expectEqual(@as(f32, 0), first.style.border.bottom);
+    try testing.expectEqual(@as(f32, 2), first.style.border.left);
+    try testing.expectEqual(@as(f32, 0), nodes[first.next_fragment].style.border.top);
+}
+
+test "empty split edges with padding or border create lines" {
+    inline for (.{ "padding:0 3px", "border:3px solid" }) |edge| {
+        var shown = try open("<style>body{margin:0;line-height:20px}span{" ++ edge ++ ";background:red}</style><span><div id=m></div></span>");
+        defer shown.deinit();
+        const p = &shown.page;
+        try testing.expectEqual(@as(f32, 20), p.tree.nodes.items[p.findLayoutNodeById("m").?].geom.border.y);
+        try testing.expectEqual(@as(u8, 0), shown.framebuffer.getPixel(1, 10).g);
+    }
+}
+
+test "clip supports CSS-wide keywords and resolves nested functions at paint time" {
+    inline for (.{ "calc(2px + 3px) 15px 15px 5px", "min(5px, 8px), 15px, 15px, 5px" }) |edges| {
+        var shown = try open("<style>body{margin:0}@supports (clip:inherit){div{position:absolute;width:20px;height:20px;background:black;clip:rect(" ++ edges ++ ")}}</style><div></div>");
+        defer shown.deinit();
+        try testing.expectEqual(@as(u8, 255), shown.framebuffer.getPixel(7, 4).r);
+        try testing.expectEqual(@as(u8, 0), shown.framebuffer.getPixel(7, 5).r);
+    }
 }
