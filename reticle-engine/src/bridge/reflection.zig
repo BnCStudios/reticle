@@ -103,6 +103,17 @@ fn OneOf(comptime attribute: []const u8, comptime known: []const []const u8, com
 
 /// HTML, "rules for parsing non-negative integers", up to what a `long` holds.
 pub fn parseCount(text: []const u8) ?u31 {
+    return std.fmt.parseInt(u31, countDigits(text) orelse return null, 10) catch null;
+}
+
+/// The same for an attribute that is "clamped to the range", so no number is too large.
+pub fn parseClamped(text: []const u8, least: u31, most: u31) ?u31 {
+    const n = std.fmt.parseInt(u31, countDigits(text) orelse return null, 10) catch most;
+    return std.math.clamp(n, least, most);
+}
+
+/// The digits of a number that is not negative.
+fn countDigits(text: []const u8) ?[]const u8 {
     var rest = std.mem.trimStart(u8, text, " \t\r\n\x0c");
     if (rest.len > 0 and (rest[0] == '+' or rest[0] == '-')) {
         const is_negative = rest[0] == '-';
@@ -110,7 +121,7 @@ pub fn parseCount(text: []const u8) ?u31 {
         if (is_negative and std.mem.trimStart(u8, digitsOf(rest), "0").len > 0) return null;
     }
     const digits = digitsOf(rest);
-    return if (digits.len == 0) null else std.fmt.parseInt(u31, digits, 10) catch null;
+    return if (digits.len == 0) null else digits;
 }
 
 fn digitsOf(text: []const u8) []const u8 {

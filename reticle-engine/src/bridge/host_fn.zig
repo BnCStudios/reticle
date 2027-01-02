@@ -50,11 +50,15 @@ pub fn addHostAccessor(
     comptime get: js_mod.NativeFnPtr,
     comptime set: ?js_mod.NativeFnPtr,
 ) !void {
+    try putAccessor(vm, obj, name, bridge, guarded(get), comptime if (set) |f| guarded(f) else null);
+}
+
+fn putAccessor(vm: *Vm, obj: *JsObject, name: []const u8, ctx: ?*anyopaque, get: js_mod.NativeFnPtr, set: ?js_mod.NativeFnPtr) !void {
     _ = try obj.defineProperty(vm.heap.alloc(), name, .{
         .has_get = true,
-        .getter = .{ .native_fn = try vm.heap.newNativeFn(name, guarded(get), bridge) },
+        .getter = .{ .native_fn = try vm.heap.newNativeFn(name, get, ctx) },
         .has_set = set != null,
-        .setter = if (set) |f| .{ .native_fn = try vm.heap.newNativeFn(name, guarded(f), bridge) } else .undefined,
+        .setter = if (set) |f| .{ .native_fn = try vm.heap.newNativeFn(name, f, ctx) } else .undefined,
         .has_enumerable = true,
         .enumerable = true,
         .has_configurable = true,
@@ -62,25 +66,45 @@ pub fn addHostAccessor(
     });
 }
 
-/// Puts a method on `Bridge.element_proto`, from where the interfaces that have it take it. On
-/// anything but their nodes it throws.
+/// The prototype that a function is on, which says whose nodes it is for.
+pub const Home = struct { bridge: *Bridge, interface: interfaces_mod.Interface };
+
+/// Puts a method on `Bridge.element_proto`, from where each interface that has it takes one of its
+/// own with `atHome`. On anything but the nodes of that interface it throws.
 pub fn addNodeMethod(bridge: *Bridge, comptime name: []const u8, comptime func: js_mod.NativeFnPtr) !void {
-    try addHostMethod(&bridge.js.inner, bridge.element_proto.?, name, bridge, onNodes(name, func));
+    const heap = &bridge.js.inner.heap;
+    try bridge.element_proto.?.set(heap.alloc(), name, .{ .native_fn = try heap.newNativeFn(name, onNodes(func), null) });
 }
 
 /// The same for an accessor.
 pub fn addNodeAccessor(bridge: *Bridge, comptime name: []const u8, comptime get: js_mod.NativeFnPtr, comptime set: ?js_mod.NativeFnPtr) !void {
-    const write = comptime if (set) |f| onNodes(name, f) else null;
-    try addHostAccessor(&bridge.js.inner, bridge.element_proto.?, name, bridge, onNodes(name, get), write);
+    try putAccessor(&bridge.js.inner, bridge.element_proto.?, name, null, onNodes(get), comptime if (set) |f| onNodes(f) else null);
 }
 
-fn onNodes(comptime name: []const u8, comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
+/// What the interface of `home` has of a function of `Bridge.element_proto`: a copy that is only for
+/// its nodes. One that is for no interface in particular stays as it is.
+pub fn atHome(vm: *Vm, func: Value, home: *Home) !Value {
+    if (func != .native_fn or func.native_fn.ctx != null) return func;
+    return .{ .native_fn = try vm.heap.newNativeFn(func.native_fn.name, func.native_fn.func, home) };
+}
+
+/// The function gets a `Home`.
+fn onNodes(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
+    return struct {
+        fn call(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            const home: *const Home = @ptrCast(@alignCast(ctx.?));
+            if (!interfaces_mod.isNodeOf(home.bridge, this_val, home.interface)) {
+                return vmFromOpaque(vm).throwJsError("TypeError", "Illegal invocation");
+            }
+            return guarded(inWindowOfNode(func))(vm, home.bridge, this_val, args);
+        }
+    }.call;
+}
+
+fn inWindowOfNode(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
     return struct {
         fn call(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
             const bridge = bridgeFromCtx(ctx);
-            if (!interfaces_mod.nodeHas(bridge, this_val, name)) {
-                return vmFromOpaque(vm).throwJsError("TypeError", "Illegal invocation");
-            }
             const own = if (extractNodeId(this_val)) |node| bridge.at(node) else bridge;
             if (own == bridge) return func(vm, ctx, this_val, args);
             return try guarded(func)(vm, own, this_val, args);

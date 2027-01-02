@@ -102,7 +102,6 @@ const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
         .{ "dispatchEvent", &.{.EventTarget} },
         .{ "textContent", &.{.Node} },
         .{ "innerHTML", &.{ .Element, .ShadowRoot } },
-        .{ "getHTML", &.{ .Element, .ShadowRoot } },
         .{ "host", &.{.ShadowRoot} },
         .{ "mode", &.{.ShadowRoot} },
         .{ "delegatesFocus", &.{.ShadowRoot} },
@@ -151,17 +150,11 @@ fn interfacesOf(comptime tags: []const []const u8) []const Interface {
     return shared;
 }
 
-/// Whether `val` is a node that has the family member `name`.
-pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
-    const home: []const Interface = comptime homes.get(name) orelse &.{.Element};
-    const id = host_fn_mod.extractNodeId(val) orelse {
-        // An attribute is a node that the document has no number for.
-        const on_nodes = comptime std.mem.indexOfScalar(Interface, home, .Node) != null;
-        return on_nodes and attribute_nodes.isAttribute(val);
-    };
-    const node = self.dom.get(id) orelse return false;
-    for (home) |interface| if (interface_names.isOf(node, interface)) return true;
-    return false;
+/// Whether `val` is a node that `interface` is for.
+pub fn isNodeOf(self: *Bridge, val: Value, interface: Interface) bool {
+    // An attribute is a node that the document has no number for.
+    const id = host_fn_mod.extractNodeId(val) orelse return interface == .Node and attribute_nodes.isAttribute(val);
+    return interface_names.isOf(self.dom.get(id) orelse return false, interface);
 }
 
 /// The members that are written for an interface.
@@ -246,7 +239,8 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .HTMLAnchorElement => hyperlinks.anchor ++ class_list.with_rel,
         .HTMLFormElement => class_list.with_rel ++ submission_attributes.form,
         .SVGAElement => class_list.with_rel,
-        .HTMLButtonElement, .HTMLInputElement => submission_attributes.button ++ labels.labelable,
+        .HTMLButtonElement => submission_attributes.button ++ labels.labelable,
+        .HTMLInputElement => submission_attributes.button ++ labels.labelable ++ image_element.button,
         .HTMLTrackElement => file_elements.track,
         .HTMLAreaElement => hyperlinks.area ++ class_list.with_rel,
         .HTMLBaseElement => hyperlinks.base,
@@ -297,9 +291,16 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     const above = if (interface == .Window) try named_globals.create(self, inherited) else inherited;
     const proto = try vm.heap.newObject(above);
 
+    const home = self.homes.getPtr(interface);
+    home.* = .{ .bridge = self, .interface = interface };
     if (self.element_proto) |families| for (families.props.items) |member| {
-        const home: []const Interface = homes.get(member.key) orelse &.{.Element};
-        if (std.mem.indexOfScalar(Interface, home, interface) != null) try proto.append(alloc, member);
+        const all: []const Interface = homes.get(member.key) orelse &.{.Element};
+        if (std.mem.indexOfScalar(Interface, all, interface) == null) continue;
+        var own = member.whole();
+        own.val = try host_fn_mod.atHome(vm, own.val, home);
+        if (own.getter) |get| own.getter = try host_fn_mod.atHome(vm, get, home);
+        if (own.setter) |set| own.setter = try host_fn_mod.atHome(vm, set, home);
+        try proto.append(alloc, try .from(alloc, own));
     };
     const iterable = .{ "entries", "keys", "values", "forEach" };
     if (interface == .NodeList) try node_lists.addArrayMethods(vm, proto, &iterable);

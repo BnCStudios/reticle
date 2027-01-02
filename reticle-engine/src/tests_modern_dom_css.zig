@@ -687,6 +687,14 @@ test "getHTML shows the serializable shadow roots, the given ones, or both, each
         .{ "plain.getHTML({ serializableShadowRoots: true, shadowRoots: [n, i] })", from_markup ++ is_serializable ++ is_not },
         // One that is in the shadow tree of another is not there without that.
         .{ "plain.getHTML({ shadowRoots: [i] }) + n.getHTML({ shadowRoots: [i] })", without ++ "<p></p><p></p>n<p><template shadowrootmode=\"closed\" shadowrootclonable=\"\">in</template></p>" },
+        // The options are a dictionary, and the roots any iterable of nothing else.
+        .{ "plain.getHTML(Object.create({ serializableShadowRoots: true })) === plain.getHTML({ get serializableShadowRoots() { return 1 } })", "true" },
+        .{ "plain.getHTML({ shadowRoots: new Set([n, i]) })", without ++ "<p></p>" ++ is_not },
+        .{ "plain.getHTML(Object.create({ shadowRoots: (function* () { yield n; yield i })() }))", without ++ "<p></p>" ++ is_not },
+        .{ "[undefined, null, {}, { shadowRoots: undefined }, { shadowRoots: [] }].every(o => plain.getHTML(o) === plain.getHTML())", "true" },
+        .{ "[[null], [undefined], [n, plain], ['x'], [document], new Set([{}]), null, 1, {}].map(shadowRoots => thrown(() => plain.getHTML({ shadowRoots }))).join()", "TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError" },
+        .{ "[thrown(() => plain.getHTML(1)), thrown(() => plain.getHTML({ get shadowRoots() { throw new RangeError } })), thrown(() => plain.getHTML.call(document)), plain.getHTML.length].join()", "TypeError,RangeError,TypeError,0" },
+        .{ "read = []; plain.getHTML(new Proxy({}, { get(_, name) { read.push(name) } })); read.join()", "serializableShadowRoots,shadowRoots" },
         .{ "[n.serializable, i.serializable, plain.innerHTML.includes('template')].join()", "false,false,false" },
         // What was asked for makes the same again, but for what its markup does not say.
         .{ "var again = document.createElement('div'); again.setHTMLUnsafe(plain.getHTML({ serializableShadowRoots: true, shadowRoots: [n] })); [flags(again.firstChild.shadowRoot), flags(again.lastChild.shadowRoot)].join(' ')", "open,true,true,true,named open,false,false,false,named" },

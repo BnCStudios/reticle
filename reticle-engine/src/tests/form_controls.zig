@@ -467,3 +467,69 @@ test "each reflected property is on the interface that has it, and on no other e
     try p.expect("try { Object.getOwnPropertyDescriptor(HTMLTableCellElement.prototype, 'colSpan').get.call(q) } catch (e) { e.name }", "TypeError");
     try p.expect("var svg = document.createElementNS('http://www.w3.org/2000/svg', 'g'); svg.tabIndex = 3; [svg.tabIndex, svg.getAttribute('tabindex'), 'title' in svg].join()", "3,3,false");
 }
+
+test "what an interface reflects is for its own elements, also where others have a property of that name" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run(
+        \\var made = 'input textarea select button form fieldset hr font td col table canvas video audio ol a slot object option output'.split(' ').map(name => document.createElement(name));
+        \\var of = (i, name) => Object.getOwnPropertyDescriptor(i.prototype, name), select = made[2], input = made[0];
+        \\function thrown(f) { try { return String(f()) } catch (e) { return e.name } }
+        \\function wrong() {
+        \\  const out = [];
+        \\  for (const own of made) {
+        \\    const I = own.constructor;
+        \\    for (const name of Object.getOwnPropertyNames(I.prototype)) {
+        \\      if (name === 'constructor') continue;
+        \\      const d = of(I, name);
+        \\      for (const f of [d.get, d.set, d.value]) for (const other of made) {
+        \\        if (typeof f === 'function' && !(other instanceof I) && thrown(() => f.call(other, 1)) !== 'TypeError') out.push(I.name + '.' + name + ' on ' + other.localName);
+        \\      }
+        \\    }
+        \\  }
+        \\  return out.join();
+        \\}
+    );
+    try p.expect("[thrown(() => of(HTMLInputElement, 'size').set.call(select, 7)), select.hasAttribute('size'), thrown(() => of(HTMLInputElement, 'size').get.call(select))].join()", "TypeError,false,TypeError");
+    try p.expect("[thrown(() => of(HTMLSelectElement, 'size').set.call(input, 7)), input.hasAttribute('size'), thrown(() => of(HTMLSelectElement, 'size').get.call(input))].join()", "TypeError,false,TypeError");
+    try p.expect("of(HTMLSelectElement, 'size').set.call(select, 7); of(HTMLInputElement, 'size').set.call(input, 8); [select.size, input.size, of(HTMLSelectElement, 'size').get === of(HTMLInputElement, 'size').get].join()", "7,8,false");
+    try p.expect("[thrown(() => HTMLTextAreaElement.prototype.select.call(input)), thrown(() => HTMLInputElement.prototype.select.call(input)), thrown(() => HTMLElement.prototype.focus.call(document.createElementNS('http://www.w3.org/2000/svg', 'g')))].join()", "TypeError,undefined,TypeError");
+    // One that several interfaces inherit is for the elements of each.
+    try p.expect("made.filter(e => thrown(() => of(HTMLMediaElement, 'loop').get.call(e)) === 'false').map(e => e.localName).join()", "video,audio");
+    try p.expect("wrong()", "");
+}
+
+test "a span is as large as it can be when its attribute says more" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run(
+        \\var cell = document.createElement('td'), col = document.createElement('col'), area = document.createElement('textarea');
+        \\function spans(text) { cell.setAttribute('colspan', text); cell.setAttribute('rowspan', text); col.setAttribute('span', text); return [cell.colSpan, cell.rowSpan, col.span].join(); }
+    );
+    for ([_][2][]const u8{
+        .{ "2147483647", "1000,65534,1000" },
+        .{ "2147483648", "1000,65534,1000" },
+        .{ " +99999999999999999999999999x", "1000,65534,1000" },
+        .{ "1000", "1000,1000,1000" },
+        .{ "0", "1,0,1" },
+        .{ "-0", "1,0,1" },
+        .{ "-2147483648", "1,1,1" },
+        .{ "x", "1,1,1" },
+        .{ "", "1,1,1" },
+    }) |case| {
+        var script: [64]u8 = undefined;
+        try p.expect(try std.fmt.bufPrint(&script, "spans('{s}')", .{case[0]}), case[1]);
+    }
+    // A number without a range of its own is none when it is too large.
+    try p.expect("area.setAttribute('cols', '2147483648'); area.setAttribute('maxlength', '2147483648'); [area.cols, area.maxLength].join()", "20,-1");
+}
+
+test "the size of an input is that of its image" {
+    var p = try Page.open();
+    defer p.engine.deinit();
+    try p.run("var image = document.createElement('input'); image.type = 'image'; image.width = 20; image.height = 30");
+    try p.expect("[image.width, image.height, image.getAttribute('width')].join()", "20,30,20");
+    try p.run("image.style = 'width:80px;height:40px;border:0;padding:0'; document.body.append(image)");
+    try p.expect("[image.width, image.height].join()", "80,40");
+    try p.expect("image.type = 'text'; [image.width, image.height, image.getAttribute('width')].join()", "0,0,20");
+}

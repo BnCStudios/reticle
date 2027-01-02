@@ -407,3 +407,11 @@ test "nobody writes into a document of XML" {
         try expectJs(&engine, "tried(new DOMParser().parseFromString('<a/>', 'text/html'))", "none,none,none,none");
     }
 }
+
+test "slots of an XHTML page show what script gives them" {
+    var engine = try open(comptime page("<body><div id=\"h\">text<b id=\"b\" style=\"display:block;height:10px\"/></div></body>"), xhtml);
+    defer engine.deinit();
+    try expectJs(&engine, "(() => { root = h.attachShadow({ mode: 'open', slotAssignment: 'manual' }); s = root.appendChild(document.createElement('slot')); return [h.offsetHeight, b.offsetHeight] })()", "0,0");
+    try expectJs(&engine, "(s.assign(b), [h.offsetHeight, b.offsetHeight])", "10,10");
+    try expectJs(&engine, "(s.assign(h.firstChild), [h.offsetHeight > 10, b.offsetHeight])", "true,0");
+}

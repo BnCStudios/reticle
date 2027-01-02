@@ -176,6 +176,8 @@ pub const Bridge = struct {
     /// While the window hears of an error, further ones only go to the console.
     is_reporting: bool = false,
     interfaces: interfaces_mod.Table = .{},
+    /// What the functions on the prototypes have, set when those are made. It stays as long as `self`.
+    homes: std.EnumArray(interfaces_mod.Interface, host_fn_mod.Home) = .initUndefined(),
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
     performance_mark_proto: ?*JsObject = null,

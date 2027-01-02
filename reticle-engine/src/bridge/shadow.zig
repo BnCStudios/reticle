@@ -10,6 +10,7 @@ const shadow = dom_runtime_mod.shadow;
 pub const slot: []const members.Member = &.{
     members.method("assignedNodes", 0, Assigned(.nodes).call),
     members.method("assignedElements", 0, Assigned(.elements).call),
+    members.method("assign", 0, assign),
 };
 
 /// What can be put in a slot has these.
@@ -32,6 +33,22 @@ fn Assigned(comptime which: enum { nodes, elements }) type {
             return .{ .array = list };
         }
     };
+}
+
+fn assign(it: *Call) !Value {
+    try it.vm.chargeElements(4 * it.args.len);
+    const allocator = it.bridge.allocator;
+    const ids = try allocator.alloc(dom_runtime_mod.NodeId, it.args.len);
+    defer allocator.free(ids);
+    for (ids, 0..) |*id, i| {
+        id.* = it.optionalNode(i) orelse return it.wrongType(i, "(Element or Text)");
+        switch (it.dom().get(id.*).?.kind) {
+            .element, .text => {},
+            .document, .doctype, .comment, .processing_instruction => return it.wrongType(i, "(Element or Text)"),
+        }
+    }
+    try shadow.assign(it.dom(), it.id, ids);
+    return .undefined;
 }
 
 fn assignedSlot(it: *Call) !Value {

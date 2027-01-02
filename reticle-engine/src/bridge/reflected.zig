@@ -24,7 +24,7 @@ const numbers = @import("numbers.zig");
 const members = @import("members.zig");
 const eql = std.mem.eql;
 
-const Kind = enum { text, flag, type, default_value, keyword, tab_index, signed_long, length, dimension, count, positive, url, cross_origin, size };
+const Kind = enum { text, flag, type, default_value, keyword, tab_index, signed_long, length, dimension, count, clamped, positive, url, cross_origin, size };
 
 pub const Reflected = struct {
     property: []const u8,
@@ -34,6 +34,7 @@ pub const Reflected = struct {
     missing: []const u8 = "",
     invalid: []const u8 = "",
     fallback: u31 = 0,
+    /// The range of a `clamped` one.
     minimum: u31 = 0,
     maximum: u31 = std.math.maxInt(u31),
     /// The elements with the property: all that share an interface, as `interfaces.zig` takes from here
@@ -52,15 +53,15 @@ pub const properties = [_]Reflected{
     .{ .property = "autofocus", .attribute = "autofocus", .kind = .flag },
     .{ .property = "inert", .attribute = "inert", .kind = .flag },
     .{ .property = "align", .attribute = "align", .tags = &.{ "caption", "col", "colgroup", "div", "embed", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "input", "legend", "object", "p", "table", "tbody", "td", "tfoot", "th", "thead", "tr" } },
-    .{ .property = "width", .attribute = "width", .kind = .dimension, .tags = &.{ "canvas", "col", "colgroup", "embed", "hr", "input", "listing", "object", "pre", "source", "table", "td", "th", "video", "xmp" } },
-    .{ .property = "height", .attribute = "height", .kind = .dimension, .tags = &.{ "canvas", "embed", "input", "object", "source", "td", "th", "video" } },
+    .{ .property = "width", .attribute = "width", .kind = .dimension, .tags = &.{ "canvas", "col", "colgroup", "embed", "hr", "listing", "object", "pre", "source", "table", "td", "th", "video", "xmp" } },
+    .{ .property = "height", .attribute = "height", .kind = .dimension, .tags = &.{ "canvas", "embed", "object", "source", "td", "th", "video" } },
     .{ .property = "maxLength", .attribute = "maxlength", .kind = .length, .tags = fields },
     .{ .property = "minLength", .attribute = "minlength", .kind = .length, .tags = fields },
     .{ .property = "cols", .attribute = "cols", .kind = .positive, .fallback = 20, .tags = &.{"textarea"} },
     .{ .property = "rows", .attribute = "rows", .kind = .positive, .fallback = 2, .tags = &.{"textarea"} },
-    .{ .property = "colSpan", .attribute = "colspan", .kind = .count, .fallback = 1, .minimum = 1, .maximum = 1000, .tags = &.{ "td", "th" } },
-    .{ .property = "rowSpan", .attribute = "rowspan", .kind = .count, .fallback = 1, .maximum = 65534, .tags = &.{ "td", "th" } },
-    .{ .property = "span", .attribute = "span", .kind = .count, .fallback = 1, .minimum = 1, .maximum = 1000, .tags = &.{ "col", "colgroup" } },
+    .{ .property = "colSpan", .attribute = "colspan", .kind = .clamped, .fallback = 1, .minimum = 1, .maximum = 1000, .tags = &.{ "td", "th" } },
+    .{ .property = "rowSpan", .attribute = "rowspan", .kind = .clamped, .fallback = 1, .maximum = 65534, .tags = &.{ "td", "th" } },
+    .{ .property = "span", .attribute = "span", .kind = .clamped, .fallback = 1, .minimum = 1, .maximum = 1000, .tags = &.{ "col", "colgroup" } },
     .{ .property = "size", .attribute = "size", .kind = .size, .tags = &.{ "input", "select", "hr", "font" } },
     .{ .property = "start", .attribute = "start", .kind = .signed_long, .fallback = 1, .tags = &.{"ol"} },
     .{ .property = "reversed", .attribute = "reversed", .kind = .flag, .tags = &.{"ol"} },
@@ -177,7 +178,7 @@ fn forTag(property: *const Reflected, tag: []const u8) Reflected {
 
 fn dimensionDefault(tag: []const u8, attr: []const u8) ?u31 {
     if (eql(u8, tag, "canvas")) return if (attr[0] == 'w') 300 else 150;
-    for ([_][]const u8{ "input", "source", "video" }) |name| if (eql(u8, tag, name)) return 0;
+    for ([_][]const u8{ "source", "video" }) |name| if (eql(u8, tag, name)) return 0;
     return null;
 }
 
@@ -209,9 +210,9 @@ fn read(vm: *Vm, bridge: *Bridge, this_val: Value, descriptor: *const Reflected)
         .dimension, .size => unreachable,
         .positive, .count => {
             const value = reflection.parseCount(raw) orelse property.fallback;
-            if (value == 0 and property.kind == .positive) return members.number(property.fallback);
-            return members.number(std.math.clamp(value, property.minimum, property.maximum));
+            return members.number(if (value == 0 and property.kind == .positive) property.fallback else value);
         },
+        .clamped => return members.number(reflection.parseClamped(raw, property.minimum, property.maximum) orelse property.fallback),
         .type => return .{ .string = try bridge.internString(typeName(bridge, id)) },
         .default_value => blk: {
             if (!eql(u8, tag, "textarea")) break :blk raw;
@@ -237,7 +238,7 @@ fn write(vm: *Vm, bridge: *Bridge, this_val: Value, descriptor: *const Reflected
             break :blk std.fmt.bufPrint(&buf, "{d}", .{n}) catch unreachable;
         },
         .dimension, .size => unreachable,
-        .positive, .count => blk: {
+        .positive, .count, .clamped => blk: {
             const n = try numbers.modulo(u32, vm, val);
             if (kind == .positive and n == 0) return @import("dom_exception.zig").throw(bridge, "IndexSizeError", "Value must be positive.");
             break :blk std.fmt.bufPrint(&buf, "{d}", .{if (n > std.math.maxInt(u31)) property.fallback else n}) catch unreachable;

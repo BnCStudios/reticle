@@ -37,6 +37,13 @@ pub const FilledSlots = struct {
         var nodes = doc.nodes.iterator();
         while (nodes.next()) |entry| {
             const root = doc.internalShadowRoot(entry.id) orelse continue;
+            var child = doc.get(entry.id).?.first_child;
+            if (isFilledByHand(doc, entry.id)) {
+                while (doc.get(child)) |n| : (child = n.next_sibling) {
+                    if (shadow.assignedSlot(doc, child, false)) |slot| try self.ids.put(allocator, slot, {});
+                }
+                continue;
+            }
             first.clearRetainingCapacity();
             var cur = doc.get(root).?.first_child;
             while (cur != none) : (cur = nextInTree(doc, root, cur)) {
@@ -46,7 +53,6 @@ pub const FilledSlots = struct {
                 if (!known.found_existing) known.value_ptr.* = cur;
             }
             if (first.count() == 0) continue;
-            var child = doc.get(entry.id).?.first_child;
             while (doc.get(child)) |n| : (child = n.next_sibling) {
                 const slot = first.get(shadow.nodeSlotName(doc, child) orelse continue) orelse continue;
                 try self.ids.put(allocator, slot, {});
@@ -60,6 +66,25 @@ pub const FilledSlots = struct {
         self.* = undefined;
     }
 };
+
+/// The renderer finds the slot of a node by its name. Where `assign` fills the slots, each has its number
+/// for a name, and a text, which can say no name, is in an element of this kind.
+pub const given_text_tag = "zbe-text";
+
+/// Whether the children of an element are in the slots that script gave them to.
+pub fn isFilledByHand(doc: *const Dom, host: NodeId) bool {
+    const root = doc.internalShadowRoot(host) orelse return false;
+    return doc.nodes.at(root).shadow_slot_assignment == .manual;
+}
+
+/// The name for the slot of a child of such an element. None has the name "".
+pub fn givenSlotName(buf: *[24]u8, doc: *const Dom, child: NodeId) []const u8 {
+    return numberName(buf, shadow.assignedSlot(doc, child, false) orelse return "");
+}
+
+fn numberName(buf: *[24]u8, id: NodeId) []const u8 {
+    return std.fmt.bufPrint(buf, "{d}", .{id}) catch unreachable;
+}
 
 /// Puts the attributes of an element that the renderer sees into `sink`: its number, what is only
 /// in the live document, and its own. Pass the returned choice to the children. Null means outside
@@ -75,6 +100,11 @@ pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId
         try sink.put(picture_attribute, if (picture) |at| std.fmt.bufPrint(&number, "{d}", .{at}) catch unreachable else "");
     };
 
+    const is_given = isFilledByHand(doc, n.parent);
+    if (is_given) try sink.put("slot", givenSlotName(&number, doc, id));
+    const is_numbered = std.mem.eql(u8, n.tag, "slot") and isFilledByHand(doc, doc.nodes.at(doc.rootOfTree(id)).shadow_host);
+    if (is_numbered) try sink.put("name", numberName(&number, id));
+
     // A field may show something else than its attribute says, such as nothing for no number.
     const kind = InputType.of(doc, id);
     const shows_text = kind != null and kind.?.hasOwnValue() and (n.form_state.value != null or doc.hasAttribute(id, "value"));
@@ -83,6 +113,8 @@ pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId
     const checked = if (choice != null and std.mem.eql(u8, n.tag, "option")) choice.? == id else n.form_state.checked;
     for (n.attrs.items) |a| {
         if (isOwn(a.name)) continue;
+        if (is_given and std.mem.eql(u8, a.name, "slot")) continue;
+        if (is_numbered and std.mem.eql(u8, a.name, "name")) continue;
         // In the markup it would make a shadow root, as only the page's own parser may.
         if (std.mem.eql(u8, n.tag, "template") and std.ascii.eqlIgnoreCase(a.name, "shadowrootmode") and isShadowMode(a.value)) continue;
         if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
@@ -210,9 +242,20 @@ fn serializeNodeRec(
                         try out.appendSlice(allocator, "</template>");
                     };
                     var child = if (live_text == null) n.first_child else none;
-                    while (child != none) {
-                        try serializeNodeRec(allocator, doc, child, out, depth + 1, files, slots, child_choice);
-                        child = doc.nodes.at(child).next_sibling;
+                    const is_by_hand = isFilledByHand(doc, id);
+                    while (doc.get(child)) |c| : (child = c.next_sibling) {
+                        if (!is_by_hand or c.kind != .text) {
+                            try serializeNodeRec(allocator, doc, child, out, depth + 1, files, slots, child_choice);
+                            continue;
+                        }
+                        var name: [24]u8 = undefined;
+                        const slot = givenSlotName(&name, doc, child);
+                        if (slot.len == 0) continue;
+                        try out.appendSlice(allocator, "<" ++ given_text_tag);
+                        try sink.put("slot", slot);
+                        try out.append(allocator, '>');
+                        try appendEscapedText(allocator, out, c.text);
+                        try out.appendSlice(allocator, "</" ++ given_text_tag ++ ">");
                     }
                 }
                 try out.appendSlice(allocator, "</");
