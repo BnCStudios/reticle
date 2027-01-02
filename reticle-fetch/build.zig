@@ -47,7 +47,8 @@ fn join(b: *std.Build, imports: []const Import, last: Import) []const Import {
 }
 
 // Sluice 0.5.2 limits both its client and its wire encoder to 8192 bytes.
-// Build from private generated sources so other consumers keep the pinned defaults.
+// Zig caches dependencies by package hash and options, so consumers requesting
+// the same options share these adapted modules. The CLI uses only realtime.
 fn configureTransport(b: *std.Build, sluice: *std.Build.Dependency) void {
     const patch = b.addRunArtifact(b.addExecutable(.{
         .name = "sluice-url-budget",
