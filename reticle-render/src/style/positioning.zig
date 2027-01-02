@@ -23,6 +23,17 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
     if (cs.get("position")) |p| {
         out.position = parsePosition(p);
     }
+    if (out.position == .absolute or out.position == .fixed) {
+        if (cs.get("clip")) |raw| {
+            if (css_mod.values.clipRect(raw)) |edges| {
+                var rect: [4]?f32 = @splat(null);
+                for (edges, &rect) |edge, *px| {
+                    if (edge) |length| px.* = length.toPx(m.len_ctx);
+                }
+                m.extra.clip_rect = rect;
+            }
+        }
+    }
     if (cs.get("float")) |fl| {
         out.float = parseFloat(fl, out.writing.rtl);
     }

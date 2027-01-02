@@ -142,3 +142,57 @@ const Counting = struct {
         testing.allocator.rawFree(memory, alignment, ret);
     }
 };
+
+test "rect clips positioned boxes and descendants at border-relative edges" {
+    inline for (.{ "absolute", "fixed", "static", "relative" }, 0..) |position, i| {
+        inline for (.{ "5px, 15px, auto, 5px", "5px 15px auto 5px" }) |rect| {
+            var shown = try open("<style>body{margin:0}div{position:" ++ position ++ ";width:20px;height:20px;background:black;clip:rect(" ++ rect ++ ")}b{display:block;background:red;height:10px}</style><div><b></b></div>");
+            defer shown.deinit();
+            const fb = &shown.framebuffer;
+            const outside: u8 = if (i < 2) 255 else 0;
+            try testing.expectEqual(outside, fb.getPixel(7, 4).g);
+            try testing.expectEqual(outside, fb.getPixel(4, 12).r);
+            try testing.expectEqual(outside, fb.getPixel(15, 12).r);
+            try testing.expectEqual(@as(u8, 0), fb.getPixel(5, 19).r);
+            try testing.expectEqual(@as(u8, 0), fb.getPixel(14, 5).g);
+        }
+    }
+}
+
+test "a block breaks all enclosing inline boxes, including their decoration" {
+    inline for (.{ "", "<i>" }, .{ "", "</i>" }) |start, end| {
+        var shown = try open("<style>body{margin:0;line-height:20px}span{background:red;border:2px solid blue;padding:2px;margin:2px}div{height:20px}</style><span>" ++ start ++ "<b id=a>before</b><div id=m>mid</div><b id=z>after</b>" ++ end ++ "</span>");
+        defer shown.deinit();
+        const p = &shown.page;
+        const nodes = p.tree.nodes.items;
+        const a = nodes[p.findLayoutNodeById("a").?].geom.content;
+        const m = nodes[p.findLayoutNodeById("m").?].geom.content;
+        const z = nodes[p.findLayoutNodeById("z").?].geom.content;
+        try testing.expect(a.y < m.y and m.y < z.y);
+        try testing.expectEqual(@as(f32, 6), a.x);
+        try testing.expectEqual(@as(f32, 0), z.x);
+        try testing.expectEqual(@as(u8, 255), shown.framebuffer.getPixel(3, 10).b);
+        try testing.expectEqual(@as(u8, 0), shown.framebuffer.getPixel(4, 10).g);
+        try testing.expectEqual(@as(u8, 255), shown.framebuffer.getPixel(4, 30).g);
+    }
+}
+
+test "nested inline splits add at most one continuation per affected edge" {
+    const depth = 32;
+    const count = 64;
+    var html: std.ArrayList(u8) = .empty;
+    defer html.deinit(testing.allocator);
+    for (0..depth) |_| try html.appendSlice(testing.allocator, "<span>");
+    for (0..count) |_| try html.appendSlice(testing.allocator, "x<div></div>");
+    try html.append(testing.allocator, 'y');
+    for (0..depth) |_| try html.appendSlice(testing.allocator, "</span>");
+    var shown = try open(html.items);
+    defer shown.deinit();
+    const nodes = shown.page.tree.nodes.items;
+    try testing.expect(nodes.len <= 2 * depth + 3 * count + 5);
+    var blocks: usize = 0;
+    for (nodes) |n| {
+        if (n.style.display == .block and n.children.items.len == 0) blocks += 1;
+    }
+    try testing.expectEqual(@as(usize, count), blocks);
+}

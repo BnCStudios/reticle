@@ -146,8 +146,8 @@ pub fn collectInlineItem(
     // fragments. The content bounds themselves still come from the children.
     const child_count = cn.children.items.len;
     // Empty wrappers have no painted fragment here, but their margins still advance the line.
-    const left = cn.style.margin.left + if (child_count != 0) cn.style.padding.left else 0;
-    const right = cn.style.margin.right + if (child_count != 0) cn.style.padding.right else 0;
+    const left = cn.style.margin.left + if (child_count != 0) cn.style.padding.left + cn.style.border.left else 0;
+    const right = cn.style.margin.right + if (child_count != 0) cn.style.padding.right + cn.style.border.right else 0;
     const use_edges = (left != 0 or right != 0) and cn.style.display == .inline_flow and !hasBlockChild(tree, cid);
     if (use_edges and left != 0) try appendEdge(tree, items, cid, left, null, floats_before);
     const content_at = items.items.len;

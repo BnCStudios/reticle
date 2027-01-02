@@ -62,6 +62,7 @@ pub const selector = struct {
 };
 
 pub const values = struct {
+    pub const clipRect = @import("properties/positioning.zig").clipRect;
     pub const parseLength = length_value.parseLength;
     pub const parseColor = color.parseColor;
     pub const parseColorWithScheme = color.parseColorWithScheme;

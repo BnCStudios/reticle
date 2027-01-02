@@ -248,7 +248,8 @@ pub const BuildCtx = struct {
         style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
     ) RenderError!void {
-        const id = try self.page.tree.addText(text, style);
+        const shown = try extra.text_transform.apply(self.page.text_arena.allocator(), text);
+        const id = try self.page.tree.addText(shown, style);
         try appendNodeMeta(self.page, dom_id, .{ .text_decoration = extra.text_decoration, .text_shadows = extra.text_shadows });
         self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
         try self.page.tree.appendChild(parent, id);

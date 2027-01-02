@@ -99,6 +99,7 @@ pub fn createsStackingContext(
     // Nothing applies to columns but their background, border, width and visibility.
     if (s.display.isColumn()) return false;
 
+    if (node_id < node_extras.len and node_extras[node_id].clip_rect != null) return true;
     if (s.position == .fixed or s.position == .sticky or s.establishesFixedContainingBlock()) return true;
     if (s.position != .static and s.z_index != null) return true;
     if (s.opacity < 1.0) return true;
@@ -184,6 +185,23 @@ fn emitStackingContext(
             });
             pushed_transform = true;
         }
+    }
+
+    const clip_rect = if (extra) |ex| ex.clip_rect else null;
+    if (clip_rect) |edges| {
+        const b = rn.geom.border;
+        const left = edges[3] orelse 0;
+        const top = edges[0] orelse 0;
+        try list.push(.{
+            .kind = .push_clip,
+            .node_id = root_id,
+            .rect = .{
+                .x = b.x + scroll_dx + left,
+                .y = b.y + scroll_dy + top,
+                .w = @max(0, (edges[1] orelse b.w) - left),
+                .h = @max(0, (edges[2] orelse b.h) - top),
+            },
+        });
     }
 
     // Push offscreen compositing layer if opacity < 1, blend mode != normal, filters non-empty, or isolation: isolate.
@@ -317,6 +335,7 @@ fn emitStackingContext(
     if (needs_layer) {
         try list.push(.{ .kind = .pop_layer, .node_id = root_id });
     }
+    if (clip_rect != null) try list.push(.{ .kind = .pop_clip, .node_id = root_id });
     if (pushed_transform) {
         try list.push(.{ .kind = .pop_transform, .node_id = root_id });
     }
