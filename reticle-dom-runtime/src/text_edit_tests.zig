@@ -121,13 +121,43 @@ test "events about a selection wait and are fired in the order of a frame" {
     // A value that became shorter elsewhere cannot leave the selection outside.
     try testing.expectEqual(Selection{ .start = 1, .end = 2, .backward = true }, text_edit.selectionIn(&doc, g, "ot"));
 
+    const batch: text_edit.Batch = .begin(&doc, null);
     const Expected = struct { rt.NodeId, []const u8 };
     for ([_]Expected{ .{ f, "select" }, .{ g, "selectionchange" }, .{ f, "selectionchange" }, .{ g, "select" }, .{ g, "select" } }) |expected| {
-        const next = text_edit.nextEvent(&doc).?;
+        const next = batch.next().?;
         try testing.expectEqual(expected[0], next.field);
         try testing.expectEqualStrings(expected[1], next.kind.typeName());
     }
-    try testing.expectEqual(null, text_edit.nextEvent(&doc));
+    try testing.expectEqual(null, batch.next());
+}
+
+test "what changes while a batch is fired waits for the next one" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, html, .{});
+    defer doc.deinit();
+    const f = doc.getElementById("f").?;
+    const g = doc.getElementById("g").?;
+    for ([_]rt.NodeId{ f, g }) |field| for ([_]text_edit.EventKind{ .script_select, .selection_change }) |kind| try text_edit.announce(&doc, field, kind, .none);
+
+    const changes: text_edit.Batch = .begin(&doc, .selection_change);
+    try testing.expectEqual(f, changes.next().?.field);
+    // `g` is still to be told of its first change.
+    for ([_]rt.NodeId{ g, f, g }) |field| try text_edit.announce(&doc, field, .selection_change, .human);
+    const old = changes.next().?;
+    try testing.expectEqual(g, old.field);
+    try testing.expectEqual(.none, old.origin);
+    try testing.expectEqual(null, changes.next());
+
+    const Expected = struct { rt.NodeId, text_edit.EventKind };
+    const all: text_edit.Batch = .begin(&doc, null);
+    for ([_]Expected{ .{ g, .selection_change }, .{ f, .selection_change }, .{ f, .script_select }, .{ g, .script_select } }) |expected| {
+        const next = all.next().?;
+        try testing.expectEqual(expected[0], next.field);
+        try testing.expectEqual(expected[1], next.kind);
+        // It comes before the `select` events that wait, but not in this batch.
+        try text_edit.announce(&doc, f, .selection_change, .none);
+    }
+    try testing.expectEqual(null, all.next());
+    try testing.expectEqual(1, doc.text_events.items.len);
 }
 
 test "running out of memory in an edit leaves the field usable" {
@@ -191,8 +221,8 @@ test "emptying a field whose caret is at its start already is no change of the s
         const value, const caret, const next, const tells = case;
         try rt.forms.setValue(&doc, f, value);
         _ = try text_edit.select(&doc, f, value, .{ .start = caret, .end = caret }, .none);
-        while (text_edit.nextEvent(&doc)) |_| {}
+        doc.text_events.clearRetainingCapacity();
         try rt.forms.setValue(&doc, f, next);
-        try testing.expectEqual(tells, text_edit.nextEvent(&doc) != null);
+        try testing.expectEqual(tells, doc.text_events.items.len > 0);
     }
 }

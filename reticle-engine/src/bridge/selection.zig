@@ -81,7 +81,7 @@ pub fn ofWindow(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) any
 /// Queues a task that fires `selectionchange`, if there is need for one. Nobody waits for a frame then.
 pub fn tellLater(self: *Bridge) !void {
     const main = self.main();
-    if (main.interfaces.tells_selection or nextChange(main) == null) return;
+    if (main.interfaces.tells_selection or !changeWaits(main)) return;
     const callback = try main.js.inner.heap.newNativeFn("", tell, main);
     _ = main.timers.schedule(main.dom.window_id, .{ .native_fn = callback }, 0) catch |err| switch (err) {
         // The next frame fires it.
@@ -91,19 +91,18 @@ pub fn tellLater(self: *Bridge) !void {
     main.interfaces.tells_selection = true;
 }
 
-fn nextChange(self: *const Bridge) ?usize {
-    for (self.dom.text_events.items, 0..) |waiting, i| if (waiting.kind == .selection_change) return i;
-    return null;
+/// Whether there is a change that no task fires yet.
+fn changeWaits(self: *const Bridge) bool {
+    for (self.dom.text_events.items) |waiting| if (waiting.kind == .selection_change and !waiting.in_batch) return true;
+    return false;
 }
 
-/// Fires what waits now, oldest first. What a listener selects comes behind that and has a task of its own.
+/// Fires what waits now, oldest first. What a listener selects has a task of its own.
 fn tell(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const self: *Bridge = @ptrCast(@alignCast(ctx.?));
     self.interfaces.tells_selection = false;
-    var left: usize = 0;
-    for (self.dom.text_events.items) |waiting| left += @intFromBool(waiting.kind == .selection_change);
-    while (left > 0) : (left -= 1) {
-        const waiting = self.dom.text_events.orderedRemove(nextChange(self) orelse break);
+    const batch: dom_runtime_mod.text_edit.Batch = .begin(self.dom, .selection_change);
+    while (batch.next()) |waiting| {
         if (self.dom.get(waiting.field) == null) continue;
         var event: dom_runtime_mod.Event = .{ .type_name = "selectionchange", .bubbles = waiting.field != self.dom.root, .cancelable = false, .is_trusted = true, .origin = waiting.origin };
         _ = try self.events.dispatch(self.dom, waiting.field, &event);

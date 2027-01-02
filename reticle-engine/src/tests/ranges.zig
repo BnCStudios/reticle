@@ -163,6 +163,33 @@ test "what a listener of selectionchange selects has a task of its own" {
     }.check);
 }
 
+test "what a listener selects when a script ends has a task of its own" {
+    try onBoth(struct {
+        fn check(engine: *BrowserEngine) !void {
+            // The change of the listener would come before the `select` event, were it in the same task.
+            _ = try engine.evalJs("var t = el('i'), heard = (name, again) => () => { log.push(name); queueMicrotask(() => log.push('microtask')); if (log.length < 2) again() }; t.onselect = () => log.push('select')");
+            _ = try engine.evalJs("t.addEventListener('selectionchange', heard('change', () => t.setSelectionRange(2, 3))); t.setSelectionRange(0, 1)");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "change,microtask,select,change,microtask,select");
+        }
+    }.check);
+}
+
+test "a field that a listener of the document changes tells of both changes" {
+    try onBoth(struct {
+        fn check(engine: *BrowserEngine) !void {
+            _ = try engine.evalJs("var t = el('i'), change = at => { s.collapse(el('p'), at); t.setSelectionRange(3, 3) }; t.onselect = () => log.push('select'); t.onselectionchange = () => log.push('field' + t.selectionStart)");
+            _ = try engine.evalJs("document.onselectionchange = e => { if (e.target !== document) return; log.push('document'); setTimeout(() => log.push('timer')); t.setSelectionRange(1, 2) }");
+            _ = try engine.evalJs("setTimeout(() => change(0))");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "document,field1,timer,field1,select,select");
+            _ = try engine.evalJs("log = []; change(1)");
+            _ = try engine.tickTimers(50);
+            try expectJs(engine, "log.join()", "document,field1,select,field1,select,timer");
+        }
+    }.check);
+}
+
 test "selectionchange tells of an offset that children before it change" {
     try onBoth(struct {
         fn check(engine: *BrowserEngine) !void {

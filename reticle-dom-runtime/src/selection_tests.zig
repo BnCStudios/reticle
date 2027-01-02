@@ -13,8 +13,9 @@ fn textOf(doc: *rt.Dom, id: []const u8) NodeId {
 
 /// Takes what waits, and says whether it was one `selectionchange` of the document.
 fn heard(doc: *rt.Dom) bool {
-    const event = rt.text_edit.nextEvent(doc) orelse return false;
-    return event.kind == .selection_change and event.field == doc.root and rt.text_edit.nextEvent(doc) == null;
+    const batch: rt.text_edit.Batch = .begin(doc, null);
+    const event = batch.next() orelse return false;
+    return event.kind == .selection_change and event.field == doc.root and batch.next() == null;
 }
 
 fn expectPoint(doc: *rt.Dom, place: ?*rt.range.Place, id: NodeId, offset: u32) !void {
