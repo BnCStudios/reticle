@@ -693,6 +693,12 @@ test "getHTML shows the serializable shadow roots, the given ones, or both, each
         .{ "plain.getHTML(Object.create({ shadowRoots: (function* () { yield n; yield i })() }))", without ++ "<p></p>" ++ is_not },
         .{ "[undefined, null, {}, { shadowRoots: undefined }, { shadowRoots: [] }].every(o => plain.getHTML(o) === plain.getHTML())", "true" },
         .{ "[[null], [undefined], [n, plain], ['x'], [document], new Set([{}]), null, 1, {}].map(shadowRoots => thrown(() => plain.getHTML({ shadowRoots }))).join()", "TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError" },
+        // A wrong one ends it before the next is asked for, and closes the iterator.
+        .{ "var ran = []; [thrown(() => plain.getHTML({ shadowRoots: (function* () { ran.push('first'); yield null; ran.push('late'); throw new Error('late') })() })), ran].join()", "TypeError,first" },
+        .{ "ran = []; [thrown(() => plain.getHTML({ shadowRoots: (function* () { try { yield n; ran.push('second'); yield plain; ran.push('late') } finally { ran.push('closed') } })() })), ran].join()", "TypeError,second,closed" },
+        .{ "ran = []; var steps = { [Symbol.iterator]() { return this }, next() { ran.push('next'); return { value: 1 } }, return() { ran.push('return'); throw new RangeError } }; [thrown(() => plain.getHTML({ shadowRoots: steps })), ran].join()", "TypeError,next,return" },
+        // What the iterator itself throws is thrown, and does not close it.
+        .{ "ran = []; steps.next = () => { ran.push('next'); throw new RangeError }; [thrown(() => plain.getHTML({ shadowRoots: steps })), ran].join()", "RangeError,next" },
         .{ "[thrown(() => plain.getHTML(1)), thrown(() => plain.getHTML({ get shadowRoots() { throw new RangeError } })), thrown(() => plain.getHTML.call(document)), plain.getHTML.length].join()", "TypeError,RangeError,TypeError,0" },
         .{ "read = []; plain.getHTML(new Proxy({}, { get(_, name) { read.push(name) } })); read.join()", "serializableShadowRoots,shadowRoots" },
         .{ "[n.serializable, i.serializable, plain.innerHTML.includes('template')].join()", "false,false,false" },

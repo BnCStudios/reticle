@@ -80,7 +80,7 @@ const Maker = struct {
 
     fn givenText(self: *Maker, child: NodeId, to: html_mod.tree.NodeId) !void {
         var name: [24]u8 = undefined;
-        const slot = render_html.givenSlotName(&name, self.dom, child);
+        const slot = self.slots.nameFor(&name, self.dom, child);
         if (slot.len == 0) return;
         var attributes: Attributes = .{ .maker = self };
         try attributes.put("slot", slot);

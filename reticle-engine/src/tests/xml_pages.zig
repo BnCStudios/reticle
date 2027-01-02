@@ -415,3 +415,11 @@ test "slots of an XHTML page show what script gives them" {
     try expectJs(&engine, "(s.assign(b), [h.offsetHeight, b.offsetHeight])", "10,10");
     try expectJs(&engine, "(s.assign(h.firstChild), [h.offsetHeight > 10, b.offsetHeight])", "true,0");
 }
+
+test "slots of an XHTML page show what script gives them in that order" {
+    const order = @import("shadow_trees.zig").assigned_order;
+    var engine = try open(comptime page("<head/><body><div id=\"host\"/></body>"), xhtml);
+    defer engine.deinit();
+    _ = try engine.evalJs(order.script);
+    for (order.cases) |case| try @import("input_support.zig").expectJs(&engine, case[0], case[1]);
+}

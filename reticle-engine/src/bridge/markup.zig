@@ -64,11 +64,17 @@ fn getHtml(it: *Call) !Value {
         options.serializable_shadow_roots = (try it.vm.getNamed(given, "serializableShadowRoots")).isTruthy();
         const listed = try it.vm.getNamed(given, "shadowRoots");
         if (listed != .undefined) {
-            const items = try members.sequence(it.vm, listed) orelse
+            const method = try members.iteratorMethod(it.vm, listed) orelse
                 return it.fail("TypeError", "Failed to read the 'shadowRoots' property from 'GetHTMLOptions': The provided value cannot be converted to a sequence.", .{});
-            for (items) |item| {
-                if (!interfaces.isNodeOf(it.bridge, item, .ShadowRoot))
-                    return it.fail("TypeError", "Failed to read the 'shadowRoots' property from 'GetHTMLOptions': Failed to convert value to 'ShadowRoot'.", .{});
+            const items = try it.vm.iterateWith(listed, method);
+            defer items.deinit();
+            // Each is checked before the iterator goes on, which it does not after a wrong one.
+            while (try items.next()) |item| {
+                if (!interfaces.isNodeOf(it.bridge, item, .ShadowRoot)) {
+                    const err = it.fail("TypeError", "Failed to read the 'shadowRoots' property from 'GetHTMLOptions': Failed to convert value to 'ShadowRoot'.", .{});
+                    if (err == error.JsException) return items.fail(error.JsException);
+                    return err;
+                }
                 try roots.append(allocator, members.nodeOf(item));
             }
         }

@@ -205,7 +205,7 @@ test "slots that script fills have nothing else, and show what they were given" 
         .{ "x.assign(b, i, b); slots()", ",B+I x,x," },
         .{ "shown()", "7:10 17:20 0:7" },
         .{ "x.assign(t, b); slots()", ",#text+B x,,x" },
-        .{ "var line = host.offsetHeight - 17; [line > 0, shown().startsWith('7:10') || shown().startsWith((7 + line) + ':10')].join()", "true,true" },
+        .{ "var line = host.offsetHeight - 17; [line > 0, shown().startsWith((7 + line) + ':10')].join()", "true,true" },
         .{ "s.assign(t); [slots(), host.offsetHeight === line + 10].join()", "#text,B x,,s,true" },
         .{ "s.assign(); x.assign(); [slots(), shown()].join()", ", ,,,0:0 0:0 0:7" },
         // It counts only for children of the host and slots of its shadow tree, and holds outside of them.
@@ -216,6 +216,40 @@ test "slots that script fills have nothing else, and show what they were given" 
         .{ "[s.assign.length, thrown(() => s.assign.call(b)), Object.hasOwn(HTMLSlotElement.prototype, 'assign')].join()", "0,TypeError,true" },
     }) |case| try expectJs(&engine, case[0], case[1]);
 }
+
+test "what assign gives a slot is shown in that order, and selectors see that of the document" {
+    var engine = try open(assigned_order.script);
+    defer engine.deinit();
+    for (assigned_order.cases) |case| try expectJs(&engine, case[0], case[1]);
+}
+
+/// For a page with an element `host`. `xml_pages.zig` has the same for XHTML.
+pub const assigned_order = struct {
+    pub const script =
+        \\document.head.appendChild(document.createElement('style')).textContent = '#host b, #host i { display: block; width: 50px; height: 10px } #host b:first-child { width: 30px } #host b + i { height: 20px } #host span { display: inline-block; width: 40px; height: 5px } #host span + span { width: 60px }';
+        \\var host = document.getElementById('host'), make = (name) => host.appendChild(name ? document.createElement(name) : document.createTextNode('text'));
+        \\var b = make('b'), i = make('i'), t = make(), v = make('span'), w = make('span');
+        \\var root = host.attachShadow({ mode: 'open', slotAssignment: 'manual' }), [s, x] = [1, 2].map(() => root.appendChild(document.createElement('slot')));
+        \\function left(e) { return e.getBoundingClientRect().x - host.getBoundingClientRect().x; }
+        \\function top_of(e) { return e.getBoundingClientRect().y - host.getBoundingClientRect().y; }
+        \\function blocks() { return [b, i].map(e => [top_of(e), e.offsetWidth, e.offsetHeight].join(':')).join(' '); }
+    ;
+    pub const cases = [_][2][]const u8{
+        .{ "s.assign(b, i); blocks()", "0:30:10 10:50:20" },
+        // What selectors say of the order in the document stays.
+        .{ "s.assign(i, b); blocks()", "20:30:10 0:50:20" },
+        // Texts among blocks.
+        .{ "s.assign(i, t, b); var line = host.offsetHeight - 30; [line > 0, top_of(i), top_of(b) === 20 + line].join()", "true,0,true" },
+        .{ "s.assign(t, i, b); [top_of(i) === line, top_of(b) === line + 20].join()", "true,true" },
+        // And in a line.
+        .{ "s.assign(w, v); [left(w), left(v)].join()", "0,60" },
+        .{ "s.assign(w, t, v); var text = left(v) - 60; [left(w), text > 0].join()", "0,true" },
+        .{ "s.assign(t, w, v); [left(w) === text, left(v) === text + 60].join()", "true,true" },
+        // Each slot has an order of its own, of any length.
+        .{ "x.assign(i, b); s.assign(w, v); [left(w), left(v), top_of(b) - top_of(i)].join()", "0,60,20" },
+        .{ "var many = Array.from({ length: 12 }, () => make('i')); s.assign(...many.toReversed()); many.map(top_of).join()", "110,100,90,80,70,60,50,40,30,20,10,0" },
+    };
+};
 
 test "assign says nothing while the names decide" {
     var engine = try open(

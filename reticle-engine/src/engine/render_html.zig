@@ -21,12 +21,15 @@ pub const style_attribute = "data-zbe-style";
 /// Says which picture an `<img>` or `<iframe>` shows. Without one it is empty.
 pub const picture_attribute = "data-zbe-image";
 
-/// Says that a slot was given something, which may be a node that is not in the serialized page.
+/// Says that a slot was given something, which may be a node that is not in the serialized page. It has
+/// a value where `assign` gave it, so that the numbers of the nodes say their order.
 pub const filled_slot_attribute = "data-zbe-filled";
 
 /// The slots that were given something, so that they do not show their own content.
 pub const FilledSlots = struct {
     ids: std.AutoHashMapUnmanaged(NodeId, void) = .empty,
+    /// Where each node is in what `assign` gave to its slot.
+    places: std.AutoHashMapUnmanaged(NodeId, u32) = .empty,
 
     pub fn of(allocator: std.mem.Allocator, doc: *const Dom) !FilledSlots {
         var self: FilledSlots = .{};
@@ -40,7 +43,10 @@ pub const FilledSlots = struct {
             var child = doc.get(entry.id).?.first_child;
             if (isFilledByHand(doc, entry.id)) {
                 while (doc.get(child)) |n| : (child = n.next_sibling) {
-                    if (shadow.assignedSlot(doc, child, false)) |slot| try self.ids.put(allocator, slot, {});
+                    const slot = shadow.assignedSlot(doc, child, false) orelse continue;
+                    if ((try self.ids.getOrPut(allocator, slot)).found_existing) continue;
+                    const given = doc.get(slot).?.rare.manual() orelse continue;
+                    for (given.nodes.items, 0..) |node, place| try self.places.put(allocator, node, @intCast(place));
                 }
                 continue;
             }
@@ -63,7 +69,16 @@ pub const FilledSlots = struct {
 
     pub fn deinit(self: *FilledSlots, allocator: std.mem.Allocator) void {
         self.ids.deinit(allocator);
+        self.places.deinit(allocator);
         self.* = undefined;
+    }
+
+    /// What the child of a host that is filled by hand says for its slot: the number of the slot, and
+    /// the place of the child in it. The children themselves stay in their order, which selectors see.
+    /// Without a slot it is "".
+    pub fn nameFor(self: *const FilledSlots, buf: *[24]u8, doc: *const Dom, child: NodeId) []const u8 {
+        const slot = shadow.assignedSlot(doc, child, false) orelse return "";
+        return std.fmt.bufPrint(buf, "{d} {d}", .{ slot, self.places.get(child) orelse 0 }) catch unreachable;
     }
 };
 
@@ -77,15 +92,6 @@ pub fn isFilledByHand(doc: *const Dom, host: NodeId) bool {
     return doc.nodes.at(root).shadow_slot_assignment == .manual;
 }
 
-/// The name for the slot of a child of such an element. None has the name "".
-pub fn givenSlotName(buf: *[24]u8, doc: *const Dom, child: NodeId) []const u8 {
-    return numberName(buf, shadow.assignedSlot(doc, child, false) orelse return "");
-}
-
-fn numberName(buf: *[24]u8, id: NodeId) []const u8 {
-    return std.fmt.bufPrint(buf, "{d}", .{id}) catch unreachable;
-}
-
 /// Puts the attributes of an element that the renderer sees into `sink`: its number, what is only
 /// in the live document, and its own. Pass the returned choice to the children. Null means outside
 /// a single select, and `none` means that the select has no choice.
@@ -94,16 +100,16 @@ pub fn writeAttributes(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId
     var number: [24]u8 = undefined;
     try sink.put(node_id_attribute, std.fmt.bufPrint(&number, "{d}", .{id}) catch unreachable);
     if (n.rare.get(.style)) |css| try sink.put(style_attribute, css);
-    if (slots.ids.contains(id)) try sink.put(filled_slot_attribute, "");
+    const is_numbered = std.mem.eql(u8, n.tag, "slot") and isFilledByHand(doc, doc.nodes.at(doc.rootOfTree(id)).shadow_host);
+    if (slots.ids.contains(id)) try sink.put(filled_slot_attribute, if (is_numbered) "in-order" else "");
     if (files) |f| if (std.ascii.eqlIgnoreCase(n.tag, "img") or std.mem.eql(u8, n.tag, "iframe")) {
         const picture = f.pictures.get(id);
         try sink.put(picture_attribute, if (picture) |at| std.fmt.bufPrint(&number, "{d}", .{at}) catch unreachable else "");
     };
 
     const is_given = isFilledByHand(doc, n.parent);
-    if (is_given) try sink.put("slot", givenSlotName(&number, doc, id));
-    const is_numbered = std.mem.eql(u8, n.tag, "slot") and isFilledByHand(doc, doc.nodes.at(doc.rootOfTree(id)).shadow_host);
-    if (is_numbered) try sink.put("name", numberName(&number, id));
+    if (is_given) try sink.put("slot", slots.nameFor(&number, doc, id));
+    if (is_numbered) try sink.put("name", std.fmt.bufPrint(&number, "{d}", .{id}) catch unreachable);
 
     // A field may show something else than its attribute says, such as nothing for no number.
     const kind = InputType.of(doc, id);
@@ -249,7 +255,7 @@ fn serializeNodeRec(
                             continue;
                         }
                         var name: [24]u8 = undefined;
-                        const slot = givenSlotName(&name, doc, child);
+                        const slot = slots.nameFor(&name, doc, child);
                         if (slot.len == 0) continue;
                         try out.appendSlice(allocator, "<" ++ given_text_tag);
                         try sink.put("slot", slot);
