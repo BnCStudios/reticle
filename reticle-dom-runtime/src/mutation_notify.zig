@@ -2,6 +2,7 @@ const std = @import("std");
 const observer = @import("observer.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const range_mod = @import("range.zig");
 const traversal = @import("traversal.zig");
 
 const Dom = dom.Dom;
@@ -66,6 +67,7 @@ pub fn notifyChildList(
     next_sibling: NodeId,
 ) DomError!void {
     if (added.len == 0 and removed.len == 0) return;
+    if (added.len > 0) range_mod.noteInsertion(self.nodes, target, added, next_sibling);
     if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, target);
     if (self.nodes.observers.items.len == 0) return;
     try notify(self, .{
@@ -95,6 +97,7 @@ pub fn notifyCharacterData(self: *Dom, target: NodeId, old_value: []const u8) Do
 pub fn noteRemoval(self: *Dom, parent: NodeId, child: NodeId) void {
     if (self.nodes.watcher) |watcher| watcher.childrenChanged(watcher.ctx, parent);
     for (self.nodes.iterators.items) |iterator| iterator.noteRemoval(self, child);
+    range_mod.noteRemoval(self.nodes, parent, child);
     for (self.nodes.observers.items) |obs| obs.noteRemoval(self, parent, child) catch |err| noteLateError(self, err);
 }
 

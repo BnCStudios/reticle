@@ -76,12 +76,8 @@ pub fn moveFocus(host: anytype, target: ?NodeId) anyerror!bool {
 /// Fires the events about selections that changed, as browsers do with each frame. Those that a
 /// listener causes wait for the next one, so that it cannot go on forever.
 pub fn fireTextEvents(host: anytype) anyerror!void {
-    const doc = host.inputDom();
-    var left = doc.text_events.items.len;
-    while (left > 0) : (left -= 1) {
-        const pending = dom_rt.text_edit.nextEvent(doc) orelse return;
-        try fireValueEvent(host, pending.field, pending.kind.typeName(), pending.origin);
-    }
+    const batch: dom_rt.text_edit.Batch = .begin(host.inputDom(), null);
+    while (batch.next()) |pending| try fireValueEvent(host, pending.field, pending.kind.typeName(), pending.origin);
 }
 
 /// Before one event of input is handled; `finish` follows it.

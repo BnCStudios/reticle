@@ -20,7 +20,9 @@ const media_list = @import("media_list.zig");
 const mutation_observer = @import("mutation_observer.zig");
 const node_lists = @import("node_lists.zig");
 const owners = @import("owners.zig");
+const range = @import("range.zig");
 const resize_observer = @import("resize_observer.zig");
+const selection = @import("selection.zig");
 const shared = @import("shared.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const strings_mod = @import("strings.zig");
@@ -238,6 +240,7 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
 /// Ends a native function that began when the document was at `generation`.
 pub fn finish(bridge: *Bridge, generation: u64, result: anyerror!Value) anyerror!Value {
     if (bridge.dom.generation != generation) try bridge.documentChanged(result catch .undefined);
+    if (bridge.dom.text_events.items.len > 0) selection.tellLater(bridge) catch |err| return bridge.noteFailure(err);
     return result catch |err| bridge.noteFailure(err);
 }
 
@@ -290,6 +293,10 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .VisualViewport => visual_viewport.isViewport(it.bridge, this),
         .MutationObserver => mutation_observer.isObserver(this),
         .MutationRecord => mutation_observer.isRecord(this),
+        .AbstractRange => range.isRange(this) or range.isStatic(this),
+        .Range => range.isRange(this),
+        .StaticRange => range.isStatic(this),
+        .Selection => selection.isSelection(this),
         .TreeWalker => traversal.isWalker(this),
         .NodeIterator => traversal.isIterator(this),
         else => if (comptime interface.is(.Event)) event_object.isOf(this, interface) else if (interface.is(.CSSRule)) css_rules.isRule(this, interface) else true,

@@ -132,11 +132,9 @@ fn replaceChild(it: *Call) !Value {
     const old = try it.nodeArg(1);
     const doc = it.dom();
     try check(it, it.id, new, doc.get(old).?.next_sibling, old);
-    if (new != old) {
-        const calm = try leaveFocus(it, new, .itself) and try leaveFocus(it, old, .itself);
-        if (!calm) try check(it, it.id, new, doc.get(old).?.next_sibling, old);
-        _ = try doc.replaceChild(it.id, new, old);
-    }
+    const calm = try leaveFocus(it, new, .itself) and try leaveFocus(it, old, .itself);
+    if (!calm) try check(it, it.id, new, doc.get(old).?.next_sibling, old);
+    _ = try doc.replaceChild(it.id, new, old);
     return it.arg(1);
 }
 
@@ -282,35 +280,23 @@ pub fn copy(it: *Call, id: NodeId, deep: bool, document: NodeId) !NodeId {
 /// Joins texts next to each other and drops empty ones.
 fn normalize(it: *Call) !Value {
     const doc = it.dom();
-    const allocator = it.bridge.allocator;
-    var joined: std.ArrayList(u8) = .empty;
-    defer joined.deinit(allocator);
     var steps: usize = 0;
     var cur = node_lists.nextInTree(doc, it.id, it.id);
     while (cur != none) {
         steps += 1;
-        const n = doc.get(cur).?;
-        if (n.kind != .text or n.is_cdata) {
-            cur = node_lists.nextInTree(doc, it.id, cur);
-            continue;
-        }
         const first = cur;
-        if (n.text.len == 0) {
-            cur = node_lists.nextInTree(doc, it.id, first);
-            _ = try doc.removeChild(n.parent, first);
-            continue;
+        const n = doc.get(first).?;
+        if (n.kind == .text and !n.is_cdata) {
+            if (n.text.len == 0) {
+                cur = node_lists.nextInTree(doc, it.id, first);
+                _ = try doc.removeChild(n.parent, first);
+                continue;
+            }
+            const length = n.text.len;
+            steps += try doc.joinTexts(first);
+            try it.vm.chargeBytes(length + doc.get(first).?.text.len);
         }
-        joined.clearRetainingCapacity();
-        try joined.appendSlice(allocator, n.text);
-        while (doc.get(doc.get(first).?.next_sibling)) |next| {
-            if (next.kind != .text or next.is_cdata) break;
-            steps += 1;
-            try joined.appendSlice(allocator, next.text);
-            _ = try doc.removeChild(next.parent, doc.get(first).?.next_sibling);
-        }
-        try it.vm.chargeBytes(joined.items.len);
         cur = node_lists.nextInTree(doc, it.id, first);
-        if (joined.items.len != doc.get(first).?.text.len) try doc.setTextContent(first, joined.items);
     }
     try it.vm.chargeElements(8 * steps);
     return .undefined;

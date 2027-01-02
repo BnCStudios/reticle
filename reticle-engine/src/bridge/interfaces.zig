@@ -44,11 +44,13 @@ const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const option_element = @import("option_element.zig");
 const query = @import("query.zig");
+const range = @import("range.zig");
 const reflected = @import("reflected.zig");
 const resize_observer = @import("resize_observer.zig");
 const labels = @import("labels.zig");
 const script_element = @import("script_element.zig");
 const select_element = @import("select_element.zig");
+const selection = @import("selection.zig");
 const shadow = @import("shadow.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
@@ -77,6 +79,9 @@ pub const Table = struct {
     fonts_ready: ?*js_mod.value.JsPromise = null,
     visual_viewport: visual_viewport.Table = .{},
     crypto: ?*JsObject = null,
+    selection: ?*JsObject = null,
+    /// Whether a task is queued that fires `selectionchange`.
+    tells_selection: bool = false,
     navigator: navigator.Table = .{},
     /// Why modules of the page cannot run, by the number that `engine/module_scripts.zig` gave them.
     module_errors: std.ArrayList(Value) = .empty,
@@ -169,7 +174,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope ++ animations.owner,
-        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ traversal.document ++ markup_writing.document ++ animations.owner,
+        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ traversal.document ++ range.document ++ selection.document ++ markup_writing.document ++ animations.owner,
         .DOMImplementation => document.implementation,
         .DOMParser => documents.parser,
         .XMLSerializer => xml.serializer,
@@ -225,6 +230,9 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .VisualViewport => visual_viewport.members,
         .MutationObserver => mutation_observer.observer,
         .MutationRecord => mutation_observer.record,
+        .AbstractRange => range.abstract,
+        .Range => range.range_members,
+        .Selection => selection.members,
         .NodeIterator => traversal.iterator,
         .TreeWalker => traversal.walker,
         .Crypto => crypto.crypto,
@@ -340,6 +348,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),
         .NodeFilter => try members.add(self, statics, .NodeFilter, traversal.filter_constants),
+        .Range => try members.add(self, statics, .Range, range.constants),
         .XMLHttpRequest => try members.add(self, statics, .XMLHttpRequest, xml_http_request.constants),
         inline .Event, .WheelEvent, .KeyboardEvent => |known| try members.add(self, statics, known, event_classes.constantsOf(known)),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
@@ -372,7 +381,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
-        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .XMLSerializer, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect, .XMLHttpRequest => true,
+        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .XMLSerializer, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect, .XMLHttpRequest, .Range, .StaticRange => true,
         .BeforeUnloadEvent, .TextEvent => false,
         else => interface.is(.Event) or takesCallback(interface),
     };
@@ -401,6 +410,8 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     if (interface == .DOMParser) return try documents.constructParser(self, proto);
     if (interface == .XMLSerializer) return try xml.constructSerializer(self, proto);
     if (interface == .XMLHttpRequest) return try xml_http_request.construct(self, proto);
+    if (interface == .Range) return try range.construct(self, proto);
+    if (interface == .StaticRange) return try range.constructStatic(self, proto, args);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (interface == .Document or args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
     const id = switch (interface) {

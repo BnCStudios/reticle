@@ -131,6 +131,8 @@ pub fn freeUnkept(self: *Dom) usize {
     keepOwn(self);
     for (self.nodes.windows.values()) |view| if (view != self) keepOwn(view);
     for (self.nodes.observers.items) |observer| keepNodesIn(self, observer.records.items);
+    var range = self.nodes.ranges.first;
+    while (range) |own| : (range = own.next) for ([_]NodeId{ own.startContainer(), own.endContainer() }) |id| self.keepTree(id);
     var held = self.nodes.iterator();
     while (held.next()) |entry| {
         if (entry.id >= self.nodes.held_below) break;

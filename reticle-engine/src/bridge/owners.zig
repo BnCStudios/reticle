@@ -10,6 +10,8 @@ const css_rules = @import("css_rules.zig");
 const dataset = @import("dataset.zig");
 const media_list = @import("media_list.zig");
 const node_lists = @import("node_lists.zig");
+const range = @import("range.zig");
+const selection = @import("selection.zig");
 const shared = @import("shared.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
@@ -29,6 +31,8 @@ const finders = [_]*const fn (Value) ?dom_runtime_mod.NodeId{
     style_sheets.nodeOf,
     sheet_lists.nodeOf,
     media_list.nodeOf,
+    range.nodeOf,
+    selection.nodeOf,
 };
 
 /// The window of `val`, for a function that belongs to `bridge`.

@@ -13,6 +13,7 @@ const collection_mod = @import("collection.zig");
 const event_object_mod = @import("event_object.zig");
 const event_target_mod = @import("event_target.zig");
 const mutation_observer_mod = @import("mutation_observer.zig");
+const range_mod = @import("range.zig");
 const traversal_mod = @import("traversal.zig");
 const view_observers_mod = @import("view_observers.zig");
 const wrappers_mod = @import("wrappers.zig");
@@ -40,6 +41,7 @@ pub const Shared = struct {
     mutations: mutation_observer_mod.Table = .{},
     views: view_observers_mod.Table = .{},
     iterators: traversal_mod.Table = .{},
+    ranges: range_mod.Table = .{},
     active_event: ?*const event_object_mod.ActiveEvent = null,
     /// `window.name` of the page, which its documents of one origin hand on.
     name: []u8 = &.{},
@@ -70,6 +72,7 @@ pub const Shared = struct {
         self.mutations.entries.deinit(allocator);
         self.views.entries.deinit(allocator);
         self.iterators.entries.deinit(allocator);
+        self.ranges.entries.deinit(allocator);
         allocator.free(self.name);
         allocator.free(self.listeners);
         allocator.destroy(self);
@@ -80,6 +83,7 @@ pub const Shared = struct {
         self.mutations.clear(allocator);
         self.views.clear(allocator);
         self.iterators.clear(dom, allocator);
+        self.ranges.clear(allocator);
         self.wrappers.clearRetainingCapacity();
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*listener| listener.in_use = false;

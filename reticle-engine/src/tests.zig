@@ -29,6 +29,7 @@ comptime {
     _ = @import("tests/box_metrics.zig");
     _ = @import("tests/numbers.zig");
     _ = @import("tests/observers.zig");
+    _ = @import("tests/ranges.zig");
     _ = @import("tests/indexed_db.zig");
     _ = @import("tests/host_tasks.zig");
     _ = @import("tests/handlers.zig");

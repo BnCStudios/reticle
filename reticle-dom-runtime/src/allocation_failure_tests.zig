@@ -177,11 +177,14 @@ test "FailingAllocator OOM sweep across ShadowRoot, slots, composed events, Data
             }
 
             // Range + TreeWalker + NodeIterator
-            var r = doc.createRange();
+            const r = try doc.createRange();
+            defer r.release();
             try r.selectNodeContents(p);
             const rs = try r.toString(allocator);
             defer allocator.free(rs);
-            _ = try r.cloneContents();
+            _ = try r.cloneContents(&doc);
+            try rt.selection.selectAllChildren(&doc, p);
+            try r.surroundContents(&doc, try doc.createElement("i"));
 
             var tw = doc.createTreeWalker(host, rt.WhatToShow.SHOW_ELEMENT, null, null);
             _ = try tw.nextNode();

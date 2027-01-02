@@ -6,6 +6,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const host_fn_mod = @import("host_fn.zig");
+const selection_mod = @import("selection.zig");
 
 const text_edit = dom_runtime_mod.text_edit;
 const text_units = dom_runtime_mod.text_units;
@@ -59,6 +60,7 @@ const Field = struct {
 
     fn select(self: Field, wanted: Selection) !void {
         try text_edit.selectFromScript(self.bridge.dom, self.id, self.value, wanted);
+        try selection_mod.tellLater(self.bridge);
     }
 
     fn length(self: Field) u32 {
@@ -213,6 +215,7 @@ fn jsSetRangeText(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []c
     _ = try dom_runtime_mod.forms.storeValue(bridge.dom, field.id, next);
     text_edit.forgetEdits(bridge.dom, field.id);
     try text_edit.selectFromScript(bridge.dom, field.id, next, selection);
+    try selection_mod.tellLater(bridge);
     return .undefined;
 }
 

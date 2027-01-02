@@ -3,7 +3,8 @@
 //! - documents.zig, frame_documents.zig, xml_*.zig: documents beside that of the page
 //! - insertion*.zig, attributes.zig, class_list.zig, dataset.zig, markup.zig: changes to the tree
 //! - changed_*.zig: notes on what the host has to look at again: styles, files, scripts
-//! - query.zig, range.zig, traversal.zig, shadow.zig, observer.zig: reading and watching the tree
+//! - query.zig, traversal.zig, shadow.zig, observer.zig: reading and watching the tree
+//! - range.zig, selection.zig: points in the tree that follow its changes, and what is selected
 //! - events.zig, focus.zig: events and focus; forms.zig, input_value.zig, text_edit.zig: form controls
 //! - session.zig: navigation, history, timers and subresources of a page
 //! - *_tests.zig: tests of the concern in the name; tests.zig lists them
@@ -16,6 +17,8 @@ pub const input_value = @import("input_value.zig");
 pub const decimal = @import("decimal.zig");
 pub const text_units = @import("text_units.zig");
 const observer = @import("observer.zig");
+pub const range = @import("range.zig");
+pub const selection = @import("selection.zig");
 pub const session = @import("session.zig");
 pub const shadow = @import("shadow.zig");
 pub const dataset = @import("dataset.zig");
@@ -53,6 +56,9 @@ pub const WhatToShow = traversal.WhatToShow;
 pub const FilterResult = traversal.FilterResult;
 pub const NodeIterator = traversal.NodeIterator;
 pub const TreeWalker = traversal.TreeWalker;
+
+pub const Range = range.Range;
+pub const RangeError = range.RangeError;
 
 pub const Event = events.Event;
 pub const EventOrigin = events.EventOrigin;

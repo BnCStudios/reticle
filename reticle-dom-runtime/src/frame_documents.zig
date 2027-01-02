@@ -58,6 +58,7 @@ pub fn closeFrame(self: *Dom, url: []const u8) void {
     while (self.takeChangedFile()) |_| {}
     while (self.takeChangedScript()) |_| {}
     while (self.firstChangedStyle()) |_| self.dropChangedStyle();
+    self.selection.drop(self);
     self.active_element = none;
     self.focus_start = none;
     const facts = self.nodes.at(self.root).facts.?;

@@ -15,6 +15,7 @@ comptime {
     _ = @import("focus_tests.zig");
     _ = @import("shadow_tests.zig");
     _ = @import("range_tests.zig");
+    _ = @import("selection_tests.zig");
     _ = @import("traversal_tests.zig");
     _ = @import("tree_rules_tests.zig");
     _ = @import("documents_tests.zig");

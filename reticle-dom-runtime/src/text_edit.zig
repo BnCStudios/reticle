@@ -259,32 +259,55 @@ pub const PendingEvent = struct {
     field: NodeId,
     kind: EventKind,
     origin: events.EventOrigin,
+    /// In a `Batch`, and no longer among those that a new change joins.
+    in_batch: bool = false,
 };
 
 /// More `select` events than this wait only once for each field.
 const max_waiting = 256;
 
-/// Has an event fired later, unless it is waiting already. Each `select` is one of its own.
+/// Has an event fired later, unless it is waiting already. Each `select` is one of its own. What a
+/// listener causes while a batch is fired comes after that batch, also when the batch has the same event.
 pub fn announce(doc: *Dom, field: NodeId, kind: EventKind, origin: events.EventOrigin) Allocator.Error!void {
     const joins = kind == .selection_change or kind == .scroll or doc.text_events.items.len >= max_waiting;
     if (joins) for (doc.text_events.items) |*pending| {
-        if (pending.field != field or pending.kind != kind) continue;
+        if (pending.in_batch or pending.field != field or pending.kind != kind) continue;
         if (origin != .none) pending.origin = origin;
         return;
     };
     try doc.text_events.append(doc.allocator, .{ .field = field, .kind = kind, .origin = origin });
 }
 
-/// Takes the event that is to be fired next.
-pub fn nextEvent(doc: *Dom) ?PendingEvent {
-    const waiting = doc.text_events.items;
-    if (waiting.len == 0) return null;
-    var first: usize = 0;
-    for (waiting, 0..) |pending, i| {
-        if (@backingInt(pending.kind) < @backingInt(waiting[first].kind)) first = i;
+/// What one task fires: the events that wait when it begins. They stay in the list of the document until
+/// their turn, which keeps their fields.
+pub const Batch = struct {
+    doc: *Dom,
+    kind: ?EventKind,
+
+    /// Of one kind, or of all.
+    pub fn begin(doc: *Dom, kind: ?EventKind) Batch {
+        const batch: Batch = .{ .doc = doc, .kind = kind };
+        for (doc.text_events.items) |*pending| {
+            if (batch.takes(pending.kind)) pending.in_batch = true;
+        }
+        return batch;
     }
-    return doc.text_events.orderedRemove(first);
-}
+
+    fn takes(self: Batch, kind: EventKind) bool {
+        return self.kind == null or self.kind == kind;
+    }
+
+    /// Takes the event that is to be fired next.
+    pub fn next(self: Batch) ?PendingEvent {
+        const waiting = self.doc.text_events.items;
+        var first: ?usize = null;
+        for (waiting, 0..) |pending, i| {
+            if (!pending.in_batch or !self.takes(pending.kind)) continue;
+            if (first == null or @backingInt(pending.kind) < @backingInt(waiting[first.?].kind)) first = i;
+        }
+        return self.doc.text_events.orderedRemove(first orelse return null);
+    }
+};
 
 fn isTag(doc: *const Dom, id: NodeId, tag: []const u8) bool {
     const n = doc.get(id) orelse return false;
@@ -342,8 +365,9 @@ pub fn valueSet(doc: *Dom, field: NodeId, value: []const u8) Allocator.Error!voi
     if (!isTextField(doc, field)) return;
     const end: Selection = .caret(length(value));
     const text = &doc.getMut(field).?.form_state.text;
-    // In the field that has the document's selection, the new text takes the place of the selected one.
-    if (doc.selection_field == field or !text.selection.sameRange(end)) try announce(doc, field, .selection_change, .none);
+    // In the field that has the document's selection, a new text takes the place of the selected one. In
+    // a field that is now empty only a caret that was elsewhere moves.
+    if ((doc.selection_field == field and value.len > 0) or !text.selection.sameRange(end)) try announce(doc, field, .selection_change, .none);
     text.selection = end;
     text.dropHistory(doc.allocator);
 }

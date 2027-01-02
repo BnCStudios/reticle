@@ -44,7 +44,7 @@ fn chargeExpansion(bridge: *Bridge, before: usize) !void {
 
 /// The nodes that `text` stands for inside of `context`, in a fragment. Throws when it is not
 /// well-formed there.
-fn parse(bridge: *Bridge, context: NodeId, text: []const u8) !NodeId {
+pub fn parse(bridge: *Bridge, context: NodeId, text: []const u8) !NodeId {
     try bridge.js.inner.chargeElements(content.parse_cost *| text.len);
     const before = bridge.dom.expanded_bytes;
     const made = xml_documents.parseFragment(bridge.dom, context, text);

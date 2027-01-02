@@ -88,9 +88,7 @@ fn joinNext(it: *Call, id: NodeId) !void {
     const second = doc.get(first.next_sibling) orelse return;
     if (first.kind != .text or first.is_cdata or second.kind != .text or second.is_cdata) return;
     const next = first.next_sibling;
-    const joined = try std.mem.concat(it.bridge.allocator, u8, &.{ first.text, second.text });
-    defer it.bridge.allocator.free(joined);
-    try it.vm.chargeBytes(joined.len);
-    try doc.setTextContent(id, joined);
+    try it.vm.chargeBytes(second.text.len);
+    try doc.appendText(id, second.text);
     _ = try doc.removeChild(doc.get(id).?.parent, next);
 }

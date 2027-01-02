@@ -178,7 +178,14 @@ pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child:
     const oc = self.get(old_child) orelse return error.NotFoundError;
     if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
     if (oc.parent != parent_id) return error.NotFoundError;
-    if (new_child == old_child) return old_child;
+    if (new_child == old_child) {
+        // It goes and comes back, which those who observe it and ranges in it notice.
+        try validateInsertChildDepth(self, parent_id, new_child);
+        const next = oc.next_sibling;
+        _ = try removeChild(self, parent_id, old_child);
+        try insertBefore(self, parent_id, new_child, next);
+        return old_child;
+    }
 
     const prev_sib = oc.prev_sibling;
     const next_sib = oc.next_sibling;
