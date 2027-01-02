@@ -521,3 +521,33 @@ test "a definition that fails for want of memory can be made again" {
         }
     }
 }
+
+test "a first definition that fails notes no names" {
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        errdefer std.debug.print("allocation {d}\n", .{fail_index});
+        var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+        var doc = try rt.Dom.loadHtml(failing.allocator(), "<x-b id=1></x-b><x-c id=2></x-c><x-a id=3></x-a><x-b id=4></x-b><p id=5 is=x-d></p>", .{});
+        defer doc.deinit();
+        const registry = &doc.defined;
+
+        failing.fail_index = failing.alloc_index + fail_index;
+        const first = define(&doc, "x-a", "x-a");
+        failing.fail_index = std.math.maxInt(usize);
+        if (first) |_| break else |err| try testing.expectEqual(error.OutOfMemory, err);
+        try testing.expect(!registry.is_noting);
+        try testing.expectEqual(0, registry.awaited.count());
+        try testing.expectEqual(0, registry.awaited.capacity());
+
+        // Another name comes first now, one that the failed definition had noted.
+        _ = try define(&doc, "x-b", "x-b");
+        try expectDue(&doc, "1:upgrade 1:connected 4:upgrade 4:connected");
+        try testing.expect(!registry.awaited.contains("x-b"));
+        for ([_][]const u8{ "x-a", "x-c", "x-d" }) |name| try testing.expectEqual(1, registry.awaited.get(name).?.count());
+        _ = try define(&doc, "x-a", "x-a");
+        try expectDue(&doc, "3:upgrade 3:connected");
+        try testing.expect(!registry.awaited.contains("x-a"));
+    }
+    // Each place where memory can run out was tried.
+    try testing.expect(fail_index > 8);
+}

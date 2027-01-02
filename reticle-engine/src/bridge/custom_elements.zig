@@ -239,12 +239,27 @@ fn define(it: *Call) !Value {
     // Once the element is defined, its promise has to follow.
     if (own.awaited.get(name)) |promise| try it.vm.microtasks.ensureUnusedCapacity(it.vm.backing, @max(1, promise.reactions.items.len));
     try add(it, name, local_name, &made, observed);
-    if (own.awaited.fetchOrderedRemove(name)) |promise| {
+    if (own.awaited.fetchSwapRemove(name)) |promise| {
         self.allocator.free(promise.key);
-        try it.vm.resolvePromise(promise.value, constructor);
+        try fulfil(it.vm, promise.value, constructor);
     }
     try settle(self, .undefined, .at_end);
     return .undefined;
+}
+
+/// Resolves the promise of an element that is defined now. Reading `then` of the constructor can run
+/// script, and so end with an error that is no exception. As nothing would settle the promise later, it
+/// is rejected then.
+fn fulfil(vm: *Vm, promise: *JsPromise, constructor: Value) !void {
+    vm.resolvePromise(promise, constructor) catch |err| {
+        var buf: [100]u8 = undefined;
+        const message = std.fmt.bufPrint(&buf, "The definition was stopped: {s}", .{@errorName(err)}) catch "The definition was stopped";
+        const reason: Value = if (vm.heap.newError("Error", message)) |made| .{ .err = made } else |_| .undefined;
+        // The caller learns of it now, others from the promise.
+        promise.handled = true;
+        vm.settlePromise(promise, false, reason) catch {};
+        return err;
+    };
 }
 
 /// Returns the names of the attributes that the element hears of.

@@ -343,3 +343,60 @@ test "a definition that fails for want of memory leaves one answer" {
         }
     }
 }
+
+test "a promise is settled although reading the constructor for it runs out of memory" {
+    var step: usize = 0;
+    var stopped: usize = 0;
+    while (true) : (step += 1) {
+        errdefer std.debug.print("allocation {d}\n", .{step});
+        var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+        var engine = try BrowserEngine.init(failing.allocator(), .{});
+        defer engine.deinit();
+        try engine.navigateHtml(page_url, "<!doctype html><script>" ++
+            "var is_read = false, state = 'pending', again; class A extends HTMLElement { static get then() { is_read = true; const made = []; for (let i = 0; i < 5000; i++) made.push({ i }) } };" ++
+            "const promise = customElements.whenDefined('x-a'); promise.then(() => state = 'fulfilled', () => state = 'rejected')</script>");
+
+        failing.fail_index = failing.alloc_index + step;
+        const first = engine.evalJs("customElements.define('x-a', A)");
+        failing.fail_index = std.math.maxInt(usize);
+        const has_failed = if (first) |_| failing.has_induced_failure else |_| true;
+
+        // The jobs of the script that failed run with the next one.
+        _ = try engine.evalJs("0");
+        const is_read = (try engine.evalJs("is_read")).isTruthy();
+        const text = (try engine.evalJs("[customElements.get('x-a') === A, customElements.getName(A), state].join()")).string.bytes;
+        if (!has_failed) {
+            try testing.expectEqualStrings("true,x-a,fulfilled", text);
+            break;
+        }
+        if (!is_read) continue;
+        stopped += 1;
+        try testing.expectEqualStrings("true,x-a,rejected", text);
+        // Who asks now gets the answer.
+        _ = try engine.evalJs("customElements.whenDefined('x-a').then((made) => again = made === A)");
+        try testing.expect((try engine.evalJs("again")).isTruthy());
+    }
+    try testing.expect(stopped > 0);
+}
+
+test "definitions in the order of whenDefined move few of the promises that still wait" {
+    const count = 200;
+    var engine = try open("<!doctype html>" ++ helpers ++ "<body>", false);
+    defer engine.deinit();
+    _ = try engine.evalJs("const made = [], right = []; for (let i = 0; i < 200; i++) { made.push(class extends HTMLElement {}); document.body.append(document.createElement('x-' + i), document.createElement('x-' + i)); customElements.whenDefined('x-' + i).then((C) => right.push(C === made[i])) }");
+    const awaited = &engine.state.bridge.elements.awaited;
+    try testing.expectEqual(count, awaited.count());
+
+    var before: [count][*]const u8 = undefined;
+    var moves: usize = 0;
+    for (0..count) |i| {
+        for (awaited.keys(), before[0..awaited.count()]) |name, *at| at.* = name.ptr;
+        var buf: [64]u8 = undefined;
+        _ = try engine.evalJs(try std.fmt.bufPrint(&buf, "customElements.define('x-{d}', made[{d}])", .{ i, i }));
+        try testing.expectEqual(count - 1 - i, awaited.count());
+        for (awaited.keys(), before[0..awaited.count()]) |name, at| moves += @intFromBool(name.ptr != at);
+    }
+    try testing.expect(moves <= count);
+    const right = try engine.evalJs("right.length + ' ' + right.every(Boolean)");
+    try testing.expectEqualStrings("200 true", right.string.bytes);
+}

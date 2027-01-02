@@ -594,6 +594,8 @@ fn upgradeFor(self: *Dom, number: Number) Allocator.Error!void {
     var due: std.ArrayList(NodeId) = .empty;
     defer due.deinit(allocator);
     if (!registry.is_noting) {
+        // The next definition notes them all again, and can be of one of these names.
+        errdefer registry.forgetAwaited(allocator);
         var walk: Walk = .of(self, self.root);
         while (walk.next()) |id| {
             // `reach` looks at those that are left out.
