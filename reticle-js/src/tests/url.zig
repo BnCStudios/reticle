@@ -138,3 +138,14 @@ test "owned URL fields and relative references use the record parser" {
     try testing.expectEqualStrings("/c", child.pathname);
     try testing.expect(!try js.url.isAbsolute(a, "http://bad host"));
 }
+
+test "URL static parsers agree on the parameter budget" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+    const ok = try eng.eval(
+        \\const atLimit = 'https://example.test/?' + 'q&&'.repeat(1024);
+        \\URL.canParse(atLimit) && URL.parse(atLimit) !== null &&
+        \\!URL.canParse(atLimit + 'x') && URL.parse(atLimit + 'x') === null
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}

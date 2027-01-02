@@ -11,7 +11,6 @@ const request_url = @import("request_url.zig");
 const Network = @import("network.zig").Network;
 
 const assert = std.debug.assert;
-const max_url_bytes = request_url.max_url_bytes;
 const ParsedUrl = request_url.ParsedUrl;
 const RequestOptions = request.RequestOptions;
 const Response = request.Response;
@@ -29,10 +28,14 @@ pub fn fetch(gpa: std.mem.Allocator, io: std.Io, url: []const u8, opts: RequestO
 
     var own: Network = .init(gpa);
     defer own.deinit(io);
+    var scratch = std.heap.ArenaAllocator.init(gpa);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
     var chain: Chain = .{
+        .arena = arena,
         .opts = &opts,
         .deadline = std.Io.Clock.awake.now(io).addDuration(.fromMilliseconds(opts.timeout_ms)),
-        .url = try .parse(url),
+        .url = try .parse(arena, url),
         .first = undefined,
         .method = opts.method,
         .body = opts.body,
@@ -42,11 +45,17 @@ pub fn fetch(gpa: std.mem.Allocator, io: std.Io, url: []const u8, opts: RequestO
         .proxy_authorization = opts.proxy_authorization,
     };
     chain.first = chain.url;
-    return chain.run(gpa, io, opts.network orelse &own);
+    var response = try chain.run(gpa, io, opts.network orelse &own);
+    errdefer response.deinit();
+    const target = try gpa.dupe(u8, chain.url.path());
+    response.final_url = chain.url;
+    response.final_url.target = target;
+    return response;
 }
 
 /// A request and the redirects that it leads to.
 const Chain = struct {
+    arena: std.mem.Allocator,
     opts: *const RequestOptions,
     deadline: std.Io.Timestamp,
     /// Where the chain began.
@@ -56,13 +65,13 @@ const Chain = struct {
     body: []const u8,
     content_type: ?[]const u8,
     referer: ?[]const u8,
-    referer_buf: [max_url_bytes]u8 = undefined,
+    referer_buf: [net.url.max_referer_bytes]u8 = undefined,
     authorization: ?[]const u8,
     proxy_authorization: ?[]const u8,
     send_cookies: bool = true,
     followed: u8 = 0,
     /// Every URL before the current one.
-    visited: [request.max_redirects_cap]ParsedUrl = undefined,
+    visited: std.ArrayList(ParsedUrl) = .empty,
 
     fn run(self: *Chain, gpa: std.mem.Allocator, io: std.Io, network: *Network) !Response {
         while (true) {
@@ -81,19 +90,21 @@ const Chain = struct {
         const opts = self.opts;
         const now_sec: i64 = opts.now_sec orelse std.Io.Clock.real.now(io).toSeconds();
 
-        var slot: ?cached.Slot = if (opts.cache) |cache| .init(cache, &self.url, opts, now_sec) else null;
+        const canonical = try self.url.canonicalAlloc(gpa);
+        defer gpa.free(canonical);
+        var slot: ?cached.Slot = if (opts.cache) |cache| .init(cache, canonical, &self.url, opts, now_sec) else null;
         // The cache does not know what a caller's own headers ask for, such as a range.
         const may_use = opts.headers.len == 0;
         var if_none_match: ?[]const u8 = null;
         if (slot) |*known| if (!self.method.isSafe()) {
             known.invalidate();
-        } else if (may_use and self.method != .OPTIONS) switch (try known.find(gpa, &self.url, self.method)) {
+        } else if (may_use and self.method != .OPTIONS) switch (try known.find(gpa, self.method)) {
             .fresh => |response| return .{ .response = self.numbered(response) },
             .stale => |tag| if_none_match = tag,
             .miss => {},
         };
 
-        var answer = try hop_mod.run(gpa, io, network, &.{
+        var answer = try hop_mod.run(gpa, io, network, canonical, &.{
             .url = &self.url,
             .method = self.method,
             .body = self.body,
@@ -112,7 +123,7 @@ const Chain = struct {
         if (!opts.keep_redirects and redirect.isRedirectStatus(answer.status) and answer.location() != null) return .{ .redirect = answer };
         if (slot) |*known| if (may_use) {
             if (answer.status == 304 and if_none_match != null) {
-                if (try known.revalidate(gpa, &self.url, self.method, &answer)) |response| {
+                if (try known.revalidate(gpa, self.method, &answer)) |response| {
                     answer.deinit(gpa);
                     return .{ .response = self.numbered(response) };
                 }
@@ -122,7 +133,6 @@ const Chain = struct {
 
         var response: Response = .{
             .status = answer.status,
-            .final_url = self.url,
             .content_type = .parse(answer.headers.last("content-type") orelse ""),
             .content_encoding = answer.content_encoding,
             .was_chunked = answer.was_chunked,
@@ -147,10 +157,10 @@ const Chain = struct {
     /// Turns to the next URL, or says why not. Nothing has been looked up or sent for it.
     fn follow(self: *Chain, status: u16, location: []const u8) !void {
         if (self.followed >= self.opts.max_redirects) return error.TooManyRedirects;
-        const transition = try redirect.evaluateRedirectTransition(&self.url, status, location, self.method, self.opts.block_scheme_downgrade);
+        const transition = try redirect.evaluateRedirectTransition(self.arena, &self.url, status, location, self.method, self.opts.block_scheme_downgrade);
         const next = &transition.next_url;
-        self.visited[self.followed] = self.url;
-        for (self.visited[0 .. self.followed + 1]) |*earlier| {
+        try self.visited.append(self.arena, self.url);
+        for (self.visited.items) |*earlier| {
             if (earlier.sameOrigin(next) and std.mem.eql(u8, earlier.path(), next.path())) return error.RedirectLoop;
         }
         if (self.opts.approve_redirect) |approval| try approval.approve(approval.ctx, &.{
@@ -167,7 +177,7 @@ const Chain = struct {
             self.proxy_authorization = null;
         }
         if (transition.strip_cookie) self.send_cookies = false;
-        if (self.referer) |referer| self.referer = refererFor(referer, next, &self.referer_buf) catch null;
+        if (self.referer) |referer| self.referer = refererFor(self.arena, referer, next, &self.referer_buf) catch null;
         self.method = transition.next_method;
         if (!transition.keep_body) {
             self.body = "";
@@ -179,9 +189,8 @@ const Chain = struct {
 };
 
 /// Shortened or left out as `strict-origin-when-cross-origin` asks.
-fn refererFor(referer: []const u8, next: *const ParsedUrl, out: []u8) !?[]const u8 {
+fn refererFor(arena: std.mem.Allocator, referer: []const u8, next: *const ParsedUrl, out: []u8) !?[]const u8 {
     const from: net.url.Url = try .parse(referer);
-    var buf: [max_url_bytes]u8 = undefined;
-    const to: net.url.Url = try .parse(try next.formatCanonicalUrl(&buf));
+    const to: net.url.Url = try .parse(try next.canonicalAlloc(arena));
     return net.url.computeReferer(&from, &to, out);
 }

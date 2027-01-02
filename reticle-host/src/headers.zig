@@ -47,7 +47,7 @@ pub const ReferrerPolicy = enum {
     }
 
     /// The `Referer` of a request from the page at `from`, or null. It points into `buf`.
-    pub fn referer(self: ReferrerPolicy, from: []const u8, to: []const u8, buf: *[net.url.max_url_bytes]u8) ?[]const u8 {
+    pub fn referer(self: ReferrerPolicy, from: []const u8, to: []const u8, buf: *[net.url.max_referer_bytes]u8) ?[]const u8 {
         const page = Url.parse(from) catch return null;
         const target = Url.parse(to) catch return null;
         const is_own = page.sameOrigin(&target);
@@ -100,7 +100,7 @@ test "a referrer tells no more than its policy allows" {
     };
     for (cases) |case| {
         errdefer std.debug.print("{?s}: {s} to {s}\n", .{ case[0], case[1], case[2] });
-        var buf: [net.url.max_url_bytes]u8 = undefined;
+        var buf: [net.url.max_referer_bytes]u8 = undefined;
         const found = ReferrerPolicy.parse(case[0]).referer(case[1], case[2], &buf);
         try std.testing.expectEqual(case[3] == null, found == null);
         if (case[3]) |expected| try std.testing.expectEqualStrings(expected, found.?);

@@ -59,7 +59,8 @@
 <input type=url value='http://a'> ~
 <input type=url value='a:b'> ~
 <input type=url value='//a'> ~ Please enter a URL.
-<input type=url value='http://a b'> ~
+<input type=url value='http://a b'> ~ Please enter a URL.
+<input type=url value='http://a/b c'> ~
 <input type=url value='http:// '> ~ Please enter a URL.
 <input type=url value='/x'> ~ Please enter a URL.
 <input type=url value='mailto:x'> ~

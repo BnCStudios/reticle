@@ -8,8 +8,8 @@ pub const max_sources_per_directive: usize = 128;
 pub const max_violations: usize = 256;
 pub const max_preflight_cache_seconds: u32 = 86_400;
 
-/// What a parsed URL and its origin take together: the path, and the scheme and host twice.
-const max_parsed_bytes: usize = origin_mod.max_url_bytes + 2 * (origin_mod.max_scheme_bytes + origin_mod.max_host_bytes);
+/// What a parsed URL and its origin take together: the scheme and host twice, with a borrowed path.
+const max_parsed_bytes: usize = 2 * (origin_mod.max_scheme_bytes + origin_mod.max_host_bytes);
 
 pub const HeaderPair = struct {
     name: []const u8,
@@ -368,7 +368,7 @@ pub const DirectiveEntry = struct {
         // The answer must not depend on memory being left, so the parts of the URL go on the stack.
         var buf: [max_parsed_bytes]u8 = undefined;
         var fixed = std.heap.FixedBufferAllocator.init(&buf);
-        const parsed = origin_mod.ParsedUrl.parse(fixed.allocator(), origin_mod.withoutOpaquePath(url)) catch |err| switch (err) {
+        const parsed = origin_mod.ParsedUrl.parseBorrowingPath(fixed.allocator(), origin_mod.withoutOpaquePath(url)) catch |err| switch (err) {
             error.OutOfMemory => unreachable,
             else => return false,
         };

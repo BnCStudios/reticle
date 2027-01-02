@@ -68,17 +68,38 @@ pub fn encodeFormUrlEncodedAlloc(
     fields: []const FormField,
     max_bytes: usize,
 ) ![]u8 {
+    const total = try formLength(fields, max_bytes);
+    const buf = try allocator.alloc(u8, total);
+    errdefer allocator.free(buf);
+    const encoded = try encodeFormUrlEncoded(fields, buf);
+    assert(encoded.len == total);
+    return buf;
+}
+
+fn formLength(fields: []const FormField, max_bytes: usize) !usize {
     var total: usize = 0;
     for (fields, 0..) |field, idx| {
         if (idx > 0) total += 1;
         total += encodedComponentLen(field.name) + 1 + encodedComponentLen(field.value);
         if (total > max_bytes) return error.FormTooLarge;
     }
-    const buf = try allocator.alloc(u8, total);
-    errdefer allocator.free(buf);
-    const slice = try encodeFormUrlEncoded(fields, buf);
-    assert(slice.len == total);
-    return buf;
+    return total;
+}
+
+pub fn formGetAlloc(allocator: std.mem.Allocator, target: url_mod.Url, fields: []const FormField) ![]u8 {
+    var base = target;
+    base.has_query = false;
+    const prefix = base.hrefLen(false);
+    const len = prefix + @as(usize, @intFromBool(fields.len != 0)) + try formLength(fields, url_mod.max_url_bytes);
+    if (len > url_mod.max_url_bytes) return error.FormTooLarge;
+    const out = try allocator.alloc(u8, len);
+    errdefer allocator.free(out);
+    _ = try base.formatHref(out);
+    if (fields.len != 0) {
+        out[prefix] = '?';
+        _ = try encodeFormUrlEncoded(fields, out[prefix + 1 ..]);
+    }
+    return out;
 }
 
 fn encodedComponentLen(s: []const u8) usize {

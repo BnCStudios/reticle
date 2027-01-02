@@ -29,6 +29,11 @@ pub const Record = struct {
     query: ?[]const u8 = null,
     fragment: ?[]const u8 = null,
 
+    pub fn cloneBytes(self: Record) usize {
+        return self.scheme.len + self.username.len + self.password.len + self.path.len +
+            (if (self.host) |s| s.len else 0) + (if (self.query) |s| s.len else 0) + (if (self.fragment) |s| s.len else 0);
+    }
+
     /// Detach the record from its input and the parser's temporary storage.
     pub fn clone(self: Record, arena: Allocator) error{OutOfMemory}!Record {
         var copy = self;

@@ -358,10 +358,9 @@ pub fn withEncodedQuery(allocator: std.mem.Allocator, text: []const u8, encoding
 
 pub fn resolveAgainst(allocator: std.mem.Allocator, base: []const u8, text: []const u8) !?[]u8 {
     if (data_url.isDataUrl(text)) return try allocator.dupe(u8, text);
-    var buf: [net_mod.url.max_url_bytes]u8 = undefined;
     if (net_mod.url.Url.parse(base)) |parsed| {
         if (parsed.resolve(text)) |url| {
-            if (url.formatHrefWithFragment(&buf)) |href| return try allocator.dupe(u8, href) else |_| {}
+            if (url.hrefAlloc(allocator, true)) |href| return href else |err| if (err == error.OutOfMemory) return err;
         } else |err| if (err == error.InvalidUrl) return null;
     } else |_| {}
     return try security_mod.resolveUrlAlloc(allocator, base, text);

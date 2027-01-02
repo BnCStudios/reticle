@@ -10,6 +10,7 @@ pub const TestServer = struct {
     max_requests: usize,
     stop: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     thread: ?std.Thread = null,
+    request_buffer: ?[]u8 = null,
 
     pub fn start(
         io: std.Io,
@@ -59,13 +60,17 @@ pub const TestServer = struct {
             var reader = stream.reader(self.io, &rbuf);
             var writer = stream.writer(self.io, &wbuf);
 
-            var req_bytes: [4096]u8 = undefined;
+            var small: [4096]u8 = undefined;
+            const req_bytes = self.request_buffer orelse &small;
             var req_len: usize = 0;
             while (req_len < req_bytes.len) {
                 const n = readSome(&reader.interface, req_bytes[req_len..]) catch break;
                 if (n == 0) break;
                 req_len += n;
-                if (isWhole(req_bytes[0..req_len])) break;
+                if (self.request_buffer != null) {
+                    // Large GETs have no body. Scan each chunk once, including a split delimiter.
+                    if (std.mem.indexOf(u8, req_bytes[req_len - n -| 3..req_len], "\r\n\r\n") != null) break;
+                } else if (isWhole(req_bytes[0..req_len])) break;
             }
             if (req_len == 0 or self.stop.load(.acquire)) continue;
             self.handler(req_bytes[0..req_len], &writer.interface, &self.stop);

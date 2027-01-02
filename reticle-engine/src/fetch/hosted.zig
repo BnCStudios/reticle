@@ -276,12 +276,11 @@ fn start(host: *FetchHost, wanted: Wanted, is_blocking: bool) !Open {
         try headers.append(alloc, .{ .name = h.name, .value = h.value });
     }
 
-    var url_buf: [net_mod.url.max_url_bytes]u8 = undefined;
     // The host and `Response.url` do not get the fragment.
     const whole = wanted.url[0 .. std.mem.indexOfScalar(u8, wanted.url, '#') orelse wanted.url.len];
     const parsed = net_mod.url.Url.parse(whole) catch null;
-    const href = if (data_url.isDataUrl(whole)) whole else if (parsed) |u| u.formatHref(&url_buf) catch null else null;
-    const url = try alloc.dupe(u8, href orelse "");
+    const href = if (data_url.isDataUrl(whole)) try alloc.dupe(u8, whole) else if (parsed) |u| u.hrefAlloc(alloc, false) catch |err| if (err == error.OutOfMemory) return err else null else null;
+    const url = href orelse try alloc.dupe(u8, "");
     errdefer alloc.free(url);
     const method = try alloc.dupe(u8, wanted.method);
     errdefer alloc.free(method);
@@ -625,10 +624,11 @@ fn follow(host: *FetchHost, open: *Open, is_own: bool) !bool {
     const alloc = host.allocator;
     if (open.redirects >= max_redirects) return false;
     const answer = &open.answer.here;
-    var buf: [net_mod.url.max_url_bytes]u8 = undefined;
     const base = net_mod.url.Url.parse(open.url) catch return false;
     const next = base.resolve(answer.header("location").?) catch return false;
-    const href = next.formatHref(&buf) catch return false;
+    const href = next.hrefAlloc(alloc, false) catch |err| return if (err == error.OutOfMemory) err else false;
+    var transferred = false;
+    defer if (!transferred) alloc.free(href);
     security_mod.checkUrl(alloc, host.ssrf_mode.*, href) catch |err| return if (err == error.OutOfMemory) err else false;
     const first_url = if (open.redirects > 0) open.first_url else open.url;
     // Where another server redirects to is not for the page to know.
@@ -647,7 +647,8 @@ fn follow(host: *FetchHost, open: *Open, is_own: bool) !bool {
         else => false,
     };
     if (!answer.is_moved) try noteRedirect(host, open, href, if (becomes_get) "GET" else open.method);
-    const url = try alloc.dupe(u8, href);
+    const url = href;
+    transferred = true;
     if (open.redirects > 0) alloc.free(open.url) else open.first_url = open.url;
     open.url = url;
     open.redirects += 1;

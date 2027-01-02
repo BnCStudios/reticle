@@ -364,13 +364,25 @@ fn parseArgs(vm: *Vm, args: []const Value, op: Operation) vm_mod.Error!Value {
         else => return op.invalid(vm),
     };
 
-    if (op == .can_parse) return .{ .bool_val = true };
+    if (op == .can_parse) {
+        if (parsed.query) |query| {
+            try vm.chargeElements(query.len);
+            if (query.len > url.MAX_QUERY_BYTES) return op.invalid(vm);
+            var pairs = std.mem.tokenizeScalar(u8, query, '&');
+            var count: usize = 0;
+            while (pairs.next() != null) {
+                count += 1;
+                if (count > url.MAX_PARAMS) return op.invalid(vm);
+            }
+        }
+        return .{ .bool_val = true };
+    }
     const params = try vm.heap.newUrlSearchParams();
     if (parsed.query) |query| {
         try vm.chargeElements(query.len);
         const qp = url.parseQueryBody(vm.backing, query) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return vm.throwJsError("RangeError", "URL query exceeds budget"),
+            else => return if (op == .parse) op.invalid(vm) else vm.throwJsError("RangeError", "URL query exceeds budget"),
         };
         defer url.freeParams(vm.backing, qp);
         for (qp) |entry| {
@@ -387,5 +399,6 @@ fn urlToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const V
     if (this_val != .url) return vm.throwJsError("TypeError", "Expected URL receiver");
     const href = try this_val.url.formatHrefAlloc(vm.backing);
     defer vm.backing.free(href);
+    try vm.chargeElements(href.len);
     return .{ .string = try vm.heap.newString(href) };
 }

@@ -348,6 +348,7 @@ fn setQuickly(self: *Vm, obj: Value, key: []const u8, val: Value) Error!?bool {
                 };
             } else try next.set(arena, part.?, s);
             const alloc = self.heap.alloc();
+            try self.chargeElements(next.cloneBytes());
             if (href or part == .search) {
                 const parsed = url.parseQueryBody(arena, next.query orelse "") catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,

@@ -637,5 +637,6 @@ fn urlPart(vm: *Vm, u: *const value.JsUrl, key: []const u8) Error!?Value {
         try r.get(arena, part)
     else
         return null;
+    try vm.chargeElements(text.len);
     return .{ .string = try vm.heap.newString(text) };
 }

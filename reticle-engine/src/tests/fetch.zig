@@ -801,3 +801,15 @@ test "response clone keeps the original status and body after a shadowing write"
         \\})();
     , &.{ "201 kept false", "204 true" });
 }
+
+test "GET form loads the matching document with a 12 KiB field" {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    const value = @as([12 * 1024]u8, @splat('x'));
+    const target = "https://forms.example/search?q=" ++ value;
+    try eng.addRoute(target, "<p id=loaded>done</p>");
+    try eng.navigateHtml("https://forms.example/start", "<form action=/search method=get><input name=q value='" ++ value ++ "'></form>");
+    try std.testing.expect(try eng.submitForm("form"));
+    try std.testing.expectEqualStrings(target, eng.currentUrl());
+    try std.testing.expect((try eng.elementRectById("loaded")) != null);
+}

@@ -8,7 +8,7 @@ pub const max_path_bytes: usize = 4 * 1024;
 pub const max_query_bytes: usize = max_url_bytes;
 pub const max_fragment_bytes: usize = 256;
 /// Of a longer referrer only the origin is sent.
-const max_referer_bytes = 4096;
+pub const max_referer_bytes = 4096;
 
 pub const UrlError = error{
     InvalidUrl,
@@ -123,6 +123,28 @@ pub const Url = struct {
         if (raw.len > dest.len) return error.BufferTooSmall;
         @memmove(dest[0..raw.len], raw);
         return out[0 .. p.len + 1 + raw.len];
+    }
+
+    pub fn hrefLen(self: *const Url, include_fragment: bool) usize {
+        var origin: [max_host_bytes + 32]u8 = undefined;
+        var len = (self.formatOrigin(&origin) catch unreachable).len + self.path_len;
+        if (self.query()) |raw| {
+            len += 1 + raw.len;
+            if (self.encode_query) for (raw) |ch| {
+                if (needsPercentEncode(ch, .query)) len += 2;
+            };
+        }
+        if (include_fragment and self.has_fragment) len += 1 + self.fragment_len;
+        return len;
+    }
+
+    pub fn hrefAlloc(self: *const Url, allocator: std.mem.Allocator, include_fragment: bool) ![]u8 {
+        const len = self.hrefLen(include_fragment);
+        if (len > max_url_bytes) return error.UrlTooLong;
+        const buf = try allocator.alloc(u8, len);
+        errdefer allocator.free(buf);
+        _ = if (include_fragment) try self.formatHrefWithFragment(buf) else try self.formatHref(buf);
+        return buf;
     }
 
     /// Formats normalized absolute URL without `#fragment` (used for network fetches & cache keys).
@@ -289,7 +311,7 @@ pub fn computeReferer(doc_url: *const Url, target_url: *const Url, out: []u8) Ur
     if (doc_url.scheme == .https and target_url.scheme == .http) {
         return null;
     }
-    if (doc_url.sameOrigin(target_url)) {
+    if (doc_url.sameOrigin(target_url) and doc_url.hrefLen(false) <= max_referer_bytes) {
         const href = try doc_url.formatHref(out);
         if (href.len <= max_referer_bytes) return href;
     }

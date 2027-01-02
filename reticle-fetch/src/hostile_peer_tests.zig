@@ -6,10 +6,13 @@ const fetch = @import("client.zig").fetch;
 const ParsedUrl = @import("request_url.zig").ParsedUrl;
 
 test "redirect transition enforces cross-origin credential stripping, scheme downgrade, and method rules" {
-    const start = try ParsedUrl.parse("https://auth.example.com/login");
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const start = try ParsedUrl.parse(arena, "https://auth.example.com/login");
 
     // Cross-origin redirect strips Authorization and Cookie
-    const cross = try redirect.evaluateRedirectTransition(&start, 302, "https://cdn.other.org/next", .POST, true);
+    const cross = try redirect.evaluateRedirectTransition(arena, &start, 302, "https://cdn.other.org/next", .POST, true);
     try std.testing.expect(cross.cross_origin);
     try std.testing.expect(cross.strip_authorization);
     try std.testing.expect(cross.strip_cookie);
@@ -17,7 +20,7 @@ test "redirect transition enforces cross-origin credential stripping, scheme dow
     try std.testing.expect(!cross.keep_body);
 
     // Same-origin 307 preserves method, body, and credentials
-    const same = try redirect.evaluateRedirectTransition(&start, 307, "/step2", .POST, true);
+    const same = try redirect.evaluateRedirectTransition(arena, &start, 307, "/step2", .POST, true);
     try std.testing.expect(!same.cross_origin);
     try std.testing.expect(!same.strip_authorization);
     try std.testing.expect(!same.strip_cookie);
@@ -27,7 +30,7 @@ test "redirect transition enforces cross-origin credential stripping, scheme dow
     // HTTPS -> HTTP scheme downgrade blocked when enabled
     try std.testing.expectError(
         error.SchemeDowngradeBlocked,
-        redirect.evaluateRedirectTransition(&start, 302, "http://auth.example.com/insecure", .GET, true),
+        redirect.evaluateRedirectTransition(arena, &start, 302, "http://auth.example.com/insecure", .GET, true),
     );
 }
 

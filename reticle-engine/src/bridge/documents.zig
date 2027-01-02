@@ -244,8 +244,7 @@ pub fn resolve(bridge: *Bridge, base: []const u8, raw: []const u8, encoding: net
     }
     // Nothing is relative to it.
     const parsed = net_mod.url.Url.parse(text) catch return null;
-    var buf: [net_mod.url.max_url_bytes]u8 = undefined;
-    return try bridge.allocator.dupe(u8, parsed.formatHrefWithFragment(&buf) catch return null);
+    return parsed.hrefAlloc(bridge.allocator, true) catch |err| if (err == error.OutOfMemory) return err else return null;
 }
 
 /// The address that a text of a node stands for in its document, or null when it is none. The

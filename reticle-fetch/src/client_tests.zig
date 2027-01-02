@@ -3,7 +3,7 @@ const net = @import("net");
 const cache_mod = net.cache;
 const storage = @import("storage");
 const request = @import("request.zig");
-const max_url_bytes = @import("request_url.zig").max_url_bytes;
+const head_limit = @import("request.zig").max_header_bytes_cap;
 const TestServer = @import("test_server.zig").TestServer;
 const fetch = @import("client.zig").fetch;
 
@@ -120,7 +120,7 @@ fn testHandlerEdgeCases(req: []const u8, w: *std.Io.Writer, stop_flag: *std.atom
         }
     } else if (std.mem.startsWith(u8, req, "GET /long-loc ")) {
         w.writeAll("HTTP/1.1 302 Found\r\nLocation: /") catch {};
-        var pad: [max_url_bytes + 64]u8 = undefined;
+        var pad: [head_limit]u8 = undefined;
         @memset(&pad, 'x');
         w.writeAll(&pad) catch {};
         w.writeAll("\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") catch {};
@@ -292,9 +292,9 @@ test "live loopback framing edge cases 1xx early hints headers cap chunked keepa
     defer r_cc.deinit();
     try std.testing.expectEqualStrings("hello", r_cc.body);
 
-    // 6. Overlong Location header -> UrlTooLong
+    // 6. The response head limit applies before redirect resolution.
     const u_loc = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/long-loc", .{srv.port});
-    try std.testing.expectError(error.UrlTooLong, fetch(std.testing.allocator, std.testing.io, u_loc, .{}));
+    try std.testing.expectError(error.ResponseHeadersTooLarge, fetch(std.testing.allocator, std.testing.io, u_loc, .{}));
 
     // One of a few thousand bytes is followed.
     const u_to_long = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/to-long", .{srv.port});
@@ -576,4 +576,32 @@ test "a caller has bodies go elsewhere, with a limit of their own" {
         defer kept.deinit();
         try std.testing.expectEqualStrings(case[1], kept.body);
     }
+}
+
+test "a GET form at the URL limit reaches the wire and owns its final target" {
+    const Handler = struct {
+        fn serve(req: []const u8, writer: *std.Io.Writer, _: *std.atomic.Value(bool)) void {
+            if (!std.mem.startsWith(u8, req, "GET /search?q=") or std.mem.indexOf(u8, req, "z HTTP/1.1") == null) return;
+            writer.writeAll("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") catch {};
+        }
+    };
+    const a = std.testing.allocator;
+    const limit = @import("request_url.zig").max_url_bytes;
+    const buffer = try a.alloc(u8, limit + 4096);
+    defer a.free(buffer);
+    var srv = try TestServer.start(std.testing.io, Handler.serve, 1);
+    srv.request_buffer = buffer;
+    try srv.spawn();
+    defer srv.finish();
+    var buf: [64]u8 = undefined;
+    const origin = try std.fmt.bufPrint(&buf, "http://127.0.0.1:{d}", .{srv.port});
+    const value = try a.alloc(u8, limit - origin.len - "/search?q=".len);
+    defer a.free(value);
+    @memset(value, 'x');
+    value[value.len - 1] = 'z';
+    var response = try @import("subresource.zig").submitForm(a, std.testing.io, origin, null, "/search", .GET, &.{.{ .name = "q", .value = value }}, .{});
+    defer response.deinit();
+    try std.testing.expectEqual(200, response.status);
+    try std.testing.expectEqual(limit - origin.len, response.final_url.path().len);
+    try std.testing.expectEqualStrings(value, response.final_url.path()["/search?q=".len..]);
 }

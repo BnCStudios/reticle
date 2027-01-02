@@ -153,8 +153,7 @@ pub const Loading = struct {
         const wanted = &self.wanted;
         const hash = std.mem.indexOfScalar(u8, wanted.url, '#') orelse wanted.url.len;
         self.fragment = wanted.url[hash..];
-        const buf = try arena.alloc(u8, net.url.max_url_bytes);
-        self.url = try (try net.url.Url.parse(wanted.url[0..hash])).formatHref(buf);
+        self.url = try (try net.url.Url.parse(wanted.url[0..hash])).hrefAlloc(arena, false);
         if (wanted.from) |from| self.is_same_site = !wanted.is_opaque and !wanted.is_cross_site and try headers_mod.isSameSite(arena, from, self.url);
         try self.send();
     }
@@ -320,7 +319,7 @@ fn requestHeaders(self: *Loading) ![]const fetch.Header {
     try headers.append(arena, .{ .name = "Accept", .value = headers_mod.document_accept });
     if (self.body.len > 0) if (wanted.content_type) |kind| try headers.append(arena, .{ .name = "Content-Type", .value = kind });
     if (wanted.from) |from| {
-        const buf = try arena.create([net.url.max_url_bytes]u8);
+        const buf = try arena.create([net.url.max_referer_bytes]u8);
         const referrer = page.origins.referrerOf(from);
         if (try page.refererOf(arena, from, url, buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
         if (self.method == .POST) {
@@ -329,7 +328,7 @@ fn requestHeaders(self: *Loading) ![]const fetch.Header {
         }
     }
     if (wanted.referrer) |given| {
-        const buf = try arena.create([net.url.max_url_bytes]u8);
+        const buf = try arena.create([net.url.max_referer_bytes]u8);
         if (given.policy.referer(given.url, url, buf)) |referer| try headers.append(arena, .{ .name = "Referer", .value = referer });
     }
     const cookies = try page.cookiesFor(arena, url, .{ .is_same_site = self.is_same_site, .is_top_level_navigation = true, .is_safe_method = self.method.isSafe() });
